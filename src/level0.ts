@@ -1,5 +1,8 @@
 import * as T from 'three'
-import { CELL, CEILING, WALL, cells, dampSpot } from './level0-plan'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './level0-plan'
+import type { Motion } from './motion'
+import { generatedCellSolids, generatedLampPattern } from './level0-procedural'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './level0-props'
 import { loadLevel0Models } from './level0-models'
@@ -54,7 +57,7 @@ function boxUvMeters(geo: T.BoxGeometry, sx: number, sy: number, sz: number, til
 }
 
 /** Build Level 0 visuals with CC0 Backrooms textures + Carpet011 floor. */
-export function buildLevel0(scene: T.Scene) {
+export function buildLevel0(scene: T.Scene, sim?: Motion) {
   const wallMap = loadMap('/artwork/level0/backrooms-wall-diffuse.png', true)
   const wallNorm = loadMap('/artwork/level0/backrooms-wall-normal.png', false)
   // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
@@ -147,7 +150,7 @@ export function buildLevel0(scene: T.Scene) {
   const tapeMat = buildNoclipTape(scene)
   buildLevel0Props(scene)
   buildLevel0Graffiti(scene)
-  void loadLevel0Models(scene).catch(err => console.warn('Level 0 prop models unavailable', err))
+  void loadLevel0Models(scene, sim).catch(err => console.warn('Level 0 prop models unavailable', err))
   const entity = buildEntity(scene, level0Wing)
 
   const litCells = [...cells, ...level0Wing.cells]
@@ -177,11 +180,133 @@ export function buildLevel0(scene: T.Scene) {
     scene.add(lamp)
   }
 
+  // Streamed infinite halls: 2x2-cell chunks merged per material.
+  const CHUNK = 2
+  const LOAD_RADIUS = 4
+  const UNLOAD_RADIUS = 5
+  type Chunk = {
+    group: T.Group
+    handles: number[]
+    lights: Array<{ light: T.PointLight; ix: number; iz: number }>
+    cells: Array<[number, number]>
+  }
+  const chunks = new Map<string, Chunk>()
+  let lastStream = ''
+
+  function buildChunk(chx: number, chz: number): Chunk | null {
+    const buckets: Record<'floor' | 'ceiling' | 'wall', T.BufferGeometry[]> = {
+      floor: [], ceiling: [], wall: [],
+    }
+    const lampGeos: T.BufferGeometry[] = []
+    const darkGeos: T.BufferGeometry[] = []
+    const handles: number[] = []
+    const lights: Chunk['lights'] = []
+    const chunkCells: Array<[number, number]> = []
+    for (let dx = 0; dx < CHUNK; dx++) {
+      for (let dz = 0; dz < CHUNK; dz++) {
+        const ix = chx * CHUNK + dx
+        const iz = chz * CHUNK + dz
+        if (coreCell(ix, iz)) continue
+        chunkCells.push([ix, iz])
+        for (const solid of generatedCellSolids(ix, iz)) {
+          const [x, y, z, w, h, d, finish] = solid
+          if (finish === 'prop') continue
+          const geo = new T.BoxGeometry(w, h, d)
+          const key = finish === 'floor' ? 'floor' : finish === 'ceiling' ? 'ceiling' : 'wall'
+          if (key === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
+          else if (key === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
+          else boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
+          geo.translate(x, y, z)
+          buckets[key].push(geo)
+          if (finish === 'wall' && sim) handles.push(sim.addSolid(solid))
+        }
+        const { dim, offsets } = generatedLampPattern(ix, iz)
+        for (const [ox, oz, lit] of offsets) {
+          const geo = new T.BoxGeometry(1.05, 0.025, 0.42)
+          geo.translate(ix * CELL + ox, CEILING - 0.12, iz * CELL + oz)
+          ;(lit ? lampGeos : darkGeos).push(geo)
+        }
+        const light = new T.PointLight(
+          dim ? 0xc4b48a : 0xfff3d0,
+          dim ? 0.38 : 1.05,
+          dim ? 7 : 9.5,
+          1.55,
+        )
+        light.position.set(ix * CELL, CEILING - 0.35, iz * CELL)
+        light.visible = false
+        lights.push({ light, ix, iz })
+      }
+    }
+    if (!chunkCells.length) return null
+    const group = new T.Group()
+    const materials = { floor: floorMat, ceiling: ceilMat, wall: wallMat }
+    for (const key of ['floor', 'ceiling', 'wall'] as const) {
+      const list = buckets[key]
+      if (!list.length) continue
+      const merged = mergeGeometries(list, false)
+      list.forEach(geo => geo.dispose())
+      if (merged) group.add(new T.Mesh(merged, materials[key]))
+    }
+    for (const [list, material] of [[lampGeos, lampMat], [darkGeos, darkPanelMat]] as const) {
+      if (!list.length) continue
+      const merged = mergeGeometries(list, false)
+      list.forEach(geo => geo.dispose())
+      if (merged) group.add(new T.Mesh(merged, material))
+    }
+    for (const entry of lights) group.add(entry.light)
+    scene.add(group)
+    const chunk: Chunk = { group, handles, lights, cells: chunkCells }
+    chunks.set(`${chx},${chz}`, chunk)
+    return chunk
+  }
+
+  function disposeChunk(chunk: Chunk) {
+    scene.remove(chunk.group)
+    chunk.group.traverse(obj => {
+      if (obj instanceof T.Mesh) obj.geometry.dispose()
+    })
+    if (sim) chunk.handles.forEach(handle => sim.removeSolid(handle))
+  }
+
+  /** Keep generated halls around the player cell loaded. */
+  function stream(px: number, pz: number) {
+    const cx = Math.round(px / CELL)
+    const cz = Math.round(pz / CELL)
+    const centerKey = `${cx},${cz}`
+    if (centerKey === lastStream) return
+    lastStream = centerKey
+    const minX = Math.floor((cx - LOAD_RADIUS) / CHUNK)
+    const maxX = Math.floor((cx + LOAD_RADIUS) / CHUNK)
+    const minZ = Math.floor((cz - LOAD_RADIUS) / CHUNK)
+    const maxZ = Math.floor((cz + LOAD_RADIUS) / CHUNK)
+    for (let chx = minX; chx <= maxX; chx++) {
+      for (let chz = minZ; chz <= maxZ; chz++) {
+        const key = `${chx},${chz}`
+        if (!chunks.has(key)) buildChunk(chx, chz)
+      }
+    }
+    for (const [key, chunk] of [...chunks]) {
+      let nearest = Infinity
+      for (const [ix, iz] of chunk.cells) {
+        nearest = Math.min(nearest, Math.max(Math.abs(ix - cx), Math.abs(iz - cz)))
+      }
+      if (nearest > UNLOAD_RADIUS) {
+        disposeChunk(chunk)
+        chunks.delete(key)
+      }
+    }
+    for (const chunk of chunks.values()) {
+      for (const { light, ix, iz } of chunk.lights) {
+        light.visible = Math.max(Math.abs(ix - cx), Math.abs(iz - cz)) <= 1
+      }
+    }
+  }
+
   function pulse(time: number) {
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(time * 1.4))
   }
 
-  return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity }
+  return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream }
 }
 
 /**

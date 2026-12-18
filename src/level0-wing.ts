@@ -2,7 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Solid } from './layout'
 import { dressBeing } from './level0-being'
-import { CELL, CEILING, WALL, WALL_H } from './level0-plan'
+import { CELL, CEILING, WALL, WALL_H, isLevel0Gateway, wideOpeningSolids, wingCells } from './level0-plan'
 import { createLevel0Nav, type NavCell, type NavPoint } from './level0-nav'
 
 /** Deterministic 0..1 from integer seed. */
@@ -18,15 +18,7 @@ function rand(seed: number) {
 export function buildWing(seed = 42) {
   // Cells relative to the main grid. (3,1) attaches to existing (2,1).
   // Two loops around (5,1): every wing room has at least two exits.
-  const cells: [number, number][] = [
-    [3, 1],
-    [4, 1],
-    [5, 1],
-    [4, 0],
-    [5, 0],
-    [4, 2],
-    [5, 2],
-  ]
+  const cells = wingCells.map(([x, z]) => [x, z] as [number, number])
   const linkPairs: [number, number, number, number][] = [
     [2, 1, 3, 1],
     [3, 1, 4, 1],
@@ -72,6 +64,10 @@ export function buildWing(seed = 42) {
       const openDoor = !edge.outer && linked(ix, iz, nx, nz)
       // Shared edges owned by east (+X) / north (+Z) cell only.
       if (!edge.outer && (edge.dx < 0 || edge.dz < 0)) continue
+      if (edge.outer && isLevel0Gateway(ix, iz, nx, nz)) {
+        solids.push(...wideOpeningSolids(ix, iz, edge.dx, edge.dz))
+        continue
+      }
       if (edge.outer || !openDoor) {
         if (edge.dx !== 0) {
           solids.push([
@@ -243,8 +239,18 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   let nextShadow = 5 + Math.random() * 8
   let shadowUntil = 0
 
+  function nearbyCellsAt(x: number, z: number, radius: number): NavCell[] {
+    const cx = Math.round(x / CELL)
+    const cz = Math.round(z / CELL)
+    const list: NavCell[] = []
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dz = -radius; dz <= radius; dz++) list.push([cx + dx, cz + dz])
+    }
+    return list
+  }
+
   function shuffledCells() {
-    const list = nav.cells.slice()
+    const list = nearbyCellsAt(body.position.x, body.position.z, 3)
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1))
       ;[list[i], list[j]] = [list[j], list[i]]
@@ -286,13 +292,11 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     frozeNoted = false
     lastKnown = { x: from.x, z: from.z }
     const origin = nav.cellAt(from.x, from.z)
-    const scored = nav.cells
-      .filter(([x, z]) => !origin || x !== origin[0] || z !== origin[1])
+    const scored = nearbyCellsAt(from.x, from.z, 4)
+      .filter(([x, z]) => x !== origin[0] || z !== origin[1])
       .map(cell => ({
         cell,
-        score: origin
-          ? Math.abs(cell[0] - origin[0]) + Math.abs(cell[1] - origin[1]) + Math.random() * 2.4
-          : Math.random(),
+        score: Math.abs(cell[0] - origin[0]) + Math.abs(cell[1] - origin[1]) + Math.random() * 2.4,
       }))
       .sort((a, b) => a.score - b.score)
     searchPoints = [

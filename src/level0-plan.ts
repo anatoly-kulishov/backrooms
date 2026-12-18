@@ -34,6 +34,79 @@ export const level0Links: readonly [number, number, number, number][] = [
 ]
 
 export const DOOR = 1.55
+export const GATE_WIDTH = 3.2
+
+/** Hand-authored procedural-wing cells; everything outside CORE_CELLS is streamed. */
+export const wingCells: readonly [number, number][] = [
+  [3, 1],
+  [4, 1],
+  [5, 1],
+  [4, 0],
+  [5, 0],
+  [4, 2],
+  [5, 2],
+]
+
+/** Wide openings from authored core rooms into the infinite generated halls. */
+export const level0Gateways: readonly [number, number, number, number][] = [
+  [1, 0, 1, -1],
+  [2, 0, 2, -1],
+  [0, 1, -1, 1],
+  [0, 2, -1, 2],
+  [0, 2, 0, 3],
+  [1, 2, 1, 3],
+  [4, 0, 4, -1],
+  [5, 0, 5, -1],
+  [4, 2, 4, 3],
+  [5, 2, 5, 3],
+  [5, 0, 6, 0],
+  [5, 1, 6, 1],
+  [5, 2, 6, 2],
+  // Three missing grid slots inside the core become open connector halls.
+  [2, 0, 3, 0],
+  [4, 0, 3, 0],
+  [3, 1, 3, 0],
+  [3, 1, 3, 2],
+  [4, 2, 3, 2],
+  [1, 2, 2, 2],
+  [2, 1, 2, 2],
+]
+
+export function isLevel0Gateway(ax: number, az: number, bx: number, bz: number) {
+  return level0Gateways.some(
+    ([x0, z0, x1, z1]) =>
+      (x0 === ax && z0 === az && x1 === bx && z1 === bz) ||
+      (x0 === bx && z0 === bz && x1 === ax && z1 === az),
+  )
+}
+
+/** Wide bay opening: two wall returns, with a lintel across the top. */
+export function wideOpeningSolids(ix: number, iz: number, dx: number, dz: number): Solid[] {
+  const cx = ix * CELL
+  const cz = iz * CELL
+  const half = CELL / 2
+  const stub = (CELL - GATE_WIDTH) / 2
+  const y = WALL_H / 2
+  const lintelY = CEILING - 0.28
+  if (dx !== 0) {
+    const x = cx + dx * (half - WALL / 2)
+    return [
+      [x, y, cz - half + stub / 2, WALL, WALL_H, stub, 'wall'],
+      [x, y, cz + half - stub / 2, WALL, WALL_H, stub, 'wall'],
+      [x, lintelY, cz, WALL, 0.56, GATE_WIDTH, 'wall'],
+    ]
+  }
+  const z = cz + dz * (half - WALL / 2)
+  return [
+    [cx - half + stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
+    [cx + half - stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
+    [cx, lintelY, z, GATE_WIDTH, 0.56, WALL, 'wall'],
+  ]
+}
+
+export function coreCell(ix: number, iz: number) {
+  return cells.some(([x, z]) => x === ix && z === iz) || wingCells.some(([x, z]) => x === ix && z === iz)
+}
 
 function cellKey(x: number, z: number) {
   return `${x},${z}`
@@ -125,7 +198,8 @@ export function level0Solids(): Solid[] {
 
     // North (+Z)
     if (!hasCell(ix, iz + 1)) {
-      solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
+      if (isLevel0Gateway(ix, iz, ix, iz + 1)) solids.push(...wideOpeningSolids(ix, iz, 0, 1))
+      else solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
     } else if (!linked(ix, iz, ix, iz + 1)) {
       solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
     } else {
@@ -143,6 +217,8 @@ export function level0Solids(): Solid[] {
         solids.push(wallSeg(cx - (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
         solids.push(wallSeg(cx + (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
         solids.push(noclipWall)
+      } else if (isLevel0Gateway(ix, iz, ix, iz - 1)) {
+        solids.push(...wideOpeningSolids(ix, iz, 0, -1))
       } else {
         solids.push(wallSeg(cx, yWall, cz - half + WALL / 2, CELL, WALL_H, WALL, 'wall'))
       }
@@ -155,7 +231,8 @@ export function level0Solids(): Solid[] {
       solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
       solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
     } else if (!hasCell(ix + 1, iz)) {
-      solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
+      if (isLevel0Gateway(ix, iz, ix + 1, iz)) solids.push(...wideOpeningSolids(ix, iz, 1, 0))
+      else solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
     } else if (!linked(ix, iz, ix + 1, iz)) {
       solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
     } else {
@@ -167,7 +244,8 @@ export function level0Solids(): Solid[] {
 
     // West (-X): outer boundary only
     if (!set.has(cellKey(ix - 1, iz))) {
-      solids.push(wallSeg(cx - half + WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
+      if (isLevel0Gateway(ix, iz, ix - 1, iz)) solids.push(...wideOpeningSolids(ix, iz, -1, 0))
+      else solids.push(wallSeg(cx - half + WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
     }
   }
 

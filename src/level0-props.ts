@@ -11,16 +11,14 @@ export const parlorChair = { x: 5.35, z: 7.05 }
  */
 export function level0PropSolids(): Solid[] {
   const solids: Solid[] = []
-  // Misplaced parlor chair (film beat) - seat + back for bump.
-  solids.push([parlorChair.x, 0.42, parlorChair.z, 0.52, 0.1, 0.52, 'prop'])
-  solids.push([parlorChair.x, 0.95, parlorChair.z - 0.21, 0.5, 0.95, 0.1, 'prop'])
+  // Solid furniture volumes so the capsule bumps instead of clipping through.
+  solids.push([parlorChair.x, 0.72, parlorChair.z, 0.86, 1.44, 0.86, 'prop'])
   // Cardboard box in the far east cell corner.
   solids.push([CELL * 2.35, 0.22, CELL * 0.35, 0.55, 0.44, 0.42, 'prop'])
   // Low crate near the north loop room.
   solids.push([-CELL * 0.28, 0.18, CELL * 2.15, 0.7, 0.36, 0.5, 'prop'])
   // Plastic chair in start-adjacent room (office leftover).
-  solids.push([CELL * 0.72, 0.28, -CELL * 0.28, 0.48, 0.08, 0.48, 'prop'])
-  solids.push([CELL * 0.72, 0.62, -CELL * 0.48, 0.46, 0.62, 0.08, 'prop'])
+  solids.push([CELL * 0.72, 0.5, -CELL * 0.28, 0.54, 1.0, 0.54, 'prop'])
   return solids
 }
 

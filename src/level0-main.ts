@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { Mixer } from './audio'
 import { Motion, dt, eyeOffset } from './motion'
 import { CELL, dampSpot, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './level0-plan'
+import { level0Ladder } from './level0-models'
 import { level0Wing } from './layout'
 import { buildLevel0 } from './level0'
 import { Level0Ambience } from './level0-ambience'
@@ -46,10 +47,11 @@ function nearNoclip(feet: T.Vector3, pitch: number, yaw: number) {
 export async function level0Main(audio: Mixer) {
   await RAPIER.init()
   const sim = new Motion(level0Spawn, 'level0')
+  sim.addLadder(level0Ladder)
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
-  const { shiftMeshes, pulse, entity } = buildLevel0(scene)
+  const { shiftMeshes, pulse, entity, stream } = buildLevel0(scene, sim)
   const ambience = new Level0Ambience(audio)
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
@@ -79,6 +81,7 @@ export async function level0Main(audio: Mixer) {
     over = false
   const prev = new T.Vector3().copy(sim.position)
   const curr = prev.clone()
+  stream(curr.x, curr.z)
   let playerSpeed = 0
   let playerVx = 0
   let playerVz = 0
@@ -414,6 +417,7 @@ export async function level0Main(audio: Mixer) {
     const elapsed = Math.max(0, now - previousTime)
     previousTime = now
     requestAnimationFrame(frame)
+    stream(curr.x, curr.z)
     if (chairShot) {
       if (shotManual) return
       const t = Math.min(12, Math.max(0, (now - shotStart) / 1000))
@@ -540,7 +544,7 @@ export async function level0Main(audio: Mixer) {
           'WORLD   Level 0',
           `POS     ${curr.x.toFixed(2)}  ${curr.y.toFixed(2)}  ${curr.z.toFixed(2)}`,
           `LOOP    ${seenLandmark ? 'stain' : '-'} ${visitedNorth ? 'north' : '-'} ${sealed ? 'sealed' : 'open'}`,
-          `CLIP    cool ${noclipCool.toFixed(2)}`,
+          `CLIP    cool ${noclipCool.toFixed(2)}  ladder ${sim.onLadder ? 'climb' : 'off'}`,
           `BEING   ${entityState.state} ${entity.body.position.x.toFixed(1)} ${entity.body.position.z.toFixed(1)} dist ${entityDist.toFixed(2)}`,
           `YAW     ${yaw.toFixed(2)}`,
         ].join('\n')

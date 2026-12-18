@@ -10,7 +10,18 @@ import { type Passage, type Gate } from './portals'
 export const dt = 1 / 60
 export const eyeOffset = 1.65 - 0.9
 const identity = { x: 0, y: 0, z: 0, w: 1 }
+const CLIMB_SPEED = 1.7
 export type Input = { right: number; forward: number; yaw: number; sprint: boolean; jump: boolean }
+export type Ladder = {
+  x: number
+  z: number
+  /** Wall normal pointing into the room. */
+  nx: number
+  nz: number
+  width: number
+  bottomY: number
+  topY: number
+}
 
 export class Motion {
   readonly world = new RAPIER.World({ x: 0, y: -20, z: 0 })
@@ -25,29 +36,15 @@ export class Motion {
   private jerry?: RAPIER.Collider
   private beth?: RAPIER.Collider
   private colliders = new Map<Solid, number>()
+  private ladders: Ladder[] = []
+  private climbing?: Ladder
+  private ladderCool = 0
   constructor(
     start = spawn,
     readonly room: Room = 'garage',
   ) {
     this.world.timestep = dt
-    for (const solid of layouts[room]) {
-      const [x, y, z, w, h, d, finish] = solid
-      // Keep individual risers for aiming. A continuous incline under the
-      // tread noses prevents the first-person camera bouncing on each step.
-      if (finish === 'tread' || finish === 'tank tread') continue
-      // A continuous floor avoids tiny lateral stalls on long box faces.
-      if (finish === 'floor')
-        this.world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })))
-      else {
-        // The layout bounds include the empty corners around the diagonal chest.
-        const shape = finish === 'chest'
-          ? RAPIER.ColliderDesc.cuboid(chest.width / 2, h / 2, chest.depth / 2)
-              .setRotation({ x: 0, y: Math.sin(chest.yaw / 2), z: 0, w: Math.cos(chest.yaw / 2) })
-          : RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
-        const collider = this.world.createCollider(shape.setTranslation(x, y, z))
-        this.colliders.set(solid, collider.handle)
-      }
-    }
+    for (const solid of layouts[room]) this.addCollider(solid)
     if (room === 'garage') {
       const { x, width, start, run, rise, count } = flight
       // A thin sloping prism keeps the walking surface continuous while
@@ -97,6 +94,46 @@ export class Motion {
     this.controller.enableSnapToGround(0.24)
     this.controller.setMaxSlopeClimbAngle(Math.PI / 4)
     this.world.step()
+  }
+
+  private addCollider(solid: Solid) {
+    const [x, y, z, w, h, d, finish] = solid
+    // Keep individual risers for aiming. A continuous incline under the
+    // tread noses prevents the first-person camera bouncing on each step.
+    if (finish === 'tread' || finish === 'tank tread') return
+    // A continuous floor avoids tiny lateral stalls on long box faces.
+    if (finish === 'floor') {
+      this.world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })))
+      return
+    }
+    // The layout bounds include the empty corners around the diagonal chest.
+    const shape = finish === 'chest'
+      ? RAPIER.ColliderDesc.cuboid(chest.width / 2, h / 2, chest.depth / 2)
+          .setRotation({ x: 0, y: Math.sin(chest.yaw / 2), z: 0, w: Math.cos(chest.yaw / 2) })
+      : RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
+    const collider = this.world.createCollider(shape.setTranslation(x, y, z))
+    this.colliders.set(solid, collider.handle)
+  }
+
+  /** Add a streamed wall collider. Returns its Rapier handle. */
+  addSolid(solid: Solid) {
+    this.addCollider(solid)
+    return this.colliders.get(solid) ?? -1
+  }
+
+  removeSolid(handle: number) {
+    if (handle < 0) return
+    const collider = this.world.getCollider(handle)
+    if (!collider) return
+    this.world.removeCollider(collider, true)
+  }
+
+  addLadder(ladder: Ladder) {
+    this.ladders.push(ladder)
+  }
+
+  get onLadder() {
+    return this.climbing !== undefined
   }
 
   placeDoor({ solid, x, z, yaw }: Door) {
@@ -174,10 +211,72 @@ export class Motion {
     const speed = (sprint ? 7.5 : 4.5) / Math.max(1, Math.hypot(right, forward))
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
+    const wishX = (right * c - forward * s) * speed
+    const wishZ = (-right * s - forward * c) * speed
+    this.ladderCool = Math.max(0, this.ladderCool - dt)
+
+    if (this.climbing) {
+      const ladder = this.climbing
+      const p = this.position
+      let y = p.y
+      if (forward !== 0) y += forward * CLIMB_SPEED * dt
+      y = Math.max(ladder.bottomY, Math.min(ladder.topY, y))
+      if (jump) {
+        this.climbing = undefined
+        this.ladderCool = 0.45
+        this.vx = ladder.nx * 2.2
+        this.vz = ladder.nz * 2.2
+        this.vy = Math.sqrt(40) * 0.55
+        this.grounded = false
+      } else if (forward < -0.1 && y <= ladder.bottomY + 0.001) {
+        this.climbing = undefined
+        this.ladderCool = 0.25
+        this.vx = 0
+        this.vz = 0
+        this.vy = 0
+        this.grounded = false
+      } else {
+        this.vx = 0
+        this.vy = 0
+        this.vz = 0
+        this.grounded = false
+        this.body.setNextKinematicTranslation({ x: ladder.x, y, z: ladder.z })
+        this.world.step()
+        return
+      }
+    }
+
+    if (!this.climbing && this.grounded && this.ladderCool <= 0 && forward > 0.25) {
+      const p = this.position
+      const wishLength = Math.hypot(wishX, wishZ)
+      for (const ladder of this.ladders) {
+        const dx = p.x - ladder.x
+        const dz = p.z - ladder.z
+        const along = dx * ladder.nx + dz * ladder.nz
+        const lateral = dx * -ladder.nz + dz * ladder.nx
+        const toward = wishX * ladder.nx + wishZ * ladder.nz
+        if (Math.abs(lateral) > ladder.width / 2 + 0.22) continue
+        if (along < -0.45 || along > 0.45) continue
+        if (toward >= -0.25 * wishLength) continue
+        this.climbing = ladder
+        this.grounded = false
+        this.vx = 0
+        this.vy = 0
+        this.vz = 0
+        this.body.setNextKinematicTranslation({
+          x: ladder.x,
+          y: Math.min(ladder.topY, Math.max(ladder.bottomY, p.y)),
+          z: ladder.z,
+        })
+        this.world.step()
+        return
+      }
+    }
+
     // Preserve momentum across a pause in midair, even after key release.
-    if (this.grounded || right || forward) {
-      this.vx = (right * c - forward * s) * speed
-      this.vz = (-right * s - forward * c) * speed
+    if ((this.grounded || right || forward) && this.ladderCool <= 0) {
+      this.vx = wishX
+      this.vz = wishZ
     }
     if (jump && this.grounded) this.vy = Math.sqrt(40) + 10 * dt
     this.vy -= 20 * dt

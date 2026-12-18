@@ -5,6 +5,8 @@ import { level0Layout, level0Wing } from '../src/layout'
 import { level0PropSolids } from '../src/level0-props'
 import { CATCH_RADIUS, CHASE_SPEED } from '../src/level0-wing'
 import { createLevel0Nav } from '../src/level0-nav'
+import { generatedCellSolids, isLevel0EdgeOpen } from '../src/level0-procedural'
+import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0-archetypes'
 
 test('Level 0 has eight hand-authored rooms', () => {
   assert.equal(cells.length, 8)
@@ -91,5 +93,44 @@ test('every Level 0 room has at least two exits, even after the shift seal', () 
     const sealed = nav.cells.filter(other => nav.linked(cell, other, true)).length
     assert.ok(open >= 2, `cell ${cell} has ${open} exits`)
     assert.ok(sealed >= 2, `cell ${cell} has ${sealed} exits when sealed`)
+  }
+})
+
+test('seed 42 module graph is reproducible with 14 modules, a loop, a pocket and one landmark', () => {
+  const a = generateLevel0ModuleGraph(42)
+  const b = generateLevel0ModuleGraph(42)
+  assert.deepEqual(a, b)
+  assert.ok(a.modules.length >= 12 && a.modules.length <= 16)
+  assert.equal(a.modules[0].archetype, 'yellow')
+  assert.equal(a.modules[1].archetype, 'yellow')
+  assert.equal(a.modules.filter(m => m.archetype === 'pocket').length, 1)
+  assert.equal(a.modules.filter(m => m.archetype === 'landmark').length, 1)
+  assert.deepEqual(a.usedLandmarks, ['mirrored-stop'])
+  assert.ok(a.modules.some(m => m.archetype === 'step' && m.floorDrop === -0.45))
+  assert.ok(a.modules.some(m => m.archetype === 'columns'))
+  assert.ok(a.modules.some(m => m.archetype === 'perspective'))
+  assert.ok(a.modules.some(m => m.archetype === 'corridor'))
+  assert.equal(Object.values(ARCHETYPE_WEIGHTS).slice(0, 7).reduce((s, w) => s + w, 0), 100)
+  const cells = new Set(a.modules.flatMap(m => m.cells.map(([x, z]) => `${x},${z}`)))
+  assert.equal(cells.size, a.modules.reduce((sum, m) => sum + m.cells.length, 0))
+  for (const module of a.modules) {
+    for (const port of module.ports) {
+      assert.ok(port.clearWidth >= 1.35 && port.clearWidth <= 4.5)
+      assert.ok(port.clearHeight >= 2.15 && port.clearHeight <= 2.55)
+    }
+  }
+})
+
+test('infinite generated halls open from core gateways and stay connected', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  assert.equal(nav.linked([0, 1], [-1, 1], false), true)
+  assert.equal(nav.linked([0, 2], [-1, 2], false), true)
+  const path = nav.findPath([0, 1], [-5, 1], false)
+  assert.ok(path && path.length >= 5)
+  for (const [x, z] of [[-2, 1], [-3, -2], [7, 4], [1, -3]]) {
+    const exits = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .filter(([dx, dz]) => isLevel0EdgeOpen(x, z, x + dx, z + dz)).length
+    assert.ok(exits >= 2, `generated cell ${x},${z} has ${exits} exits`)
+    assert.ok(generatedCellSolids(x, z).some(solid => solid[6] === 'floor'))
   }
 })

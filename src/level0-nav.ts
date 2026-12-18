@@ -1,4 +1,5 @@
-import { CELL, DOOR, cells as mainCells, level0Links } from './level0-plan'
+import { CELL, DOOR, GATE_WIDTH, cells as mainCells, level0Links } from './level0-plan'
+import { isLevel0EdgeOpen } from './level0-procedural'
 
 export type NavPoint = { x: number; z: number }
 export type NavCell = readonly [number, number]
@@ -25,26 +26,29 @@ function edgeKey(ax: number, az: number, bx: number, bz: number) {
  */
 export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readonly NavLink[]) {
   const cells: NavCell[] = [...mainCells, ...wingCells.map(([x, z]) => [x, z] as NavCell)]
-  const cellSet = new Set(cells.map(([x, z]) => cellKey(x, z)))
+  const coreSet = new Set(cells.map(([x, z]) => cellKey(x, z)))
   const linkSet = new Set(
     [...level0Links, ...wingLinks].map(([ax, az, bx, bz]) => edgeKey(ax, az, bx, bz)),
   )
 
   function hasCell(x: number, z: number) {
-    return cellSet.has(cellKey(x, z))
+    return coreSet.has(cellKey(x, z))
   }
 
-  function cellAt(x: number, z: number): NavCell | undefined {
-    const ix = Math.round(x / CELL)
-    const iz = Math.round(z / CELL)
-    return hasCell(ix, iz) ? [ix, iz] : undefined
+  function cellAt(x: number, z: number): NavCell {
+    return [Math.round(x / CELL), Math.round(z / CELL)]
   }
 
   function linked(a: NavCell, b: NavCell, sealed: boolean) {
     if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return false
     const key = edgeKey(a[0], a[1], b[0], b[1])
-    if (!linkSet.has(key)) return false
-    return !(sealed && key === SHIFT_EDGE)
+    const aCore = coreSet.has(cellKey(a[0], a[1]))
+    const bCore = coreSet.has(cellKey(b[0], b[1]))
+    if (aCore && bCore) {
+      if (!linkSet.has(key)) return false
+      return !(sealed && key === SHIFT_EDGE)
+    }
+    return isLevel0EdgeOpen(a[0], a[1], b[0], b[1])
   }
 
   function doorMid(a: NavCell, b: NavCell): NavPoint {
@@ -54,6 +58,12 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     }
   }
 
+  function openingHalf(a: NavCell, b: NavCell) {
+    const aCore = coreSet.has(cellKey(a[0], a[1]))
+    const bCore = coreSet.has(cellKey(b[0], b[1]))
+    return aCore && bCore ? DOOR / 2 : GATE_WIDTH / 2
+  }
+
   function findPath(from: NavCell, to: NavCell, sealed = false): NavCell[] | undefined {
     const start = cellKey(from[0], from[1])
     const goal = cellKey(to[0], to[1])
@@ -61,11 +71,10 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     const queue: NavCell[] = [from]
     const previous = new Map<string, NavCell>()
     const seen = new Set<string>([start])
-    while (queue.length) {
+    while (queue.length && seen.size < 4000) {
       const current = queue.shift()!
       for (const [dx, dz] of NEIGHBORS) {
         const next: NavCell = [current[0] + dx, current[1] + dz]
-        if (!hasCell(next[0], next[1])) continue
         const key = cellKey(next[0], next[1])
         if (seen.has(key) || !linked(current, next, sealed)) continue
         seen.add(key)
@@ -91,7 +100,6 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
   function waypoints(from: NavPoint, to: NavPoint, sealed = false): NavPoint[] | null {
     const a = cellAt(from.x, from.z)
     const b = cellAt(to.x, to.z)
-    if (!a || !b) return [to]
     const path = findPath(a, b, sealed)
     if (!path) return null
     if (path.length === 1) return [to]
@@ -112,7 +120,6 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
   function clearSegment(a: NavPoint, b: NavPoint, sealed = false) {
     const start = cellAt(a.x, a.z)
     const end = cellAt(b.x, b.z)
-    if (!start || !end) return false
     if (start[0] === end[0] && start[1] === end[1]) return true
     const dx = b.x - a.x
     const dz = b.z - a.z
@@ -123,16 +130,16 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     for (let i = 1; i <= steps; i++) {
       const t = i / steps
       const cell = cellAt(a.x + dx * t, a.z + dz * t)
-      if (!cell) return false
       if (cell[0] === previous[0] && cell[1] === previous[1]) continue
       if (!linked(previous, cell, sealed)) return false
-      // Crossing the shared edge outside the doorway passes through the wall.
+      // Crossing the shared edge outside the opening passes through the wall.
+      const half = openingHalf(previous, cell) - 0.08
       if (cell[0] !== previous[0]) {
         const centerZ = ((previous[1] + cell[1]) / 2) * CELL
-        if (Math.abs((a.z + dz * t) - centerZ) > DOOR / 2 - 0.08) return false
+        if (Math.abs((a.z + dz * t) - centerZ) > half) return false
       } else {
         const centerX = ((previous[0] + cell[0]) / 2) * CELL
-        if (Math.abs((a.x + dx * t) - centerX) > DOOR / 2 - 0.08) return false
+        if (Math.abs((a.x + dx * t) - centerX) > half) return false
       }
       previous = cell
     }
