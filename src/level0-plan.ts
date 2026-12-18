@@ -1,0 +1,183 @@
+import type { Solid } from './layout'
+
+/** One grid cell, center-to-center. */
+export const CELL = 5.4
+export const WALL = 0.16
+export const CEILING = 3.05
+/** Walls run past the ceiling slab so their top faces stay buried (no bright strip). */
+export const WALL_H = CEILING + 0.45
+
+/** Eight rooms on a 3×3 grid with the SE corner missing. */
+export const cells: readonly [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [0, 1],
+  [1, 1],
+  [2, 1],
+  [0, 2],
+  [1, 2],
+]
+
+/** Openings between adjacent cells: [ax, az, bx, bz]. */
+const links: readonly [number, number, number, number][] = [
+  [0, 0, 1, 0],
+  [1, 0, 2, 0],
+  [0, 0, 0, 1],
+  [1, 0, 1, 1],
+  [2, 0, 2, 1],
+  [0, 1, 1, 1],
+  [1, 1, 2, 1],
+  [0, 1, 0, 2],
+  [1, 1, 1, 2],
+  [0, 2, 1, 2],
+]
+
+const DOOR = 1.55
+
+function cellKey(x: number, z: number) {
+  return `${x},${z}`
+}
+
+function hasCell(x: number, z: number) {
+  return cells.some(([cx, cz]) => cx === x && cz === z)
+}
+
+function linked(ax: number, az: number, bx: number, bz: number) {
+  return links.some(
+    ([x0, z0, x1, z1]) =>
+      (x0 === ax && z0 === az && x1 === bx && z1 === bz) ||
+      (x0 === bx && z0 === bz && x1 === ax && z1 === az),
+  )
+}
+
+function worldCenter(ix: number, iz: number) {
+  return { x: ix * CELL, z: iz * CELL }
+}
+
+/** Spawn in the middle of the first cell. */
+export const level0Spawn = { x: 0, y: 0, z: 0 }
+
+/** Carpet stain landmark in the start room. */
+export const dampSpot = { x: -1.15, z: 1.4, radius: 0.55 }
+
+/** Far cell used to arm the shifting passage (visited after the landmark). */
+export const northCell = worldCenter(0, 2)
+
+/**
+ * Doorway between (1,0) and (1,1). Starts open; fills when the player
+ * looks away after seeing the stain and walking the north loop.
+ */
+export const shiftGate = {
+  x: CELL,
+  y: 1.35,
+  z: CELL / 2 - WALL / 2,
+  across: { x: 1, z: 0 },
+}
+
+/** South wall under the blue tape door - walk into it for a noclip hop. */
+export const NOCLIP_WIDTH = 1.45
+export const noclipWall: Solid = [
+  0,
+  WALL_H / 2,
+  -CELL / 2 + WALL / 2,
+  NOCLIP_WIDTH,
+  WALL_H,
+  WALL,
+  'noclip',
+]
+export const noclip = {
+  wall: { x: noclipWall[0], y: 1.4, z: noclipWall[2] },
+  /** Trigger just in front of the panel (inside the room). */
+  trigger: { x: 0, z: -CELL / 2 + WALL / 2 + 0.62, radius: 0.78 },
+  /** Land in cell (2,1), facing back into the maze. */
+  exit: { x: 2 * CELL, y: 0, z: CELL, yaw: Math.PI },
+}
+
+function wallSeg(
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  finish: string,
+): Solid {
+  return [x, y, z, w, h, d, finish]
+}
+
+/**
+ * Shared edges are owned by the north (+Z) and east (+X) cell only,
+ * so linked rooms get a single doorway wall instead of a double wall.
+ */
+export function level0Solids(): Solid[] {
+  const solids: Solid[] = []
+  const half = CELL / 2
+  const open = DOOR / 2
+  const yWall = WALL_H / 2
+  const set = new Set(cells.map(([x, z]) => cellKey(x, z)))
+
+  for (const [ix, iz] of cells) {
+    const { x: cx, z: cz } = worldCenter(ix, iz)
+    solids.push([cx, -0.08, cz, CELL, 0.16, CELL, 'floor'])
+    // Thin slab below wall tops; walls bury their bright box-tops inside it.
+    solids.push([cx, CEILING - 0.02, cz, CELL + 0.2, 0.08, CELL + 0.2, 'ceiling'])
+
+    // North (+Z)
+    if (!hasCell(ix, iz + 1)) {
+      solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
+    } else if (!linked(ix, iz, ix, iz + 1)) {
+      solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
+    } else {
+      const gapZ = cz + half
+      solids.push(wallSeg(cx - (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
+      solids.push(wallSeg(cx + (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
+      // Lintel uses 'wall' finish so it keeps wallpaper, not a pale strip.
+      solids.push(wallSeg(cx, CEILING - 0.28, gapZ - WALL / 2, DOOR, 0.56, WALL, 'wall'))
+    }
+
+    // South (-Z): outer boundary only
+    if (!set.has(cellKey(ix, iz - 1))) {
+      if (ix === 0 && iz === 0) {
+        const side = (CELL - NOCLIP_WIDTH) / 2
+        solids.push(wallSeg(cx - (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
+        solids.push(wallSeg(cx + (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
+        solids.push(noclipWall)
+      } else {
+        solids.push(wallSeg(cx, yWall, cz - half + WALL / 2, CELL, WALL_H, WALL, 'wall'))
+      }
+    }
+
+    // East (+X). Cell (2,1) opens into the procedural wing.
+    if (ix === 2 && iz === 1) {
+      const gapX = cx + half
+      solids.push(wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
+      solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
+      solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
+    } else if (!hasCell(ix + 1, iz)) {
+      solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
+    } else if (!linked(ix, iz, ix + 1, iz)) {
+      solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
+    } else {
+      const gapX = cx + half
+      solids.push(wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
+      solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
+      solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
+    }
+
+    // West (-X): outer boundary only
+    if (!set.has(cellKey(ix - 1, iz))) {
+      solids.push(wallSeg(cx - half + WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
+    }
+  }
+
+  return solids
+}
+
+/** Solid that seals the shifting doorway. Disabled until the loop fires. */
+export const shiftWalls: Solid[] = [
+  wallSeg(shiftGate.x, WALL_H / 2, shiftGate.z, DOOR, WALL_H, WALL, 'shift'),
+]
+
+/** Hand-authored Level 0 shell (wing + props are composed in layout.ts). */
+export const level0Layout = [...level0Solids(), ...shiftWalls]

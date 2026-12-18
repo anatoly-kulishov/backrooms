@@ -76,7 +76,7 @@ export class Mixer {
     this.unlock()
     void this.titleMusic()
     this.slider.oninput = () => {
-      if (this.title) this.unlock()
+      if (this.title || !this.playing) this.unlock()
       this.volume()
     }
     this.toggle.onchange = () => this.enable(this.toggle.checked)
@@ -85,20 +85,17 @@ export class Mixer {
         this.enable(!this.toggle.checked)
       else if (this.title && !e.repeat && e.target !== this.toggle) this.unlock()
     })
-    // Let the switch handle its own gesture. Resuming on pointerdown would
-    // hide the suspended state from the subsequent checkbox change.
     const label = this.toggle.closest('label')!
     const resumeTitle = (event: Event) => {
       if (this.title && !label.contains(event.target as Node)) this.unlock()
     }
     window.addEventListener('pointerdown', resumeTitle)
     window.addEventListener('touchend', resumeTitle, { passive: true })
-    document.addEventListener('visibilitychange', () => {
-      if (this.title) this.volume()
-    })
+    document.addEventListener('visibilitychange', () => this.volume())
     this.volume()
   }
 
+  /** Creepy loop on splash/menu only. Stops on Enter so Level 0 stays quiet. */
   private async titleMusic() {
     const ctx = this.ctx
     if (!ctx || !this.master) return
@@ -106,13 +103,13 @@ export class Mixer {
       const response = await fetch(theme)
       if (!response.ok) throw new Error('Title track unavailable')
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
-      if (!this.title) return
+      if (!this.title || this.playing) return
       const level = new GainNode(ctx, { gain: 0 })
       const source = new AudioBufferSourceNode(ctx, { buffer, loop: true })
       source.connect(level).connect(this.master)
       this.music = { source, level }
-      smooth(level.gain, 0.26, ctx.currentTime, 0.32)
       source.start()
+      this.volume()
     } catch (error) {
       console.warn('Title music unavailable', error)
     }
@@ -123,18 +120,35 @@ export class Mixer {
     if (value) this.previous = value
     this.toggle.checked = value > 0
     this.readout.value = value ? value + '%' : 'Off'
-    const audible = this.playing || (this.title && !document.hidden)
-    if (this.ctx && this.master)
-      smooth(this.master.gain, audible ? (value / 100) ** 1.5 : 0, this.ctx.currentTime, 0.012)
+    // Menu: title music. In-game: SFX only. Pause: silence.
+    const menuMusic = this.title && !this.playing && !!this.music
+    const live = !document.hidden && value > 0 && (this.playing || menuMusic)
+    const now = this.ctx?.currentTime ?? 0
+    if (this.ctx && this.master) {
+      if (!live) {
+        this.master.gain.cancelScheduledValues(now)
+        this.master.gain.setValueAtTime(0, now)
+      } else {
+        smooth(this.master.gain, (value / 100) ** 1.5, now, 0.012)
+      }
+    }
+    if (this.music && this.ctx) {
+      if (menuMusic && value > 0 && !document.hidden) {
+        smooth(this.music.level.gain, 0.4, now, 0.35)
+      } else {
+        this.music.level.gain.cancelScheduledValues(now)
+        this.music.level.gain.setValueAtTime(0, now)
+      }
+    }
     try {
       localStorage.setItem('garage.volume', String(this.previous))
     } catch { /* Private browsing. */ }
   }
 
   private enable(enabled: boolean) {
-    const waitingForGesture = this.title && this.ctx?.state === 'suspended'
     if (this.title) this.unlock()
-    this.slider.valueAsNumber = enabled || waitingForGesture ? this.previous : 0
+    // Mute must always win, even while the AudioContext is still suspended.
+    this.slider.valueAsNumber = enabled ? (this.previous || 80) : 0
     this.volume()
     if (this.playing) this.onMute?.(this.slider.valueAsNumber ? 'Sound ' + this.readout.value : 'Sound muted')
   }
@@ -188,17 +202,25 @@ export class Mixer {
   play(active: boolean) {
     if (active && this.title) {
       this.title = false
+      this.unlock()
+      // Kill menu music so Level 0 is only hum / steps / pulse.
       if (this.ctx && this.music) {
-        smooth(this.music.level.gain, 0, this.ctx.currentTime, 0.21)
-        this.music.source.stop(this.ctx.currentTime + 1.5)
+        const now = this.ctx.currentTime
+        this.music.level.gain.cancelScheduledValues(now)
+        this.music.level.gain.setValueAtTime(0, now)
+        this.music.source.stop(now + 0.05)
         this.music = undefined
       }
     }
-    this.controls.hidden = !this.title
+    // Volume sits in the menu: show on title and pause, hide only while playing.
+    this.controls.hidden = active
     this.playing = active
+    if (!active && this.ctx && !this.title) {
+      for (const voice of this.loops.values()) voice.active = false
+      this.finishFrame()
+    }
     this.volume()
     if (!active && this.ctx && !this.title) {
-      // Fade before suspending so even a mid-action pause is click-free.
       this.suspendTimer = window.setTimeout(() => {
         if (!this.playing) void this.ctx?.suspend()
       }, 80)
@@ -248,6 +270,43 @@ export class Mixer {
   cue(name: Cue, volume: number, rate = 1, position?: Location, pan = 0) {
     if (position && !spatial(this.listener, this.yaw, position).gain) return
     this.start(name, false, volume, rate, position, pan)
+  }
+
+  /** Soft lub-dub for Level 0 stress. Mid-bass so laptop speakers can hear it. */
+  thump(volume: number) {
+    const ctx = this.ctx
+    if (!ctx || !this.playing || !this.input || volume < 0.004) return
+    const now = ctx.currentTime
+    const beat = (delay: number, gain: number, freq: number, body: number) => {
+      const osc = ctx.createOscillator()
+      const click = ctx.createOscillator()
+      const amp = ctx.createGain()
+      const clickAmp = ctx.createGain()
+      const tone = ctx.createBiquadFilter()
+      tone.type = 'lowpass'
+      tone.frequency.setValueAtTime(220, now + delay)
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, now + delay)
+      osc.frequency.exponentialRampToValueAtTime(Math.max(48, freq * 0.55), now + delay + body)
+      // Brief mid click rides on top of the sine so the beat reads on thin speakers.
+      click.type = 'triangle'
+      click.frequency.setValueAtTime(freq * 2.4, now + delay)
+      click.frequency.exponentialRampToValueAtTime(freq * 1.1, now + delay + 0.05)
+      amp.gain.setValueAtTime(0.0001, now + delay)
+      amp.gain.exponentialRampToValueAtTime(gain * volume, now + delay + 0.01)
+      amp.gain.exponentialRampToValueAtTime(0.0001, now + delay + body)
+      clickAmp.gain.setValueAtTime(0.0001, now + delay)
+      clickAmp.gain.exponentialRampToValueAtTime(gain * volume * 0.45, now + delay + 0.006)
+      clickAmp.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.055)
+      osc.connect(tone).connect(amp).connect(this.input!)
+      click.connect(clickAmp).connect(this.input!)
+      osc.start(now + delay)
+      osc.stop(now + delay + body + 0.04)
+      click.start(now + delay)
+      click.stop(now + delay + 0.07)
+    }
+    beat(0, 1, 78, 0.2)
+    beat(0.16, 0.62, 58, 0.24)
   }
 
   // Each audible emitter claims its loop once per frame. Leaving a room,

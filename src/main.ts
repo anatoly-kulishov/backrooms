@@ -16,17 +16,27 @@ import { Motion, dt, eyeOffset } from './motion'
 import type { Mixer } from './audio'
 import { touchControls } from './touch'
 import { Soundscape } from './soundscape'
+import { level0Spawn } from './level0-plan'
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
-const play = menu.querySelector('button')!
+const play = menu.querySelector<HTMLButtonElement>('#play')!
 const status = document.querySelector('#error')!
 const aim = document.querySelector<HTMLElement>('#aim')!
 const debug = document.querySelector('pre')!
 
 export async function main(audio: Mixer) {
+  // Default: Level 0 slice. Classic Smith house/lab: ?classic=1
+  if (!new URLSearchParams(location.search).has('classic')) {
+    const { level0Main } = await import('./level0-main')
+    return level0Main(audio)
+  }
   await RAPIER.init()
-  const worlds = { garage: new Motion(), lab: new Motion({ x: 1.08, y: 0, z: -3.5 }, 'lab') }
+  const worlds = {
+    garage: new Motion(),
+    lab: new Motion({ x: 1.08, y: 0, z: -3.5 }, 'lab'),
+    level0: new Motion(level0Spawn, 'level0'),
+  }
   let room: Room = 'garage'
   let sim = worlds[room]
   const params = new URLSearchParams(location.search)
@@ -46,7 +56,7 @@ export async function main(audio: Mixer) {
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
-  const scenes = { garage: new T.Scene(), lab: new T.Scene() }
+  const scenes = { garage: new T.Scene(), lab: new T.Scene(), level0: new T.Scene() }
   const walk = new KitchenWalk()
   const breeze = await garage(scenes.garage, walk)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')

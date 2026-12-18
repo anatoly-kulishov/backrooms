@@ -17,7 +17,7 @@ try {
     if (m.type() === 'error') errors.push(m.text())
   })
   await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
-  await page.getByRole('button', { name: 'Enter garage' }).click()
+  await page.getByRole('button', { name: 'Enter' }).click()
   const wait = (text) =>
     page.waitForFunction((t) => document.querySelector('pre').textContent.includes(t), text, {
       timeout: 10000,

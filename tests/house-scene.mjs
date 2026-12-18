@@ -39,7 +39,7 @@ window.view = ([x, z, tx, ty, tz, eye = 1.65, portalZ, openShed = false, jerry],
   if (portalZ !== undefined) {
     const gate = placement('garage', new T.Vector3(x, eye, portalZ), new T.Vector3(-1, 0, 0))
     if (!gate) throw new Error('Blocked kitchen portal at ' + portalZ)
-    linked ??= new PortalView(renderer, { garage: scene, lab: new T.Scene() })
+    linked ??= new PortalView(renderer, { garage: scene, lab: new T.Scene(), level0: new T.Scene() })
     linked.render(camera, 'garage', 0, new Pair(gate, exits.garage[0]))
     return
   }

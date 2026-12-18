@@ -44,7 +44,7 @@ try {
   })
   const start = Date.now()
   await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
-  await page.getByRole('button', { name: 'Enter garage' }).click()
+  await page.getByRole('button', { name: 'Enter' }).click()
   await page.waitForFunction(
     () => document.pointerLockElement && document.querySelector('pre').textContent.includes('ground'),
   )

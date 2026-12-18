@@ -24,7 +24,7 @@ try {
   page.setDefaultTimeout(7000)
   const button = page.getByRole('button')
   // The six-second splash and shader warmup can outlast an in-game action.
-  const enter = page.getByRole('button', { name: 'Enter garage' })
+  const enter = page.getByRole('button', { name: 'Enter' })
   const startup = { timeout: 20000 }
   await enter.waitFor(startup)
   // Both worlds and all items preload before the menu opens.

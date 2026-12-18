@@ -1,8 +1,24 @@
 import { Mixer } from './audio'
+import { bindLanguageControls, t } from './i18n'
+import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
+
+bindLanguageControls()
+const playLabel = document.querySelector('[data-play-label]')!
+playLabel.textContent = t('enter')
+document.addEventListener('backrooms:lang', () => {
+  const title = document.querySelector('main h1')
+  const paused = title && (title.textContent === 'PAUSED' || title.textContent === 'ПАУЗА')
+  if (paused) {
+    title.textContent = t('paused')
+    playLabel.textContent = t('resume')
+  } else {
+    playLabel.textContent = t('enter')
+  }
+})
 
 const loading = document.querySelector<HTMLElement>('#loading')!
 const menu = document.querySelector('main')!
-const play = menu.querySelector('button')!
+const play = menu.querySelector<HTMLButtonElement>('#play')!
 const coarse = matchMedia('(pointer: coarse)')
 const setTouch = (enabled: boolean) => document.documentElement.classList.toggle('touch', enabled)
 setTouch(coarse.matches)
@@ -12,22 +28,46 @@ coarse.addEventListener('change', () => {
 // A laptop with a touchscreen can start with either input.
 play.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || coarse.matches))
 
-// Rotate the opening picture in this tab so fast refreshes show all three.
+const splashShot = new URLSearchParams(location.search).has('splashShot')
+const fastBoot = splashShot || new URLSearchParams(location.search).has('being')
+
+// Rotate which frame leads so refreshes cycle room → corridor → dim.
 const pictures = Array.from(loading.querySelectorAll('img'))
 try {
-  const index = Number(sessionStorage.getItem('garage.splash')) || 0
+  const index = Number(sessionStorage.getItem('backrooms.splash')) || 0
   loading.prepend(...pictures.slice(index))
-  sessionStorage.setItem('garage.splash', String((index + 1) % pictures.length))
+  sessionStorage.setItem('backrooms.splash', String((index + 1) % pictures.length))
 } catch {
   // Storage may be disabled. Keep the default order.
 }
 
+function preloadSplashFont() {
+  const reveal = () => document.documentElement.classList.add('fonts-ready')
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'font'
+  link.type = 'font/woff2'
+  link.crossOrigin = 'anonymous'
+  link.href = barlowUrl
+  document.head.append(link)
+  const loaded = document.fonts.load('800 64px "Barlow Condensed"').then(reveal, reveal)
+  // Never leave the mark invisible if Font Loading API stalls.
+  window.setTimeout(reveal, 1200)
+  return loaded
+}
+
+const fontsReady = preloadSplashFont()
+
 async function minimumDisplay() {
   // Count from the first painted illustration, including on cached refreshes.
   // Optional splash art should never prevent the game from starting.
-  await loading.querySelector('img')!.decode().catch(() => {})
+  await Promise.all([
+    loading.querySelector('img')!.decode().catch(() => {}),
+    fontsReady,
+  ])
   await new Promise(requestAnimationFrame)
-  await new Promise(resolve => setTimeout(resolve, 6000))
+  // Capture mode skips the hold so scripts can shoot Level 0 immediately.
+  await new Promise(resolve => setTimeout(resolve, fastBoot ? 200 : 2800))
 }
 
 async function start() {
@@ -42,7 +82,7 @@ async function start() {
 }
 
 start().catch(error => {
-  document.querySelector('#error')!.textContent = 'Could not load the game. Check your connection and WebGL 2 support, then reload.'
+  document.querySelector('#error')!.textContent = t('loadError')
   console.error(error)
 }).finally(() => {
   loading.remove()
