@@ -14,6 +14,7 @@ import { KitchenWalk } from './kitchen-walk'
 import { garage } from './garage'
 import { Motion, dt, eyeOffset } from './motion'
 import type { Mixer } from './audio'
+import { enterImmersive } from './immersive'
 import { touchControls } from './touch'
 import { Soundscape } from './soundscape'
 import { level0Spawn } from './level0-plan'
@@ -75,16 +76,19 @@ export async function main(audio: Mixer) {
   let redraw = true
   function resize() {
     redraw = true
-    camera.aspect = innerWidth / innerHeight
+    const width = window.visualViewport?.width ?? innerWidth
+    const height = window.visualViewport?.height ?? innerHeight
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
     // Limit the cost of the multisampled scene and portal views on high-DPI screens.
     const pixels = document.documentElement.classList.contains('touch') ? 1280 * 720 : 1920 * 1080
-    const budget = Math.sqrt(pixels / (innerWidth * innerHeight))
+    const budget = Math.sqrt(pixels / (width * height))
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, budget))
-    renderer.setSize(innerWidth, innerHeight, false)
+    renderer.setSize(width, height, false)
   }
   resize()
   window.addEventListener('resize', resize)
+  window.visualViewport?.addEventListener('resize', resize)
   const lines = new T.LineSegments(
     new T.BufferGeometry(),
     new T.LineBasicMaterial({ color: 0x50ffab, depthTest: false, transparent: true, opacity: 0.8 }),
@@ -158,6 +162,7 @@ export async function main(audio: Mixer) {
     status.textContent = ''
     audio.unlock()
     if (touchMode) {
+      enterImmersive()
       touch.select(art.equipment.selected)
       touch.show()
       startPlaying()

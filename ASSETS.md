@@ -15,6 +15,10 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 | `public/artwork/level0/backrooms-ceiling-tile-diffuse.png` | amini-allight | CC0 1.0 |
 | `public/artwork/level0/backrooms-ceiling-light-diffuse.png` | same | CC0 1.0 |
 | `public/artwork/level0/mannequiny.glb` | [Mannequiny](https://opengameart.org/content/mannequiny-the-open-3d-mannequin) 0.4.0 (GDQuest / Luciano Muñoz et al.) | CC BY 4.0 |
+| `public/artwork/level0/mirrored_stop.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
+| `public/artwork/level0/service_ladder.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
+| `public/artwork/level0/field_case.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
+| `public/media/chair-shot.mp4` | Rendered in-engine via `npm run shot:chair` | project footage |
 
 Full waiver text for amini pack: `public/artwork/level0/LICENSE-textures.txt`.
 

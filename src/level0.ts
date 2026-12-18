@@ -2,6 +2,7 @@ import * as T from 'three'
 import { CELL, CEILING, WALL, cells, dampSpot } from './level0-plan'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './level0-props'
+import { loadLevel0Models } from './level0-models'
 import { buildLevel0Graffiti } from './level0-graffiti'
 import { buildEntity } from './level0-wing'
 
@@ -146,6 +147,7 @@ export function buildLevel0(scene: T.Scene) {
   const tapeMat = buildNoclipTape(scene)
   buildLevel0Props(scene)
   buildLevel0Graffiti(scene)
+  void loadLevel0Models(scene).catch(err => console.warn('Level 0 prop models unavailable', err))
   const entity = buildEntity(scene, level0Wing)
 
   const litCells = [...cells, ...level0Wing.cells]

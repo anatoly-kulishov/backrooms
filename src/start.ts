@@ -28,8 +28,17 @@ coarse.addEventListener('change', () => {
 // A laptop with a touchscreen can start with either input.
 play.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || coarse.matches))
 
-const splashShot = new URLSearchParams(location.search).has('splashShot')
-const fastBoot = splashShot || new URLSearchParams(location.search).has('being')
+const query = new URLSearchParams(location.search)
+const splashShot = query.has('splashShot')
+const fastBoot = splashShot || query.has('being') || query.has('shot')
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(error => {
+      console.warn('Service worker unavailable', error)
+    })
+  }, { once: true })
+}
 
 // Rotate which frame leads so refreshes cycle room → corridor → dim.
 const pictures = Array.from(loading.querySelectorAll('img'))

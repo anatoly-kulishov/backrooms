@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#12100a" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Backrooms" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>The Backrooms</title>
     <meta name="author" content="Anatoly Kulishov" />
     <meta name="description" content="The Backrooms by Anatoly Kulishov. Level 0 - fluorescent hum, wrong geometry." />
@@ -20,7 +28,7 @@
     <meta name="twitter:description" content="Level 0. Fluorescent hum. Wrong geometry." />
     <meta name="twitter:image" content="/src/og.jpg" />
     <meta name="twitter:image:alt" content="The Backrooms - yellow Level 0 corridor under fluorescent lights." />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -89,7 +97,7 @@
             <path class="mute" d="m16 10 5 5m0-5-5 5"/>
           </svg>
         </button>
-        <button data-action="light" aria-label="Change lighting">
+        <button class="classic-only" data-action="light" aria-label="Change lighting">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
         </button>
       </div>

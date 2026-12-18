@@ -29,9 +29,24 @@
 }
 html.level0 .classic-only { display: none !important; }
 html:not(.level0) .level0-only { display: none !important; }
+html.shot main,
+html.shot #aim,
+html.shot #notice,
+html.shot #touch-controls {
+  display: none !important;
+}
+html,
 body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+}
+html.touch {
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
 }
 canvas,
 main {
@@ -40,6 +55,9 @@ main {
   width: 100%;
   height: 100%;
   display: block;
+}
+canvas {
+  touch-action: none;
 }
 main {
   padding: 5vh 5vw 7vh;
@@ -399,8 +417,8 @@ pre {
 .wordmark {
   position: absolute;
   z-index: 1;
-  left: 4.5vw;
-  bottom: 7vh;
+  left: max(4.5vw, env(safe-area-inset-left));
+  bottom: max(7dvh, env(safe-area-inset-bottom));
   font: 800 clamp(48px, 10vmin, 128px)/0.82 'Barlow Condensed', sans-serif;
   letter-spacing: -0.035em;
   color: #fff6e8;
@@ -442,8 +460,8 @@ html.fonts-ready .wordmark {
 .loading-label {
   position: absolute;
   z-index: 1;
-  bottom: 5vh;
-  right: 3.5vw;
+  bottom: max(5dvh, env(safe-area-inset-bottom));
+  right: max(3.5vw, env(safe-area-inset-right));
   display: flex;
   align-items: center;
   gap: 0.7em;
@@ -486,6 +504,10 @@ html.fonts-ready .wordmark {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+.touch body {
+  position: fixed;
+  inset: 0;
+}
 .touch main {
   padding: max(5dvh, var(--top)) max(5vw, var(--right)) max(7dvh, var(--bottom)) max(5vw, var(--left));
   background: linear-gradient(90deg, #07141cd9, transparent 80%), linear-gradient(transparent 45%, #061015aa);
@@ -498,6 +520,9 @@ html.fonts-ready .wordmark {
 .touch .volume label, .touch #volume {
   min-height: 44px;
   margin-block: -12px;
+}
+.touch #volume {
+  width: clamp(110px, 22vw, 160px);
 }
 .touch aside, .touch kbd {
   display: none;
@@ -517,11 +542,16 @@ html.fonts-ready .wordmark {
 .touch main button {
   padding: 12px 20px;
   gap: 24px;
+  min-height: 48px;
   font-size: 14px;
 }
-@media (max-height: 300px) {
-  .touch .touch-help { margin-bottom: 8px; }
-  .touch h1 { margin-bottom: 5px; }
+@media (max-height: 340px) {
+  .touch .touch-help { margin-bottom: 8px; line-height: 1.35; }
+  .touch .tagline { margin: -8px 0 10px; }
+  .touch h1 { margin-bottom: 5px; font-size: clamp(36px, 14dvh, 54px); }
+}
+@media (max-height: 310px) {
+  .touch .tagline { display: none; }
 }
 @media (max-width: 555px) {
   .touch .build { font-size: 0; gap: 0; }
@@ -539,6 +569,8 @@ html.fonts-ready .wordmark {
     align-items: center;
     justify-content: center;
     text-align: center;
+    padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
     background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), url('/loading/room.webp') 48% 42% / cover;
   }
   #rotate svg {
@@ -561,7 +593,9 @@ html.fonts-ready .wordmark {
   position: fixed;
   inset: 0;
   touch-action: none;
-  --size: clamp(54px, 16dvh, 74px);
+  -webkit-user-select: none;
+  user-select: none;
+  --size: clamp(58px, 16.5dvh, 78px);
 }
 #touch-controls svg {
   width: 22px;
@@ -584,13 +618,14 @@ html.fonts-ready .wordmark {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  font: 600 11px 'IBM Plex Mono', monospace;
+  min-width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  font: 600 12px 'IBM Plex Mono', monospace;
   text-transform: uppercase;
-  padding: 0 8px;
+  padding: 0 10px;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 #touch-controls button[hidden] {
   display: none;
@@ -624,6 +659,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
   background: #e3fff994;
   border: 2px solid #fff;
   border-radius: 50%;
+  will-change: transform;
 }
 #stick svg {
   position: absolute;
@@ -661,9 +697,16 @@ body:has(#sound-toggle:not(:checked)) .waves {
   background: var(--accent);
   color: #07241e;
 }
+html.level0 #touch-controls .abilities {
+  grid-template-columns: var(--size);
+}
 .touch #notice {
-  bottom: calc(var(--bottom) + 5px);
-  max-width: calc(100vw - 4 * var(--size) - 2 * max(var(--left), var(--right)) - 48px);
-  font-size: clamp(11px, 3dvh, 14px);
-  padding: 7px 10px;
+  bottom: calc(var(--bottom) + 6px);
+  max-width: calc(100vw - 4 * var(--size) - 2 * max(var(--left), var(--right)) - 40px);
+  font-size: clamp(12px, 3.2dvh, 15px);
+  padding: 8px 12px;
+  backdrop-filter: blur(6px);
+}
+html.level0 .touch #notice {
+  max-width: calc(100vw - 3 * var(--size) - 2 * max(var(--left), var(--right)) - 40px);
 }

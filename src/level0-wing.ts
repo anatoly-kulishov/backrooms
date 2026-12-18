@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Solid } from './layout'
 import { dressBeing } from './level0-being'
 import { CELL, CEILING, WALL, WALL_H } from './level0-plan'
+import { createLevel0Nav, type NavCell, type NavPoint } from './level0-nav'
 
 /** Deterministic 0..1 from integer seed. */
 function rand(seed: number) {
@@ -16,22 +17,30 @@ function rand(seed: number) {
  */
 export function buildWing(seed = 42) {
   // Cells relative to the main grid. (3,1) attaches to existing (2,1).
+  // Two loops around (5,1): every wing room has at least two exits.
   const cells: [number, number][] = [
     [3, 1],
     [4, 1],
     [5, 1],
     [4, 0],
+    [5, 0],
     [4, 2],
+    [5, 2],
   ]
-  const links = new Set<string>([
-    '2,1-3,1',
-    '3,1-4,1',
-    '4,1-5,1',
-    '4,1-4,0',
-    '4,1-4,2',
-  ])
-  // Occasionally seal one side branch for maze feel.
-  if (rand(seed) > 0.45) links.delete(rand(seed + 3) > 0.5 ? '4,1-4,0' : '4,1-4,2')
+  const linkPairs: [number, number, number, number][] = [
+    [2, 1, 3, 1],
+    [3, 1, 4, 1],
+    [4, 1, 5, 1],
+    [4, 1, 4, 0],
+    [4, 0, 5, 0],
+    [5, 0, 5, 1],
+    [4, 1, 4, 2],
+    [4, 2, 5, 2],
+    [5, 2, 5, 1],
+  ]
+  const links = new Set(linkPairs.map(([ax, az, bx, bz]) =>
+    ax < bx || (ax === bx && az < bz) ? `${ax},${az}-${bx},${bz}` : `${bx},${bz}-${ax},${az}`,
+  ))
 
   const half = CELL / 2
   const open = 1.55 / 2
@@ -106,21 +115,54 @@ export function buildWing(seed = 42) {
     homeZ: CELL,
   }
 
-  return { cells, solids, entity, seed }
+  return { cells, solids, entity, seed, links: linkPairs }
 }
 
 export type Wing = ReturnType<typeof buildWing>
 
 export type EntityCue = 'blink' | 'step' | 'whisper' | 'chase'
+export type EntityState = 'roam' | 'investigate' | 'search' | 'chase'
 
-export const CHASE_SPEED = 1.28
-export const CATCH_RADIUS = 0.92
-const WING_ENTER = 15
-const WING_ESCAPE = 22
-const STARE_HOLD = 1.35
+export const CHASE_SPEED = 4.35
+export const CATCH_RADIUS = 0.95
+const WALK_SPEED = 1.25
+const SEARCH_SPEED = 2.75
+const LUNGE_SPEED = 5.6
+const VISION_RANGE = 15
+const VISION_DOT = 0.35
+const NEAR_SENSE = 1.5
+const STARE_HOLD = 1.5
+const ALERT_DELAY = 0.32
+const LOSE_SIGHT = 1.8
+const WALK_NOISE = 3.8
+const SPRINT_NOISE = 10
+const JUMP_NOISE = 7
+const SEARCH_CELLS = 8
+const SEARCH_TIME = 24
 
-/** Tall dark silhouette. Wanders, then chases if you linger in the wing. */
+export type EntityInput = {
+  player?: {
+    x: number
+    z: number
+    vx?: number
+    vz?: number
+    speed?: number
+    sprint?: boolean
+    jumped?: boolean
+    sealed?: boolean
+  }
+}
+
+function turnToward(current: number, target: number, rate: number, dt: number) {
+  let diff = target - current
+  while (diff > Math.PI) diff -= Math.PI * 2
+  while (diff < -Math.PI) diff += Math.PI * 2
+  return current + diff * (1 - Math.exp(-rate * dt))
+}
+
+/** Tall dark silhouette. Patrols every room, tracks noise, hunts and searches. */
 export function buildEntity(scene: T.Scene, wing: Wing) {
+  const nav = createLevel0Nav(wing.cells, wing.links)
   const mat = new T.MeshStandardMaterial({
     color: '#191812',
     emissive: '#000000',
@@ -177,187 +219,415 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   wallShadow.rotation.y = Math.PI / 2
   scene.add(wallShadow)
 
-  const spots = [
-    { x: 5 * CELL, z: CELL },
-    { x: 4 * CELL, z: 0 },
-    { x: 4 * CELL, z: 2 * CELL },
-    { x: 5 * CELL + 1.2, z: CELL - 1.1 },
-    { x: 4.4 * CELL, z: CELL + 0.8 },
-    { x: 5.2 * CELL, z: CELL - 1.6 },
-  ]
-
-  let cool = 0
-  let spot = 0
-  let target = { ...spots[0] }
-  let nextWander = 4 + Math.random() * 5
-  let nextShadow = 6 + Math.random() * 8
-  let shadowUntil = 0
-  let hiddenUntil = 0
-  let approachCool = 0
-  let chase = false
-  let stareHold = 0
+  let state: EntityState = 'roam'
   let caught = false
+  let yaw = -Math.PI / 2
+  let target: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
+  let wait = 0
+  let stateUntil = 0
+  let lastKnown: NavPoint | undefined
+  let lostSight = 0
+  let windup = 0
+  let lungeTime = 0
+  let lungeCool = 0
+  let spotTime = 0
+  let stareHold = 0
+  let frozeNoted = false
+  let searchPoints: NavPoint[] = []
+  let searchIndex = 0
+  let patrolOrder = shuffledCells()
+  let patrolIndex = 0
+  let stride = 0
+  let whisperCool = 0
+  let nextNoiseAt = 0
+  let nextShadow = 5 + Math.random() * 8
+  let shadowUntil = 0
 
-  function relocate(preferFarFrom?: T.Vector3) {
-    let next = spot
-    for (let i = 0; i < 6; i++) {
-      next = (spot + 1 + Math.floor(Math.random() * (spots.length - 1))) % spots.length
-      if (!preferFarFrom) break
-      const d = Math.hypot(spots[next].x - preferFarFrom.x, spots[next].z - preferFarFrom.z)
-      if (d > 3.5) break
+  function shuffledCells() {
+    const list = nav.cells.slice()
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[list[i], list[j]] = [list[j], list[i]]
     }
-    spot = next
-    target = { ...spots[spot] }
-    body.position.x = target.x
-    body.position.z = target.z
+    return list
+  }
+
+  function cellPoint(cell: NavCell, spread = 1.25): NavPoint {
+    return {
+      x: cell[0] * CELL + (Math.random() - 0.5) * spread * 2,
+      z: cell[1] * CELL + (Math.random() - 0.5) * spread * 2,
+    }
+  }
+
+  /** Approximate noise source inside the player's cell, not a wallhack exact fix. */
+  function noisyPoint(x: number, z: number, error: number): NavPoint {
+    const cell = nav.cellAt(x, z)
+    if (!cell) return { x, z }
+    const cx = cell[0] * CELL
+    const cz = cell[1] * CELL
+    const limit = CELL / 2 - 0.55
+    const nx = Math.min(cx + limit, Math.max(cx - limit, x + (Math.random() - 0.5) * 2 * error))
+    const nz = Math.min(cz + limit, Math.max(cz - limit, z + (Math.random() - 0.5) * 2 * error))
+    return { x: nx, z: nz }
+  }
+
+  function nextPatrolPoint() {
+    if (patrolIndex >= patrolOrder.length) {
+      patrolOrder = shuffledCells()
+      patrolIndex = 0
+    }
+    return cellPoint(patrolOrder[patrolIndex++])
+  }
+
+  function startSearch(from: NavPoint, time: number) {
+    state = 'search'
+    stareHold = 0
+    spotTime = 0
+    frozeNoted = false
+    lastKnown = { x: from.x, z: from.z }
+    const origin = nav.cellAt(from.x, from.z)
+    const scored = nav.cells
+      .filter(([x, z]) => !origin || x !== origin[0] || z !== origin[1])
+      .map(cell => ({
+        cell,
+        score: origin
+          ? Math.abs(cell[0] - origin[0]) + Math.abs(cell[1] - origin[1]) + Math.random() * 2.4
+          : Math.random(),
+      }))
+      .sort((a, b) => a.score - b.score)
+    searchPoints = [
+      { x: from.x, z: from.z },
+      ...scored.slice(0, SEARCH_CELLS).map(({ cell }) => cellPoint(cell, 1.8)),
+    ]
+    searchIndex = 0
+    wait = 0
+    stateUntil = time + SEARCH_TIME
   }
 
   function reset() {
-    chase = false
+    state = 'roam'
     caught = false
-    cool = 0
-    stareHold = 0
-    approachCool = 0
-    hiddenUntil = 0
-    nextWander = 3
-    nextShadow = 5
+    yaw = -Math.PI / 2
+    body.rotation.y = yaw
     body.visible = true
     body.position.set(wing.entity.homeX, 0, wing.entity.homeZ)
-    target = { x: wing.entity.homeX, z: wing.entity.homeZ }
+    patrolOrder = shuffledCells()
+    patrolIndex = 0
+    target = nextPatrolPoint()
+    wait = 0
+    stateUntil = 0
+    lastKnown = undefined
+    lostSight = 0
+    windup = 0
+    lungeTime = 0
+    lungeCool = 0
+    spotTime = 0
+    stareHold = 0
+    frozeNoted = false
+    searchPoints = []
+    searchIndex = 0
+    stride = 0
+    whisperCool = 0
+    nextNoiseAt = 0
+    nextShadow = 5 + Math.random() * 8
+    shadowUntil = 0
     ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0
   }
 
-  function beginChase(time: number) {
-    if (chase) return
-    chase = true
-    body.visible = true
-    hiddenUntil = time
-    cool = 0
-    stareHold = 0
+  function walkToward(goal: NavPoint, speed: number, sealed: boolean, dt: number) {
+    const route = nav.waypoints(body.position, goal, sealed)
+    if (!route) return { moved: 0, dx: 0, dz: 0 }
+    let waypoint = route[route.length - 1] ?? goal
+    for (const point of route) {
+      if (Math.hypot(point.x - body.position.x, point.z - body.position.z) > 0.18) {
+        waypoint = point
+        break
+      }
+    }
+    const dx = waypoint.x - body.position.x
+    const dz = waypoint.z - body.position.z
+    const len = Math.hypot(dx, dz)
+    if (len < 1e-4) return { moved: 0, dx: 0, dz: 0 }
+    const step = Math.min(speed * dt, len)
+    const next = {
+      x: body.position.x + (dx / len) * step,
+      z: body.position.z + (dz / len) * step,
+    }
+    if (!nav.isWalkable(body.position, next, sealed)) return { moved: 0, dx: 0, dz: 0 }
+    body.position.x = next.x
+    body.position.z = next.z
+    return { moved: step, dx, dz }
   }
 
-  function update(eye: T.Vector3, look: T.Vector3, dt: number, time: number) {
+  function update(eye: T.Vector3, look: T.Vector3, dt: number, time: number, input?: EntityInput) {
     let cue: EntityCue | undefined
     if (caught) {
-      return { dist: 0, cue, chasing: true, caught: true }
+      return { dist: 0, cue, chasing: true, caught: true, state }
     }
 
-    cool = Math.max(0, cool - dt)
-    approachCool = Math.max(0, approachCool - dt)
-    nextWander -= dt
+    const player = input?.player
+    const px = player?.x ?? eye.x
+    const pz = player?.z ?? eye.z
+    const sealed = player?.sealed ?? false
+    const vx = player?.vx ?? 0
+    const vz = player?.vz ?? 0
+    const speed = player?.speed ?? 0
+    const flat = Math.hypot(body.position.x - px, body.position.z - pz)
+    const toPlayerX = (px - body.position.x) / Math.max(0.001, flat)
+    const toPlayerZ = (pz - body.position.z) / Math.max(0.001, flat)
+    const facingX = Math.sin(yaw)
+    const facingZ = Math.cos(yaw)
+    const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
+    const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
+    const sees = los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
+
+    const toBeing = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
+    if (toBeing.lengthSq() > 1e-6) toBeing.normalize()
+    const lookDot = look.dot(toBeing)
+    const watched = los && flat < 12 && lookDot > 0.88 && facingPlayer > -0.15
+    const peripheral = los && flat < 10 && lookDot > 0.15 && lookDot < 0.55
+
+    const noiseRadius = player?.jumped
+      ? JUMP_NOISE
+      : speed > 0.45 || (player?.sprint && speed > 0.1)
+        ? player?.sprint || speed > 6
+          ? SPRINT_NOISE
+          : WALK_NOISE
+        : 0
+    const heard = noiseRadius > 0 && flat <= noiseRadius
+
+    whisperCool = Math.max(0, whisperCool - dt)
     nextShadow -= dt
-
-    body.position.y = Math.sin(time * (chase ? 2.4 : 1.15)) * (chase ? 0.028 : 0.018)
-    if (!useGlb) {
-      leftArm.rotation.z = 0.18 + Math.sin(time * 0.7) * 0.04
-      rightArm.rotation.z = -0.18 - Math.sin(time * 0.7 + 0.4) * 0.04
+    if (peripheral && whisperCool <= 0) {
+      cue = 'whisper'
+      whisperCool = 3.5
     }
 
-    const flat = Math.hypot(body.position.x - eye.x, body.position.z - eye.z)
-    const to = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
-    const dist = to.length()
-    to.multiplyScalar(1 / Math.max(0.001, dist))
-    const facing = look.dot(to)
-    const staring = facing > 0.82
-    const peripheral = facing > 0.15 && facing < 0.55
-    const wingDist = Math.hypot(eye.x - wing.entity.homeX, eye.z - wing.entity.homeZ)
-    const inWing = wingDist < WING_ENTER || eye.x > 2.6 * CELL
-
-    if (chase) {
-      if (wingDist > WING_ESCAPE && eye.x < 2.2 * CELL) {
-        chase = false
-        cool = 3
-        relocate(eye)
-        cue = 'blink'
+    if (state !== 'chase') {
+      if (watched) {
+        stareHold += dt
+        if (stareHold > 0.18 && !frozeNoted) {
+          cue = cue ?? 'blink'
+          frozeNoted = true
+        }
       } else {
-        const hx = eye.x - body.position.x
-        const hz = eye.z - body.position.z
-        const len = Math.hypot(hx, hz)
-        if (len > 0.001) {
-          const step = Math.min(CHASE_SPEED * dt, len)
-          body.position.x += (hx / len) * step
-          body.position.z += (hz / len) * step
-          if (Math.floor(time * 2.2) !== Math.floor((time - dt) * 2.2)) cue = 'step'
-        }
-        if (flat < CATCH_RADIUS && body.visible) {
-          caught = true
+        stareHold = Math.max(0, stareHold - dt * 1.5)
+        frozeNoted = false
+      }
+      if (sees) {
+        spotTime += dt
+        if (spotTime >= (flat < 3.2 ? 0.14 : ALERT_DELAY) || flat <= NEAR_SENSE || stareHold >= STARE_HOLD) {
+          state = 'chase'
+          lastKnown = { x: px, z: pz }
+          lostSight = 0
+          windup = 0.45
+          lungeTime = 0
+          lungeCool = 0
+          wait = 0
           cue = 'chase'
-          body.rotation.y = Math.atan2(eye.x - body.position.x, eye.z - body.position.z)
-          return { dist: flat, cue, chasing: true, caught: true }
         }
+      } else {
+        spotTime = Math.max(0, spotTime - dt * 1.5)
       }
-    } else {
-      // Slow drift between spots when not locked by a stare blink.
-      const dx = target.x - body.position.x
-      const dz = target.z - body.position.z
-      const toTarget = Math.hypot(dx, dz)
-      if (toTarget > 0.08 && time >= hiddenUntil) {
-        const speed = 0.55 * dt
-        body.position.x += (dx / toTarget) * Math.min(speed, toTarget)
-        body.position.z += (dz / toTarget) * Math.min(speed, toTarget)
-        if (Math.floor(time * 1.4) !== Math.floor((time - dt) * 1.4)) cue = 'step'
-      } else if (nextWander <= 0 && cool <= 0) {
-        relocate()
-        nextWander = 5 + Math.random() * 7
-        cue = 'blink'
-      }
-
-      if (inWing && staring && dist < 11) stareHold += dt
-      else stareHold = Math.max(0, stareHold - dt * 0.6)
-
-      // Early wing: blink away. Longer stare or getting too close starts the chase.
-      if (staring && dist < 9 && dist > 2.2 && cool <= 0 && stareHold < STARE_HOLD) {
-        relocate(eye)
-        cool = 2.8
-        cue = 'blink'
-      }
-
-      if (inWing && ((stareHold >= STARE_HOLD && dist < 11) || (dist < 5.2 && time >= hiddenUntil))) {
-        beginChase(time)
+      if (state !== 'chase' && watched && stareHold >= STARE_HOLD && flat < 9) {
+        state = 'chase'
+        lastKnown = { x: px, z: pz }
+        lostSight = 0
+        windup = 0.45
+        lungeTime = 0
+        lungeCool = 0
+        wait = 0
         cue = 'chase'
       }
-
-      // If ignored nearby, creep a few steps closer, then vanish behind.
-      if (!chase && !staring && dist < 7 && dist > 3.2 && approachCool <= 0 && time >= hiddenUntil) {
-        const pull = 0.9 * dt
-        body.position.x += (eye.x - body.position.x) * pull * 0.08
-        body.position.z += (eye.z - body.position.z) * pull * 0.08
-        if (dist < 4.2) {
-          hiddenUntil = time + 1.6
-          body.visible = false
-          relocate(eye)
-          approachCool = 7
-          cue = 'whisper'
+      if (state !== 'chase' && heard) {
+        if (state !== 'investigate') {
+          state = 'investigate'
+          wait = 0
+          nextNoiseAt = time
         }
-      }
-
-      if (time >= hiddenUntil && !body.visible) {
-        body.visible = true
-        cue = cue ?? 'blink'
-      }
-
-      // Brief wall silhouette when the player is in the wing and not locked on.
-      if (nextShadow <= 0 && dist < 14) {
-        const side = Math.random() > 0.5 ? 1 : -1
-        wallShadow.position.set(
-          4 * CELL + 0.09,
-          1.15 + Math.random() * 0.2,
-          CELL + side * (0.4 + Math.random() * 1.2),
-        )
-        ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0.55
-        shadowUntil = time + 1.1 + Math.random() * 0.8
-        nextShadow = 8 + Math.random() * 10
-        if (peripheral) cue = cue ?? 'whisper'
+        if (time >= nextNoiseAt) {
+          const running = player?.sprint || speed > 6
+          target = noisyPoint(px, pz, running ? 1.1 : 1.8)
+          nextNoiseAt = time + (running ? 0.5 : 0.75)
+        }
+        stateUntil = time + 10
       }
     }
 
+    let desiredYaw = yaw
+    let turnRate = 10
+
+    if (state === 'chase') {
+      if (los) {
+        lostSight = 0
+        lastKnown = { x: px, z: pz }
+      } else {
+        lostSight += dt
+      }
+      if (lostSight > LOSE_SIGHT) {
+        windup = 0
+        lungeTime = 0
+        startSearch(lastKnown ?? { x: px, z: pz }, time)
+        cue = cue ?? 'blink'
+      } else if (windup > 0) {
+        // Short tell before the first step: gives the player a chance to sprint.
+        windup = Math.max(0, windup - dt)
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 22
+      } else {
+        lungeCool = Math.max(0, lungeCool - dt)
+        let goal = lastKnown ?? { x: px, z: pz }
+        if (los) {
+          const lead = 0.22
+          const tx = px + vx * lead
+          const tz = pz + vz * lead
+          const off = Math.hypot(tx - px, tz - pz)
+          const scale = off > 1.2 ? 1.2 / off : 1
+          goal = { x: px + (tx - px) * scale, z: pz + (tz - pz) * scale }
+          if (flat < 5.5 && lungeCool <= 0 && lungeTime <= 0) lungeTime = 0.85
+        }
+        if (lungeTime > 0) {
+          lungeTime -= dt
+          if (lungeTime <= 0) lungeCool = 2.2
+        }
+        const chaseSpeed = lungeTime > 0 ? LUNGE_SPEED : CHASE_SPEED
+        const move = walkToward(goal, chaseSpeed, sealed, dt)
+        if (los) {
+          desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+          turnRate = 18
+        } else if (move.moved > 0) {
+          desiredYaw = Math.atan2(move.dx, move.dz)
+          turnRate = 16
+        }
+        stride += move.moved
+        if (stride >= 0.85) {
+          stride %= 0.85
+          cue = cue ?? 'step'
+        }
+        if (flat < CATCH_RADIUS) {
+          caught = true
+          cue = 'chase'
+          desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+          yaw = desiredYaw
+          body.rotation.y = yaw
+          return { dist: flat, cue, chasing: true, caught: true, state }
+        }
+      }
+    }
+
+    if (state === 'search') {
+      if (time > stateUntil) {
+        state = 'roam'
+        wait = 0
+        target = nextPatrolPoint()
+      } else if (watched && stareHold > 0.18) {
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 12
+      } else if (wait > 0) {
+        wait -= dt
+      } else {
+        const goal = searchPoints[searchIndex]
+        if (!goal || Math.hypot(goal.x - body.position.x, goal.z - body.position.z) < 0.6) {
+          searchIndex++
+          wait = 0.8 + Math.random() * 0.8
+          if (searchIndex >= searchPoints.length) {
+            state = 'roam'
+            wait = 0
+            target = nextPatrolPoint()
+          }
+        } else {
+          const move = walkToward(goal, SEARCH_SPEED, sealed, dt)
+          if (move.moved > 0) {
+            desiredYaw = Math.atan2(move.dx, move.dz)
+            turnRate = 14
+          }
+          stride += move.moved
+          if (stride >= 1.2) {
+            stride %= 1.2
+            cue = cue ?? 'step'
+          }
+        }
+      }
+    }
+
+    if (state === 'investigate') {
+      if (watched && stareHold > 0.18) {
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 12
+      } else if (wait > 0) {
+        wait -= dt
+        if (wait <= 0) startSearch(target, time)
+      } else if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.65) {
+        wait = 0.7
+      } else if (time > stateUntil) {
+        startSearch(target, time)
+      } else {
+        const move = walkToward(target, SEARCH_SPEED, sealed, dt)
+        if (move.moved > 0) {
+          desiredYaw = Math.atan2(move.dx, move.dz)
+          turnRate = 14
+        }
+        stride += move.moved
+        if (stride >= 1.25) {
+          stride %= 1.25
+          cue = cue ?? 'step'
+        }
+      }
+    }
+
+    if (state === 'roam') {
+      if (watched && stareHold > 0.18) {
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 12
+      } else if (wait > 0) {
+        wait -= dt
+        desiredYaw = yaw + Math.sin(time * 0.9) * dt * 0.8
+        turnRate = 2
+      } else if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.5) {
+        wait = 1.2 + Math.random() * 2.4
+        target = nextPatrolPoint()
+      } else {
+        const move = walkToward(target, WALK_SPEED, sealed, dt)
+        if (move.moved > 0) {
+          desiredYaw = Math.atan2(move.dx, move.dz)
+          turnRate = 8
+        }
+        stride += move.moved
+        if (stride >= 1.45) {
+          stride %= 1.45
+          cue = cue ?? 'step'
+        }
+      }
+    }
+
+    yaw = turnToward(yaw, desiredYaw, turnRate, dt)
+    body.rotation.y = yaw
+    const pacing = state === 'chase' ? 3.1 : 1.15
+    body.position.y = Math.sin(time * pacing) * (state === 'chase' ? 0.032 : 0.018)
+    if (!useGlb) {
+      const swing = state === 'chase' ? 0.28 : 0.04
+      leftArm.rotation.z = 0.18 + Math.sin(time * 0.7) * swing
+      rightArm.rotation.z = -0.18 - Math.sin(time * 0.7 + 0.4) * swing
+    }
+
+    // Brief wall silhouette near the wing.
+    if (nextShadow <= 0 && flat < 14) {
+      const side = Math.random() > 0.5 ? 1 : -1
+      wallShadow.position.set(
+        4 * CELL + 0.09,
+        1.15 + Math.random() * 0.2,
+        CELL + side * (0.4 + Math.random() * 1.2),
+      )
+      ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0.55
+      shadowUntil = time + 1.1 + Math.random() * 0.8
+      nextShadow = 8 + Math.random() * 10
+    }
     if (time > shadowUntil) {
       const m = wallShadow.material as T.MeshBasicMaterial
       m.opacity = Math.max(0, m.opacity - dt * 1.2)
     }
 
-    body.rotation.y = Math.atan2(eye.x - body.position.x, eye.z - body.position.z)
-    return { dist: body.visible ? (chase ? flat : dist) : 99, cue, chasing: chase, caught: false }
+    return { dist: flat, cue, chasing: state === 'chase', caught: false, state }
   }
 
   return { body, update, reset }

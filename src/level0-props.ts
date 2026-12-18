@@ -2,6 +2,9 @@ import * as T from 'three'
 import type { Solid } from './layout'
 import { CELL, CEILING, dampSpot, WALL } from './level0-plan'
 
+/** Parlor chair tucked behind the (0,1)-(1,1) doorway, near the north wall. */
+export const parlorChair = { x: 5.35, z: 7.05 }
+
 /**
  * Sparse liminal clutter - Kane cue: one wrong chair, floor debris, outlets.
  * Enough to remember a room; not a furnished office.
@@ -9,8 +12,8 @@ import { CELL, CEILING, dampSpot, WALL } from './level0-plan'
 export function level0PropSolids(): Solid[] {
   const solids: Solid[] = []
   // Misplaced parlor chair (film beat) - seat + back for bump.
-  solids.push([CELL * 1.55, 0.42, CELL * 1.35, 0.52, 0.1, 0.52, 'prop'])
-  solids.push([CELL * 1.55, 0.95, CELL * 1.18, 0.5, 0.95, 0.1, 'prop'])
+  solids.push([parlorChair.x, 0.42, parlorChair.z, 0.52, 0.1, 0.52, 'prop'])
+  solids.push([parlorChair.x, 0.95, parlorChair.z - 0.21, 0.5, 0.95, 0.1, 'prop'])
   // Cardboard box in the far east cell corner.
   solids.push([CELL * 2.35, 0.22, CELL * 0.35, 0.55, 0.44, 0.42, 'prop'])
   // Low crate near the north loop room.
@@ -42,13 +45,13 @@ export function buildLevel0Props(scene: T.Scene) {
   for (const solid of level0PropSolids()) {
     const [x, y, z, w, h, d] = solid
     // Chairs are built as groups below - skip their collider solids here.
-    if (Math.abs(x - CELL * 1.55) < 0.05 || Math.abs(x - CELL * 0.72) < 0.05) continue
+    if (Math.abs(x - parlorChair.x) < 0.05 || Math.abs(x - CELL * 0.72) < 0.05) continue
     const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), h > 0.4 ? plastic : cardboard)
     mesh.position.set(x, y, z)
     scene.add(mesh)
   }
 
-  buildParlorChair(scene, CELL * 1.55, CELL * 1.35, wood, velvet)
+  buildParlorChair(scene, parlorChair.x, parlorChair.z, wood, velvet)
   buildOfficeChair(scene, CELL * 0.72, -CELL * 0.28, plastic, voidMat)
   buildDebris(scene, voidMat, cardboard)
   buildOutlets(scene, outlet, voidMat)

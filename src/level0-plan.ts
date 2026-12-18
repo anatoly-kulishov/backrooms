@@ -20,7 +20,7 @@ export const cells: readonly [number, number][] = [
 ]
 
 /** Openings between adjacent cells: [ax, az, bx, bz]. */
-const links: readonly [number, number, number, number][] = [
+export const level0Links: readonly [number, number, number, number][] = [
   [0, 0, 1, 0],
   [1, 0, 2, 0],
   [0, 0, 0, 1],
@@ -33,7 +33,7 @@ const links: readonly [number, number, number, number][] = [
   [0, 2, 1, 2],
 ]
 
-const DOOR = 1.55
+export const DOOR = 1.55
 
 function cellKey(x: number, z: number) {
   return `${x},${z}`
@@ -44,7 +44,7 @@ function hasCell(x: number, z: number) {
 }
 
 function linked(ax: number, az: number, bx: number, bz: number) {
-  return links.some(
+  return level0Links.some(
     ([x0, z0, x1, z1]) =>
       (x0 === ax && z0 === az && x1 === bx && z1 === bz) ||
       (x0 === bx && z0 === bz && x1 === ax && z1 === az),

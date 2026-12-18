@@ -7,6 +7,7 @@ import { level0Wing } from './layout'
 import { buildLevel0 } from './level0'
 import { Level0Ambience } from './level0-ambience'
 import { t } from './i18n'
+import { enterImmersive } from './immersive'
 import { touchControls } from './touch'
 
 document.documentElement.classList.add('level0')
@@ -78,24 +79,35 @@ export async function level0Main(audio: Mixer) {
     over = false
   const prev = new T.Vector3().copy(sim.position)
   const curr = prev.clone()
+  let playerSpeed = 0
+  let playerVx = 0
+  let playerVz = 0
+  let playerJumped = false
   const portrait = matchMedia('(orientation: portrait)')
 
   function resize() {
     redraw = true
-    camera.aspect = innerWidth / innerHeight
+    const width = window.visualViewport?.width ?? innerWidth
+    const height = window.visualViewport?.height ?? innerHeight
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
     const pixels = document.documentElement.classList.contains('touch') ? 1280 * 720 : 1920 * 1080
-    const budget = Math.sqrt(pixels / (innerWidth * innerHeight))
+    const budget = Math.sqrt(pixels / (width * height))
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, budget))
-    renderer.setSize(innerWidth, innerHeight, false)
+    renderer.setSize(width, height, false)
   }
   resize()
   window.addEventListener('resize', resize)
+  window.visualViewport?.addEventListener('resize', resize)
 
   // Dev: ?splashShot=1 frames, ?being=1 stands in the wing looking at the entity.
   const params = new URLSearchParams(location.search)
   const splashShot = params.has('splashShot')
   const beingShot = params.has('being')
+  const chairShot = params.get('shot') === 'chair'
+  const shotManual = chairShot && params.has('capture')
+  let shotStart = performance.now()
+  let shotCut = false
   const splashPresets = [
     // Empty start cell: corner + carpet + ceiling, doorway off to the side.
     { name: 'room', x: -1.1, z: 0.7, yaw: 0.42, pitch: -0.08 },
@@ -115,7 +127,69 @@ export async function level0Main(audio: Mixer) {
   }
 
   // Title screen: show depth and fluorescents, not the spawn wall corner.
-  if (!splashShot) poseAt(splashPresets[2])
+  if (!splashShot && !chairShot) poseAt(splashPresets[2])
+
+  function applyChairShot(t: number) {
+    const lerp = (a: number, b: number, k: number) => a + (b - a) * k
+    const ease = (k: number) => k * k * (3 - 2 * k)
+    let x = 0.15
+    let z = 5.58
+    let yaw = -Math.PI / 2
+    let pitch = -0.045
+    if (t < 8) {
+      if (t <= 4) {
+        const k = ease(t / 4)
+        x = lerp(0.15, 0.8, k)
+        z = lerp(5.58, 5.45, k)
+        yaw = lerp(-Math.PI / 2 - 0.05, -Math.PI / 2, k)
+      } else {
+        const k = ease(Math.min(1, (t - 4) / 3))
+        x = 0.8
+        z = lerp(5.45, 4.95, k)
+      }
+    } else {
+      // Hard cut: diagonal view into the procedural wing, far panels in frame.
+      x = 19.7
+      z = 4.2
+      const dx = 22.8 - x
+      const dz = 8.0 - z
+      yaw = Math.atan2(-dx, -dz)
+      pitch = -0.06
+    }
+    camera.position.set(x, 1.65, z)
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+  }
+
+  if (chairShot) {
+    document.documentElement.classList.add('shot')
+    entity.body.visible = false
+    menu.hidden = true
+    aim.hidden = true
+    notice.hidden = true
+    document.querySelector<HTMLElement>('#touch-controls')!.hidden = true
+    applyChairShot(0)
+    Object.assign(window, {
+      __shotReady: true,
+      __shotDuration: 12,
+      __shotSeek(t: number, type = 'image/png') {
+        applyChairShot(t)
+        pulse(t)
+        renderer.render(scene, camera)
+        return canvas.toDataURL(type, 0.94)
+      },
+      __shotPlay() {
+        shotStart = performance.now()
+        shotCut = false
+      },
+      __shotView(x: number, z: number, yaw: number, pitch: number) {
+        camera.position.set(x, 1.65, z)
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        pulse(0)
+        renderer.render(scene, camera)
+        return canvas.toDataURL('image/png')
+      },
+    })
+  }
 
   if (beingShot) {
     Object.assign(window, {
@@ -176,6 +250,10 @@ export async function level0Main(audio: Mixer) {
     audio.play(false)
     keys.clear()
     jump = false
+    playerSpeed = 0
+    playerVx = 0
+    playerVz = 0
+    playerJumped = false
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
@@ -206,6 +284,10 @@ export async function level0Main(audio: Mixer) {
   function restartRun() {
     over = false
     sealed = false
+    playerSpeed = 0
+    playerVx = 0
+    playerVz = 0
+    playerJumped = false
     seenLandmark = false
     visitedNorth = false
     away = 0
@@ -255,6 +337,7 @@ export async function level0Main(audio: Mixer) {
     status.textContent = ''
     audio.unlock()
     if (touchMode) {
+      enterImmersive()
       touch.show()
       startPlaying()
       return
@@ -331,12 +414,25 @@ export async function level0Main(audio: Mixer) {
     const elapsed = Math.max(0, now - previousTime)
     previousTime = now
     requestAnimationFrame(frame)
+    if (chairShot) {
+      if (shotManual) return
+      const t = Math.min(12, Math.max(0, (now - shotStart) / 1000))
+      applyChairShot(t)
+      pulse(t)
+      if (t >= 8 && !shotCut) {
+        shotCut = true
+        audio.cue('soft2', 0.2, 0.9)
+      }
+      renderer.render(scene, camera)
+      return
+    }
     // Keep the title view alive (fluorescent pulse) until the first Enter.
     if (!playing && !redraw && started) return
     redraw = false
     const forward = down('KeyW') - down('KeyS') + touch.motion.forward
     const right = down('KeyD') - down('KeyA') + touch.motion.right
     const sprint = touch.motion.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')
+    playerJumped = false
     if (!playing && !started) time += Math.min(0.05, elapsed / 1000)
     if (playing) {
       lag += Math.min(0.1, elapsed / 1000)
@@ -346,6 +442,10 @@ export async function level0Main(audio: Mixer) {
         sim.step({ forward, right, yaw, jump, sprint })
         jump = false
         curr.copy(sim.position)
+        playerVx = (curr.x - prev.x) / dt
+        playerVz = (curr.z - prev.z) / dt
+        playerSpeed = Math.hypot(playerVx, playerVz)
+        if (jumped) playerJumped = true
         ambience.travel(prev, curr, sim.grounded, jumped)
 
         if (Math.hypot(curr.x - dampSpot.x, curr.z - dampSpot.z) < 1.35) seenLandmark = true
@@ -372,6 +472,10 @@ export async function level0Main(audio: Mixer) {
           sim.warp(noclip.exit)
           curr.copy(sim.position)
           prev.copy(curr)
+          playerSpeed = 0
+          playerVx = 0
+          playerVz = 0
+          playerJumped = false
           yaw = noclip.exit.yaw
           pitch = -0.05
           noclipCool = 1.4
@@ -396,7 +500,18 @@ export async function level0Main(audio: Mixer) {
     if (playing) {
       const look = lookDir(pitch, yaw)
       const frameDt = Math.min(0.05, elapsed / 1000)
-      const entityState = entity.update(eye, look, frameDt, time)
+      const entityState = entity.update(eye, look, frameDt, time, {
+        player: {
+          x: curr.x,
+          z: curr.z,
+          vx: playerVx,
+          vz: playerVz,
+          speed: playerSpeed,
+          sprint,
+          jumped: playerJumped,
+          sealed,
+        },
+      })
       const entityDist = entityState.dist
       if (entityState.caught) {
         gameOver()
@@ -413,9 +528,11 @@ export async function level0Main(audio: Mixer) {
       let stress = 0
       if (sealed) stress += 0.4
       if (noclipDist < 6.5) stress += 0.45 * (1 - noclipDist / 6.5)
-      if (wingDist < 16) stress += 0.5 * (1 - wingDist / 16)
-      if (entityState.chasing) stress += 0.72 * (1 - Math.min(1, entityDist / 10))
-      else if (entityDist < 12) stress += 0.42 * (1 - entityDist / 12)
+      if (wingDist < 16) stress += 0.18 * (1 - wingDist / 16)
+      if (entityState.chasing) stress += 0.72 * (1 - Math.min(1, entityDist / 12)) + 0.12
+      else if (entityState.state === 'investigate' || entityState.state === 'search') {
+        stress += 0.3 * (1 - Math.min(1, entityDist / 16))
+      } else if (entityDist < 12) stress += 0.42 * (1 - entityDist / 12)
       if (keys.has('ShiftLeft') || keys.has('ShiftRight')) stress += 0.1
       ambience.pulse(time, Math.min(1, stress))
       if (!debug.hidden) {
@@ -424,7 +541,7 @@ export async function level0Main(audio: Mixer) {
           `POS     ${curr.x.toFixed(2)}  ${curr.y.toFixed(2)}  ${curr.z.toFixed(2)}`,
           `LOOP    ${seenLandmark ? 'stain' : '-'} ${visitedNorth ? 'north' : '-'} ${sealed ? 'sealed' : 'open'}`,
           `CLIP    cool ${noclipCool.toFixed(2)}`,
-          `BEING   ${entityState.chasing ? 'chase' : 'idle'} dist ${entityDist.toFixed(2)}`,
+          `BEING   ${entityState.state} ${entity.body.position.x.toFixed(1)} ${entity.body.position.z.toFixed(1)} dist ${entityDist.toFixed(2)}`,
           `YAW     ${yaw.toFixed(2)}`,
         ].join('\n')
       }

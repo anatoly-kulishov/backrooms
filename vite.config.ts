@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
@@ -28,6 +29,32 @@ export default defineConfig({
           readFileSync(`node_modules/@fontsource/${name}/LICENSE`, 'utf8'),
         )
         this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-FONTS.txt', source: notices.join('\n\n') })
+      },
+    },
+    {
+      name: 'pwa-service-worker',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        const assets = Object.keys(bundle)
+          .filter(name => !/\.(?:map|txt|md)$/.test(name) && name !== 'sw.js')
+          .map(name => '/' + name)
+        const precache = [...new Set([
+          '/',
+          '/manifest.webmanifest',
+          '/icons/icon-192.png',
+          '/icons/icon-512.png',
+          '/icons/apple-touch-icon.png',
+          '/loading/room.webp',
+          '/loading/corridor.webp',
+          '/loading/dim.webp',
+          ...assets,
+        ])]
+        const hash = createHash('sha256').update(precache.join('|')).digest('hex').slice(0, 8)
+        const template = readFileSync('tools/sw.js', 'utf8')
+        const source = template
+          .replace('__VERSION__', `backrooms-${hash}`)
+          .replace('__PRECACHE__', JSON.stringify(precache))
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source })
       },
     },
   ],

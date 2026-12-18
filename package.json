@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -22,7 +22,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "npm run build && node tests/browser.mjs",
     "test:residence": "npm run build && node tests/residence.mjs",
-    "splash": "node scripts/capture-splash.mjs"
+    "splash": "node scripts/capture-splash.mjs",
+    "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
