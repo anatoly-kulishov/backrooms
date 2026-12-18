@@ -1,6 +1,6 @@
 # The Backrooms
 
-By **Anatoly Kulishov**. First-person portal exploration inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
+By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 
 Default start: **Level 0** (yellow modular rooms). Classic house/lab tech demo: open with `?classic=1`.
 
