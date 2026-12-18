@@ -1,7 +1,8 @@
 @font-face {
   font-family: 'Barlow Condensed';
   font-weight: 800;
-  font-display: swap;
+  /* block: no fallback flash; splash wordmark waits for the real metrics. */
+  font-display: block;
   src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2') format('woff2');
 }
 @font-face {
@@ -26,6 +27,8 @@
   font-family: 'IBM Plex Mono', monospace;
   --accent: #8dffcf;
 }
+html.level0 .classic-only { display: none !important; }
+html:not(.level0) .level0-only { display: none !important; }
 body {
   margin: 0;
   overflow: hidden;
@@ -45,6 +48,12 @@ main {
   justify-content: space-between;
   background:
     linear-gradient(0deg, #060f15ef, transparent 55%), linear-gradient(105deg, #07141c88, transparent 55%);
+}
+/* Level 0 title: keep the yellow rooms readable instead of crushing to black. */
+html.level0 main {
+  background:
+    linear-gradient(0deg, #12100ae6 0%, #12100a66 42%, transparent 68%),
+    linear-gradient(115deg, #1a181088, transparent 52%);
 }
 [hidden] {
   display: none;
@@ -66,7 +75,7 @@ aside div {
   text-shadow: 0 2px 6px #000;
 }
 .build span {
-  opacity: 0.6;
+  opacity: 0.92;
 }
 .volume {
   position: absolute;
@@ -85,6 +94,38 @@ main[inert] .volume, .volume[hidden] {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.lang {
+  display: flex;
+  gap: 2px;
+  margin-right: 10px;
+  border: 1px solid #d5efea55;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #0e1618aa;
+}
+.lang button {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 5px 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.lang button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #0a2521;
+}
+.lang button:hover,
+.lang button:focus-visible {
+  color: var(--accent);
+}
+.lang button[aria-pressed='true']:hover,
+.lang button[aria-pressed='true']:focus-visible {
+  color: #0a2521;
 }
 .volume label {
   cursor: pointer;
@@ -113,6 +154,8 @@ main[inert] .volume, .volume[hidden] {
     left: 5vw;
     right: auto;
     font-size: 11px;
+    flex-wrap: wrap;
+    max-width: 70vw;
   }
 }
 i {
@@ -137,6 +180,14 @@ h1 {
     sans-serif;
   letter-spacing: -0.03em;
   margin: 0 0 28px;
+}
+.tagline {
+  margin: -18px 0 22px;
+  max-width: 36ch;
+  color: #e8d9a8;
+  font: 600 clamp(13px, 1.5vw, 16px)/1.45 'IBM Plex Mono', monospace;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 8px #000c;
 }
 .actions {
   flex-wrap: wrap;
@@ -298,7 +349,7 @@ pre {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #130f20;
+  background: #1a1810;
   user-select: none;
   cursor: progress;
 }
@@ -307,26 +358,29 @@ pre {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 10%;
-  transform-origin: 50% 12%;
-  animation: drift 12s ease-in-out infinite alternate;
+  object-position: 48% 42%;
+  transform-origin: 50% 40%;
+  animation: drift 14s ease-in-out infinite alternate;
 }
-#loading .marina {
-  object-position: 62% 10%;
+#loading .corridor {
+  object-position: 55% 40%;
+}
+#loading .dim {
+  object-position: 50% 45%;
 }
 #loading img:nth-child(2) {
   opacity: 0;
-  animation: drift 12s ease-in-out infinite alternate-reverse, second-slide 12s linear infinite;
+  animation: drift 14s ease-in-out infinite alternate-reverse, second-slide 14s linear infinite;
 }
 #loading img:nth-child(3) {
   opacity: 0;
-  animation: drift 12s ease-in-out infinite alternate, third-slide 12s linear infinite;
+  animation: drift 14s ease-in-out infinite alternate, third-slide 14s linear infinite;
 }
 @keyframes drift {
-  from { transform: scale(1.015) translateX(-0.6%); }
-  to { transform: scale(1.1) translateX(1.6%); }
+  from { transform: scale(1.02) translateX(-0.4%); }
+  to { transform: scale(1.08) translateX(0.9%); }
 }
-/* Crossfade over an opaque image, even while the main thread builds the worlds. */
+/* Crossfade over an opaque base frame while the world loads. */
 @keyframes second-slide {
   0%, 27%, 68%, 100% { opacity: 0; }
   33%, 67% { opacity: 1; }
@@ -340,7 +394,7 @@ pre {
   position: absolute;
   z-index: 1;
   inset: 0;
-  background: linear-gradient(transparent 62%, #11091d80);
+  background: linear-gradient(transparent 58%, #12100ad9 92%);
 }
 .wordmark {
   position: absolute;
@@ -349,18 +403,29 @@ pre {
   bottom: 7vh;
   font: 800 clamp(48px, 10vmin, 128px)/0.82 'Barlow Condensed', sans-serif;
   letter-spacing: -0.035em;
-  color: #fff9e6;
-  transform: skew(-10deg) rotate(-4deg);
-  -webkit-text-stroke: 0.09em #130e21;
+  color: #fff6e8;
+  transform: skew(-8deg) rotate(-3deg);
+  -webkit-text-stroke: 0.09em #1a160e;
   paint-order: stroke fill;
-  filter: drop-shadow(0 0.045em #130e21) drop-shadow(0 0.035em #63f4bc);
+  filter: drop-shadow(0 0.045em #1a160e) drop-shadow(0 0.03em #c4a85a);
+  /* Stay invisible until Barlow is loaded so metrics never swap mid-frame. */
+  opacity: 0;
+}
+html.fonts-ready .wordmark {
+  opacity: 1;
+  transition: opacity 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.fonts-ready .wordmark {
+    transition: none;
+  }
 }
 .wordmark span {
   display: flex;
   align-items: center;
   font-size: 0.48em;
   letter-spacing: 0.01em;
-  color: var(--accent);
+  color: #e8d090;
   margin: 0 0 0.06em 0.06em;
   gap: 0.14em;
   -webkit-text-stroke-width: 0.17em;
@@ -371,8 +436,8 @@ pre {
   margin-right: 0.09em;
   height: 0.12em;
   border-block: 0.1em solid;
-  background: #130e21;
-  box-shadow: 0 0 0 0.08em #130e21;
+  background: #1a160e;
+  box-shadow: 0 0 0 0.08em #1a160e;
 }
 .loading-label {
   position: absolute;
@@ -397,8 +462,9 @@ pre {
   to { transform: rotate(360deg); }
 }
 @media (max-aspect-ratio: 3/4) {
-  #loading .sunset { object-position: 61% 10%; }
-  #loading .motel { object-position: 28% 10%; }
+  #loading .room { object-position: 52% 38%; }
+  #loading .corridor { object-position: 58% 36%; }
+  #loading .dim { object-position: 48% 40%; }
 }
 @media (prefers-reduced-motion: reduce) {
   #loading img, #loading img:nth-child(2), #loading img:nth-child(3), #loading .loading-label svg {
@@ -473,7 +539,7 @@ pre {
     align-items: center;
     justify-content: center;
     text-align: center;
-    background: linear-gradient(#10112266, #0b1421e8 52%, #08141af2), url('/loading/sunset.webp') 61% 10% / cover;
+    background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), url('/loading/room.webp') 48% 42% / cover;
   }
   #rotate svg {
     width: clamp(72px, 22vw, 112px);

@@ -123,6 +123,18 @@ export class Motion {
     this.world.getCollider(this.colliders.get(solid)!).setEnabled(enabled)
   }
 
+  /** Snap the capsule to feet coordinates. Clears horizontal momentum. */
+  warp(feet: { x: number; y: number; z: number }) {
+    const next = { x: feet.x, y: feet.y + 0.915, z: feet.z }
+    this.vx = 0
+    this.vz = 0
+    this.vy = 0
+    this.grounded = true
+    this.body.setTranslation(next, true)
+    this.body.setNextKinematicTranslation(next)
+    this.world.step()
+  }
+
   // The receiving controller takes over the same airborne trajectory.
   transfer(view: Passage, target: Motion) {
     const arrival = view.map(this.position)

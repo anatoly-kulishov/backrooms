@@ -1,0 +1,128 @@
+export type Lang = 'en' | 'ru'
+
+const copy = {
+  en: {
+    build: 'LEVEL 0 / THE BACKROOMS',
+    sound: 'Sound',
+    soundVolume: 'Sound volume',
+    tagline: 'Level 0. Fluorescent hum. Wrong geometry.',
+    touchHelp: 'Drag the stick to move. Push it to the edge to sprint. Swipe to look around.',
+    enter: 'Enter',
+    resume: 'Resume',
+    paused: 'PAUSED',
+    move: 'Move',
+    look: 'Look',
+    sprint: 'Sprint',
+    jump: 'Jump',
+    pause: 'Pause',
+    hint: 'Walk into the taped door outline to clip. Something waits past it.',
+    loading: 'Loading',
+    rotateTitle: 'Rotate your device',
+    rotateBody: 'Turn your screen sideways to play\nThe Backrooms in landscape mode.',
+    loadError: 'Could not load the game. Check your connection and WebGL 2 support, then reload.',
+    lockError: 'Mouse capture failed. Click again or open in a desktop browser.',
+    intro: 'The humming never stops. Blue tape marks a door that is not there.',
+    loopSeal: 'That passage was never there.',
+    noclip: 'You clip through the wall.',
+    found: 'YOU WERE FOUND',
+    tryAgain: 'Try again',
+    lang: 'Language',
+    langEn: 'EN',
+    langRu: 'RU',
+  },
+  ru: {
+    build: 'УРОВЕНЬ 0 / THE BACKROOMS',
+    sound: 'Звук',
+    soundVolume: 'Громкость',
+    tagline: 'Уровень 0. Гудение ламп. Неверная геометрия.',
+    touchHelp: 'Тяните стик, чтобы идти. К краю - бег. Свайп - осмотр.',
+    enter: 'Войти',
+    resume: 'Продолжить',
+    paused: 'ПАУЗА',
+    move: 'Ход',
+    look: 'Взгляд',
+    sprint: 'Бег',
+    jump: 'Прыжок',
+    pause: 'Пауза',
+    hint: 'Войдите в контур двери из скотча, чтобы клипнуться. За ней кто-то ждёт.',
+    loading: 'Загрузка',
+    rotateTitle: 'Поверните устройство',
+    rotateBody: 'Переверните экран в альбомную ориентацию,\nчтобы играть в The Backrooms.',
+    loadError: 'Не удалось загрузить игру. Проверьте сеть и поддержку WebGL 2, затем обновите страницу.',
+    lockError: 'Не удалось захватить мышь. Кликните снова или откройте в браузере на компьютере.',
+    intro: 'Гул не смолкает. Синий скотч отмечает дверь, которой нет.',
+    loopSeal: 'Этого прохода никогда не было.',
+    noclip: 'Вы проходите сквозь стену.',
+    found: 'ВАС НАШЛИ',
+    tryAgain: 'Ещё раз',
+    lang: 'Язык',
+    langEn: 'EN',
+    langRu: 'RU',
+  },
+} as const
+
+export type CopyKey = keyof typeof copy.en
+
+const STORAGE = 'backrooms.lang'
+
+let lang: Lang = readLang()
+
+function readLang(): Lang {
+  try {
+    const saved = localStorage.getItem(STORAGE)
+    if (saved === 'en' || saved === 'ru') return saved
+  } catch {
+    /* private browsing */
+  }
+  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'
+}
+
+export function getLang() {
+  return lang
+}
+
+export function t(key: CopyKey) {
+  return copy[lang][key]
+}
+
+export function setLang(next: Lang) {
+  if (next === lang) return
+  lang = next
+  try {
+    localStorage.setItem(STORAGE, next)
+  } catch {
+    /* optional */
+  }
+  applyDom()
+  document.documentElement.lang = next
+  document.dispatchEvent(new CustomEvent('backrooms:lang', { detail: next }))
+}
+
+/** Fill every [data-i18n] / [data-i18n-aria] node from the active table. */
+export function applyDom() {
+  document.documentElement.lang = lang
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) {
+    const key = el.dataset.i18n as CopyKey | undefined
+    if (!key || !(key in copy.en)) continue
+    const text = t(key)
+    if (el.dataset.i18nHtml === 'br') el.innerHTML = text.replace(/\n/g, '<br/>')
+    else el.textContent = text
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-aria]')) {
+    const key = el.dataset.i18nAria as CopyKey | undefined
+    if (key && key in copy.en) el.setAttribute('aria-label', t(key))
+  }
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.lang === lang ? 'true' : 'false')
+  }
+}
+
+export function bindLanguageControls() {
+  applyDom()
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.lang
+      if (next === 'en' || next === 'ru') setLang(next)
+    })
+  }
+}

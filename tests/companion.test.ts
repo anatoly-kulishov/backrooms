@@ -11,7 +11,11 @@ import { level } from '../src/upstairs-plan'
 await RAPIER.init()
 
 function game() {
-  const worlds = { garage: new Motion(), lab: new Motion({ x: 0, y: 0, z: 4 }, 'lab') }
+  const worlds = {
+    garage: new Motion(),
+    lab: new Motion({ x: 0, y: 0, z: 4 }, 'lab'),
+    level0: new Motion({ x: 0, y: 0, z: 0 }, 'level0'),
+  }
   const actor = new Companion(worlds)
   let room: Room = 'garage'
   const feet = () => {

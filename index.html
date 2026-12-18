@@ -3,50 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Elsewhere</title>
-    <meta name="description" content="A first-person portal exploration game." />
+    <title>The Backrooms</title>
+    <meta name="author" content="Anatoly Kulishov" />
+    <meta name="description" content="The Backrooms - a first-person portal exploration game by Anatoly Kulishov." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Elsewhere" />
-    <meta property="og:description" content="A first-person portal exploration game." />
-    <meta property="og:url" content="/" />
+    <meta property="og:title" content="The Backrooms" />
+    <meta property="og:description" content="The Backrooms - a first-person portal exploration game by Anatoly Kulishov." />
+    <meta property="og:url" content="https://github.com/anatoly-kulishov/backrooms" />
     <meta property="og:image" content="/src/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The Garage — a glowing green portal pulls loose papers off a workbench covered in lab glassware." />
+    <meta property="og:image:alt" content="The Backrooms - a first-person portal exploration game." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/src/og.jpg" />
-    <meta name="twitter:image:alt" content="The Garage — a glowing green portal pulls loose papers off a workbench covered in lab glassware." />
+    <meta name="twitter:image:alt" content="The Backrooms - a first-person portal exploration game." />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="view" aria-label="The Smith house and surrounding street"></canvas>
+    <canvas id="view" aria-label="The Backrooms Level 0"></canvas>
     <div id="aim" hidden></div>
     <div id="notice" hidden></div>
     <main inert aria-hidden="true">
-      <div class="build"><i></i> EARTH <span>/</span> SMITH RESIDENCE</div>
+      <div class="build"><i></i> <span data-i18n="build">LEVEL 0 / THE BACKROOMS</span></div>
       <div class="volume">
+        <div class="lang" role="group" aria-label="Language" data-i18n-aria="lang">
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
         <label>
-          <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound" checked />
-          <kbd>M</kbd> <span>Sound</span>
+          <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound" data-i18n-aria="sound" checked />
+          <kbd>M</kbd> <span data-i18n="sound">Sound</span>
         </label>
-        <input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound volume" />
+        <input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound volume" data-i18n-aria="soundVolume" />
         <output id="volume-label" for="volume">80%</output>
       </div>
       <div class="panel">
         <section>
-          <h1>THE GARAGE</h1>
-          <p class="touch-help">Drag the stick to move. Push it to the edge to sprint. Swipe to look around.</p>
+          <h1>THE BACKROOMS</h1>
+          <p class="tagline level0-only" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
+          <p class="touch-help" data-i18n="touchHelp">Drag the stick to move. Push it to the edge to sprint. Swipe to look around.</p>
           <div class="actions">
-            <button disabled>
-              <span>Enter garage</span>
+            <button id="play" disabled>
+              <span data-play-label>Enter</span>
               <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4">
                 <path d="M1 11h22M14 2l9 9-9 9" />
               </svg>
             </button>
-            <a href="https://github.com/k9p5/rick-and-morty-game" target="_blank" rel="noopener noreferrer">
-              Source on GitHub
+            <a href="https://github.com/anatoly-kulishov/backrooms" target="_blank" rel="noopener noreferrer">
+              anatoly-kulishov/backrooms
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path d="M2 12 12 2M3 2h9v9" />
               </svg>
@@ -55,25 +61,26 @@
           <div id="error" role="alert"></div>
         </section>
         <aside>
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
-          <div><kbd>Mouse</kbd> Look</div>
-          <div><kbd>Shift</kbd> Sprint</div>
-          <div><kbd>Space</kbd> Jump</div>
-          <div><kbd>Wheel</kbd> Switch item</div>
-          <div><kbd>LMB</kbd> Portal / box button</div>
-          <div><kbd>RMB</kbd> Local link</div>
-          <div><kbd>R</kbd> Clear portals</div>
-          <div><kbd>F + scroll</kbd> Inspect</div>
-          <div><kbd>Esc</kbd> Pause</div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-i18n="move">Move</span></div>
+          <div><kbd>Mouse</kbd> <span data-i18n="look">Look</span></div>
+          <div><kbd>Shift</kbd> <span data-i18n="sprint">Sprint</span></div>
+          <div><kbd>Space</kbd> <span data-i18n="jump">Jump</span></div>
+          <div class="classic-only"><kbd>Wheel</kbd> Switch item</div>
+          <div class="classic-only"><kbd>LMB</kbd> Portal / box button</div>
+          <div class="classic-only"><kbd>RMB</kbd> Local link</div>
+          <div class="classic-only"><kbd>R</kbd> Clear portals</div>
+          <div class="classic-only"><kbd>F + scroll</kbd> Inspect</div>
+          <div><kbd>Esc</kbd> <span data-i18n="pause">Pause</span></div>
+          <div class="level0-only" data-i18n="hint">Walk into the damp wall to clip. Something waits past it.</div>
         </aside>
       </div>
     </main>
     <div id="touch-controls" hidden>
       <div class="tools">
-        <button data-action="pause" aria-label="Pause">
+        <button data-action="pause" aria-label="Pause" data-i18n-aria="pause">
           <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg>
         </button>
-        <button data-action="sound" aria-label="Sound">
+        <button data-action="sound" aria-label="Sound" data-i18n-aria="sound">
           <svg viewBox="0 0 24 24">
             <path d="M3 9h4l5-4v14l-5-4H3Z"/>
             <path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>
@@ -85,33 +92,33 @@
         </button>
       </div>
       <div class="items">
-        <button data-action="clear">Clear</button>
-        <button data-action="inspect" aria-pressed="false">Inspect</button>
-        <button data-action="item" aria-label="Switch item">
+        <button class="classic-only" data-action="clear">Clear</button>
+        <button class="classic-only" data-action="inspect" aria-pressed="false">Inspect</button>
+        <button class="classic-only" data-action="item" aria-label="Switch item">
           <svg viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>Item
         </button>
       </div>
-      <div id="stick" aria-label="Move">
+      <div id="stick" aria-label="Move" data-i18n-aria="move">
         <svg viewBox="0 0 24 24"><path d="m6 12 6-5 6 5m-12 5 6-5 6 5"/></svg>
         <div></div>
       </div>
       <div class="abilities">
-        <button data-action="link">Link</button>
-        <button data-action="primary">Portal</button>
-        <button data-action="use">Use</button>
+        <button class="classic-only" data-action="link">Link</button>
+        <button class="classic-only" data-action="primary">Portal</button>
+        <button class="classic-only" data-action="use">Use</button>
         <button data-action="jump">
-          <svg viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg>Jump
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg><span data-i18n="jump">Jump</span>
         </button>
       </div>
     </div>
     <pre hidden></pre>
     <div id="loading" role="status">
-      <img class="sunset" src="/loading/sunset.webp" alt="" />
-      <img class="marina" src="/loading/marina.webp" alt="" />
-      <img class="motel" src="/loading/motel.webp" alt="" />
-      <div class="wordmark" aria-hidden="true"><span>THE</span>GARAGE</div>
+      <img class="room" src="/loading/room.webp" alt="" fetchpriority="high" />
+      <img class="corridor" src="/loading/corridor.webp" alt="" />
+      <img class="dim" src="/loading/dim.webp" alt="" />
+      <div class="wordmark" aria-hidden="true"><span>THE</span>BACKROOMS</div>
       <div class="loading-label">
-        Loading
+        <span data-i18n="loading">Loading</span>
         <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
           <path d="M37 20A17 17 0 0 1 4 26C11 40 33 36 33 20a13 13 0 0 0-22-9C19 0 37 6 37 20Z"/>
           <path d="M3 20A17 17 0 0 1 26 4C13 1 1 18 12 27c6 5 16 2 17-6-1 16-26 15-26-1Z"/>
@@ -128,8 +135,8 @@
         </g>
         <path d="M8 54a40 40 0 0 0 34 34L32 78m10 10-13 3M88 42A40 40 0 0 0 54 8l10 10M54 8l13-3"/>
       </svg>
-      <h2>Rotate your device</h2>
-      <p>Turn your screen sideways to play<br/>The Garage in landscape mode.</p>
+      <h2 data-i18n="rotateTitle">Rotate your device</h2>
+      <p data-i18n="rotateBody" data-i18n-html="br">Turn your screen sideways to play<br/>The Backrooms in landscape mode.</p>
     </div>
     <script type="module" src="/src/start.ts"></script>
   </body>

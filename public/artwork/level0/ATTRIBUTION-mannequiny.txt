@@ -1,0 +1,6 @@
+Mannequiny - The Open 3D Mannequin (v0.4.0)
+Authors: GDQuest, Luciano Muñoz, and contributors
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Source: https://opengameart.org/content/mannequiny-the-open-3d-mannequin
+
+Used in The Backrooms as a posed, recolored Being mesh with extra growths (no bundled animations).

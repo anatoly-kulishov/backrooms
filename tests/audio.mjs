@@ -63,7 +63,7 @@ try {
     assert.ok(await page.locator('#loading').isVisible())
   }
   await page.screenshot({ path: 'test-results/audio-loading.png' })
-  await page.getByRole('button', { name: 'Enter garage' }).waitFor()
+  await page.getByRole('button', { name: 'Enter' }).waitFor()
   assert.ok(await volume.isVisible())
   const sound = page.locator('.volume label')
   if (requireGesture) {
@@ -91,7 +91,7 @@ try {
   await page.screenshot({ path: 'test-results/audio-menu.png' })
   await writeFile('test-results/title-audio.webm', Buffer.from(await page.evaluate(() => window.endTake()), 'base64'))
   await page.evaluate(() => window.startTake())
-  await page.getByRole('button', { name: 'Enter garage' }).click()
+  await page.getByRole('button', { name: 'Enter' }).click()
   page.setDefaultTimeout(10000)
   const wait = text => page.waitForFunction(t => document.querySelector('pre').textContent.includes(t), text)
   await wait('active / ground')

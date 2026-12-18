@@ -16,18 +16,14 @@ export default defineConfig({
       },
     },
     {
-      name: 'game-and-font-licenses',
+      name: 'font-licenses',
       apply: 'build',
       generateBundle() {
         // Vite's dependency report covers bundled JS but skips CSS-only fonts.
-        const notices = [
-          'The Garage — original source code only. Artwork, models and third-party rights are excluded.',
-          readFileSync('LICENSE', 'utf8'),
-          ...['barlow-condensed', 'ibm-plex-mono'].map(name =>
-            readFileSync(`node_modules/@fontsource/${name}/LICENSE`, 'utf8'),
-          ),
-        ]
-        this.emitFile({ type: 'asset', fileName: 'LICENSE.txt', source: notices.join('\n\n') })
+        const notices = ['barlow-condensed', 'ibm-plex-mono'].map(name =>
+          readFileSync(`node_modules/@fontsource/${name}/LICENSE`, 'utf8'),
+        )
+        this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-FONTS.txt', source: notices.join('\n\n') })
       },
     },
   ],

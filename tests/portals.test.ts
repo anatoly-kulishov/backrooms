@@ -232,7 +232,7 @@ test('objects behind thin walls cannot block entry or the return trip', () => {
 
 // Use the real controllers, including the first step on the receiving side.
 for (const mode of ['walk', 'sprint', 'jump', 'diagonal'])
-  for (const start of ['garage', 'lab'] as Room[]) {
+  for (const start of ['garage', 'lab'] as const) {
     test(mode + ' through both ends from ' + start + ' with one transfer per crossing', () => {
       const pair = { garage: wall, lab }
       const origin = pair[start]
@@ -244,8 +244,9 @@ for (const mode of ['walk', 'sprint', 'jump', 'diagonal'])
       const worlds = {
         garage: new Motion(start === 'garage' ? spawn : undefined),
         lab: new Motion(start === 'lab' ? spawn : undefined, 'lab'),
+        level0: new Motion({ x: 0, y: 0, z: 0 }, 'level0'),
       }
-      let room = start,
+      let room: 'garage' | 'lab' = start,
         yaw = origin.yaw - (diagonal ? 0.26 : 0),
         trips = 0
       for (let i = 0; i < 4; i++) worlds[room].step(input)
@@ -266,7 +267,7 @@ for (const mode of ['walk', 'sprint', 'jump', 'diagonal'])
           )
           if (view.crosses(prev, sim.position)) {
             trips++
-            room = other(room)
+            room = other(room) as 'garage' | 'lab'
             yaw += view.rotation
             const predicted = view.map(sim.position)
             sim.transfer(view, worlds[room])
@@ -509,7 +510,7 @@ test('same-world travel uses both apertures on one physics body and preserves th
 })
 
 test('two visible local ends sample separate views, world portals skip both camera passes', () => {
-  const scenes = { garage: new Scene(), lab: new Scene() }
+  const scenes = { garage: new Scene(), lab: new Scene(), level0: new Scene() }
   const camera = new PerspectiveCamera(67, 1.6, 0.04, 80)
   camera.position.copy(eye)
   camera.rotation.y = -1.25

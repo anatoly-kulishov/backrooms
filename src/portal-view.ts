@@ -138,6 +138,7 @@ export class PortalView {
   private lights = {
     garage: [new T.PointLight(), new T.PointLight()],
     lab: [new T.PointLight(), new T.PointLight()],
+    level0: [new T.PointLight(), new T.PointLight()],
   }
   private clip = new T.Plane()
   private projection = new T.Matrix4()
@@ -152,7 +153,7 @@ export class PortalView {
       surface.mesh.renderOrder = 5
       this.effects[i].mesh.renderOrder = 6
     }
-    for (const room of ['garage', 'lab'] as const) {
+    for (const room of ['garage', 'lab', 'level0'] as const) {
       for (const light of this.lights[room]) {
         light.distance = 3.8
         light.intensity = 0

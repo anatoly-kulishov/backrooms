@@ -19,7 +19,7 @@ try {
     if (m.type() === 'error' || m.text().startsWith('Route')) console.log(m.text())
   })
   await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
-  const play = page.getByRole('button', { name: 'Enter garage' })
+  const play = page.getByRole('button', { name: 'Enter' })
   await play.waitFor()
   const capture = await page.context().newCDPSession(page)
   const frames = []

@@ -13,7 +13,7 @@ try {
     if (message.type() === 'error') errors.push(message.text())
   })
   const loading = page.locator('#loading')
-  const enter = page.getByRole('button', { name: 'Enter garage' })
+  const enter = page.getByRole('button', { name: 'Enter' })
 
   // Observe the actual first frames, including the opening gesture. Avoid
   // hard-coded frame budgets that depend on the machine running this test.

@@ -20,6 +20,7 @@ const obstacles: Record<Room, Solid[]> = {
     [26.19, 1.56, -13.063, 0.18, 0.57, 0.42, 'meter'],
     [8.52, 1, -15.84, 1.7, 2, 0.4, 'climbing flowers'],
   ],
+  level0: layouts.level0,
 }
 type Shot = { doors: Door[]; hidden?: ReadonlySet<Solid> }
 
@@ -133,6 +134,7 @@ export const exits: Record<Room, Gate[]> = {
     exit('lab', 'D1', 15, -1.1),
     exit('lab', 'D2', 15, -18),
   ],
+  level0: [],
 }
 
 // Find the nearest clear center on the face. The adjustment is smaller
@@ -187,7 +189,11 @@ export function clear(g: Gate, walk = 2) {
 
 const bounds = (s: Solid) =>
   new Box3().setFromCenterAndSize(new Vector3(s[0], s[1], s[2]), new Vector3(s[3], s[4], s[5]))
-const boxes = { garage: layouts.garage.map(bounds), lab: layouts.lab.map(bounds) }
+const boxes: Record<Room, Box3[]> = {
+  garage: layouts.garage.map(bounds),
+  lab: layouts.lab.map(bounds),
+  level0: layouts.level0.map(bounds),
+}
 
 export function placement(
   room: Room,

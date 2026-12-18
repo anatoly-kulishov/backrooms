@@ -1,16 +1,25 @@
 {
-  "name": "elsewhere",
-  "version": "0.0.1",
-  "license": "MIT",
+  "name": "backrooms",
+  "version": "0.1.0",
+  "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
+  "homepage": "https://github.com/anatoly-kulishov/backrooms",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anatoly-kulishov/backrooms.git"
+  },
+  "bugs": {
+    "url": "https://github.com/anatoly-kulishov/backrooms/issues"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "npm run build && node tests/browser.mjs",
-    "test:residence": "npm run build && node tests/residence.mjs"
+    "test:residence": "npm run build && node tests/residence.mjs",
+    "splash": "node scripts/capture-splash.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

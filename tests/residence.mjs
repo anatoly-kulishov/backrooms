@@ -22,7 +22,7 @@ try {
   await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
   page.setDefaultTimeout(12000)
   const button = page.getByRole('button')
-  await page.getByRole('button', { name: 'Enter garage' }).waitFor()
+  await page.getByRole('button', { name: 'Enter' }).waitFor()
   await page.evaluate(() => document.fonts.ready)
   await mkdir('test-results', { recursive: true })
   await button.click()

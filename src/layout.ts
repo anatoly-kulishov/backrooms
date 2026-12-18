@@ -2,6 +2,18 @@ import { labSolids } from './underground-plan'
 import { upstairsSolids } from './upstairs-plan'
 import { blockFloor, blockBounds } from './block'
 import { front, homeSolids } from './house-plan'
+import { level0Solids, shiftWalls } from './level0-plan'
+import { buildWing } from './level0-wing'
+import { level0PropSolids } from './level0-props'
+
+/** Procedural wing past the noclip exit - fixed seed for a stable private build. */
+export const level0Wing = buildWing(42)
+export const level0Layout = [
+  ...level0Solids(),
+  ...shiftWalls,
+  ...level0Wing.solids,
+  ...level0PropSolids(),
+]
 // Axis-aligned solids in meters. The garage opens toward +Z.
 export type Solid = [
   x: number,
@@ -71,5 +83,5 @@ export const solids: Solid[] = [
   ...blockBounds,
 ]
 
-export type Room = 'garage' | 'lab'
-export const layouts = { garage: solids, lab: labSolids }
+export type Room = 'garage' | 'lab' | 'level0'
+export const layouts = { garage: solids, lab: labSolids, level0: level0Layout }
