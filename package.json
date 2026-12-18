@@ -7,7 +7,7 @@
   "engines": {
     "node": "22.x"
   },
-  "homepage": "https://github.com/anatoly-kulishov/backrooms",
+  "homepage": "https://backrooms-rose.vercel.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/anatoly-kulishov/backrooms.git"
