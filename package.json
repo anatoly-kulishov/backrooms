@@ -4,6 +4,9 @@
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "homepage": "https://github.com/anatoly-kulishov/backrooms",
   "repository": {
     "type": "git",
