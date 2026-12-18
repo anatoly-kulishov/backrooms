@@ -11,8 +11,12 @@ export default defineConfig({
         const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
         if (!host) return html
         // Vite resolves the image placeholders to root-relative paths after this hook.
+        // Only prefix image metas: og:url is already absolute in index.html.
         const origin = new URL(`https://${host}`).origin
-        return html.replace(/(?:property="og:(?:url|image)"|name="twitter:image") content="/g, `$&${origin}`)
+        return html.replace(
+          /(property="og:image"|name="twitter:image") content="(?!https?:\/\/)/g,
+          `$1 content="${origin}`,
+        )
       },
     },
     {
