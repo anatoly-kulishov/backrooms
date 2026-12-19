@@ -3,18 +3,21 @@ import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { Companion } from '../src/classic/house/characters/companion'
-import { morty, solids, type Room } from '../src/shared/layout'
+import type { Room } from '../src/shared/types'
+import { morty, solids } from '../src/classic/house/garage-layout'
 import { dt, Motion } from '../src/shared/motion'
+import { garageWorld, labWorld } from '../src/classic/world'
+import { level0World } from '../src/level0/layout'
 import { exits, Pair } from '../src/classic/house/portals'
-import { level } from '../src/classic/house/rooms/upstairs-plan'
+import { level } from '../src/classic/house/upstairs-plan'
 
 await RAPIER.init()
 
 function game() {
   const worlds = {
-    garage: new Motion(),
-    lab: new Motion({ x: 0, y: 0, z: 4 }, 'lab'),
-    level0: new Motion({ x: 0, y: 0, z: 0 }, 'level0'),
+    garage: new Motion(garageWorld),
+    lab: new Motion(labWorld, { x: 0, y: 0, z: 4 }),
+    level0: new Motion(level0World, { x: 0, y: 0, z: 0 }),
   }
   const actor = new Companion(worlds)
   let room: Room = 'garage'

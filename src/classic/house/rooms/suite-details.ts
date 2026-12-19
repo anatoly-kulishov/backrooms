@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { painting, printTexture } from './gallery'
+import { painting, printTexture } from '../gallery'
 import { leaf } from './lounge'
-import { bench, closets, nightstands, parentsDresser } from './upstairs-plan'
-import { texture, type Workshop } from './workshop'
+import { bench, closets, nightstands, parentsDresser } from '../upstairs-plan'
+import { texture, type Workshop } from '../workshop'
 
 const side = Math.PI / 2, tau = Math.PI * 2
 const gold = '#dfa445', walnut = '#76402e', ivory = '#fff0c8', teal = '#287575'

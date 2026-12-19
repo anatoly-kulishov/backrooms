@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Ray, Vector3 } from 'three'
 import { Motion, dt } from '../src/shared/motion'
-import { residenceDoors } from '../src/classic/house/rooms/doors'
+import { garageWorld } from '../src/classic/world'
+import { residenceDoors } from '../src/classic/house/doors'
 import { placement, Passage, exits } from '../src/classic/house/portals'
 import {
   front,
@@ -23,11 +24,11 @@ import {
   shedDoors,
   shedFront,
   refrigerator,
-} from '../src/classic/house/rooms/house-plan'
+} from '../src/classic/house/house-plan'
 
 await RAPIER.init()
 function walker(x: number, z: number) {
-  const sim = new Motion({ x, y: 0, z })
+  const sim = new Motion(garageWorld, { x, y: 0, z })
   function walk(right: number, forward: number, steps: number) {
     for (let i = 0; i < steps; i++) sim.step({ right, forward, yaw: 0, jump: false, sprint: false })
     return sim.position

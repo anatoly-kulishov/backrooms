@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { kit, type Kit } from '../../lab/lab-kit'
-import { archive, chairYaw, reader } from '../../underground/underground-plan'
+import { kit, type Kit } from '../../lab/kit'
+import { archive, chairYaw, reader } from '../../underground/plan'
 
 const ink = '#152737'
 const ivory = '#fffffc'

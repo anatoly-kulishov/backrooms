@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { morty } from '../src/shared/layout'
+import { morty } from '../src/classic/house/garage-layout'
 import { Motion, type Input } from '../src/shared/motion'
+import { garageWorld } from '../src/classic/world'
 await RAPIER.init()
 
 function start(x: number, z: number, y = 0) {
-  const sim = new Motion({ x, y, z })
+  const sim = new Motion(garageWorld, { x, y, z })
   function run(ticks: number, input: Partial<Input> = {}) {
     for (let i = 0; i < ticks; i++)
       sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false, ...input })

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import type { Room } from '../../shared/layout'
+import type { Room } from '../../shared/types'
 import type { Pair, Passage } from './portals'
 
 // Scale the approach distance and both animation clocks together.

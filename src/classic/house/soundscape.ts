@@ -2,17 +2,18 @@ import type { Mixer } from '../../app/audio'
 import type { loadArt } from './art'
 import type { houseActions } from './rooms/house-actions'
 import type { KitchenWalk } from './rooms/kitchen-walk'
-import type { LabActions } from '../lab/lab-actions'
-import type { Point, Passage } from './portals'
-import { cruiser, mugPosition, type Room } from '../../shared/layout'
-import { cupboard, drawers, front, patio, refrigerator, shed, shedDoors, wing } from './rooms/house-plan'
-import { balcony, deckStart, level } from './rooms/upstairs-plan'
+import type { LabActions } from '../lab/actions'
+import type { Point, Room } from '../../shared/types'
+import type { Passage } from './portals'
+import { cruiser, mugPosition } from './garage-layout'
+import { cupboard, drawers, front, patio, refrigerator, shed, shedDoors, wing } from './house-plan'
+import { balcony, deckStart, level } from './upstairs-plan'
 import { streetLimits } from './exterior/block'
 import { insideDen, television } from './characters/jerry-routine'
 import { display } from './media'
 import {
   analyzer, centrifuge, consolePosition, controlChair, pitcherBed, reader, sampler, specimen, switchboard, tank,
-} from '../underground/underground-plan'
+} from '../underground/plan'
 
 type House = ReturnType<typeof houseActions>
 type Art = Awaited<ReturnType<typeof loadArt>>

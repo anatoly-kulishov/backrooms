@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { painting, printTexture } from './gallery'
-import { studyWindow } from './house-plan'
+import { painting, printTexture } from '../gallery'
+import { studyWindow } from '../house-plan'
 import { leaf } from './lounge'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const oak = '#89472b', gold = '#efac42', brass = '#bd7132', cream = '#fff0bd'
 const side = Math.PI / 2

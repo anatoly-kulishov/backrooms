@@ -72,7 +72,7 @@ async function start() {
   mark('mode-import')
   const game = classic
     ? import('./classic/main').then(({ main }) => main(audio))
-    : import('./level0/level0-main').then(({ level0Main }) => level0Main(audio))
+    : import('./level0/main').then(({ level0Main }) => level0Main(audio))
   await Promise.all([splashPainted(), game, audio.load(), document.fonts.ready])
   mark('menu-ready')
 

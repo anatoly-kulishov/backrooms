@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { printTexture } from './gallery'
-import { texture, type Workshop } from './workshop'
+import { printTexture } from '../gallery'
+import { texture, type Workshop } from '../workshop'
 
 const steel = '#9aa5a6', dark = '#41414b', cream = '#fff0c8'
 const red = '#c94c35', brass = '#ce924d'

@@ -1,4 +1,3 @@
-import type { Equipment } from '../classic/house/equipment'
 
 type Actions = {
   look: (dx: number, dy: number) => void
@@ -136,7 +135,7 @@ export function touchControls(actions: Actions) {
       held.forEach(button => button.classList.remove('held'))
       held.clear()
     },
-    select(item: Equipment['selected']) {
+    select(item: 'portal' | 'xp20' | 'meeseeks') {
       link.hidden = item !== 'portal'
       primary.textContent = item === 'portal' ? 'Portal' : item === 'xp20' ? 'Hold' : 'Press'
     },

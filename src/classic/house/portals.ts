@@ -1,6 +1,7 @@
-import type { Door } from './rooms/doors'
+import type { Door } from './doors'
 import { Box3, Ray, Vector3 } from 'three'
-import { layouts, type Room, type Solid } from '../../shared/layout'
+import type { Point, Room, Solid } from '../../shared/types'
+import { layouts } from '../world'
 
 const wallKinds = new Set([
   'wall', 'partition', 'den wall', 'kitchen wall', 'garden wall', 'upstairs', 'upper portal wall',
@@ -25,7 +26,6 @@ const obstacles: Record<Room, Solid[]> = {
 type Shot = { doors: Door[]; hidden?: ReadonlySet<Solid> }
 
 const up = new Vector3(0, 1, 0)
-export type Point = { x: number; y: number; z: number }
 
 // The portal lives in a wall's local frame. Both rooms use upright,
 // axis-aligned wall boxes, so only the face and the along-wall coordinate vary.

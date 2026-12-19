@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { drawPrint, printTexture } from './gallery'
-import { umbrellaStand } from './house-plan'
+import { drawPrint, printTexture } from '../gallery'
+import { umbrellaStand } from '../house-plan'
 import { foliage } from './lounge'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const brass = '#e3aa42', ivory = '#fff0ca', teal = '#27746e'
 const tau = Math.PI * 2

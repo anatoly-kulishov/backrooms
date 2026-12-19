@@ -1,5 +1,5 @@
-import type { Solid } from '../../../shared/layout'
-import type { Workshop } from '../rooms/workshop'
+import type { Solid } from '../../../shared/types'
+import type { Workshop } from '../workshop'
 
 // The street continues past the playable ends. Only the residence opens
 // onto the near sidewalk. The rear wall and both adjoining lots stay closed.

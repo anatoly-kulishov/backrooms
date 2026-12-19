@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ink, ramp } from '../toon'
-import { texture } from '../rooms/workshop'
+import { texture } from '../workshop'
 
 export type Point = [number, number, number]
 export type Section = [x: number, y: number, z: number, width: number, depth?: number]

@@ -2,22 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Motion, dt } from '../src/shared/motion'
-import { level0Ladder } from '../src/level0/level0-models'
-import { level0PropSolids, parlorChair } from '../src/level0/level0-props'
-import { CELL, coreCell, level0Spawn } from '../src/level0/level0-plan'
+import { level0World } from '../src/level0/layout'
+import { level0Ladder } from '../src/level0/models'
+import { level0PropSolids, parlorChair } from '../src/level0/props'
+import { CELL, coreCell, level0Spawn } from '../src/level0/plan'
 import {
   corridorAxis,
   corridorLow,
   generatedCellKind,
   generatedCellSolids,
   generatedFurniture,
-  generatedLoftLayout,
-} from '../src/level0/level0-procedural'
+} from '../src/level0/procedural'
 
 await RAPIER.init()
 
 function level0() {
-  const sim = new Motion(level0Spawn, 'level0')
+  const sim = new Motion(level0World)
   sim.addLadder(level0Ladder)
   return sim
 }
@@ -130,42 +130,6 @@ test('low crawl corridors block standing and let a crouched player through', () 
   crouched.warp(level0Spawn)
   crouched.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false, crouch: false })
   assert.equal(crouched.crouched, false, 'stands up in a normal room')
-})
-
-test('generated loft ladder climbs and steps onto the raised platform', () => {
-  let loft: NonNullable<ReturnType<typeof generatedLoftLayout>> | undefined
-  let cell: [number, number] | undefined
-  for (let x = -6; x <= 6 && !loft; x++) {
-    for (let z = -6; z <= 6 && !loft; z++) {
-      if (coreCell(x, z)) continue
-      const found = generatedLoftLayout(x, z)
-      if (found) {
-        loft = found
-        cell = [x, z]
-      }
-    }
-  }
-  assert.ok(loft && cell)
-  const sim = level0()
-  for (const solid of generatedCellSolids(cell[0], cell[1])) {
-    if (solid[6] !== 'ceiling') sim.addSolid(solid)
-  }
-  sim.addLadder(loft.ladder)
-  const ladder = loft.ladder
-  sim.warp({ x: ladder.x + ladder.nx * 0.9, y: 0, z: ladder.z + ladder.nz * 0.9 })
-  const yaw = Math.atan2(ladder.nx, ladder.nz)
-  let mounted = false
-  for (let i = 0; i < 400; i++) {
-    sim.step({ forward: 1, right: 0, yaw, sprint: false, jump: false })
-    if (sim.onLadder) mounted = true
-    if (mounted && !sim.onLadder) break
-  }
-  assert.equal(mounted, true)
-  assert.equal(sim.onLadder, false)
-  const spot = ladder.topSpot!
-  assert.ok(Math.abs(sim.position.x - spot.x) < 0.1)
-  assert.ok(Math.abs(sim.position.z - spot.z) < 0.1)
-  assert.ok(sim.position.y > spot.y + 0.8, `loft height ${sim.position.y}`)
 })
 
 test('sprint step and gravity remain stable on flat carpet', () => {

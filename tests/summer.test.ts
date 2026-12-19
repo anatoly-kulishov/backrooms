@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Mesh, MeshBasicMaterial, Scene, Texture, Vector3 } from 'three'
 import { addSummer } from '../src/classic/house/characters/summer-smith'
-import { homeSolids } from '../src/classic/house/rooms/house-plan'
+import { homeSolids } from '../src/classic/house/house-plan'
 
 test('Summer stays within the sofa and swipes without changing the displayed profile', () => {
   const scene = new Scene()

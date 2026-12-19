@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { profileCard } from './summer-phone'
-import { coffeeTable } from '../rooms/house-plan'
+import { coffeeTable } from '../house-plan'
 import { addEyes, black, contactShadow, Part, rings, sweep, type Point, type Section } from './character'
 
 const { sin, cos, PI } = Math

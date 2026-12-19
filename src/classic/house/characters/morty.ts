@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Companion } from './companion'
-import { morty, type Room } from '../../../shared/layout'
+import type { Room } from '../../../shared/types'
+import { morty } from '../garage-layout'
 
 const { clamp, damp, smoothstep } = T.MathUtils
 

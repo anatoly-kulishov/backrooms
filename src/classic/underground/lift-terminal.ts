@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { kit, mount, pipe, type Kit } from '../lab/lab-kit'
-import { bezel, disc, knob, screw } from '../lab/lab-instruments'
+import { kit, mount, pipe, type Kit } from '../lab/kit'
+import { bezel, disc, knob, screw } from '../lab/instruments'
 import { liftScope } from './lift-scope'
 
 const ink = '#121e28', steel = '#8fa7a7', enamel = '#3b626a', light = '#608283'

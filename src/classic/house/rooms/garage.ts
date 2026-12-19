@@ -1,4 +1,4 @@
-import { loadGallery } from './gallery'
+import { loadGallery } from '../gallery'
 import { nextFrame } from '../warmup'
 import { breakfast, movieNight, drapes } from '../domestic'
 import { upstairs } from './upstairs'
@@ -13,9 +13,9 @@ import * as T from 'three'
 import { kitchen } from './kitchen'
 import { street } from '../exterior/street'
 import { daylightSky } from '../exterior/sky'
-import { solids } from '../../../shared/layout'
-import { texture, workshop, type Workshop } from './workshop'
-import { lab, utility } from '../../lab/lab'
+import { solids } from '../garage-layout'
+import { texture, workshop, type Workshop } from '../workshop'
+import { lab, utility } from '../../lab/fixtures'
 
 function concrete(random: () => number) {
   return texture(1280, 1920, (c) => {

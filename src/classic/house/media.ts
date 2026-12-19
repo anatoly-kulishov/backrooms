@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { texture, type Workshop } from './rooms/workshop'
+import { texture, type Workshop } from './workshop'
 
 const graphite = '#41464d',
   seam = '#181923',

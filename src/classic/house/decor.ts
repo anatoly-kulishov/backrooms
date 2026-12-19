@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, CircleGeometry, Vector3 } from 'three'
-import { printTexture } from './rooms/gallery'
-import type { Workshop } from './rooms/workshop'
+import { printTexture } from './gallery'
+import type { Workshop } from './workshop'
 
 const walnut = '#713c30',
   maple = '#a4613d',

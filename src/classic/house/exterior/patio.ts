@@ -1,6 +1,6 @@
 import { flower, spray } from './garden'
-import { lawnChairs } from '../rooms/house-plan'
-import { texture, type Workshop } from '../rooms/workshop'
+import { lawnChairs } from '../house-plan'
+import { texture, type Workshop } from '../workshop'
 
 const wood = '#97512e', cream = '#fff1c8', iron = '#593643'
 

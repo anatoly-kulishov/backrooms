@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { texture } from '../rooms/workshop'
+import { texture } from '../workshop'
 
 // Each 512 × 192 panel has one continuous silhouette. Clip the lavender
 // shadow to the same outline so the lobes don't read as separate spheres.

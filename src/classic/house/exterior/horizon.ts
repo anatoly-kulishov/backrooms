@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { texture } from '../rooms/workshop'
+import { texture } from '../workshop'
 import { horizonX } from './block'
 
 // Three streetscape strips and a distant ridgeline. Paint both sides of

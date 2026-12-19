@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { houseDoor, morty, spawn, type Room } from '../../../shared/layout'
+import type { Room } from '../../../shared/types'
+import { houseDoor, morty, spawn } from '../garage-layout'
 import type { Motion } from '../../../shared/motion'
 import type { Pair, Passage } from '../portals'
 

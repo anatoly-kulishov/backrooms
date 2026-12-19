@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { kit, type Kit } from '../../lab/lab-kit'
-import { archive, chairYaw, reader } from '../../underground/underground-plan'
+import { kit, type Kit } from '../../lab/kit'
+import { archive, chairYaw, reader } from '../../underground/plan'
 import { racks } from './memory-racks'
 import { cart, recliner } from './memory-props'
 

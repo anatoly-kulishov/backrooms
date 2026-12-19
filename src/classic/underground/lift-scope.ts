@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { kit, mount, pipe, type Kit } from '../lab/lab-kit'
-import { disc } from '../lab/lab-instruments'
+import { kit, mount, pipe, type Kit } from '../lab/kit'
+import { disc } from '../lab/instruments'
 
 const mint = '+#88ffd2', jade = '+#41c597', gold = '+#ffb866', cyan = '+#63edff'
 

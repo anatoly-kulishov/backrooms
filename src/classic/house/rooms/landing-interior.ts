@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { kit, type Kit } from '../../lab/lab-kit'
-import { hatch } from '../../underground/underground-plan'
-import { texture } from './workshop'
+import { kit, type Kit } from '../../lab/kit'
+import { hatch } from '../../underground/plan'
+import { texture } from '../workshop'
 
 const half = Math.PI / 2
 const tau = Math.PI * 2

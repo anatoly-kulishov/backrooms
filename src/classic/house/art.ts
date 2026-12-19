@@ -8,7 +8,8 @@ import { fitLeftHand, IdleGestures, poseIdle } from './idle'
 import { Equipment } from './equipment'
 import { reservoir } from './rooms/reservoir'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mugPosition, type Room } from '../../shared/layout'
+import type { Room } from '../../shared/types'
+import { mugPosition } from './garage-layout'
 
 const lightNames = ['Daylight', 'Neutral', 'Portal green']
 const mugHome = new T.Vector3().copy(mugPosition)

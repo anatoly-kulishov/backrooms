@@ -1,6 +1,6 @@
 import { contour, IllustratedView } from './ink'
 import * as T from 'three'
-import type { Room } from '../../shared/layout'
+import type { Room } from '../../shared/types'
 import type { Gate, Passage, Pair, Effect } from './portals'
 
 // The opening samples exactly the same screen coordinates in a second view.

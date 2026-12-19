@@ -36,6 +36,7 @@ html:not(.level0) .level0-only { display: none !important; }
 html.shot main,
 html.shot #aim,
 html.shot #notice,
+html.shot #caption,
 html.shot #touch-controls {
   display: none !important;
 }
@@ -398,7 +399,8 @@ pre {
   border-radius: 50%;
   box-shadow: 0 0 4px #001c1a8c;
 }
-body:has(main:not([hidden])) #notice {
+body:has(main:not([hidden])) #notice,
+body:has(main:not([hidden])) #caption {
   display: none;
 }
 main[data-mode='pause'] .tagline,
@@ -420,6 +422,25 @@ main[data-mode='over'] .level0-only {
   padding: 10px 17px;
   border-radius: 6px;
   font-size: 14px;
+  pointer-events: none;
+}
+
+#caption {
+  position: absolute;
+  left: 50%;
+  bottom: 16%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 84vw;
+  text-align: center;
+  color: #fff8dc;
+  background: #0b140fb8;
+  border-radius: 4px;
+  padding: 7px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px #000c;
   pointer-events: none;
 }
 

@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { cladding, type Cladding } from './cladding'
-import { panels, stucco, wing, windows } from '../rooms/house-plan'
-import { deckEdge, deckStart, outside, partitions, railHeight, level } from '../rooms/upstairs-plan'
+import { panels, stucco, wing, windows } from '../house-plan'
+import { deckEdge, deckStart, outside, partitions, railHeight, level } from '../upstairs-plan'
 import { roofline } from './roof'
-import { texture, type Workshop } from '../rooms/workshop'
+import { texture, type Workshop } from '../workshop'
 import { flower, spray } from './garden'
 
 const walnut = '#71372c', oak = '#a55a39', cream = '#fff1cb', iron = '#523139'

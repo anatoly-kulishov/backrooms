@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Kit } from '../../lab/lab-kit'
-import { texture } from './workshop'
-import { shelfAngles } from '../../underground/underground-plan'
+import type { Kit } from '../../lab/kit'
+import { texture } from '../workshop'
+import { shelfAngles } from '../../underground/plan'
 
 const tau = 2 * Math.PI
 const rim = '#082630'

@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { drawPrint, poster, printTexture } from './gallery'
+import { drawPrint, poster, printTexture } from '../gallery'
 import { gamepads } from '../media'
-import { mortySeat, mortyStand, trunk } from './upstairs-plan'
-import { texture, type Workshop } from './workshop'
+import { mortySeat, mortyStand, trunk } from '../upstairs-plan'
+import { texture, type Workshop } from '../workshop'
 
 const tau = Math.PI * 2, side = Math.PI / 2
 const gold = '#edb342', red = '#c74238', blue = '#296694', dark = '#30293b', paper = '#fff1cb'

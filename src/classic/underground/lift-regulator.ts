@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { kit, mount, pipe, type Kit } from '../lab/lab-kit'
-import { bezel } from '../lab/lab-instruments'
-import { lettering } from '../lab/control/control-lettering'
+import { kit, mount, pipe, type Kit } from '../lab/kit'
+import { bezel } from '../lab/instruments'
+import { lettering } from '../lab/control/lettering'
 
 const ink = '#101b2c', slate = '#304860', ceramic = '#adc7d3', cyan = '+#6ceaff'
 const half = Math.PI / 2

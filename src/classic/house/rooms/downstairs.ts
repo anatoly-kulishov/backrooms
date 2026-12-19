@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { bedroom, bedroomDoor, passage, stairReturn, study, studyDoor, peach, corridor } from './house-plan'
-import { painting, printTexture } from './gallery'
+import { bedroom, bedroomDoor, passage, stairReturn, study, studyDoor, peach, corridor } from '../house-plan'
+import { painting, printTexture } from '../gallery'
 import { manCave } from './man-cave'
 import { rickRoomDetails } from './rick-room'
 import { rug } from '../textiles'
-import type { Workshop } from './workshop'
+import type { Workshop } from '../workshop'
 
 const trim = '#fff0d6',
   oak = '#82513e',

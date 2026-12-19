@@ -1,6 +1,6 @@
 import { horizonX } from './block'
 import * as T from 'three'
-import type { Workshop } from '../rooms/workshop'
+import type { Workshop } from '../workshop'
 
 const enamel = '#fff0c7',
   iron = '#50425b',

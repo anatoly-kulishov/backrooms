@@ -1,7 +1,7 @@
 import { JerryRoutine } from '/src/classic/house/characters/jerry-routine.ts'
 import { garage } from '/src/classic/house/rooms/garage.ts'
 import { houseActions } from '/src/classic/house/rooms/house-actions.ts'
-import { shedDoors } from '/src/classic/house/rooms/house-plan.ts'
+import { shedDoors } from '/src/classic/house/house-plan.ts'
 import { IllustratedView } from '/src/classic/house/ink.ts'
 import { PortalView } from '/src/classic/house/portal-view.ts'
 import { exits, Pair, placement } from '/src/classic/house/portals.ts'

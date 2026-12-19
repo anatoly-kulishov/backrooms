@@ -2,18 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, Group, InstancedMesh, Mesh, Scene, Texture, Vector3 } from 'three'
-import { plantRoom } from '../src/classic/lab/botany/lab-botany'
-import { tankLab } from '../src/classic/lab/tank/lab-tank'
-import { controlRoom } from '../src/classic/lab/control/lab-control'
-import { specimenBank } from '../src/classic/lab/lab-bench'
-import { kit } from '../src/classic/lab/lab-kit'
-import { separator, tachometer } from '../src/classic/lab/lab-instruments'
-import { toolRack } from '../src/classic/lab/lab-tools'
-import { phoenixRow } from '../src/classic/lab/lab-phoenix'
-import { LabActions } from '../src/classic/lab/lab-actions'
+import { plantRoom } from '../src/classic/lab/botany/room'
+import { tankLab } from '../src/classic/lab/tank/room'
+import { controlRoom } from '../src/classic/lab/control/room'
+import { specimenBank } from '../src/classic/lab/bench'
+import { kit } from '../src/classic/lab/kit'
+import { separator, tachometer } from '../src/classic/lab/instruments'
+import { toolRack } from '../src/classic/lab/tools'
+import { phoenixRow } from '../src/classic/lab/phoenix'
+import { LabActions } from '../src/classic/lab/actions'
 import { Motion, dt } from '../src/shared/motion'
+import { labWorld } from '../src/classic/world'
 import { clear, exits, placement } from '../src/classic/house/portals'
-import { pitcherBed, gallery, sampler, controlChair, fixtures, consolePosition, passageBays, pods, reader, specimen } from '../src/classic/underground/underground-plan'
+import { pitcherBed, gallery, sampler, controlChair, fixtures, consolePosition, passageBays, pods, reader, specimen } from '../src/classic/underground/plan'
 
 await RAPIER.init()
 const walk = { forward: 1, right: 0, yaw: 0, sprint: false, jump: false }
@@ -21,7 +22,7 @@ const walk = { forward: 1, right: 0, yaw: 0, sprint: false, jump: false }
 test('each lab arrival supports a grounded two-metre walk from the portal', () => {
   for (const gate of exits.lab) {
     const start = gate.origin.clone().addScaledVector(gate.normal, 0.015)
-    const sim = new Motion(start, 'lab')
+    const sim = new Motion(labWorld, start)
     try {
       for (let i = 0; i < 28; i++) sim.step({ ...walk, yaw: gate.yaw + Math.PI }, [gate])
       assert.ok(gate.depth(sim.position) > 2, gate.id)
@@ -34,7 +35,7 @@ test('each lab arrival supports a grounded two-metre walk from the portal', () =
 })
 
 test('walk straight through the passage into Mind Blowers and back without interacting', () => {
-  const sim = new Motion({ x: 2, y: 0, z: -7 }, 'lab')
+  const sim = new Motion(labWorld, { x: 2, y: 0, z: -7 })
   try {
     const lab = new LabActions(sim)
     assert.equal(lab.hint({ x: 0, z: -3.05 }), '')
@@ -53,7 +54,7 @@ test('walk straight through the passage into Mind Blowers and back without inter
 })
 
 test('Phoenix tanks block walking and targeting only while deployed or moving', () => {
-  const sim = new Motion({ x: 2, y: 0, z: 3 }, 'lab')
+  const sim = new Motion(labWorld, { x: 2, y: 0, z: 3 })
   try {
     const lab = new LabActions(sim)
     const shot = () => placement('lab', new Vector3(4, 1.65, 4.1), new Vector3(-1, 0, 0), [], lab.hidden)
@@ -82,7 +83,7 @@ test('Phoenix tanks block walking and targeting only while deployed or moving', 
 })
 
 test('the memory reader cycles independently of Phoenix and keeps its selection across the lab', () => {
-  const sim = new Motion({ x: reader.x, y: 0, z: reader.z + 1.4 }, 'lab')
+  const sim = new Motion(labWorld, { x: reader.x, y: 0, z: reader.z + 1.4 })
   try {
     const lab = new LabActions(sim)
     assert.equal(lab.use({ x: 2, z: -18 }), false)
@@ -121,7 +122,7 @@ test('the C bays accept portals on the flat panels and reject the angled sills',
 })
 
 test('the landing lift responds only while facing it, and can reverse partway through a trip', () => {
-  const sim = new Motion({ x: specimen.x, y: 0, z: specimen.z + 1.49 }, 'lab')
+  const sim = new Motion(labWorld, { x: specimen.x, y: 0, z: specimen.z + 1.49 })
   try {
     const lab = new LabActions(sim)
     assert.equal(lab.use(sim.position, Math.PI), false)
@@ -146,7 +147,7 @@ test('the landing lift responds only while facing it, and can reverse partway th
 
 test('incubator scan is directional and independent of the tank lift', () => {
   const pos = { x: -1.12, y: 0, z: -3.8 }
-  const sim = new Motion(pos, 'lab')
+  const sim = new Motion(labWorld, pos)
   try {
     const lab = new LabActions(sim)
     const toward = Math.PI / 2
@@ -192,7 +193,7 @@ test('the bench holds distinct solid tools that can move independently of their 
 test('the control chair and route switch have independent, persistent states', () => {
   const seat = { x: 12.6, y: 0, z: 3.26 }
   const desk = { x: 11.07, y: 0, z: 5.94 }
-  const sim = new Motion(seat, 'lab')
+  const sim = new Motion(labWorld, seat)
   try {
     const lab = new LabActions(sim)
     assert.equal(lab.use(seat, 0), false)
@@ -220,7 +221,7 @@ test('the control chair and route switch have independent, persistent states', (
 })
 
 test('the short return stays open both ways, with a portal face on the control room wall', () => {
-  const sim = new Motion({ x: 11.06, y: 0, z: 6.1 }, 'lab')
+  const sim = new Motion(labWorld, { x: 11.06, y: 0, z: 6.1 })
   try {
     for (const forward of [1, -1]) {
       for (let i = 0; i < 80; i++) sim.step({ ...walk, forward, yaw: Math.PI / 2 })
@@ -240,7 +241,7 @@ test('the short return stays open both ways, with a portal face on the control r
 const labTextures = { load: (name: string) => Object.assign(new Texture<HTMLImageElement>(), { name }) }
 
 function walkFrom(x: number, z: number, yaw: number, steps: number) {
-  const sim = new Motion({ x, y: 0, z }, 'lab')
+  const sim = new Motion(labWorld, { x, y: 0, z })
   try {
     for (let i = 0; i < steps; i++) sim.step({ ...walk, yaw })
     assert.ok(sim.grounded && Math.abs(sim.position.y - 0.915) < 0.025)
@@ -302,7 +303,7 @@ test('Control uses separate solid props and keeps the central glass clear above 
 
 test('the sampling probe can reverse in flight and collects only after reaching the bath', () => {
   const pos = { x: sampler.x + 1.46, y: 0, z: sampler.z }
-  const sim = new Motion(pos, 'lab')
+  const sim = new Motion(labWorld, pos)
   try {
     const lab = new LabActions(sim)
     const toward = Math.PI / 2
@@ -350,7 +351,7 @@ test('the tank mat stays walkable between solid equipment and both exits', () =>
 test('the tank lab has freestanding equipment and a tether that follows the probe', () => {
   const scene = new Scene()
   const update = tankLab(scene, labTextures)
-  const sim = new Motion({ x: 11.72, y: 0, z: -4.5 }, 'lab')
+  const sim = new Motion(labWorld, { x: 11.72, y: 0, z: -4.5 })
   try {
     const lab = new LabActions(sim)
     update(lab, 1, true)
@@ -394,7 +395,7 @@ test('the tank lab has freestanding equipment and a tether that follows the prob
 })
 
 test('the stairs reach the catwalk above Botany and descend to the original floor', () => {
-  const sim = new Motion({ x: gallery.x, y: 0, z: -2.63 }, 'lab')
+  const sim = new Motion(labWorld, { x: gallery.x, y: 0, z: -2.63 })
   try {
     const until = (yaw: number, done: () => boolean) => {
       for (let i = 0; i < 160 && !done(); i++) sim.step({ ...walk, yaw })
@@ -453,7 +454,7 @@ test('each Botany specimen is an independent 3D assembly with modeled foliage', 
 
 test('the Botany lamp opens the trumpets, reverses during growth and leaves the specimen lift alone', () => {
   const pos = { x: pitcherBed.x, y: 0, z: pitcherBed.z + 1.96 }
-  const sim = new Motion(pos, 'lab')
+  const sim = new Motion(labWorld, pos)
   try {
     const state = new LabActions(sim)
     const scene = new Scene()
@@ -503,7 +504,7 @@ test('the Botany lamp opens the trumpets, reverses during growth and leaves the 
 
 test('the bench motor coasts and its switch never overrides a player facing Phoenix', () => {
   const pos = { x: 5.24, y: 0, z: -4.29 }
-  const sim = new Motion(pos, 'lab')
+  const sim = new Motion(labWorld, pos)
   try {
     const lab = new LabActions(sim)
     const bench = -Math.PI / 2
@@ -546,7 +547,7 @@ test('the specimen trace responds to rotor speed even with its sweep held still'
 })
 
 test('the physical tachometer follows the motor even with reduced motion', () => {
-  const sim = new Motion({ x: 5.2, y: 0, z: -4.29 }, 'lab')
+  const sim = new Motion(labWorld, { x: 5.2, y: 0, z: -4.29 })
   try {
     const bench = new Group()
     const needle = tachometer(bench, 0, 0, 0)

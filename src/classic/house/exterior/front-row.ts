@@ -1,7 +1,7 @@
 import { disturbedGrass } from './cruiser'
 import { wagon } from './wagon'
 import * as T from 'three'
-import { texture, type Workshop } from '../rooms/workshop'
+import { texture, type Workshop } from '../workshop'
 
 const ivory = '#fff3cf',
   shadow = '#603950',

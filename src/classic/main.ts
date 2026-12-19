@@ -3,9 +3,9 @@ import { houseActions } from './house/rooms/house-actions'
 import { drawAll, loadAssets, nextFrame, waitForGPU } from './house/warmup'
 import * as T from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { underground } from './underground/underground'
-import { LabActions } from './lab/lab-actions'
-import { type Room } from '../shared/layout'
+import { underground } from './underground/scene'
+import { LabActions } from './lab/actions'
+import type { Room } from '../shared/types'
 import { Pair, Passage, Portals, exits, placement } from './house/portals'
 import { PortalTransit } from './house/portal-transit'
 import { PortalView } from './house/portal-view'
@@ -14,13 +14,14 @@ import { KitchenWalk } from './house/rooms/kitchen-walk'
 import { garage } from './house/rooms/garage'
 import { Motion, dt, eyeOffset } from '../shared/motion'
 import type { Mixer } from '../app/audio'
-import { enterImmersive } from './house/immersive'
+import { enterImmersive } from '../app/immersive'
 import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlayed, setMenuMode } from '../app/menu'
 import { fitRenderer } from '../app/view'
 import { mark } from '../app/ready'
 import { touchControls } from '../app/touch'
 import { Soundscape } from './house/soundscape'
-import { level0Spawn } from '../level0/level0-plan'
+import { garageWorld, labWorld } from './world'
+import { level0World } from '../level0/layout'
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
@@ -33,9 +34,9 @@ export async function main(audio: Mixer) {
   await RAPIER.init()
   mark('physics')
   const worlds = {
-    garage: new Motion(),
-    lab: new Motion({ x: 1.08, y: 0, z: -3.5 }, 'lab'),
-    level0: new Motion(level0Spawn, 'level0'),
+    garage: new Motion(garageWorld),
+    lab: new Motion(labWorld, { x: 1.08, y: 0, z: -3.5 }),
+    level0: new Motion(level0World),
   }
   let room: Room = 'garage'
   let sim = worlds[room]

@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { painting, poster, printTexture } from './gallery'
-import { bedroomDoor, bedroomFurniture, telescope } from './house-plan'
-import { clockFace } from '../../lab/lab'
-import { texture, type Workshop } from './workshop'
+import { painting, poster, printTexture } from '../gallery'
+import { bedroomDoor, bedroomFurniture, telescope } from '../house-plan'
+import { clockFace } from '../../lab/fixtures'
+import { texture, type Workshop } from '../workshop'
 
 const brass = '#efaf48', bronze = '#a3602c', dark = '#453438', oak = '#955231'
 const cream = '#fff0cc', teal = '#27746f', side = Math.PI / 2

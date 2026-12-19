@@ -1,12 +1,12 @@
 import * as T from 'three'
-import { texture, workshop, type Workshop } from './workshop'
-import type { Solid } from '../../../shared/layout'
+import { texture, workshop, type Workshop } from '../workshop'
+import type { Solid } from '../../../shared/types'
 import { summerCollection, mortyCollection, shelfToys } from './bedroom-props'
 import { makeBed } from './bedding'
 import { summerDetails } from '../characters/summer'
 import { mortyDetails } from './morty-room'
 import { parentsSuite, elephantLamp } from './suite'
-import { painting } from './gallery'
+import { painting } from '../gallery'
 import {
   wardrobe,
   hallEnd,
@@ -27,7 +27,7 @@ import {
   shellPink,
   upperCeilings,
   upperFloors,
-} from './upstairs-plan'
+} from '../upstairs-plan'
 
 const ivory = '#fff1d2',
   walnut = '#753e30',

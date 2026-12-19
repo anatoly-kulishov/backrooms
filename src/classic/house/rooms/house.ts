@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { studyWindow, arches, panels, windows, ceilings, flight, stairWalls, peach, sage, stucco } from './house-plan'
+import { studyWindow, arches, panels, windows, ceilings, flight, stairWalls, peach, sage, stucco } from '../house-plan'
 import { floorShadows } from '../textiles'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const ivory = '#fff3d4'
 export function shell(shop: Workshop) {

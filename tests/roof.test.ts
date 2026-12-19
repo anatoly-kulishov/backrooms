@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { roofline } from '../src/classic/house/exterior/roof'
-import type { Workshop } from '../src/classic/house/rooms/workshop'
+import type { Workshop } from '../src/classic/house/workshop'
 
 // Ignore decorative trim, paint and the dish when testing coverage.
 function structuralRoof() {

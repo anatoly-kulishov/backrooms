@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { drawPrint, printTexture } from '../rooms/gallery'
-import { beds, gardenTree, picnic, shed, shedFront, swing, yard } from '../rooms/house-plan'
-import { texture, type Workshop } from '../rooms/workshop'
+import { drawPrint, printTexture } from '../gallery'
+import { beds, gardenTree, picnic, shed, shedFront, swing, yard } from '../house-plan'
+import { texture, type Workshop } from '../workshop'
 
 const tau = Math.PI * 2
 const bloom = ['#ff7755', '#ffbc21', '#ffedb3', '#e84e4e']

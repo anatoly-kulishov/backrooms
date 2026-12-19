@@ -1,10 +1,11 @@
-import { stairWalls, flight, wing } from '../src/classic/house/rooms/house-plan'
+import { stairWalls, flight, wing } from '../src/classic/house/house-plan'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { Motion, dt } from '../src/shared/motion'
-import { residenceDoors } from '../src/classic/house/rooms/doors'
+import { garageWorld } from '../src/classic/world'
+import { residenceDoors } from '../src/classic/house/doors'
 import { placement, Passage, exits } from '../src/classic/house/portals'
 import {
   balcony,
@@ -23,11 +24,11 @@ import {
   divider,
   sliderWall,
   closets,
-} from '../src/classic/house/rooms/upstairs-plan'
+} from '../src/classic/house/upstairs-plan'
 await RAPIER.init()
 
 function upstairs(x: number, z: number) {
-  const sim = new Motion({ x, y: level, z })
+  const sim = new Motion(garageWorld, { x, y: level, z })
   function walk(right: number, forward: number, ticks: number, jump = false) {
     for (let i = 0; i < ticks; i++) {
       sim.step({ right, forward, yaw: 0, jump: jump && i === 0, sprint: false })
@@ -89,7 +90,7 @@ test('A link from the garage to the upstairs partition preserves relative height
   assert.ok(Math.abs(upper.origin.y - level) < 1e-6)
   assert.ok(!upper.near({ x: 21.8, y: 0.914, z: -12.95 }))
   const lower = exits.garage[0]
-  const sim = new Motion({ x: 2.41, y: 0, z: lower.origin.z })
+  const sim = new Motion(garageWorld, { x: 2.41, y: 0, z: lower.origin.z })
   const cross = (path: Passage, right: number) => {
     for (let i = 0; i < 32; i++) {
       const before = sim.position

@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { poster, printTexture } from './gallery'
-import type { Workshop } from './workshop'
-import type { Solid } from '../../../shared/layout'
+import { poster, printTexture } from '../gallery'
+import type { Workshop } from '../workshop'
+import type { Solid } from '../../../shared/types'
 import {
   summerCloset,
   summerDresser,
@@ -11,7 +11,7 @@ import {
   mortySeat,
   hamper,
   trunk,
-} from './upstairs-plan'
+} from '../upstairs-plan'
 
 const wood = '#7e4539',
   dark = '#343541',

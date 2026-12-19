@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { drawPrint, painting, printTexture } from './gallery'
+import { drawPrint, painting, printTexture } from '../gallery'
 import { foliage } from './lounge'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const cream = '#fff0cc', maple = '#b87540', walnut = '#76432b', brass = '#eca846'
 const side = Math.PI / 2

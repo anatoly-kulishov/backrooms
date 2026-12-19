@@ -1,11 +1,12 @@
 import bank from './sounds.ogg?url'
 import theme from './title.ogg?url'
 import cues from './sounds.json'
-import type { Point } from '../classic/house/portals'
-import type { Room } from '../shared/layout'
+import { spatial, type SoundPoint } from '../shared/audio'
+import type { Point, Room } from '../shared/types'
 
 export type Cue = keyof typeof cues
-type Location = { x: number; z: number; y?: number }
+export type DistantSound = 'scrape' | 'knock' | 'door' | 'buzz' | 'whisper' | 'chime'
+type Location = SoundPoint
 type Voice = {
   source: AudioBufferSourceNode
   level: GainNode
@@ -15,15 +16,6 @@ type Voice = {
   volume: number
   pan: number
   active: boolean
-}
-
-export function spatial(listener: Point, yaw: number, position: Location) {
-  const x = position.x - listener.x, z = position.z - listener.z
-  const distance = Math.hypot(x, z, (position.y ?? 1) - listener.y)
-  return {
-    pan: 0.86 * (x * Math.cos(yaw) - z * Math.sin(yaw)) / Math.max(1.3, distance),
-    gain: Math.max(0, 1 - distance / 16) / Math.max(1, distance / 2.8),
-  }
 }
 
 function smooth(param: AudioParam, value: number, now: number, seconds = 0.024) {
@@ -59,6 +51,7 @@ export class Mixer {
   private listener: Point = { x: 0, y: 1, z: 0 }
   private yaw = 0
   private room: Room = 'garage'
+  private noise?: AudioBuffer
   private slider = document.querySelector<HTMLInputElement>('#volume')!
   private controls = document.querySelector<HTMLElement>('.volume')!
   private toggle = document.querySelector<HTMLInputElement>('#sound-toggle')!
@@ -270,6 +263,108 @@ export class Mixer {
   cue(name: Cue, volume: number, rate = 1, position?: Location, pan = 0) {
     if (position && !spatial(this.listener, this.yaw, position).gain) return
     this.start(name, false, volume, rate, position, pan)
+  }
+
+  /** True while game audio is actively audible (not paused, muted or hidden). */
+  get audible() {
+    return this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
+  }
+
+  private noiseBuffer(ctx: AudioContext) {
+    if (!this.noise) {
+      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+      this.noise = buffer
+    }
+    return this.noise
+  }
+
+  /** Synthesized far-off Level 0 cues: something moves where the player cannot see it. */
+  distant(kind: DistantSound, volume: number, pan = 0) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || volume < 0.001) return
+    const now = ctx.currentTime
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    panner.connect(input)
+    const master = ctx.createGain()
+    master.gain.value = volume
+    master.connect(panner)
+
+    const noise = (
+      start: number,
+      duration: number,
+      type: BiquadFilterType,
+      frequency: number,
+      q: number,
+      peak: number,
+      attack: number,
+      release: number,
+      sweepTo?: number,
+    ) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
+      const filter = ctx.createBiquadFilter()
+      filter.type = type
+      filter.Q.value = q
+      filter.frequency.setValueAtTime(frequency, now + start)
+      if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, now + start + duration)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now + start)
+      env.gain.exponentialRampToValueAtTime(peak, now + start + attack)
+      env.gain.setValueAtTime(peak, now + start + Math.max(attack, duration - release))
+      env.gain.exponentialRampToValueAtTime(0.0001, now + start + duration)
+      source.connect(filter).connect(env).connect(master)
+      source.start(now + start)
+      source.stop(now + start + duration + 0.05)
+    }
+
+    const tone = (
+      type: OscillatorType,
+      frequency: number,
+      start: number,
+      duration: number,
+      peak: number,
+      endFrequency = frequency,
+    ) => {
+      const osc = ctx.createOscillator()
+      osc.type = type
+      osc.frequency.setValueAtTime(frequency, now + start)
+      if (endFrequency !== frequency) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFrequency), now + start + duration)
+      }
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now + start)
+      env.gain.exponentialRampToValueAtTime(peak, now + start + 0.012)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + start + duration)
+      osc.connect(env).connect(master)
+      osc.start(now + start)
+      osc.stop(now + start + duration + 0.03)
+    }
+
+    if (kind === 'scrape') {
+      noise(0, 0.95, 'bandpass', 380, 1.2, 0.55, 0.06, 0.35, 150)
+      tone('sawtooth', 68, 0.08, 0.45, 0.12, 52)
+    } else if (kind === 'knock') {
+      tone('sine', 76, 0, 0.22, 0.8, 48)
+      tone('sine', 64, 0.19, 0.25, 0.55, 42)
+      noise(0.01, 0.12, 'lowpass', 420, 0.7, 0.35, 0.004, 0.08)
+    } else if (kind === 'door') {
+      tone('sine', 88, 0, 0.35, 0.65, 38)
+      noise(0, 0.45, 'bandpass', 240, 1.0, 0.45, 0.01, 0.22, 120)
+      noise(0.05, 0.18, 'bandpass', 2100, 2.2, 0.12, 0.01, 0.12)
+    } else if (kind === 'buzz') {
+      tone('sawtooth', 118, 0, 0.42, 0.28, 114)
+      noise(0, 0.32, 'bandpass', 2600, 3.5, 0.16, 0.005, 0.12)
+      noise(0.18, 0.14, 'bandpass', 3100, 4.2, 0.1, 0.005, 0.08)
+    } else if (kind === 'whisper') {
+      noise(0, 1.15, 'bandpass', 1050, 1.9, 0.34, 0.32, 0.45, 720)
+      noise(0.2, 0.72, 'bandpass', 1850, 2.6, 0.16, 0.2, 0.3, 1350)
+    } else if (kind === 'chime') {
+      tone('sine', 659, 0, 0.75, 0.48, 655)
+      tone('sine', 523, 0.42, 0.95, 0.38, 520)
+      tone('triangle', 1318, 0, 0.35, 0.08, 1310)
+    }
   }
 
   /** Soft lub-dub for Level 0 stress. Mid-bass so laptop speakers can hear it. */

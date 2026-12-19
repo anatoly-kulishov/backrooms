@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { Scene, Texture, Vector3 } from 'three'
 import { addJerry } from '../src/classic/house/characters/jerry-smith'
 import { JerryRoutine } from '../src/classic/house/characters/jerry-routine'
-import { residenceDoors } from '../src/classic/house/rooms/doors'
-import { patio, studyDoor } from '../src/classic/house/rooms/house-plan'
+import { residenceDoors } from '../src/classic/house/doors'
+import { patio, studyDoor } from '../src/classic/house/house-plan'
 import { placement } from '../src/classic/house/portals'
-import { solids } from '../src/shared/layout'
+import { solids } from '../src/classic/house/garage-layout'
 
 const dt = 1 / 60
 const visitor = { x: 22.89, z: -9.9, y: 0.91 }

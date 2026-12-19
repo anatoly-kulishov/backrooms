@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { texture, type Workshop } from './workshop'
-import { bench, closets, desks, deskChair, hallEnd, mortyStand, nightstands } from './upstairs-plan'
+import { texture, type Workshop } from '../workshop'
+import { bench, closets, desks, deskChair, hallEnd, mortyStand, nightstands } from '../upstairs-plan'
 import { makeBed } from './bedding'
-import { painting } from './gallery'
+import { painting } from '../gallery'
 import { suiteDetails } from './suite-details'
 
 const oak = '#b67a46',

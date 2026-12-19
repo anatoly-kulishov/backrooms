@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
-import { wing } from '../rooms/house-plan'
-import { deckEdge, deckStart } from '../rooms/upstairs-plan'
-import type { Workshop } from '../rooms/workshop'
+import { wing } from '../house-plan'
+import { deckEdge, deckStart } from '../upstairs-plan'
+import type { Workshop } from '../workshop'
 import type { Cladding, Point } from './cladding'
 
 type Section = [z: number, height: number][]

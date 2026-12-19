@@ -1,7 +1,7 @@
 import { MathUtils } from 'three'
-import { patio, study, studyDoor } from '../rooms/house-plan'
-import type { Door } from '../rooms/doors'
-import type { Point } from '../portals'
+import { patio, study, studyDoor } from '../house-plan'
+import type { Door } from '../doors'
+import type { Point } from '../../../shared/types'
 
 const { damp, smoothstep } = MathUtils
 const { PI, atan2, sin, cos, hypot } = Math

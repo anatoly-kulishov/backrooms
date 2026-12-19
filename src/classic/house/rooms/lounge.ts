@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { loungePot } from './house-plan'
-import { printTexture } from './gallery'
-import { texture, type Workshop } from './workshop'
+import { loungePot } from '../house-plan'
+import { printTexture } from '../gallery'
+import { texture, type Workshop } from '../workshop'
 
 export function sofaPillow({ textured, part, wire }: Workshop) {
   const pose = new T.Matrix4()

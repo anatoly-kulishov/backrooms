@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { cruiser } from '../../../shared/layout'
+import { cruiser } from '../garage-layout'
 import { limitPointLights } from '../occlusion'
-import { texture, type Workshop } from '../rooms/workshop'
+import { texture, type Workshop } from '../workshop'
 
 const { sin, cos, PI } = Math
 const iron = '#444350', steel = '#8b9697', rim = '#b3b395', ink = '#292637', gold = '#e5a839'

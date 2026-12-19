@@ -1,4 +1,4 @@
-import { texture } from '../rooms/workshop'
+import { texture } from '../workshop'
 
 // The profile is painted once, including the controls. Only the hand moves.
 export function profileCard() {

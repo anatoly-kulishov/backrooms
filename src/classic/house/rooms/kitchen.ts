@@ -1,9 +1,9 @@
-import { cupboard, drawers, refrigerator } from './house-plan'
+import { cupboard, drawers, refrigerator } from '../house-plan'
 import { CircleGeometry } from 'three'
-import { houseDoor } from '../../../shared/layout'
+import { houseDoor } from '../garage-layout'
 import { pendant } from './house'
 import { breakfastNook, fridgeArt, pantryDetails } from './kitchen-details'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 export function kitchen(shop: Workshop) {
   const { box, cylinder, oval, wire } = shop

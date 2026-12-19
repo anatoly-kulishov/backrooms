@@ -1,11 +1,11 @@
 import { patioDetails, sideGarden } from './patio'
 import * as T from 'three'
-import { gardenShed } from '../rooms/shed'
+import { gardenShed } from './shed'
 import { flower, gardenGround, gardenCorner, spray } from './garden'
-import { printTexture } from '../rooms/gallery'
+import { printTexture } from '../gallery'
 import { streetLimits } from './block'
-import { grill, shed, yard } from '../rooms/house-plan'
-import { texture, type Workshop } from '../rooms/workshop'
+import { grill, shed, yard } from '../house-plan'
+import { texture, type Workshop } from '../workshop'
 
 export function backyard(shop: Workshop, random: () => number) {
   const { box, oval, cylinder, wire, decal } = shop

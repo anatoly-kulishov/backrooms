@@ -1,11 +1,40 @@
-import { gallery } from '../classic/underground/underground-plan'
-import { streetLimits } from '../classic/house/exterior/block'
-import { chest, flight, treads } from '../classic/house/rooms/house-plan'
-import type { Door } from '../classic/house/rooms/doors'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { layouts, spawn, type Solid, type Room } from './layout'
 import { Vector3 } from 'three'
-import { type Passage, type Gate } from '../classic/house/portals'
+import type { Point, Room, Solid } from './types'
+
+export type PortalGate = {
+  origin: Vector3
+  normal: Vector3
+  across: Vector3
+  depth(p: Point): number
+  lateral(p: Point): number
+  inHeight(p: Point): boolean
+}
+
+export type PortalPassage = {
+  from: PortalGate
+  to: PortalGate
+  map(p: Point): Vector3
+  rotate(v: Point): Vector3
+}
+
+export type PlacedDoor = { solid: Solid; x: number; z: number; yaw: number }
+
+export type MotionWorld = {
+  room: Room
+  solids: readonly Solid[]
+  start: Point
+  /** Level 0 uses per-cell floor slabs; classic rooms use a half-space floor. */
+  localFloors?: boolean
+  /** Ease the capsule near the street limits in the house layout. */
+  streetBounds?: { west: number; east: number }
+  /** Convex-hull point clouds for sloped stairs and landings. */
+  ramps?: number[][]
+  /** Extra static cuboids, such as the top stair tread. */
+  boxes?: { x: number; y: number; z: number; w: number; h: number; d: number }[]
+  /** Rotated collider footprint for the diagonal garage chest. */
+  chest?: { width: number; depth: number; yaw: number }
+}
 
 export const dt = 1 / 60
 export const eyeOffset = 1.65 - 0.9
@@ -54,51 +83,21 @@ export class Motion {
   private climbing?: Ladder
   private ladderCool = 0
   private isCrouched = false
+  readonly room: Room
   constructor(
-    start = spawn,
-    readonly room: Room = 'garage',
+    readonly setup: MotionWorld,
+    start: Point = setup.start,
   ) {
+    this.room = setup.room
     this.world.timestep = dt
-    for (const solid of layouts[room]) this.addCollider(solid)
-    if (room === 'garage') {
-      const { x, width, start, run, rise, count } = flight
-      // A thin sloping prism keeps the walking surface continuous while
-      // leaving room to cross beneath it. The last tread is the flat lip.
-      const points = []
-      const top = start - (count - 1) * run
-      for (const side of [-1, 1]) {
-        const edge = x + (side * width) / 2
-        points.push(
-          edge,
-          0,
-          start + run,
-          edge,
-          0,
-          start,
-          edge,
-          rise * (count - 1),
-          top,
-          edge,
-          rise * count,
-          top,
-        )
-      }
+    for (const solid of setup.solids) this.addCollider(solid)
+    for (const points of setup.ramps ?? []) {
       this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(points))!)
-      const [cx, cy, cz, w, h, d] = treads[count - 1]
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, cy, cz))
     }
-    if (room === 'lab') {
-      // A thin ramp follows the stair noses and leaves headroom under the landing.
-      const { x, width, height, edge, run, count } = gallery
-      const points = []
-      for (const side of [-1, 1]) {
-        const u = x + side * width / 2
-        for (const offset of [0, -0.16]) {
-          points.push(u, height + offset, edge, u, height + offset, edge + run,
-            u, offset, edge + (count + 1) * run)
-        }
-      }
-      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(points))!)
+    for (const box of setup.boxes ?? []) {
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(box.w / 2, box.h / 2, box.d / 2).setTranslation(box.x, box.y, box.z),
+      )
     }
     this.body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 0.915, start.z),
@@ -117,7 +116,7 @@ export class Motion {
     // tread noses prevents the first-person camera bouncing on each step.
     if (finish === 'tread' || finish === 'tank tread') return
     // Level 0 uses local floor slabs so lower modules and stairs can exist.
-    if (finish === 'floor' && this.room === 'level0') {
+    if (finish === 'floor' && this.setup.localFloors) {
       const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z))
       this.colliders.set(solid, collider.handle)
       return
@@ -128,7 +127,8 @@ export class Motion {
       return
     }
     // The layout bounds include the empty corners around the diagonal chest.
-    const shape = finish === 'chest'
+    const chest = finish === 'chest' ? this.setup.chest : undefined
+    const shape = chest
       ? RAPIER.ColliderDesc.cuboid(chest.width / 2, h / 2, chest.depth / 2)
           .setRotation({ x: 0, y: Math.sin(chest.yaw / 2), z: 0, w: Math.cos(chest.yaw / 2) })
       : RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
@@ -204,7 +204,7 @@ export class Motion {
     this.body.setNextKinematicTranslation(next)
   }
 
-  placeDoor({ solid, x, z, yaw }: Door) {
+  placeDoor({ solid, x, z, yaw }: PlacedDoor) {
     const collider = this.world.getCollider(this.colliders.get(solid)!)
     collider.setTranslation({ x, y: solid[1], z })
     collider.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
@@ -245,7 +245,7 @@ export class Motion {
   }
 
   // The receiving controller takes over the same airborne trajectory.
-  transfer(view: Passage, target: Motion) {
+  transfer(view: PortalPassage, target: Motion) {
     const arrival = view.map(this.position)
     const velocity = view.rotate({ x: this.vx, y: this.vy, z: this.vz })
     target.vx = velocity.x
@@ -262,7 +262,7 @@ export class Motion {
   // The capsule reaches through thin walls before its center crosses.
   // Only ignore nearby shapes wholly behind the portal plane. Query their
   // live poses before Rapier borrows the world for the movement callback.
-  private portalFilter(gate: Gate) {
+  private portalFilter(gate: PortalGate) {
     const front = new RAPIER.HalfSpace(gate.normal.clone().negate())
     const plane = gate.origin.clone().addScaledVector(gate.normal, 0.001)
     const nearby: RAPIER.Collider[] = []
@@ -279,7 +279,7 @@ export class Motion {
     return (c: RAPIER.Collider) => !skip.has(c.handle)
   }
 
-  step({ right, forward, yaw, sprint, jump, crouch }: Input, gates: Gate[] = [], forming: Gate[] = []) {
+  step({ right, forward, yaw, sprint, jump, crouch }: Input, gates: PortalGate[] = [], forming: PortalGate[] = []) {
     const wantsCrouch = crouch === true && !this.climbing
     if (wantsCrouch && !this.isCrouched) this.setStance(true)
     else if (!wantsCrouch && this.isCrouched && this.canStand()) this.setStance(false)
@@ -375,8 +375,9 @@ export class Motion {
     const wanted = new Vector3(this.vx * dt, this.vy * dt, this.vz * dt)
     // Ease only the outward part of a step. Moving across the street or
     // turning back stays responsive. The solid boundary also stops jumps.
-    if (this.room === 'garage' && wanted.x !== 0) {
-      const remaining = wanted.x < 0 ? p.x - streetLimits.west : streetLimits.east - p.x
+    const street = this.setup.streetBounds
+    if (street && wanted.x !== 0) {
+      const remaining = wanted.x < 0 ? p.x - street.west : street.east - p.x
       if (remaining < 2) wanted.x *= Math.max(0.18, remaining / 2)
     }
     const predicted = wanted.clone().add(p)

@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { streetLimits } from './block'
-import { gardenHedges, gardenTree } from '../rooms/house-plan'
+import { gardenHedges, gardenTree } from '../house-plan'
 import { houseDetails, type Puff } from './front-row'
-import type { Workshop } from '../rooms/workshop'
+import type { Workshop } from '../workshop'
 
 const cream = '#fff0cc',
   timber = '#885045',

@@ -4,10 +4,10 @@ import { surroundingLots } from './surroundings'
 import { frontRow, gardens } from './front-row'
 import { neighborhood, curbside } from './neighborhood'
 import { exterior } from './exterior'
-import { drawPrint } from '../rooms/gallery'
+import { drawPrint } from '../gallery'
 import { streetLimits, streetscape } from './block'
 import * as T from 'three'
-import { type Workshop, texture } from '../rooms/workshop'
+import { type Workshop, texture } from '../workshop'
 
 function forecourt({ box, decal }: Workshop) {
   // Keep the walk and the drive above the painted lawn, with contact shade

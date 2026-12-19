@@ -1,15 +1,15 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { armchair, chest, coffeeTable, peach, stairReturn, diningTable, diningClock, chairs, flight, landing, treads } from './house-plan'
+import { armchair, chest, coffeeTable, peach, stairReturn, diningTable, diningClock, chairs, flight, landing, treads } from '../house-plan'
 import { china, hallFurniture, loungeDetails } from '../decor'
 import { supper } from './dining'
 import { entranceDetails } from './entrance'
 import { television, gamepads } from '../media'
 import { chairThrow, foliage, patioPlant, shelfObjects, sofaPillow } from './lounge'
 import { rug } from '../textiles'
-import { painting } from './gallery'
+import { painting } from '../gallery'
 import { pendant } from './house'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const walnut = '#814930',
   honey = '#b07743',

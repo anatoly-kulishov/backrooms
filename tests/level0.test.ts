@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0/level0-plan'
-import { level0Layout, level0Wing } from '../src/shared/layout'
-import { level0PropSolids } from '../src/level0/level0-props'
+import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0/plan'
+import { level0Layout, level0Wing } from '../src/level0/layout'
+import { level0PropSolids } from '../src/level0/props'
 import { Scene, Vector3 } from 'three'
-import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/level0-wing'
-import { createLevel0Nav } from '../src/level0/level0-nav'
+import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/wing'
+import { createLevel0Nav } from '../src/level0/nav'
 import {
   CRAWL_HEIGHT,
   corridorAxis,
@@ -22,15 +22,16 @@ import {
   generatedFurniture,
   generatedFurnitureLayout,
   generatedInteriorObstacles,
-  generatedLadders,
   generatedLampPattern,
-  generatedLoftLayout,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
-} from '../src/level0/level0-procedural'
-import { coreCell } from '../src/level0/level0-plan'
-import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/level0-archetypes'
+} from '../src/level0/procedural'
+import { coreCell } from '../src/level0/plan'
+import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/archetypes'
+import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/standee'
+import { Level0Ambience } from '../src/level0/ambience'
+import type { Mixer } from '../src/app/audio'
 
 test('Level 0 has eight hand-authored rooms', () => {
   assert.equal(cells.length, 8)
@@ -374,39 +375,20 @@ test('generated lamps mix working, dim and dead fixtures', () => {
   assert.deepEqual([...states].sort(), ['dead', 'dim', 'lit'])
 })
 
-test('low crawl corridors and ladder lofts exist in generated space', () => {
+test('low crawl corridors exist without loft clutter in generated space', () => {
   let low: [number, number] | undefined
-  let lofts: Array<[number, number]> = []
   for (let x = -10; x <= 10; x++) {
     for (let z = -10; z <= 10; z++) {
       if (coreCell(x, z)) continue
       if (!low && corridorLow(x, z)) low = [x, z]
-      const loft = generatedLoftLayout(x, z)
-      if (loft && lofts.length < 5) {
-        lofts.push([x, z])
-        const solids = generatedCellSolids(x, z)
-        const platform = solids.find(solid => solid[6] === 'metal')
-        assert.ok(platform, 'loft platform solid')
-        assert.ok(generatedInteriorObstacles(x, z).some(solid =>
-          solid[0] === platform[0] && solid[1] === platform[1] && solid[2] === platform[2] &&
-          solid[3] === platform[3] && solid[4] === platform[4] && solid[5] === platform[5] &&
-          solid[6] === platform[6],
-        ))
-        const ladders = generatedLadders(x, z)
-        assert.equal(ladders.length, 1)
-        const ladder = ladders[0]
-        assert.equal(ladder.topSpot?.x, platform[0])
-        assert.equal(ladder.topSpot?.y, platform[1] + platform[4] / 2)
-        assert.equal(ladder.topSpot?.z, platform[2])
-        for (const piece of generatedFurniture(x, z)) {
-          const overlapX: boolean = Math.abs(piece[0] - platform[0]) < (piece[3] + platform[3]) / 2 - 1e-3
-          const overlapZ: boolean = Math.abs(piece[2] - platform[2]) < (piece[5] + platform[5]) / 2 - 1e-3
-          assert.equal(overlapX && overlapZ, false, 'furniture overlaps loft platform')
-        }
-      }
+      assert.equal(
+        generatedInteriorObstacles(x, z).some(solid => solid[6] === 'metal'),
+        false,
+        `unexpected loft platform in ${x},${z}`,
+      )
     }
   }
-  assert.ok(low && lofts.length)
+  assert.ok(low)
   const lowCeiling = generatedCellSolids(low[0], low[1]).find(solid => solid[6] === 'low-ceiling')
   assert.ok(lowCeiling)
   assert.ok(Math.abs(lowCeiling[1] - lowCeiling[4] / 2 - CRAWL_HEIGHT) < 1e-6)
@@ -500,4 +482,149 @@ test('Being walks around the sofa and pillar instead of freezing in front of the
   assert.equal(chasing, true, 'Being never started the chase')
   assert.ok(moved > 1.2, `Being moved only ${moved.toFixed(2)} m`)
   assert.ok(caught || dist < CATCH_RADIUS + 0.15, `Being stayed ${dist.toFixed(2)} m from the player`)
+})
+
+test('Being claws over furniture when the player is visible but blocked just out of reach', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const player = { x: -2.2, z: -3.8 }
+  entity.body.position.set(0.95, 0, -3.15)
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(1, 0, 0)
+  let caught = false
+  let caughtAt = 0
+  for (let i = 0; i < 60 * 5; i++) {
+    const result = entity.update(eye, look, 1 / 60, i / 60, { player: { ...player, speed: 0 } })
+    if (result.caught) {
+      caught = true
+      caughtAt = i / 60
+      break
+    }
+  }
+  assert.equal(caught, true, 'Being froze behind the obstacle instead of reaching over it')
+  assert.ok(caughtAt < 4, `Being took ${caughtAt.toFixed(2)} s to reach the player`)
+})
+
+test('Being follows noise out of the authored core into generated halls', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const player = { x: 6 * CELL, z: CELL }
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(0, 0, -1)
+  let leftCore = false
+  let caught = false
+  for (let i = 0; i < 60 * 8; i++) {
+    const result = entity.update(eye, look, 1 / 60, i / 60, {
+      player: { x: player.x, z: player.z, speed: 7, sprint: true },
+    })
+    const cell = [Math.round(entity.body.position.x / CELL), Math.round(entity.body.position.z / CELL)]
+    if (!coreCell(cell[0], cell[1])) leftCore = true
+    if (result.caught) {
+      caught = true
+      break
+    }
+  }
+  assert.equal(leftCore, true, 'Being never left the core toward the noisy player')
+  assert.ok(
+    caught || Math.hypot(entity.body.position.x - player.x, entity.body.position.z - player.z) < 4,
+    'Being did not close distance on the noise',
+  )
+})
+
+test('Being patrol stays inside authored rooms and wing instead of leaving into unloaded space', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const allowed = new Set([...cells, ...level0Wing.cells].map(([x, z]) => `${x},${z}`))
+  const eye = new Vector3(60, 1.65, 60)
+  const look = new Vector3(0, 0, -1)
+  const visited = new Set<string>()
+  const dt = 1 / 60
+  for (let i = 0; i < 60 * 120; i++) {
+    entity.update(eye, look, dt, i * dt, { player: { x: 60, z: 60, speed: 0 } })
+    const cell = `${Math.round(entity.body.position.x / CELL)},${Math.round(entity.body.position.z / CELL)}`
+    assert.ok(allowed.has(cell), `Being left authored space at ${cell}`)
+    visited.add(cell)
+  }
+  assert.ok(visited.size >= 2, 'Being never patrolled')
+})
+
+test('cardboard greeter stands in a free corner near the core and rarely in generated rooms', () => {
+  const fixed = standeeInCell(2, -1)
+  assert.ok(fixed, 'expected the fixed greeter north of the core')
+  assert.deepEqual(standeeInCell(2, -1), fixed)
+  const cx = 2 * CELL
+  const cz = -CELL
+  assert.ok(Math.hypot(fixed.x - cx, fixed.z - cz) < CELL / 2)
+  for (const solid of generatedCellSolids(2, -1)) {
+    if (solid[1] + solid[4] / 2 <= 0.05 || solid[1] - solid[4] / 2 >= 1.9) continue
+    const overlap: boolean =
+      Math.abs(fixed.x - solid[0]) < solid[3] / 2 + 0.2 &&
+      Math.abs(fixed.z - solid[2]) < solid[5] / 2 + 0.2
+    assert.equal(overlap, false, 'greeter overlaps a solid')
+  }
+  let cells = 0
+  let standees = 0
+  for (let x = -12; x <= 12; x++) {
+    for (let z = -12; z <= 12; z++) {
+      if (coreCell(x, z)) continue
+      cells++
+      if (standeeInCell(x, z)) standees++
+    }
+  }
+  assert.ok(standees >= 2 && standees < cells * 0.15, `unexpected standee count ${standees}/${cells}`)
+  const mesh = buildStandeeMesh(fixed)
+  assert.ok(mesh.children.length >= 10)
+})
+
+test('greeter speaks welcomes in many languages', () => {
+  assert.ok(greetings.length >= 12)
+  assert.equal(new Set(greetings.map(greeting => greeting.code)).size, greetings.length)
+  for (const greeting of greetings) {
+    assert.ok(greeting.text.length > 0)
+    assert.ok(greeting.translation.en.length > 0)
+    assert.ok(greeting.translation.ru.length > 0)
+  }
+  for (const prefix of ['en', 'es', 'fr', 'de', 'ru', 'ja', 'zh', 'ar']) {
+    assert.ok(greetings.some(greeting => greeting.code.startsWith(prefix)), `missing ${prefix}`)
+  }
+})
+
+test('greeter plays four languages on approach, then waits for a cooldown', () => {
+  const voice = new StandeeVoice()
+  const spot = standeeInCell(2, -1)!
+  const near = { x: spot.x + 0.8, z: spot.z + 0.8 }
+  const start = voice.update(near, [spot], 0, false)
+  assert.equal(start.spot, spot)
+  assert.equal(start.caption, '')
+  const lines = new Set<string>()
+  for (const time of [0.8, 3.2, 5.6, 8.0]) {
+    const step = voice.update(near, [spot], time, false)
+    assert.equal(step.spot, undefined)
+    assert.ok(step.caption.length > 0)
+    lines.add(step.caption)
+  }
+  assert.equal(lines.size, 4)
+  assert.equal(voice.update(near, [spot], 10, false).spot, undefined)
+  assert.equal(voice.update(near, [spot], 30, false).spot, spot)
+  voice.reset()
+  assert.equal(voice.update(near, [spot], 31, false).spot, spot)
+})
+
+test('distant sounds stay quiet before a gap and chime toward nearby landmarks', () => {
+  const calls: Array<{ kind: string; volume: number; pan: number }> = []
+  const mix = {
+    distant(kind: string, volume: number, pan: number) {
+      calls.push({ kind, volume, pan })
+    },
+  } as unknown as Mixer
+  const ambience = new Level0Ambience(mix)
+  const listener = { x: 0, y: 1.65, z: 0 }
+  ambience.distant(listener, 0, 0, [], () => 0.2)
+  assert.equal(calls.length, 0)
+  ambience.distant(listener, 0, 10, [], () => 0.2)
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].volume > 0)
+  ambience.distant(listener, 0, 10.5, [], () => 0.2)
+  assert.equal(calls.length, 1)
+  ambience.distant(listener, 0, 20, [{ x: 8, z: 0 }], () => 0.05)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].kind, 'chime')
+  assert.ok(calls[1].pan > 0.5)
 })

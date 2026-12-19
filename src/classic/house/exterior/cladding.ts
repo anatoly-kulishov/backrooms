@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { printTexture } from '../rooms/gallery'
-import type { Workshop } from '../rooms/workshop'
+import { printTexture } from '../gallery'
+import type { Workshop } from '../workshop'
 
 export type Point = [number, number, number]
 // Physical size of each repeat, in metres. Mix some paint back into the ink

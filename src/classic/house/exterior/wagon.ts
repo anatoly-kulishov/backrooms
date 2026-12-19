@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import type { Workshop } from '../rooms/workshop'
+import type { Workshop } from '../workshop'
 
 // Packed for a road trip. Keep the whole car in the same static street batches.
 export function wagon({ part }: Workshop, x: number, z: number) {

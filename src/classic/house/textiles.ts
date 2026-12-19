@@ -1,5 +1,5 @@
-import { texture, type Workshop } from './rooms/workshop'
-import { chairs, diningTable, furnishings } from './rooms/house-plan'
+import { texture, type Workshop } from './workshop'
+import { chairs, diningTable, furnishings } from './house-plan'
 
 // Indirect floor shadows are baked once, so they also appear in portal views.
 export function floorShadows({ decal }: Workshop) {

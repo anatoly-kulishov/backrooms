@@ -14,7 +14,9 @@ import { PortalTransit } from '../src/classic/house/portal-transit'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Motion, type Input } from '../src/shared/motion'
 import { Passage, Portals, clear, exits, placement, Pair, other } from '../src/classic/house/portals'
-import { type Room } from '../src/shared/layout'
+import type { Room } from '../src/shared/types'
+import { garageWorld, labWorld } from '../src/classic/world'
+import { level0World } from '../src/level0/layout'
 
 await RAPIER.init()
 const garage = exits.garage[0]
@@ -203,7 +205,7 @@ test('objects behind thin walls cannot block entry or the return trip', () => {
     const pair = new Pair(gate, room === 'garage' ? exits.garage[2] : exits.lab[0])
     for (const offset of [0, -0.47, 0.47]) {
       const start = gate.origin.clone().addScaledVector(gate.normal, 0.55).addScaledVector(gate.across, offset)
-      const sim = new Motion(start, room)
+      const sim = new Motion(room === 'garage' ? garageWorld : labWorld, start)
       try {
         let yaw = gate.yaw
         for (const [i, path] of pair.paths.entries()) {
@@ -242,9 +244,9 @@ for (const mode of ['walk', 'sprint', 'jump', 'diagonal'])
         .addScaledVector(origin.normal, 1.05)
         .addScaledVector(origin.across, diagonal ? -0.23 : 0.14)
       const worlds = {
-        garage: new Motion(start === 'garage' ? spawn : undefined),
-        lab: new Motion(start === 'lab' ? spawn : undefined, 'lab'),
-        level0: new Motion({ x: 0, y: 0, z: 0 }, 'level0'),
+        garage: new Motion(garageWorld, start === 'garage' ? spawn : undefined),
+        lab: new Motion(labWorld, start === 'lab' ? spawn : undefined),
+        level0: new Motion(level0World, { x: 0, y: 0, z: 0 }),
       }
       let room: 'garage' | 'lab' = start,
         yaw = origin.yaw - (diagonal ? 0.26 : 0),
@@ -295,8 +297,8 @@ for (const mode of ['walk', 'sprint', 'jump', 'diagonal'])
   }
 
 test('a live opening still collides with objects in front and blocks entry from behind', () => {
-  const approach = new Motion(wall.origin.clone().addScaledVector(wall.normal, 1.1))
-  const rear = new Motion(wall.origin.clone().addScaledVector(wall.normal, -1.1))
+  const approach = new Motion(garageWorld, wall.origin.clone().addScaledVector(wall.normal, 1.1))
+  const rear = new Motion(garageWorld, wall.origin.clone().addScaledVector(wall.normal, -1.1))
   try {
     // Introduce a moving obstacle after the portal is already active.
     approach.placeBeth(wall.origin.clone().addScaledVector(wall.normal, 0.1))
@@ -314,8 +316,8 @@ test('a live opening still collides with objects in front and blocks entry from 
 
 test('wall traversal restores the supporting wall after closure', () => {
   const out = new Passage(wall, lab)
-  const sim = new Motion(spawn),
-    dest = new Motion(undefined, 'lab')
+  const sim = new Motion(garageWorld, spawn),
+    dest = new Motion(labWorld)
   for (let i = 0; i < 5; i++) sim.step(input)
   for (let i = 0; i < 60; i++) {
     const prev = sim.position
@@ -345,7 +347,7 @@ test('wall traversal restores the supporting wall after closure', () => {
 })
 test('forming portal and opening edge block movement', () => {
   for (const forming of [true, false]) {
-    const sim = new Motion({ ...spawn, z: spawn.z + (forming ? 0 : 0.65) })
+    const sim = new Motion(garageWorld, { ...spawn, z: spawn.z + (forming ? 0 : 0.65) })
     for (let i = 0; i < 60; i++)
       sim.step({ ...input, right: 1 }, forming ? [] : [wall], forming ? [wall] : [])
     near(wall.depth(sim.position), 0.34)
@@ -366,7 +368,7 @@ test('a late simulated load cannot activate after timeout or a reset', () => {
 test('running into a forming portal lets the player cross as soon as the view is ready', () => {
   const portals = new Portals(3, 1)
   portals.request(wall, 0)
-  const sim = new Motion(spawn)
+  const sim = new Motion(garageWorld, spawn)
   const run = { ...input, forward: 1, sprint: true, yaw: wall.yaw }
   for (let i = 0; i < 60; i++)
     sim.step(
@@ -488,7 +490,7 @@ test('rapid left then right uses both placements and never opens a world portal'
 
 test('same-world travel uses both apertures on one physics body and preserves the return path', () => {
   const pair = new Pair(wall, exits.garage[1])
-  const sim = new Motion(spawn)
+  const sim = new Motion(garageWorld, spawn)
   let yaw = wall.yaw,
     trips = 0
   for (const forward of [1, -1]) {

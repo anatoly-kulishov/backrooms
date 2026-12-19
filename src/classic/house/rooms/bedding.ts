@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { beds } from './upstairs-plan'
-import { printTexture } from './gallery'
-import { texture, type Workshop } from './workshop'
+import { beds } from '../upstairs-plan'
+import { printTexture } from '../gallery'
+import { texture, type Workshop } from '../workshop'
 
 type Bedroom = keyof typeof beds
 const styles = {

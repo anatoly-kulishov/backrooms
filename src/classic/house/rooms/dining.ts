@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { chairs, diningPot, diningTable } from './house-plan'
-import { printTexture } from './gallery'
+import { chairs, diningPot, diningTable } from '../house-plan'
+import { printTexture } from '../gallery'
 import { foliage } from './lounge'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const [cx, , cz, width, , depth] = diningTable
 const cream = '#fff0cc', coral = '#ef6546', teal = '#2c9892'

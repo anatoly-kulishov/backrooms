@@ -1,6 +1,6 @@
-import { drawPrint } from './rooms/gallery'
+import { drawPrint } from './gallery'
 import * as T from 'three'
-import { texture, type Workshop } from './rooms/workshop'
+import { texture, type Workshop } from './workshop'
 
 export function breakfast({ box, cylinder, part, oval, wire, decal }: Workshop) {
   // A towel folds over the lip and hangs in front of the cabinet.

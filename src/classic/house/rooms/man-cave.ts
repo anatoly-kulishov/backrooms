@@ -2,10 +2,10 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
 import { television as caveDisplay } from '../characters/jerry-routine'
-import { officeChair, studyFurniture } from './house-plan'
-import { drawPrint, painting, printTexture } from './gallery'
+import { officeChair, studyFurniture } from '../house-plan'
+import { drawPrint, painting, printTexture } from '../gallery'
 import { denDetails, reclinerThrow, readingLamp, golfTable } from './den-details'
-import { texture, type Workshop } from './workshop'
+import { texture, type Workshop } from '../workshop'
 
 const side = Math.PI / 2
 const walnut = '#81452e', oak = '#ae6841', dark = '#392935', brass = '#ebaa39', ivory = '#fff0bd'
