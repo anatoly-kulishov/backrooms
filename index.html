@@ -53,7 +53,7 @@
       <div class="panel">
         <section>
           <h1>THE BACKROOMS</h1>
-          <p class="tagline level0-only" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
+          <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
           <p class="touch-help" data-i18n="touchHelp">Drag the stick to move. Push it to the edge to sprint. Swipe to look around.</p>
           <div class="actions">
             <button id="play" disabled>
@@ -80,14 +80,10 @@
           <div><kbd>Mouse</kbd> <span data-i18n="look">Look</span></div>
           <div><kbd>Shift</kbd> <span data-i18n="sprint">Sprint</span></div>
           <div><kbd>Space</kbd> <span data-i18n="jump">Jump</span></div>
-          <div class="level0-only"><kbd>C</kbd> / <kbd>Ctrl</kbd> <span data-i18n="crouch">Crouch</span></div>
-          <div class="classic-only"><kbd>Wheel</kbd> Switch item</div>
-          <div class="classic-only"><kbd>LMB</kbd> Portal / box button</div>
-          <div class="classic-only"><kbd>RMB</kbd> Local link</div>
-          <div class="classic-only"><kbd>R</kbd> Clear portals</div>
-          <div class="classic-only"><kbd>F + scroll</kbd> Inspect</div>
+          <div><kbd>C</kbd> / <kbd>Ctrl</kbd> <span data-i18n="crouch">Crouch</span></div>
+          <div><kbd>E</kbd> <span data-i18n="use">Use</span></div>
           <div><kbd>Esc</kbd> <span data-i18n="pause">Pause</span></div>
-          <div class="level0-only" data-i18n="hint">Walk into the damp wall to clip. Something waits past it.</div>
+          <div data-i18n="hint">Walk into the damp wall to clip. Something waits past it.</div>
         </aside>
       </div>
     </main>
@@ -103,29 +99,17 @@
             <path class="mute" d="m16 10 5 5m0-5-5 5"/>
           </svg>
         </button>
-        <button class="classic-only" data-action="light" aria-label="Change lighting">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-        </button>
-      </div>
-      <div class="items">
-        <button class="classic-only" data-action="clear">Clear</button>
-        <button class="classic-only" data-action="inspect" aria-pressed="false">Inspect</button>
-        <button class="classic-only" data-action="item" aria-label="Switch item">
-          <svg viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>Item
-        </button>
       </div>
       <div id="stick" aria-label="Move" data-i18n-aria="move">
         <svg viewBox="0 0 24 24"><path d="m6 12 6-5 6 5m-12 5 6-5 6 5"/></svg>
         <div></div>
       </div>
       <div class="abilities">
-        <button class="classic-only" data-action="link">Link</button>
-        <button class="classic-only" data-action="primary">Portal</button>
-        <button class="classic-only" data-action="use">Use</button>
         <button data-action="jump">
           <svg viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg><span data-i18n="jump">Jump</span>
         </button>
-        <button class="level0-only" data-action="crouch" aria-pressed="false">
+        <button data-action="use" data-i18n="use">Use</button>
+        <button data-action="crouch" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M9 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 11l-2 5h5l2 3M12 12h4l2 5"/></svg><span data-i18n="crouch">Crouch</span>
         </button>
       </div>

@@ -6,9 +6,16 @@ import {
   CRAWL_HEIGHT,
   corridorLow,
   generatedCellSolids,
+  edgeHash,
   generatedFurnitureLayout,
   generatedLampPattern,
+  generatedLandmark,
+  generatedOutlet,
+  generatedRegion,
+  generatedRegions,
+  generatedWetCell,
   type GeneratedFurnitureItem,
+  type GeneratedLandmark,
   type LampState,
 } from './procedural'
 import { createFurnitureLayer, type FurnitureAssets } from './furniture'
@@ -17,7 +24,7 @@ import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './props'
 import { loadLevel0Models } from './models'
 import { buildLevel0Graffiti } from './graffiti'
-import { buildStandeeMesh, standeeInCell, type StandeeSpot } from './standee'
+import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
 
 const loader = new T.TextureLoader()
@@ -65,6 +72,100 @@ function boxUvMeters(geo: T.BoxGeometry, sx: number, sy: number, sz: number, til
     }
   }
   uv.needsUpdate = true
+}
+
+type LandmarkMaterials = {
+  stain: T.MeshStandardMaterial
+  arrow: T.MeshBasicMaterial
+  message: T.MeshBasicMaterial
+}
+let landmarkMats: LandmarkMaterials | undefined
+
+function paintedTexture(paint: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, w, h)
+  paint(ctx, w, h)
+  const tex = new T.CanvasTexture(canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}
+
+function landmarkMaterials(): LandmarkMaterials {
+  if (landmarkMats) return landmarkMats
+  const arrow = paintedTexture((c, w, h) => {
+    c.strokeStyle = 'rgba(46, 30, 18, 0.78)'
+    c.fillStyle = 'rgba(46, 30, 18, 0.78)'
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    c.lineWidth = w * 0.11
+    c.beginPath()
+    c.moveTo(w * 0.5, h * 0.86)
+    c.lineTo(w * 0.5, h * 0.18)
+    c.moveTo(w * 0.24, h * 0.43)
+    c.lineTo(w * 0.5, h * 0.15)
+    c.lineTo(w * 0.76, h * 0.43)
+    c.stroke()
+    c.lineWidth = w * 0.02
+    c.beginPath()
+    c.moveTo(w * 0.42, h * 0.78)
+    c.lineTo(w * 0.4, h * 0.3)
+    c.moveTo(w * 0.57, h * 0.7)
+    c.lineTo(w * 0.6, h * 0.28)
+    c.stroke()
+  }, 256, 320)
+  const message = paintedTexture((c, w, h) => {
+    c.fillStyle = 'rgba(42, 26, 16, 0.82)'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = `bold ${Math.round(h * 0.38)}px Georgia, serif`
+    c.fillText("DON'T MOVE,", w / 2, h * 0.28)
+    c.fillText('STAY STILL', w / 2, h * 0.72)
+  }, 768, 256)
+  const basic = (map: T.Texture) => new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: T.DoubleSide,
+  })
+  landmarkMats = {
+    stain: new T.MeshStandardMaterial({
+      color: '#41351f',
+      transparent: true,
+      opacity: 0.42,
+      roughness: 1,
+      metalness: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    arrow: basic(arrow),
+    message: basic(message),
+  }
+  return landmarkMats
+}
+
+function addLandmark(group: T.Group, mark: GeneratedLandmark) {
+  const mats = landmarkMaterials()
+  if (mark.kind === 'stain') {
+    const mesh = new T.Mesh(new T.CircleGeometry(mark.w / 2, 20), mats.stain)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.rotation.z = mark.yaw
+    mesh.position.set(mark.x, mark.y, mark.z)
+    group.add(mesh)
+    return
+  }
+  const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), mats[mark.kind])
+  mesh.position.set(mark.x, mark.y, mark.z)
+  mesh.rotation.y = mark.yaw
+  group.add(mesh)
 }
 
 /** Build Level 0 visuals with Yasu wallpaper, amini ceiling and Carpet011 floor. */
@@ -122,6 +223,70 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     }),
   }
 
+  // District variants reuse the same maps and only shift the tint.
+  const regionMats: Record<string, {
+    wall: T.MeshStandardMaterial
+    floor: T.MeshStandardMaterial
+    ceiling: T.MeshStandardMaterial
+  }> = {}
+  for (const region of generatedRegions) {
+    regionMats[region.id] = {
+      wall: new T.MeshStandardMaterial({
+        map: wallMap,
+        normalMap: wallNorm,
+        normalScale: new T.Vector2(0.85, 0.85),
+        roughnessMap: wallRough,
+        roughness: 0.95,
+        metalness: 0,
+        color: region.wall,
+      }),
+      floor: new T.MeshStandardMaterial({
+        map: floorMap,
+        normalMap: floorNorm,
+        normalScale: new T.Vector2(0.55, 0.55),
+        color: region.floor,
+        roughness: 0.96,
+        metalness: 0,
+      }),
+      ceiling: new T.MeshStandardMaterial({
+        map: ceilMap,
+        roughness: 0.86,
+        metalness: 0,
+        color: region.ceiling,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      }),
+    }
+  }
+  const puddleMat = new T.MeshStandardMaterial({
+    color: '#34332a',
+    roughness: 0.18,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  const outletMat = new T.MeshStandardMaterial({ color: '#d8cfb6', roughness: 0.78, metalness: 0.04 })
+  const outletHoleMat = new T.MeshStandardMaterial({ color: '#28261f', roughness: 0.7, metalness: 0.1 })
+  function chunkMaterial(key: string): T.Material {
+    if (key === 'metal') return metalMat
+    if (key === 'puddle') return puddleMat
+    if (key === 'outlet') return outletMat
+    if (key === 'outlet-hole') return outletHoleMat
+    if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
+    const split = key.indexOf(':')
+    if (split < 0) return wallMat
+    const family = key.slice(0, split)
+    const mats = regionMats[key.slice(split + 1)] ?? regionMats[generatedRegions[0].id]
+    if (family === 'floor') return mats.floor
+    if (family === 'ceiling') return mats.ceiling
+    return mats.wall
+  }
+
   // Landmark damp patch floating just above the carpet in the start room.
   const stain = new T.Mesh(
     new T.CircleGeometry(dampSpot.radius, 28),
@@ -142,6 +307,29 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   scene.fog = new T.FogExp2(0x16140e, 0.038)
   scene.add(new T.AmbientLight(0xfff2c8, 0.28))
 
+  // One cached overhead key casts furniture, prop and Being shadows without
+  // the cost of shadow maps on every fluorescent point light.
+  const shadowKey = new T.DirectionalLight(0xfff0c8, 0.32)
+  shadowKey.castShadow = true
+  shadowKey.shadow.mapSize.set(1024, 1024)
+  shadowKey.shadow.camera.left = -14
+  shadowKey.shadow.camera.right = 14
+  shadowKey.shadow.camera.top = 14
+  shadowKey.shadow.camera.bottom = -14
+  shadowKey.shadow.camera.near = 0.5
+  shadowKey.shadow.camera.far = 36
+  shadowKey.shadow.bias = -0.0004
+  shadowKey.shadow.normalBias = 0.035
+  shadowKey.shadow.radius = 2
+  shadowKey.shadow.camera.updateProjectionMatrix()
+  scene.add(shadowKey, shadowKey.target)
+  function shadows(px: number, pz: number) {
+    shadowKey.position.set(px - 3.5, 12, pz - 2.5)
+    shadowKey.target.position.set(px, 0, pz)
+    shadowKey.target.updateMatrixWorld()
+  }
+  shadows(0, 0)
+
   const shiftMeshes: T.Mesh[] = []
 
   for (const solid of level0Layout) {
@@ -156,7 +344,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
     mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' || finish === 'noclip'
-    mesh.castShadow = finish === 'wall' || finish === 'shift' || finish === 'noclip'
+    mesh.castShadow = finish === 'shift' || finish === 'noclip'
     if (finish === 'shift') {
       mesh.visible = false
       shiftMeshes.push(mesh)
@@ -165,7 +353,17 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   }
 
   const tapeMat = buildNoclipTape(scene)
+  const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
+  for (const object of scene.children) {
+    if (beforeProps.has(object)) continue
+    object.traverse(obj => {
+      if (!(obj instanceof T.Mesh)) return
+      const material = Array.isArray(obj.material) ? obj.material[0] : obj.material
+      obj.castShadow = !material.transparent
+      obj.receiveShadow = true
+    })
+  }
   buildLevel0Graffiti(scene)
   void loadLevel0Models(scene, sim).catch(err => console.warn('Level 0 prop models unavailable', err))
   const entity = buildEntity(scene, level0Wing)
@@ -286,14 +484,21 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const handles: number[] = []
     const chunkCells: Array<[number, number]> = []
     const chunkStandees: StandeeSpot[] = []
+    const chunkMarks: GeneratedLandmark[] = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
         const ix = chx * CHUNK + dx
         const iz = chz * CHUNK + dz
         if (coreCell(ix, iz)) continue
         chunkCells.push([ix, iz])
+        const region = generatedRegion(ix, iz)
         const standee = standeeInCell(ix, iz)
-        if (standee) chunkStandees.push(standee)
+        if (standee) {
+          chunkStandees.push(standee)
+          if (sim) handles.push(sim.addSolid(standeeSolid(standee)))
+        }
+        const mark = generatedLandmark(ix, iz)
+        if (mark) chunkMarks.push(mark)
         for (const solid of generatedCellSolids(ix, iz)) {
           const [x, y, z, w, h, d, finish] = solid
           if (finish === 'prop') continue
@@ -301,19 +506,52 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
           if (finish.startsWith('furn-') && furnitureLayer) continue
           const geo = new T.BoxGeometry(w, h, d)
           const key = finish === 'floor'
-            ? 'floor'
+            ? `floor:${region.id}`
             : finish === 'ceiling' || finish === 'low-ceiling'
-              ? 'ceiling'
+              ? `ceiling:${region.id}`
               : finish === 'metal'
                 ? 'metal'
                 : finish.startsWith('furn-')
                   ? finish
-                  : 'wall'
-          if (key === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
-          else if (key === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
-          else if (key === 'wall') boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
+                  : `wall:${region.id}`
+          const family = key.split(':')[0]
+          if (family === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
+          else if (family === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
+          else if (family === 'wall') boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
           geo.translate(x, y, z)
           ;(buckets[key] ??= []).push(geo)
+        }
+        if (generatedWetCell(ix, iz)) {
+          for (let k = 0; k < 2; k++) {
+            const angle = edgeHash(ix, iz, ix, iz, 301 + k) * Math.PI * 2
+            const reach = 0.35 + edgeHash(ix, iz, ix, iz, 311 + k) * 0.9
+            const radius = 0.4 + edgeHash(ix, iz, ix, iz, 321 + k) * 0.42
+            const geo = new T.CircleGeometry(radius, 16)
+            geo.rotateX(-Math.PI / 2)
+            geo.translate(
+              ix * CELL + Math.cos(angle) * reach,
+              0.008 + k * 0.001,
+              iz * CELL + Math.sin(angle) * reach,
+            )
+            ;(buckets.puddle ??= []).push(geo)
+          }
+        }
+        const outlet = generatedOutlet(ix, iz)
+        if (outlet) {
+          const plate = new T.BoxGeometry(0.13, 0.19, 0.022)
+          plate.rotateY(outlet.yaw)
+          plate.translate(outlet.x, outlet.y, outlet.z)
+          ;(buckets.outlet ??= []).push(plate)
+          for (const oy of [-0.032, 0.032]) {
+            const hole = new T.BoxGeometry(0.036, 0.046, 0.008)
+            hole.rotateY(outlet.yaw)
+            hole.translate(
+              outlet.x + outlet.nx * 0.012,
+              outlet.y + oy,
+              outlet.z + outlet.nz * 0.012,
+            )
+            ;(buckets['outlet-hole'] ??= []).push(hole)
+          }
         }
       }
     }
@@ -321,20 +559,26 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const group = new T.Group()
     for (const [key, list] of Object.entries(buckets)) {
       if (!list.length) continue
-      const material = key === 'floor'
-        ? floorMat
-        : key === 'ceiling'
-          ? ceilMat
-          : key === 'wall'
-            ? wallMat
-            : key === 'metal'
-              ? metalMat
-              : furnitureMats[key] ?? wallMat
       const merged = mergeGeometries(list, false)
       list.forEach(geo => geo.dispose())
-      if (merged) group.add(new T.Mesh(merged, material))
+      if (merged) {
+        const family = key.split(':')[0]
+        const mesh = new T.Mesh(merged, chunkMaterial(key))
+        mesh.receiveShadow = family === 'floor' || family === 'wall' || family === 'ceiling' || key === 'metal'
+        mesh.castShadow = false
+        group.add(mesh)
+      }
     }
-    for (const standee of chunkStandees) group.add(buildStandeeMesh(standee))
+    for (const mark of chunkMarks) addLandmark(group, mark)
+    for (const standee of chunkStandees) {
+      const model = buildStandeeMesh(standee)
+      model.traverse(obj => {
+        if (!(obj instanceof T.Mesh)) return
+        obj.castShadow = true
+        obj.receiveShadow = true
+      })
+      group.add(model)
+    }
     scene.add(group)
     const chunk: Chunk = { group, handles, cells: chunkCells, standees: chunkStandees }
     chunks.set(`${chx},${chz}`, chunk)
@@ -458,7 +702,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     return list
   }
 
-  return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream, standees }
+  return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream, standees, shadows }
 }
 
 /**

@@ -2,7 +2,7 @@ import bank from './sounds.ogg?url'
 import theme from './title.ogg?url'
 import cues from './sounds.json'
 import { spatial, type SoundPoint } from '../shared/audio'
-import type { Point, Room } from '../shared/types'
+import type { Point } from '../shared/types'
 
 export type Cue = keyof typeof cues
 export type DistantSound = 'scrape' | 'knock' | 'door' | 'buzz' | 'whisper' | 'chime'
@@ -12,7 +12,6 @@ type Voice = {
   level: GainNode
   stereo: StereoPannerNode
   position?: Location
-  room: Room
   volume: number
   pan: number
   active: boolean
@@ -50,7 +49,6 @@ export class Mixer {
   private music?: { source: AudioBufferSourceNode; level: GainNode }
   private listener: Point = { x: 0, y: 1, z: 0 }
   private yaw = 0
-  private room: Room = 'garage'
   private noise?: AudioBuffer
   private slider = document.querySelector<HTMLInputElement>('#volume')!
   private controls = document.querySelector<HTMLElement>('.volume')!
@@ -62,7 +60,7 @@ export class Mixer {
   constructor() {
     // Mute lasts for this play session. Restore only an audible level on launch.
     try {
-      const saved = Number(localStorage.getItem('garage.volume'))
+      const saved = Number(localStorage.getItem('backrooms.volume'))
       if (saved > 0 && saved <= 100) this.previous = saved
     } catch { /* Storage is optional. */ }
     this.slider.valueAsNumber = this.previous
@@ -134,7 +132,7 @@ export class Mixer {
       }
     }
     try {
-      localStorage.setItem('garage.volume', String(this.previous))
+      localStorage.setItem('backrooms.volume', String(this.previous))
     } catch { /* Private browsing. */ }
   }
 
@@ -220,18 +218,18 @@ export class Mixer {
     }
   }
 
-  listen(room: Room, listener: Point, yaw: number, outdoors: boolean) {
-    this.room = room
+  listen(listener: Point, yaw: number) {
     this.listener = listener
     this.yaw = yaw
-    if (this.ctx && this.wet)
-      smooth(this.wet.gain, outdoors ? 0.032 : room === 'lab' ? 0.28 : 0.14, this.ctx.currentTime, 0.12)
+    if (this.ctx && this.wet) {
+      smooth(this.wet.gain, 0.14, this.ctx.currentTime, 0.12)
+    }
   }
 
   private place(voice: Voice, initial: boolean) {
-    const { level, stereo, position, volume, pan, room } = voice
+    const { level, stereo, position, volume, pan } = voice
     const location = position && spatial(this.listener, this.yaw, position)
-    const gain = position && room !== this.room ? 0 : volume * (location?.gain ?? 1)
+    const gain = volume * (location?.gain ?? 1)
     const balance = location?.pan ?? pan
     if (initial) {
       level.gain.value = voice.source.loop ? 0 : gain
@@ -248,7 +246,7 @@ export class Mixer {
     if (!ctx || !buffer || !this.playing || !this.input) return
     const source = new AudioBufferSourceNode(ctx, { buffer, loop, playbackRate: rate })
     const level = ctx.createGain(), stereo = ctx.createStereoPanner()
-    const voice = { source, stereo, level, volume, position, pan, room: this.room, active: true }
+    const voice = { source, stereo, level, volume, position, pan, active: true }
     source.connect(level).connect(stereo).connect(this.input)
     this.place(voice, true)
     this.voices.add(voice)
@@ -367,6 +365,43 @@ export class Mixer {
     }
   }
 
+  /** Low filtered breath from the Being when it is close. */
+  breath(position: SoundPoint, intensity = 1) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || intensity < 0.01) return
+    const { gain, pan } = spatial(this.listener, this.yaw, position)
+    const volume = gain * intensity
+    if (volume < 0.006) return
+    const now = ctx.currentTime
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    panner.connect(input)
+    const master = ctx.createGain()
+    master.gain.value = Math.min(0.55, volume)
+    master.connect(panner)
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 1.25
+    filter.frequency.setValueAtTime(240, now)
+    filter.frequency.exponentialRampToValueAtTime(520, now + 0.38)
+    filter.frequency.exponentialRampToValueAtTime(180, now + 0.95)
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.exponentialRampToValueAtTime(0.6, now + 0.32)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.05)
+    source.connect(filter).connect(env).connect(master)
+    source.start(now)
+    source.stop(now + 1.12)
+    source.onended = () => {
+      source.disconnect()
+      filter.disconnect()
+      env.disconnect()
+      master.disconnect()
+      panner.disconnect()
+    }
+  }
+
   /** Soft lub-dub for Level 0 stress. Mid-bass so laptop speakers can hear it. */
   thump(volume: number) {
     const ctx = this.ctx
@@ -404,8 +439,8 @@ export class Mixer {
     beat(0.16, 0.62, 58, 0.24)
   }
 
-  // Each audible emitter claims its loop once per frame. Leaving a room,
-  // stopping a tool or replacing a portal automatically retires old loops.
+  // Each audible emitter claims its loop once per frame. Leaving a zone
+  // or stopping a source automatically retires old loops.
   loop(id: string, name: Cue, volume: number, rate = 1, position?: Location, pan = 0) {
     if (volume < 0.001 || (position && spatial(this.listener, this.yaw, position).gain * volume < 0.001)) return
     let voice = this.loops.get(id)
@@ -416,7 +451,6 @@ export class Mixer {
     }
     voice.active = true
     voice.position = position
-    voice.room = this.room
     voice.volume = volume
     smooth(voice.source.playbackRate, rate, voice.source.context.currentTime, 0.04)
   }

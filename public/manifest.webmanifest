@@ -2,7 +2,7 @@
   "id": "/",
   "name": "The Backrooms",
   "short_name": "Backrooms",
-  "description": "Level 0. Fluorescent hum. Wrong geometry. A first-person portal exploration game by Anatoly Kulishov.",
+  "description": "Level 0. Fluorescent hum. Wrong geometry. A first-person Backrooms exploration game by Anatoly Kulishov.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/?source=pwa",

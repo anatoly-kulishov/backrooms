@@ -1,4 +1,4 @@
-// Axis-aligned solids in meters. The garage opens toward +Z.
+// Axis-aligned solids in meters.
 export type Solid = [
   x: number,
   y: number,
@@ -8,7 +8,5 @@ export type Solid = [
   depth: number,
   finish: string,
 ]
-
-export type Room = 'garage' | 'lab' | 'level0'
 
 export type Point = { x: number; y: number; z: number }

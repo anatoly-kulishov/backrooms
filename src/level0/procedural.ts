@@ -190,6 +190,155 @@ export function corridorLow(ix: number, iz: number) {
   return cellRandom(ix, iz, 45) < 0.42
 }
 
+export type GeneratedRegionId = 'yellow' | 'amber' | 'olive' | 'rose'
+export type GeneratedRegion = {
+  id: GeneratedRegionId
+  wall: string
+  floor: string
+  ceiling: string
+}
+
+/** Coarse wallpaper and carpet variants so distant halls read as different districts. */
+export const generatedRegions: readonly GeneratedRegion[] = [
+  { id: 'yellow', wall: '#fff6da', floor: '#e8d9a8', ceiling: '#ffffff' },
+  { id: 'amber', wall: '#ffe9c4', floor: '#dcbf86', ceiling: '#f5eedf' },
+  { id: 'olive', wall: '#e6e8c8', floor: '#cfcfa4', ceiling: '#ece9d4' },
+  { id: 'rose', wall: '#f5dfcf', floor: '#e0c4a0', ceiling: '#f3e9df' },
+]
+
+function districtHash(ix: number, iz: number, salt: number, size = 6) {
+  const dx = Math.floor(ix / size)
+  const dz = Math.floor(iz / size)
+  return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791))
+}
+
+export function generatedRegion(ix: number, iz: number): GeneratedRegion {
+  if (coreCell(ix, iz)) return generatedRegions[0]
+  const index = Math.floor(districtHash(ix, iz, 211) * generatedRegions.length)
+  return generatedRegions[index % generatedRegions.length]
+}
+
+/** Occasional waterlogged rooms and halls with dark puddles on the carpet. */
+export function generatedWetCell(ix: number, iz: number) {
+  if (coreCell(ix, iz)) return false
+  if (generatedCellKind(ix, iz) === 'corridor') return false
+  const region = generatedRegion(ix, iz)
+  const chance = region.id === 'olive' ? 0.22 : 0.09
+  return cellRandom(ix, iz, 221) < chance
+}
+
+/** Rare unlit cells; olive districts are more likely to have lost their fixtures. */
+export function generatedDarkCell(ix: number, iz: number) {
+  if (coreCell(ix, iz)) return false
+  const region = generatedRegion(ix, iz)
+  const chance = region.id === 'olive' ? 0.16 : 0.035
+  return cellRandom(ix, iz, 231) < chance
+}
+
+/** Office clusters share a district and favor desks, chairs, CRTs and boxes. */
+export function generatedOfficeCell(ix: number, iz: number) {
+  if (coreCell(ix, iz)) return false
+  if (generatedCellKind(ix, iz) === 'corridor') return false
+  return districtHash(ix, iz, 241, 5) < 0.24
+}
+
+export type GeneratedLandmarkKind = 'stain' | 'arrow' | 'message'
+export type GeneratedLandmark = {
+  kind: GeneratedLandmarkKind
+  x: number
+  y: number
+  z: number
+  yaw: number
+  w: number
+  h: number
+}
+
+/** Closed wall inside a cell for painted arrows and scrawled warnings. */
+function landmarkWall(ix: number, iz: number, pick: number) {
+  const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]] as const
+  const closed = dirs.filter(([dx, dz]) => {
+    const nx = ix + dx
+    const nz = iz + dz
+    if (coreCell(nx, nz)) return false
+    if (isFullyOpenEdge(ix, iz, nx, nz)) return false
+    return !isLevel0EdgeOpen(ix, iz, nx, nz)
+  })
+  if (!closed.length) return undefined
+  const [dx, dz] = closed[Math.floor(pick * closed.length) % closed.length]
+  const inset = CELL / 2 - WALL - 0.014
+  return {
+    x: ix * CELL + dx * inset,
+    z: iz * CELL + dz * inset,
+    yaw: Math.atan2(-dx, -dz),
+    dx,
+    dz,
+  }
+}
+
+/** Canonical sparse marks: damp carpet, painted arrows and "stay still" warnings. */
+export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | undefined {
+  if (coreCell(ix, iz)) return undefined
+  if (generatedCellKind(ix, iz) === 'corridor') return undefined
+  const h = cellRandom(ix, iz, 271)
+  if (h >= 0.08) return undefined
+  if (h < 0.03) {
+    const dx = (cellRandom(ix, iz, 272) - 0.5) * 1.2
+    const dz = (cellRandom(ix, iz, 273) - 0.5) * 1.2
+    const size = 0.75 + cellRandom(ix, iz, 274) * 0.55
+    return {
+      kind: 'stain',
+      x: ix * CELL + dx,
+      y: 0.011,
+      z: iz * CELL + dz,
+      yaw: cellRandom(ix, iz, 275) * Math.PI * 2,
+      w: size,
+      h: size,
+    }
+  }
+  const message = h >= 0.064
+  const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 276))
+  if (!wall) return undefined
+  const along = (cellRandom(ix, iz, 277) - 0.5) * (message ? 1.1 : 1.7)
+  return {
+    kind: message ? 'message' : 'arrow',
+    x: wall.x + (wall.dx !== 0 ? 0 : along),
+    y: message ? 1.62 : 1.42,
+    z: wall.z + (wall.dx !== 0 ? along : 0),
+    yaw: wall.yaw,
+    w: message ? 1.55 : 0.58,
+    h: message ? 0.54 : 0.8,
+  }
+}
+
+export type GeneratedOutlet = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  nx: number
+  nz: number
+}
+
+/** Scattered wall outlets, a canonical Level 0 detail from the original creepypasta. */
+export function generatedOutlet(ix: number, iz: number): GeneratedOutlet | undefined {
+  if (coreCell(ix, iz)) return undefined
+  if (generatedCellKind(ix, iz) === 'corridor') return undefined
+  if (cellRandom(ix, iz, 291) >= 0.38) return undefined
+  const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 292))
+  if (!wall) return undefined
+  const along = (cellRandom(ix, iz, 293) - 0.5) * 1.9
+  const nx = -wall.dx
+  const nz = -wall.dz
+  return {
+    x: wall.x + (wall.dx !== 0 ? 0 : along),
+    y: 0.34,
+    z: wall.z + (wall.dx !== 0 ? along : 0),
+    yaw: wall.yaw,
+    nx,
+    nz,
+  }
+}
+
 /** Door size and sideways offset for a generated cell edge. */
 export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number) {
   if (coreCell(ax, az) || coreCell(bx, bz)) return { width: GATE_WIDTH, offset: 0 }
@@ -360,11 +509,14 @@ function placedSolid(
 }
 
 /** Deterministic furniture placement with distance-based texture corruption. */
+const OFFICE_TYPES: readonly GeneratedFurnitureType[] = ['table', 'chair', 'crt', 'cabinet', 'boxes', 'carton']
+
 export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurnitureItem[] {
   if (coreCell(ix, iz)) return []
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
+  const office = generatedOfficeCell(ix, iz)
   const rawCount = kind === 'hall'
     ? 2 + Math.floor(cellRandom(ix, iz, 32) * 2)
     : 1 + Math.floor(cellRandom(ix, iz, 32) * 2)
@@ -378,7 +530,8 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
     const [sx, sz] = corners[(start + i) % corners.length]
     const cx = ix * CELL
     const cz = iz * CELL
-    const type = furnitureTypes[Math.floor(cellRandom(ix, iz, 61 + i) * furnitureTypes.length)]
+    const pool = office ? OFFICE_TYPES : furnitureTypes
+    const type = pool[Math.floor(cellRandom(ix, iz, 61 + i) * pool.length)]
     const yaw = cornerYaw(sx, sz, cellRandom(ix, iz, 71 + i))
     const [halfX, halfZ] = FURNITURE_HALF[type]
     const swap = Math.abs(Math.sin(yaw)) > 0.5
@@ -490,6 +643,17 @@ export type LampState = 'lit' | 'dim' | 'dead'
 export function generatedLampPattern(ix: number, iz: number) {
   const kind = generatedCellKind(ix, iz)
   const low = corridorLow(ix, iz)
+  if (generatedDarkCell(ix, iz) && kind !== 'corridor') {
+    return {
+      dim: true,
+      offsets: [
+        [-1.05, -0.85, 'dim'],
+        [1.05, -0.85, 'dead'],
+        [-1.05, 0.85, 'dead'],
+        [1.05, 0.85, 'dead'],
+      ] as Array<[number, number, LampState]>,
+    }
+  }
   const dim = kind === 'corridor'
     ? (low ? cellRandom(ix, iz, 7) < 0.5 : cellRandom(ix, iz, 7) < 0.36)
     : cellRandom(ix, iz, 7) < 0.18

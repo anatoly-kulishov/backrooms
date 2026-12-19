@@ -31,8 +31,6 @@
   --ink: #1c1a10;
   --mute: #c6c58b;
 }
-html.level0 .classic-only { display: none !important; }
-html:not(.level0) .level0-only { display: none !important; }
 html.shot main,
 html.shot #aim,
 html.shot #notice,
@@ -72,8 +70,8 @@ main {
   background:
     linear-gradient(0deg, #060f15ef, transparent 55%), linear-gradient(105deg, #07141c88, transparent 55%);
 }
-/* Level 0 title: keep the yellow rooms readable instead of crushing to black. */
-html.level0 main {
+/* Keep the yellow rooms readable instead of crushing the title to black. */
+main {
   background:
     linear-gradient(0deg, #12100ae6 0%, #12100a66 42%, transparent 68%),
     linear-gradient(115deg, #1a181088, transparent 52%);
@@ -404,9 +402,7 @@ body:has(main:not([hidden])) #caption {
   display: none;
 }
 main[data-mode='pause'] .tagline,
-main[data-mode='over'] .tagline,
-main[data-mode='pause'] .level0-only,
-main[data-mode='over'] .level0-only {
+main[data-mode='over'] .tagline {
   display: none;
 }
 #notice {
@@ -865,14 +861,13 @@ body:has(#sound-toggle:checked) .mute,
 body:has(#sound-toggle:not(:checked)) .waves {
   display: none;
 }
-.tools, .items {
+.tools {
   position: absolute;
   top: var(--top);
+  left: var(--left);
   display: flex;
   gap: 6px;
 }
-.tools { left: var(--left); }
-.items { right: var(--right); }
 #stick {
   position: absolute;
   left: calc(var(--left) + 10px);
@@ -905,7 +900,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
   bottom: var(--bottom);
   right: var(--right);
   display: grid;
-  grid-template-columns: repeat(2, var(--size));
+  grid-template-columns: var(--size);
   gap: 10px;
   pointer-events: none;
 }
@@ -916,28 +911,15 @@ body:has(#sound-toggle:not(:checked)) .waves {
   height: var(--size);
   pointer-events: auto;
 }
-#touch-controls [data-action="primary"] {
-  grid-column: 2;
-  color: var(--accent);
-  background: #2a2614dd;
-  border: 2px solid var(--accent);
-  box-shadow: 0 0 0 3px #1a181080, inset 0 0 12px #e4e6a84d;
-}
 #touch-controls button.held,
 #touch-controls button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--ink);
 }
-html.level0 #touch-controls .abilities {
-  grid-template-columns: var(--size);
-}
 .touch #notice {
   bottom: calc(var(--bottom) + 6px);
-  max-width: calc(100vw - 4 * var(--size) - 2 * max(var(--left), var(--right)) - 40px);
+  max-width: calc(100vw - 3 * var(--size) - 2 * max(var(--left), var(--right)) - 40px);
   font-size: clamp(12px, 3.2dvh, 15px);
   padding: 8px 12px;
   backdrop-filter: blur(6px);
-}
-html.level0 .touch #notice {
-  max-width: calc(100vw - 3 * var(--size) - 2 * max(var(--left), var(--right)) - 40px);
 }

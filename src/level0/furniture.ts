@@ -76,6 +76,8 @@ export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): F
     mesh.count = 0
     mesh.visible = false
     mesh.frustumCulled = false
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     scene.add(mesh)
     meshes[type] = mesh

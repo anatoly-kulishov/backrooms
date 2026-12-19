@@ -19,10 +19,17 @@ import {
   generatedCellSolids,
   generatedCellStyle,
   generatedCorruption,
+  generatedDarkCell,
   generatedFurniture,
   generatedFurnitureLayout,
   generatedInteriorObstacles,
   generatedLampPattern,
+  generatedLandmark,
+  generatedOfficeCell,
+  generatedOutlet,
+  generatedRegion,
+  generatedRegions,
+  generatedWetCell,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
@@ -31,6 +38,7 @@ import { coreCell } from '../src/level0/plan'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/archetypes'
 import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/standee'
 import { Level0Ambience } from '../src/level0/ambience'
+import { buildLevel0Interactables } from '../src/level0/interact'
 import type { Mixer } from '../src/app/audio'
 
 test('Level 0 has eight hand-authored rooms', () => {
@@ -375,6 +383,82 @@ test('generated lamps mix working, dim and dead fixtures', () => {
   assert.deepEqual([...states].sort(), ['dead', 'dim', 'lit'])
 })
 
+test('generated halls rotate wallpaper and carpet tint by district', () => {
+  const seen = new Set<string>()
+  for (let x = -24; x <= 24; x++) {
+    for (let z = -24; z <= 24; z++) {
+      if (coreCell(x, z)) continue
+      seen.add(generatedRegion(x, z).id)
+    }
+  }
+  assert.ok(seen.size >= 3, `only ${seen.size} region variants observed`)
+  assert.equal(generatedRegion(0, 0), generatedRegions[0])
+})
+
+test('generated space mixes wet, unlit and office cells', () => {
+  let wet = false
+  let dark = false
+  let office = false
+  const officeTypes = new Set(['table', 'chair', 'crt', 'cabinet', 'boxes', 'carton'])
+  for (let x = -18; x <= 18; x++) {
+    for (let z = -18; z <= 18; z++) {
+      if (coreCell(x, z)) continue
+      if (generatedWetCell(x, z)) wet = true
+      if (generatedDarkCell(x, z)) dark = true
+      if (generatedOfficeCell(x, z)) {
+        office = true
+        for (const item of generatedFurnitureLayout(x, z)) {
+          assert.ok(officeTypes.has(item.type), `unexpected office item ${item.type}`)
+        }
+      }
+      if (generatedDarkCell(x, z) && generatedCellKind(x, z) !== 'corridor') {
+        assert.equal(
+          generatedLampPattern(x, z).offsets.some(([, , state]) => state === 'lit'),
+          false,
+          `lit fixture in dark cell ${x},${z}`,
+        )
+      }
+    }
+  }
+  assert.ok(wet && dark && office, `wet=${wet} dark=${dark} office=${office}`)
+})
+
+test('generated landmarks include damp carpet, arrows and stay still warnings', () => {
+  let stains = 0
+  let arrows = 0
+  let messages = 0
+  for (let x = -20; x <= 20; x++) {
+    for (let z = -20; z <= 20; z++) {
+      const mark = generatedLandmark(x, z)
+      if (!mark) continue
+      if (mark.kind === 'stain') {
+        stains++
+        assert.ok(mark.y < 0.05, 'carpet stain should lie on the floor')
+      } else {
+        assert.ok(mark.y > 1, `${mark.kind} should hang on a wall`)
+        if (mark.kind === 'arrow') arrows++
+        else messages++
+      }
+    }
+  }
+  assert.ok(stains > 0 && arrows > 0 && messages > 0, `stains=${stains} arrows=${arrows} messages=${messages}`)
+})
+
+test('generated rooms scatter electrical outlets on closed walls', () => {
+  let outlets = 0
+  for (let x = -12; x <= 12; x++) {
+    for (let z = -12; z <= 12; z++) {
+      const outlet = generatedOutlet(x, z)
+      if (!outlet) continue
+      outlets++
+      assert.ok(outlet.y > 0.2 && outlet.y < 0.5)
+      assert.ok(Math.abs(outlet.x - x * CELL) <= CELL / 2)
+      assert.ok(Math.abs(outlet.z - z * CELL) <= CELL / 2)
+    }
+  }
+  assert.ok(outlets > 20, `only ${outlets} outlets observed`)
+})
+
 test('low crawl corridors exist without loft clutter in generated space', () => {
   let low: [number, number] | undefined
   for (let x = -10; x <= 10; x++) {
@@ -529,6 +613,37 @@ test('Being follows noise out of the authored core into generated halls', () => 
   )
 })
 
+test('Being hears walking through an open doorway but not through a sealed wall', () => {
+  const from = { x: CELL, z: 0 }
+  const player = { x: CELL, z: CELL }
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(1, 0, 0)
+
+  const closed = buildEntity(new Scene(), level0Wing)
+  closed.body.position.set(from.x, 0, from.z)
+  const closedResult = closed.update(eye, look, 1 / 60, 0, {
+    player: { x: player.x, z: player.z, speed: 6, sealed: true },
+  })
+  assert.equal(closedResult.state, 'roam', 'Being heard a walk through a sealed wall')
+
+  const open = buildEntity(new Scene(), level0Wing)
+  open.body.position.set(from.x, 0, from.z)
+  const openResult = open.update(eye, look, 1 / 60, 0, {
+    player: { x: player.x, z: player.z, speed: 6 },
+  })
+  assert.equal(openResult.state, 'investigate', 'Being did not hear a walk through the doorway')
+})
+
+test('route length grows around walls while direct doorway distance stays short', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  const from = { x: CELL, z: 0 }
+  const to = { x: CELL, z: CELL }
+  const open = nav.routeLength(from, to, false)
+  const sealed = nav.routeLength(from, to, true)
+  assert.ok(open !== undefined && Math.abs(open - CELL) < 0.05, `open route ${open}`)
+  assert.ok(sealed !== undefined && sealed > CELL * 1.5, `sealed route ${sealed}`)
+})
+
 test('Being patrol stays inside authored rooms and wing instead of leaving into unloaded space', () => {
   const entity = buildEntity(new Scene(), level0Wing)
   const allowed = new Set([...cells, ...level0Wing.cells].map(([x, z]) => `${x},${z}`))
@@ -543,6 +658,80 @@ test('Being patrol stays inside authored rooms and wing instead of leaving into 
     visited.add(cell)
   }
   assert.ok(visited.size >= 2, 'Being never patrolled')
+})
+
+test('interactive radio and CRT target and toggle from the start room', () => {
+  const interact = buildLevel0Interactables(new Scene())
+  const radioEye = new Vector3(-0.6, 1.65, -0.5)
+  const radioLook = new Vector3(-1.3, -1.03, -1.05).normalize()
+  assert.equal(interact.target(radioEye, radioLook), 'radio')
+  const radioOn = interact.use('radio')
+  assert.equal(radioOn.on, true)
+  assert.equal(radioOn.cue, 'tune')
+  assert.equal(radioOn.message, 'radioOn')
+  const radioOff = interact.use('radio')
+  assert.equal(radioOff.on, false)
+  assert.equal(radioOff.cue, 'click')
+
+  const crtEye = new Vector3(0.55, 1.65, -0.5)
+  const crtLook = new Vector3(1.3, -1.03, -1.05).normalize()
+  assert.equal(interact.target(crtEye, crtLook), 'crt')
+  const crtOn = interact.use('crt')
+  assert.equal(crtOn.on, true)
+  assert.equal(crtOn.cue, 'signal')
+  assert.equal(crtOn.message, 'crtOn')
+  interact.reset()
+  assert.equal(interact.use('crt').on, true)
+})
+
+test('Being body rig leans and sways while chasing', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const rig = entity.body.children[0]
+  const player = { x: -2.2, z: -3.8 }
+  entity.body.position.set(0.95, 0, -3.15)
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(1, 0, 0)
+  let maxLean = 0
+  let maxSway = 0
+  for (let i = 0; i < 60; i++) {
+    entity.update(eye, look, 1 / 60, i / 60, { player: { ...player, speed: 0 } })
+    maxLean = Math.max(maxLean, Math.abs(rig.rotation.x))
+    maxSway = Math.max(maxSway, Math.abs(rig.rotation.z))
+  }
+  assert.ok(maxLean > 0.04, `Being rig lean ${maxLean}`)
+  assert.ok(maxSway > 0.01, `Being rig sway ${maxSway}`)
+})
+
+test('Being refuses to enter low crawl corridors even when the player is noisy inside', () => {
+  let low: [number, number] | undefined
+  let neighbor: [number, number] | undefined
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+  for (let x = -12; x <= 12 && !low; x++) {
+    for (let z = -12; z <= 12 && !low; z++) {
+      if (coreCell(x, z) || !corridorLow(x, z)) continue
+      for (const [dx, dz] of dirs) {
+        const nx = x + dx
+        const nz = z + dz
+        if (corridorLow(nx, nz) || !isLevel0EdgeOpen(x, z, nx, nz)) continue
+        low = [x, z]
+        neighbor = [nx, nz]
+        break
+      }
+    }
+  }
+  assert.ok(low && neighbor)
+  const entity = buildEntity(new Scene(), level0Wing)
+  entity.body.position.set(neighbor[0] * CELL, 0, neighbor[1] * CELL)
+  const player = { x: low[0] * CELL, z: low[1] * CELL }
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(1, 0, 0)
+  for (let i = 0; i < 60 * 8; i++) {
+    entity.update(eye, look, 1 / 60, i / 60, {
+      player: { x: player.x, z: player.z, speed: 7, sprint: true },
+    })
+    const cell = [Math.round(entity.body.position.x / CELL), Math.round(entity.body.position.z / CELL)]
+    assert.equal(corridorLow(cell[0], cell[1]), false, `Being folded into low cell ${cell}`)
+  }
 })
 
 test('cardboard greeter stands in a free corner near the core and rarely in generated rooms', () => {

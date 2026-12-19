@@ -92,7 +92,7 @@ function droplets(start, length, n, gain, base) {
 const drift = t => 0.75 + 0.16 * sin(2.31 * t) + 0.11 * sin(4.14 * t) + 0.07 * sin(8.41 * t)
 const wobble = t => 1 + 0.06 * sin(37 * t) + 0.04 * sin(71 * t)
 
-// A common liquid, pitch-bent signature for all stages of portal travel.
+// A common liquid, pitch-bent signature for reality transitions.
 render('launch', 0.58, () => {
   knock(0, 407, 0.69)
   knock(0.027, 235, 0.52)

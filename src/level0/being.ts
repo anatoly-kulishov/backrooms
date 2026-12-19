@@ -218,8 +218,8 @@ function mount(root: T.Object3D, part: Part, mat: T.Material) {
     : part.kind === 'capsule'
       ? capsule(part.size, mat)
       : torus(part.size, mat)
-  mesh.castShadow = false
-  mesh.receiveShadow = false
+  mesh.castShadow = true
+  mesh.receiveShadow = true
   const joint = bone(root, part.bone)
   joint.updateWorldMatrix(true, false)
   mesh.position.copy(joint.getWorldPosition(new T.Vector3())).add(new T.Vector3(...part.offset))
@@ -252,8 +252,8 @@ export function fitCreature(root: T.Object3D) {
   root.position.y += floor - fitted.min.y
   root.traverse(obj => {
     if (obj instanceof T.Mesh) {
-      obj.castShadow = false
-      obj.receiveShadow = false
+      obj.castShadow = true
+      obj.receiveShadow = true
     }
   })
   root.updateMatrixWorld(true)
@@ -265,8 +265,8 @@ export function dressBeing(root: T.Object3D) {
   root.traverse(obj => {
     if (obj instanceof T.Mesh) {
       obj.material = bodyMat
-      obj.castShadow = false
-      obj.receiveShadow = false
+      obj.castShadow = true
+      obj.receiveShadow = true
     }
   })
   pose(root)

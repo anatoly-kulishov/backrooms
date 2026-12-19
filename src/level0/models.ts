@@ -29,6 +29,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   // Model faces +Z, rotate to face the doorway (toward -Z).
   stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
   stop.scene.rotation.y = Math.PI
+  shadowize(stop.scene)
   scene.add(stop.scene)
   addBoxCollider(sim, stop.scene)
 
@@ -36,6 +37,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   const wallFace = -CELL / 2 + WALL
   fieldCase.scene.position.set(0.72, 0, wallFace + 0.3)
   fieldCase.scene.rotation.y = -0.42
+  shadowize(fieldCase.scene)
   scene.add(fieldCase.scene)
   addBoxCollider(sim, fieldCase.scene)
 
@@ -43,6 +45,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   const northFace = CELL / 2 - WALL
   ladder.scene.position.set(level0Ladder.x, 0.02, northFace - 0.2)
   ladder.scene.rotation.y = Math.PI
+  shadowize(ladder.scene)
   scene.add(ladder.scene)
   addHighNiche(scene, level0Ladder.x, northFace)
 
@@ -53,6 +56,15 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   ])
 }
 
+function shadowize(object: T.Object3D) {
+  object.traverse(obj => {
+    if (!(obj instanceof T.Mesh)) return
+    obj.castShadow = true
+    obj.receiveShadow = true
+  })
+  return object
+}
+
 function plant(object: T.Object3D, x: number, z: number, yaw: number, y = 0) {
   object.position.set(x, y, z)
   object.rotation.y = yaw
@@ -60,6 +72,7 @@ function plant(object: T.Object3D, x: number, z: number, yaw: number, y = 0) {
   const box = new T.Box3().setFromObject(object)
   object.position.y += y - box.min.y
   object.updateMatrixWorld(true)
+  return shadowize(object)
 }
 
 async function swapChair(
@@ -73,12 +86,6 @@ async function swapChair(
   try {
     const gltf = await loader.loadAsync(url)
     plant(gltf.scene, x, z, yaw)
-    gltf.scene.traverse(obj => {
-      if (obj instanceof T.Mesh) {
-        obj.castShadow = true
-        obj.receiveShadow = true
-      }
-    })
     scene.add(gltf.scene)
     scene.getObjectByName(fallback)?.removeFromParent()
   } catch (err) {
@@ -92,6 +99,7 @@ async function swapSunkChair(scene: T.Scene) {
     const chair = gltf.scene
     chair.position.set(CELL * 1.15, -0.12, -CELL / 2 + 0.08)
     chair.rotation.set(0.38, 0.2, 0.04)
+    shadowize(chair)
     scene.add(chair)
     scene.getObjectByName('sunk-fallback')?.removeFromParent()
   } catch (err) {

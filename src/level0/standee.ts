@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { getLang } from '../app/i18n'
+import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
 import {
   edgeHash,
@@ -76,6 +77,19 @@ export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
     language: Math.floor(languageSeed * greetings.length) % greetings.length,
     variant: Math.floor(variantSeed * 3) % 3,
   }
+}
+
+/** Rotated footprint box for the boxy standee base, speaker and cardboard body. */
+export function standeeSolid(spot: StandeeSpot): Solid {
+  const c = Math.abs(Math.cos(spot.yaw))
+  const s = Math.abs(Math.sin(spot.yaw))
+  const localX = 0.09
+  const localZ = -0.08
+  const centerX = spot.x + localX * Math.cos(spot.yaw) + localZ * Math.sin(spot.yaw)
+  const centerZ = spot.z - localX * Math.sin(spot.yaw) + localZ * Math.cos(spot.yaw)
+  const halfWidth = 0.58 * c + 0.3 * s
+  const halfDepth = 0.58 * s + 0.3 * c
+  return [centerX, 1.08, centerZ, halfWidth * 2, 2.16, halfDepth * 2, 'prop']
 }
 
 const PRINT_W = 1.05

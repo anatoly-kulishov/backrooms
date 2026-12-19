@@ -13,7 +13,6 @@ export const level0Layout = [
 ]
 
 export const level0World: MotionWorld = {
-  room: 'level0',
   solids: level0Layout,
   start: level0Spawn,
   localFloors: true,

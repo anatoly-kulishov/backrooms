@@ -5,6 +5,7 @@ import { Motion, dt } from '../src/shared/motion'
 import { level0World } from '../src/level0/layout'
 import { level0Ladder } from '../src/level0/models'
 import { level0PropSolids, parlorChair } from '../src/level0/props'
+import { standeeInCell, standeeSolid } from '../src/level0/standee'
 import { CELL, coreCell, level0Spawn } from '../src/level0/plan'
 import {
   corridorAxis,
@@ -91,6 +92,33 @@ test('generated furniture collider blocks the player in a streamed room', () => 
   assert.ok(sim.position.x < obstacle[0] - 0.5, `capsule reached x ${sim.position.x}`)
   assert.ok(sim.position.y > 0.5, `capsule stayed on the streamed floor at y ${sim.position.y}`)
   assert.ok(Math.abs(sim.position.x - (cell[0] * CELL)) < CELL)
+})
+
+test('cardboard standee collider blocks the player capsule', () => {
+  const spot = standeeInCell(2, -1)
+  assert.ok(spot)
+  const sim = level0()
+  for (const solid of generatedCellSolids(2, -1)) {
+    if (solid[6] !== 'ceiling') sim.addSolid(solid)
+  }
+  const solid = standeeSolid(spot)
+  sim.addSolid(solid)
+  const cx = 2 * CELL
+  const cz = -CELL
+  const towardCenter = Math.hypot(cx - spot.x, cz - spot.z)
+  const dirX = (spot.x - cx) / towardCenter
+  const dirZ = (spot.z - cz) / towardCenter
+  const startX = spot.x - dirX * 1.7
+  const startZ = spot.z - dirZ * 1.7
+  sim.warp({ x: startX, y: 0, z: startZ })
+  const yaw = Math.atan2(-dirX, -dirZ)
+  for (let i = 0; i < 120; i++) {
+    sim.step({ right: 0, forward: 1, yaw, sprint: false, jump: false })
+  }
+  const relX = sim.position.x - solid[0]
+  const relZ = sim.position.z - solid[2]
+  const ahead = relX * dirX + relZ * dirZ
+  assert.ok(ahead < -0.2, `capsule walked through standee to ${ahead}`)
 })
 
 test('low crawl corridors block standing and let a crouched player through', () => {

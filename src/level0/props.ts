@@ -6,6 +6,9 @@ import { CELL, CEILING, dampSpot, WALL } from './plan'
 export const parlorChair = { x: 5.05, z: 6.05, yaw: 0.42 }
 /** Ladderback chair left in the south half of cell (1,0). */
 export const officeChair = { x: CELL * 0.72, z: -CELL * 0.28, yaw: 0.55 }
+/** Crates that carry the interactive radio and CRT in the start room. */
+export const radioCrate = { x: -1.9, z: -1.55, w: 0.72, h: 0.48, d: 0.52 }
+export const crtCrate = { x: 1.85, z: -1.55, w: 0.8, h: 0.48, d: 0.58 }
 
 const ARMCHAIR = { w: 1.464, d: 1.386, h: 1.49 }
 const LADDERBACK = { w: 0.561, d: 0.493, h: 0.902 }
@@ -32,6 +35,9 @@ export function level0PropSolids(): Solid[] {
   // Ladderback chair in the start-adjacent room.
   const office = yawAabb(LADDERBACK.w, LADDERBACK.d, officeChair.yaw)
   solids.push([officeChair.x, LADDERBACK.h / 2, officeChair.z, office.w, LADDERBACK.h, office.d, 'prop'])
+  for (const crate of [radioCrate, crtCrate]) {
+    solids.push([crate.x, crate.h / 2, crate.z, crate.w, crate.h, crate.d, 'prop'])
+  }
   return solids
 }
 
@@ -54,8 +60,13 @@ export function buildLevel0Props(scene: T.Scene) {
   // Collision boxes for chairs are physics-only; crates keep matching visuals.
   for (const solid of level0PropSolids()) {
     const [x, y, z, w, h, d] = solid
-    // Chairs are built as groups below - skip their collider solids here.
-    if (Math.abs(x - parlorChair.x) < 0.05 || Math.abs(x - officeChair.x) < 0.05) continue
+    // Chairs and interactive crates are built as groups elsewhere - skip their solids here.
+    if (
+      Math.abs(x - parlorChair.x) < 0.05 ||
+      Math.abs(x - officeChair.x) < 0.05 ||
+      Math.abs(x - radioCrate.x) < 0.05 ||
+      Math.abs(x - crtCrate.x) < 0.05
+    ) continue
     const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), h > 0.4 ? plastic : cardboard)
     mesh.position.set(x, y, z)
     scene.add(mesh)

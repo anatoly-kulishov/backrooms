@@ -8,6 +8,7 @@ import { level0Wing, level0World } from './layout'
 import { buildLevel0 } from './scene'
 import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
+import { buildLevel0Interactables } from './interact'
 import { StandeeVoice } from './standee'
 import { t } from '../app/i18n'
 import { enterImmersive } from '../app/immersive'
@@ -15,8 +16,6 @@ import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlay
 import { mark } from '../app/ready'
 import { fitRenderer } from '../app/view'
 import { touchControls } from '../app/touch'
-
-document.documentElement.classList.add('level0')
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
@@ -49,7 +48,7 @@ function nearNoclip(feet: T.Vector3, pitch: number, yaw: number) {
   return look.z < -0.35
 }
 
-/** Level 0 playable slice. Classic house/lab: ?classic=1. */
+/** Level 0 playable slice. */
 export async function level0Main(audio: Mixer) {
   const furniturePromise = loadLevel0Furniture().catch(err => {
     console.warn('Level 0 furniture models unavailable', err)
@@ -63,12 +62,16 @@ export async function level0Main(audio: Mixer) {
 
   const scene = new T.Scene()
   const furniture = await furniturePromise
-  const { shiftMeshes, pulse, entity, stream, standees } = buildLevel0(scene, sim, furniture)
+  const { shiftMeshes, pulse, entity, stream, standees, shadows } = buildLevel0(scene, sim, furniture)
+  const interact = buildLevel0Interactables(scene)
   const ambience = new Level0Ambience(audio)
   const standeeVoice = new StandeeVoice()
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  renderer.shadowMap.enabled = false
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
   renderer.outputColorSpace = T.SRGBColorSpace
   const camera = new T.PerspectiveCamera(72, 1, 0.04, 60)
 
@@ -85,7 +88,9 @@ export async function level0Main(audio: Mixer) {
   let previousTime = performance.now(),
     lag = 0,
     time = 0,
-    until = 0
+    until = 0,
+    nextBreath = 0,
+    nextShadow = 0
   let seenLandmark = false,
     visitedNorth = false,
     sealed = false,
@@ -270,6 +275,22 @@ export async function level0Main(audio: Mixer) {
     until = time + seconds
   }
 
+  function useNearby() {
+    if (!playing || over) return
+    const eye = new T.Vector3().copy(sim.position)
+    eye.y += sim.eyeOffset
+    const target = interact.target(eye, lookDir(pitch, yaw))
+    if (!target) return
+    const result = interact.use(target)
+    audio.cue(
+      result.cue,
+      result.cue === 'tune' ? 0.2 : 0.16,
+      result.cue === 'tune' ? 0.68 : 0.92,
+      { x: result.x, y: result.y, z: result.z },
+    )
+    tell(t(result.message), 2.4)
+  }
+
   function look(dx: number, dy: number) {
     yaw -= dx * 0.002
     pitch = T.MathUtils.clamp(pitch - dy * 0.002, -1.45, 1.45)
@@ -326,11 +347,15 @@ export async function level0Main(audio: Mixer) {
     visitedNorth = false
     away = 0
     noclipCool = 0
+    nextBreath = 0
+    nextShadow = 0
     for (const solid of shiftWalls) sim.setSolid(solid, false)
     for (const mesh of shiftMeshes) mesh.visible = false
     entity.reset()
+    interact.reset()
     standeeVoice.reset()
     caption.hidden = true
+    aim.classList.remove('valid')
     ambience.reset()
     sim.warp(level0Spawn)
     prev.copy(sim.position)
@@ -351,19 +376,11 @@ export async function level0Main(audio: Mixer) {
 
   const touch = touchControls({
     look,
-    turnItem: () => {},
-    primary: () => {},
-    release: () => {},
-    link: () => {},
-    clear: () => {},
-    use: () => {},
+    use: () => useNearby(),
     jump: () => {
       jump = true
     },
     crouch: () => {},
-    item: () => {},
-    inspect: () => {},
-    light: () => {},
     sound: () => document.querySelector<HTMLInputElement>('#sound-toggle')!.click(),
     pause,
   })
@@ -459,6 +476,10 @@ export async function level0Main(audio: Mixer) {
     if (!playing) return
     if (e.code === 'Escape') {
       pause()
+      return
+    }
+    if (e.code === 'KeyE' && !e.repeat) {
+      useNearby()
       return
     }
     keys.add(e.code)
@@ -585,11 +606,30 @@ export async function level0Main(audio: Mixer) {
       if (entityState.caught) {
         gameOver()
       } else {
+        const beingPos = {
+          x: entity.body.position.x,
+          y: 1.45,
+          z: entity.body.position.z,
+        }
         if (entityState.cue === 'blink') audio.cue('fold', 0.18, 0.72)
         else if (entityState.cue === 'step') {
-          audio.cue('soft2', entityState.chasing ? 0.14 : 0.07, entityState.chasing ? 0.7 : 0.55)
+          audio.cue(
+            'soft2',
+            entityState.chasing ? 0.14 : 0.07,
+            entityState.chasing ? 0.7 : 0.55,
+            beingPos,
+          )
         } else if (entityState.cue === 'whisper' || entityState.cue === 'chase') {
-          audio.cue('deny', entityState.cue === 'chase' ? 0.28 : 0.14, entityState.cue === 'chase' ? 0.58 : 0.48)
+          audio.cue(
+            'deny',
+            entityState.cue === 'chase' ? 0.28 : 0.14,
+            entityState.cue === 'chase' ? 0.58 : 0.48,
+            beingPos,
+          )
+        }
+        if (time >= nextBreath && entityDist < 11) {
+          audio.breath(beingPos, entityState.chasing ? 1 : 0.65)
+          nextBreath = time + (entityState.chasing ? 1.15 : 2.4 + Math.random() * 1.3)
         }
       }
       const noclipDist = Math.hypot(curr.x - noclip.trigger.x, curr.z - noclip.trigger.z)
@@ -616,7 +656,27 @@ export async function level0Main(audio: Mixer) {
       }
     }
     pulse(time)
-    notice.hidden = time >= until
+    interact.update(time)
+    let focused: ReturnType<typeof interact.target>
+    if (playing && !over) {
+      const eyeNow = new T.Vector3().copy(sim.position)
+      eyeNow.y += sim.eyeOffset
+      focused = interact.target(eyeNow, lookDir(pitch, yaw))
+    }
+    aim.classList.toggle('valid', Boolean(focused))
+    if (focused && time >= until) {
+      notice.textContent = t('use')
+      notice.hidden = false
+    } else {
+      notice.hidden = time >= until
+    }
+    if (time >= nextShadow) {
+      const sx = playing ? curr.x : camera.position.x
+      const sz = playing ? curr.z : camera.position.z
+      shadows(sx, sz)
+      renderer.shadowMap.needsUpdate = true
+      nextShadow = time + (playing ? 0.12 : 0.5)
+    }
     renderer.render(scene, camera)
     if (!markedFrame) {
       markedFrame = true

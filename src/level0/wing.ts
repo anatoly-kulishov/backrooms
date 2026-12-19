@@ -4,6 +4,7 @@ import type { Solid } from '../shared/types'
 import { BEING_RADIUS, fitCreature } from './being'
 import { CELL, CEILING, WALL, WALL_H, coreCell, isLevel0Gateway, wideOpeningSolids, wingCells } from './plan'
 import { createLevel0Nav, type NavCell, type NavPoint } from './nav'
+import { corridorLow } from './procedural'
 
 /** Deterministic 0..1 from integer seed. */
 function rand(seed: number) {
@@ -138,6 +139,8 @@ const SEARCH_TIME = 24
 const REACH_RANGE = 3
 const REACH_DELAY = 0.45
 const REACH_WINDUP = 0.32
+const STALL_TIME = 1.2
+const QUIET_PATROL_AFTER = 24
 
 export type EntityInput = {
   player?: {
@@ -166,6 +169,9 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   let anchorCell: NavCell = [Math.round(wing.entity.x / CELL), Math.round(wing.entity.z / CELL)]
   let state: EntityState = 'roam'
   function allowedCell(x: number, z: number) {
+    // The Being is taller than the low maintenance ducts and must never fold
+    // into them. Players can break line of sight and noise by crouching there.
+    if (corridorLow(x, z)) return false
     if (coreCell(x, z)) return true
     if (state !== 'roam') return true
     return !coreCell(anchorCell[0], anchorCell[1])
@@ -177,6 +183,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     obstacleMargin: BEING_RADIUS * 0.85,
   })
   const authoredCells = new Set(nav.cells.map(([x, z]) => `${x},${z}`))
+  const authoredList = nav.cells.map(([x, z]) => [x, z] as NavCell)
   const mat = new T.MeshStandardMaterial({
     color: '#191812',
     emissive: '#000000',
@@ -193,6 +200,8 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
     mesh.scale.set(sx, sy, sz)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     placeholder.add(mesh)
     return mesh
   }
@@ -258,6 +267,10 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   let blockedTime = 0
   let reachTime = 0
   let stuckAnchor: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
+  let stallAnchor: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
+  let stallTime = 0
+  let quietTime = 0
+  let twitch = 0
 
   function nearbyCellsAt(x: number, z: number, radius: number, authoredOnly = false): NavCell[] {
     const cx = Math.round(x / CELL)
@@ -313,7 +326,38 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     return nav.clampPoint({ x: nx, z: nz })
   }
 
-  function nextPatrolPoint() {
+  function resetStall() {
+    stallAnchor = { x: body.position.x, z: body.position.z }
+    stallTime = 0
+  }
+
+  function stalled(dt: number) {
+    const moved = Math.hypot(body.position.x - stallAnchor.x, body.position.z - stallAnchor.z)
+    if (moved > 0.3) {
+      resetStall()
+      return false
+    }
+    stallTime += dt
+    return stallTime >= STALL_TIME
+  }
+
+  /** When the player stays quiet far away, drift patrol toward their nearest authored room. */
+  function nearestAuthoredPoint(steer: NavPoint) {
+    const ranked = authoredList
+      .map(cell => ({
+        cell,
+        dist: Math.hypot(cell[0] * CELL - steer.x, cell[1] * CELL - steer.z),
+      }))
+      .sort((a, b) => a.dist - b.dist)
+    const pick = ranked[Math.floor(Math.random() * Math.min(3, ranked.length))] ?? ranked[0]
+    return cellPoint(pick.cell)
+  }
+
+  function nextPatrolPoint(steer?: NavPoint) {
+    if (steer && quietTime >= QUIET_PATROL_AFTER) {
+      quietTime = 0
+      return nearestAuthoredPoint(steer)
+    }
     if (patrolIndex >= patrolOrder.length) {
       patrolOrder = shuffledCells()
       patrolIndex = 0
@@ -326,6 +370,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     stareHold = 0
     spotTime = 0
     frozeNoted = false
+    resetStall()
     lastKnown = { x: from.x, z: from.z }
     const origin = nav.cellAt(from.x, from.z)
     const scored = nearbyCellsAt(from.x, from.z, 4)
@@ -375,6 +420,12 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     blockedTime = 0
     reachTime = 0
     stuckAnchor = { x: wing.entity.homeX, z: wing.entity.homeZ }
+    resetStall()
+    quietTime = 0
+    twitch = 0
+    placeholder.rotation.set(0, 0, 0)
+    placeholder.position.y = 0
+    placeholder.scale.set(1, 1, 1)
     ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0
   }
 
@@ -393,7 +444,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
       moved += push
     }
     const route = nav.waypoints(body.position, goal, sealed)
-    if (!route) return { moved, dx: lastDx, dz: lastDz }
+    if (!route) return { moved, dx: lastDx, dz: lastDz, routed: false }
     let waypoint = route[route.length - 1] ?? goal
     for (const point of route) {
       if (Math.hypot(point.x - body.position.x, point.z - body.position.z) > 0.18) {
@@ -404,7 +455,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     const dx = waypoint.x - body.position.x
     const dz = waypoint.z - body.position.z
     const len = Math.hypot(dx, dz)
-    if (len < 1e-4) return { moved, dx: lastDx, dz: lastDz }
+    if (len < 1e-4) return { moved, dx: lastDx, dz: lastDz, routed: true }
     const step = Math.min(speed * dt, len)
     const dirX = dx / len
     const dirZ = dz / len
@@ -413,7 +464,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     if (nav.canStep(from, ahead, sealed)) {
       body.position.x = ahead.x
       body.position.z = ahead.z
-      return { moved: moved + step, dx: dirX, dz: dirZ }
+      return { moved: moved + step, dx: dirX, dz: dirZ, routed: true }
     }
     // Straight step hit a sofa, pillar or partition: take the free heading closest to the waypoint.
     const desired = Math.atan2(dirZ, dirX)
@@ -433,11 +484,11 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
       return best
     }
     const best = pick(Math.max(step, 0.08)) ?? pick(0.32)
-    if (!best) return { moved, dx: lastDx, dz: lastDz }
+    if (!best) return { moved, dx: lastDx, dz: lastDz, routed: true }
     const localStep = Math.hypot(best.x - from.x, best.z - from.z)
     body.position.x = best.x
     body.position.z = best.z
-    return { moved: moved + localStep, dx: best.dx, dz: best.dz }
+    return { moved: moved + localStep, dx: best.dx, dz: best.dz, routed: true }
   }
 
   function update(eye: T.Vector3, look: T.Vector3, dt: number, time: number, input?: EntityInput) {
@@ -476,13 +527,20 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
           ? SPRINT_NOISE
           : WALK_NOISE
         : 0
-    const heard = noiseRadius > 0 && flat <= noiseRadius
+    const noisePath = noiseRadius > 0
+      ? nav.routeLength(body.position, { x: px, z: pz }, sealed, false)
+      : undefined
+    const heard = noiseRadius > 0 && noisePath !== undefined && noisePath <= noiseRadius
+
+    if (sees || heard || state !== 'roam') quietTime = 0
+    else quietTime += dt
 
     whisperCool = Math.max(0, whisperCool - dt)
     nextShadow -= dt
     if (peripheral && whisperCool <= 0) {
       cue = 'whisper'
       whisperCool = 3.5
+      twitch = 0.3
     }
 
     if (state !== 'chase') {
@@ -508,6 +566,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
           wait = 0
           blockedTime = 0
           stuckAnchor = { x: body.position.x, z: body.position.z }
+          resetStall()
           cue = 'chase'
         }
       } else {
@@ -523,6 +582,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
         wait = 0
         blockedTime = 0
         stuckAnchor = { x: body.position.x, z: body.position.z }
+        resetStall()
         cue = 'chase'
       }
       if (state !== 'chase' && heard) {
@@ -530,6 +590,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
           state = 'investigate'
           wait = 0
           nextNoiseAt = time
+          resetStall()
         }
         if (time >= nextNoiseAt) {
           const running = player?.sprint || speed > 6
@@ -634,7 +695,8 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
       if (time > stateUntil) {
         state = 'roam'
         wait = 0
-        target = nextPatrolPoint()
+        target = nextPatrolPoint({ x: px, z: pz })
+        resetStall()
       } else if (watched && stareHold > 0.18) {
         desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
         turnRate = 12
@@ -645,21 +707,34 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
         if (!goal || Math.hypot(goal.x - body.position.x, goal.z - body.position.z) < 0.6) {
           searchIndex++
           wait = 0.8 + Math.random() * 0.8
+          resetStall()
           if (searchIndex >= searchPoints.length) {
             state = 'roam'
             wait = 0
-            target = nextPatrolPoint()
+            target = nextPatrolPoint({ x: px, z: pz })
           }
         } else {
           const move = walkToward(goal, SEARCH_SPEED, sealed, dt)
-          if (move.moved > 0) {
-            desiredYaw = Math.atan2(move.dx, move.dz)
-            turnRate = 14
-          }
-          stride += move.moved
-          if (stride >= 1.2) {
-            stride %= 1.2
-            cue = cue ?? 'step'
+          if (!move.routed || stalled(dt)) {
+            // Search point is unreachable or blocked: try the next one instead of waiting out the timer.
+            searchIndex++
+            wait = 0.35
+            resetStall()
+            if (searchIndex >= searchPoints.length) {
+              state = 'roam'
+              wait = 0
+              target = nextPatrolPoint({ x: px, z: pz })
+            }
+          } else {
+            if (move.moved > 0) {
+              desiredYaw = Math.atan2(move.dx, move.dz)
+              turnRate = 14
+            }
+            stride += move.moved
+            if (stride >= 1.2) {
+              stride %= 1.2
+              cue = cue ?? 'step'
+            }
           }
         }
       }
@@ -678,14 +753,18 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
         startSearch(target, time)
       } else {
         const move = walkToward(target, SEARCH_SPEED, sealed, dt)
-        if (move.moved > 0) {
-          desiredYaw = Math.atan2(move.dx, move.dz)
-          turnRate = 14
-        }
-        stride += move.moved
-        if (stride >= 1.25) {
-          stride %= 1.25
-          cue = cue ?? 'step'
+        if (!move.routed || stalled(dt)) {
+          startSearch(target, time)
+        } else {
+          if (move.moved > 0) {
+            desiredYaw = Math.atan2(move.dx, move.dz)
+            turnRate = 14
+          }
+          stride += move.moved
+          if (stride >= 1.25) {
+            stride %= 1.25
+            cue = cue ?? 'step'
+          }
         }
       }
     }
@@ -704,17 +783,24 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
         turnRate = 2
       } else if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.5) {
         wait = 1.2 + Math.random() * 2.4
-        target = nextPatrolPoint()
+        target = nextPatrolPoint({ x: px, z: pz })
+        resetStall()
       } else {
         const move = walkToward(target, WALK_SPEED, sealed, dt)
-        if (move.moved > 0) {
-          desiredYaw = Math.atan2(move.dx, move.dz)
-          turnRate = 8
-        }
-        stride += move.moved
-        if (stride >= 1.45) {
-          stride %= 1.45
-          cue = cue ?? 'step'
+        if (!move.routed || stalled(dt)) {
+          target = nextPatrolPoint({ x: px, z: pz })
+          resetStall()
+          wait = 0
+        } else {
+          if (move.moved > 0) {
+            desiredYaw = Math.atan2(move.dx, move.dz)
+            turnRate = 8
+          }
+          stride += move.moved
+          if (stride >= 1.45) {
+            stride %= 1.45
+            cue = cue ?? 'step'
+          }
         }
       }
     }
@@ -723,6 +809,32 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     body.rotation.y = yaw
     const pacing = state === 'chase' ? 3.1 : 1.15
     body.position.y = Math.sin(time * pacing) * (state === 'chase' ? 0.032 : 0.018)
+
+    // Procedural body language on top of the static mesh: breathing, stride sway,
+    // lunge stretch, reach wind-up and a short twitch on a peripheral whisper.
+    twitch = Math.max(0, twitch - dt)
+    const alert = state === 'investigate' || state === 'search'
+    const cadence = state === 'chase' ? 7.2 : alert ? 4.1 : 1.5
+    const lungeK = lungeTime > 0 ? 1 : 0
+    const windupK = windup > 0 ? 1 - windup / 0.45 : 0
+    const reachK = reachTime > 0 ? 1 - reachTime / REACH_WINDUP : 0
+    const twitchK = twitch > 0 ? Math.sin((0.3 - twitch) * 55) * (twitch / 0.3) : 0
+    const baseLean = state === 'chase' ? 0.1 : alert ? 0.055 : 0.028
+    placeholder.rotation.x = baseLean
+      + Math.sin(time * cadence) * (state === 'chase' ? 0.016 : 0.009)
+      + lungeK * 0.07
+      - reachK * 0.2
+      - windupK * 0.04
+    placeholder.rotation.z = Math.sin(time * cadence * 0.5) * (state === 'chase' ? 0.045 : 0.018)
+      + twitchK * 0.06
+    placeholder.rotation.y = alert
+      ? Math.sin(time * 1.8) * 0.1
+      : state === 'roam'
+        ? Math.sin(time * 0.55) * 0.035
+        : Math.sin(time * 1.2) * 0.025
+    placeholder.position.y = Math.abs(Math.sin(time * cadence * 0.5)) * (state === 'chase' ? 0.035 : 0.012)
+    placeholder.scale.y = 1 + Math.sin(time * (state === 'chase' ? 5.5 : 1.7)) * 0.006
+
     if (!useGlb) {
       const swing = state === 'chase' ? 0.28 : 0.04
       leftArm.rotation.z = 0.18 + Math.sin(time * 0.7) * swing

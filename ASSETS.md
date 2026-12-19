@@ -69,6 +69,6 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 - Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates and stains in `src/level0/props.ts`.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.
-- Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms and ladder lofts with procedural metal platforms.
+- Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms, office clusters, wet and unlit cells, painted wall marks and scattered outlets.
 - Wing + silhouette: `src/level0/wing.ts` seed 42, east of noclip exit.
 - Guidance: `src/level0/standee.ts` procedural cardboard greeter with multilingual speech synthesis captions; `Level0Ambience.distant` schedules synthesized far-off cues (`Mixer.distant`), biased toward nearby standees as chimes or whispers.

@@ -9,8 +9,7 @@ export default defineConfig({
       name: 'social-preview-urls',
       apply: 'build',
       transformIndexHtml(html) {
-        const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
-        if (!host) return html
+        const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || 'backrooms-rose.vercel.app'
         // Vite resolves the image placeholders to root-relative paths after this hook.
         // Only prefix image metas: og:url is already absolute in index.html.
         const origin = new URL(`https://${host}`).origin
@@ -35,12 +34,8 @@ export default defineConfig({
       name: 'pwa-service-worker',
       apply: 'build',
       generateBundle(_, bundle) {
-        const classic = Object.values(bundle).find(item =>
-          item.type === 'chunk' && item.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/classic/main.ts'),
-        )
         const assets = Object.keys(bundle)
           .filter(name => !/\.(?:map|txt|md)$/.test(name) && name !== 'sw.js')
-          .filter(name => name !== classic?.fileName)
           .map(name => '/' + name)
         const precache = [...new Set([
           '/',

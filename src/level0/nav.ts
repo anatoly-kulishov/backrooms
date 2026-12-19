@@ -12,6 +12,7 @@ import {
 } from './procedural'
 import { coreCell } from './plan'
 import { level0PropSolids } from './props'
+import { standeeInCell, standeeSolid } from './standee'
 
 import type { Solid } from '../shared/types'
 
@@ -111,9 +112,9 @@ export function createLevel0Nav(
     return [Math.round(x / CELL), Math.round(z / CELL)]
   }
 
-  function linked(a: NavCell, b: NavCell, sealed: boolean) {
+  function linked(a: NavCell, b: NavCell, sealed: boolean, respectAllowed = true) {
     if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return false
-    if (allowCell && (!allowCell(a[0], a[1]) || !allowCell(b[0], b[1]))) return false
+    if (respectAllowed && allowCell && (!allowCell(a[0], a[1]) || !allowCell(b[0], b[1]))) return false
     const key = edgeKey(a[0], a[1], b[0], b[1])
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
@@ -214,6 +215,8 @@ export function createLevel0Nav(
     if (list) return list
     if (!coreCell(ix, iz)) {
       list = generatedFurniture(ix, iz)
+      const spot = standeeInCell(ix, iz)
+      if (spot) list = [...list, standeeSolid(spot)]
     } else {
       const cx = ix * CELL
       const cz = iz * CELL
@@ -319,7 +322,12 @@ export function createLevel0Nav(
     return point
   }
 
-  function findPath(from: NavCell, to: NavCell, sealed = false): NavCell[] | undefined {
+  function findPath(
+    from: NavCell,
+    to: NavCell,
+    sealed = false,
+    respectAllowed = true,
+  ): NavCell[] | undefined {
     const start = cellKey(from[0], from[1])
     const goal = cellKey(to[0], to[1])
     if (start === goal) return [from]
@@ -331,7 +339,7 @@ export function createLevel0Nav(
       for (const [dx, dz] of NEIGHBORS) {
         const next: NavCell = [current[0] + dx, current[1] + dz]
         const key = cellKey(next[0], next[1])
-        if (seen.has(key) || !linked(current, next, sealed)) continue
+        if (seen.has(key) || !linked(current, next, sealed, respectAllowed)) continue
         seen.add(key)
         previous.set(key, current)
         if (key === goal) {
@@ -552,6 +560,28 @@ export function createLevel0Nav(
     return points
   }
 
+  /**
+   * Approximate walking distance through open doorways. Walls and detours
+   * lengthen the route, so noise and pursuit can attenuate across them.
+   */
+  function routeLength(
+    from: NavPoint,
+    to: NavPoint,
+    sealed = false,
+    respectAllowed = true,
+  ): number | undefined {
+    const path = findPath(cellAt(from.x, from.z), cellAt(to.x, to.z), sealed, respectAllowed)
+    if (!path) return undefined
+    let total = 0
+    let cursor = from
+    for (let i = 1; i < path.length; i++) {
+      const mid = doorMid(path[i - 1], path[i])
+      total += Math.hypot(mid.x - cursor.x, mid.z - cursor.z)
+      cursor = mid
+    }
+    return total + Math.hypot(to.x - cursor.x, to.z - cursor.z)
+  }
+
   /** Obstacle-aware route from `from` to `to`, ending at the target itself. */
   function waypoints(from: NavPoint, to: NavPoint, sealed = false): NavPoint[] | null {
     const grid = gridWaypoints(from, to, sealed)
@@ -647,6 +677,7 @@ export function createLevel0Nav(
     cellAt,
     linked,
     findPath,
+    routeLength,
     waypoints,
     nextWaypoint,
     hasSight,

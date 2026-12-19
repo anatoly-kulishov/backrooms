@@ -18,10 +18,6 @@ coarse.addEventListener('change', () => {
 // A laptop with a touchscreen can start with either input.
 play.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || coarse.matches))
 
-const query = new URLSearchParams(location.search)
-const classic = query.has('classic')
-if (!classic) document.documentElement.classList.add('level0')
-
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(error => {
@@ -70,9 +66,7 @@ async function start() {
   mark('boot')
   const audio = new Mixer()
   mark('mode-import')
-  const game = classic
-    ? import('./classic/main').then(({ main }) => main(audio))
-    : import('./level0/main').then(({ level0Main }) => level0Main(audio))
+  const game = import('./level0/main').then(({ level0Main }) => level0Main(audio))
   await Promise.all([splashPainted(), game, audio.load(), document.fonts.ready])
   mark('menu-ready')
 

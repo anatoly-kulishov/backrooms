@@ -116,7 +116,7 @@ export class Level0Ambience {
 
   /** Claim ambient loops for this frame, then finishFrame on the mixer. */
   hum(listener: Point, yaw: number, time: number) {
-    this.mix.listen('level0', listener, yaw, false)
+    this.mix.listen(listener, yaw)
     const live = time >= this.muteUntil
     this.mix.loop('hum', 'interior', live ? 0.058 : 0, 0.91)
     this.mix.loop('buzz', 'motor', live ? 0.016 : 0, 1.82)

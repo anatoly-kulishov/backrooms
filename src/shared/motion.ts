@@ -1,39 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
-import type { Point, Room, Solid } from './types'
-
-export type PortalGate = {
-  origin: Vector3
-  normal: Vector3
-  across: Vector3
-  depth(p: Point): number
-  lateral(p: Point): number
-  inHeight(p: Point): boolean
-}
-
-export type PortalPassage = {
-  from: PortalGate
-  to: PortalGate
-  map(p: Point): Vector3
-  rotate(v: Point): Vector3
-}
-
-export type PlacedDoor = { solid: Solid; x: number; z: number; yaw: number }
+import type { Point, Solid } from './types'
 
 export type MotionWorld = {
-  room: Room
   solids: readonly Solid[]
   start: Point
-  /** Level 0 uses per-cell floor slabs; classic rooms use a half-space floor. */
+  /** Per-cell floor slabs instead of a single half-space floor. */
   localFloors?: boolean
-  /** Ease the capsule near the street limits in the house layout. */
-  streetBounds?: { west: number; east: number }
-  /** Convex-hull point clouds for sloped stairs and landings. */
-  ramps?: number[][]
-  /** Extra static cuboids, such as the top stair tread. */
-  boxes?: { x: number; y: number; z: number; w: number; h: number; d: number }[]
-  /** Rotated collider footprint for the diagonal garage chest. */
-  chest?: { width: number; depth: number; yaw: number }
 }
 
 export const dt = 1 / 60
@@ -76,29 +49,17 @@ export class Motion {
   private vz = 0
   grounded = false
 
-  private jerry?: RAPIER.Collider
-  private beth?: RAPIER.Collider
   private colliders = new Map<Solid, number>()
   private ladders: Ladder[] = []
   private climbing?: Ladder
   private ladderCool = 0
   private isCrouched = false
-  readonly room: Room
   constructor(
     readonly setup: MotionWorld,
     start: Point = setup.start,
   ) {
-    this.room = setup.room
     this.world.timestep = dt
     for (const solid of setup.solids) this.addCollider(solid)
-    for (const points of setup.ramps ?? []) {
-      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(points))!)
-    }
-    for (const box of setup.boxes ?? []) {
-      this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(box.w / 2, box.h / 2, box.d / 2).setTranslation(box.x, box.y, box.z),
-      )
-    }
     this.body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 0.915, start.z),
     )
@@ -112,10 +73,7 @@ export class Motion {
 
   private addCollider(solid: Solid) {
     const [x, y, z, w, h, d, finish] = solid
-    // Keep individual risers for aiming. A continuous incline under the
-    // tread noses prevents the first-person camera bouncing on each step.
-    if (finish === 'tread' || finish === 'tank tread') return
-    // Level 0 uses local floor slabs so lower modules and stairs can exist.
+    // Level 0 uses local floor slabs so lower modules can exist.
     if (finish === 'floor' && this.setup.localFloors) {
       const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z))
       this.colliders.set(solid, collider.handle)
@@ -126,13 +84,9 @@ export class Motion {
       this.world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })))
       return
     }
-    // The layout bounds include the empty corners around the diagonal chest.
-    const chest = finish === 'chest' ? this.setup.chest : undefined
-    const shape = chest
-      ? RAPIER.ColliderDesc.cuboid(chest.width / 2, h / 2, chest.depth / 2)
-          .setRotation({ x: 0, y: Math.sin(chest.yaw / 2), z: 0, w: Math.cos(chest.yaw / 2) })
-      : RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
-    const collider = this.world.createCollider(shape.setTranslation(x, y, z))
+    const collider = this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z),
+    )
     this.colliders.set(solid, collider.handle)
   }
 
@@ -204,22 +158,6 @@ export class Motion {
     this.body.setNextKinematicTranslation(next)
   }
 
-  placeDoor({ solid, x, z, yaw }: PlacedDoor) {
-    const collider = this.world.getCollider(this.colliders.get(solid)!)
-    collider.setTranslation({ x, y: solid[1], z })
-    collider.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
-  }
-
-  placeBeth({ x, z }: { x: number; z: number }) {
-    this.beth ??= this.world.createCollider(RAPIER.ColliderDesc.capsule(0.7, 0.22))
-    this.beth.setTranslation({ x, y: 0.92, z })
-  }
-
-  placeJerry({ bodyX, bodyZ }: { bodyX: number; bodyZ: number }) {
-    this.jerry ??= this.world.createCollider(RAPIER.ColliderDesc.capsule(0.7, 0.23))
-    this.jerry.setTranslation({ x: bodyX, y: 0.94, z: bodyZ })
-  }
-
   get position() {
     return this.body.translation()
   }
@@ -244,42 +182,7 @@ export class Motion {
     this.world.step()
   }
 
-  // The receiving controller takes over the same airborne trajectory.
-  transfer(view: PortalPassage, target: Motion) {
-    const arrival = view.map(this.position)
-    const velocity = view.rotate({ x: this.vx, y: this.vy, z: this.vz })
-    target.vx = velocity.x
-    target.vy = velocity.y
-    target.vz = velocity.z
-    target.grounded = this.grounded
-    const depth = view.to.depth(arrival)
-    if (depth < 0.001) arrival.addScaledVector(view.to.normal, 0.001 - depth)
-    target.body.setTranslation(arrival, true)
-    target.body.setNextKinematicTranslation(arrival)
-    target.world.step()
-  }
-
-  // The capsule reaches through thin walls before its center crosses.
-  // Only ignore nearby shapes wholly behind the portal plane. Query their
-  // live poses before Rapier borrows the world for the movement callback.
-  private portalFilter(gate: PortalGate) {
-    const front = new RAPIER.HalfSpace(gate.normal.clone().negate())
-    const plane = gate.origin.clone().addScaledVector(gate.normal, 0.001)
-    const nearby: RAPIER.Collider[] = []
-    // Include the capsule and one full sprint step in either direction.
-    this.world.collidersWithAabbIntersectingAabb(this.position, { x: 0.5, y: 1.1, z: 0.5 }, (c) => {
-      nearby.push(c)
-      return true
-    })
-    const skip = new Set<number>()
-    for (const c of nearby) {
-      if (c.shapeType() !== RAPIER.ShapeType.HalfSpace && !c.intersectsShape(front, plane, identity))
-        skip.add(c.handle)
-    }
-    return (c: RAPIER.Collider) => !skip.has(c.handle)
-  }
-
-  step({ right, forward, yaw, sprint, jump, crouch }: Input, gates: PortalGate[] = [], forming: PortalGate[] = []) {
+  step({ right, forward, yaw, sprint, jump, crouch }: Input) {
     const wantsCrouch = crouch === true && !this.climbing
     if (wantsCrouch && !this.isCrouched) this.setStance(true)
     else if (!wantsCrouch && this.isCrouched && this.canStand()) this.setStance(false)
@@ -373,50 +276,11 @@ export class Motion {
     this.vy -= 20 * dt
     const p = this.position
     const wanted = new Vector3(this.vx * dt, this.vy * dt, this.vz * dt)
-    // Ease only the outward part of a step. Moving across the street or
-    // turning back stays responsive. The solid boundary also stops jumps.
-    const street = this.setup.streetBounds
-    if (street && wanted.x !== 0) {
-      const remaining = wanted.x < 0 ? p.x - street.west : street.east - p.x
-      if (remaining < 2) wanted.x *= Math.max(0.18, remaining / 2)
-    }
-    const predicted = wanted.clone().add(p)
-    // Keep the passage open while the capsule straddles the plane, even
-    // when a sideways step will be clamped to the rim below.
-    const opening = gates.find(
-      (gate) =>
-        gate.depth(p) > 0 &&
-        gate.depth(p) < 0.5 &&
-        (Math.abs(gate.lateral(predicted)) <= 0.48 ||
-          (gate.depth(p) < 0.34 && Math.abs(gate.lateral(p)) <= 0.48)) &&
-        gate.inHeight(p),
-    )
-    this.controller.computeColliderMovement(
-      this.capsule,
-      wanted,
-      undefined,
-      undefined,
-      opening && this.portalFilter(opening),
-    )
+    this.controller.computeColliderMovement(this.capsule, wanted)
     const m = this.controller.computedMovement()
     this.grounded = this.controller.computedGrounded() && this.vy <= 0
     if (this.grounded || (this.vy > 0 && m.y < this.vy * dt - 0.001)) this.vy = 0
     const next = new Vector3().copy(p).add(m)
-    for (const door of [...gates, ...forming]) {
-      if (next.y < door.origin.y || next.y > door.origin.y + 3.1) continue
-      const active = gates.includes(door)
-      const depth = door.depth(p),
-        side = depth < 0 ? -1 : 1
-      if (Math.abs(door.lateral(next)) > 1.12 || door.depth(next) * side >= 0.34) continue
-      // Only a capsule centered in the opening may pass, only from the front.
-      const offset = door.lateral(next)
-      if (active && side === 1 && Math.abs(offset) <= 0.48 && door.inHeight(next)) continue
-      if (active && side === 1 && depth < 0.34 && Math.abs(door.lateral(p)) <= 0.48) {
-        next.addScaledVector(door.across, Math.sign(offset) * 0.479 - offset)
-      } else {
-        next.addScaledVector(door.normal, side * 0.34 - door.depth(next))
-      }
-    }
     this.body.setNextKinematicTranslation(next)
     this.world.step()
   }

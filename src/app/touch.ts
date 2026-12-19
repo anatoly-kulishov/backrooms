@@ -1,17 +1,8 @@
-
 type Actions = {
   look: (dx: number, dy: number) => void
-  turnItem: (direction: number) => void
-  primary: () => void
-  release: () => void
-  link: () => void
-  clear: () => void
   use: () => void
   jump: () => void
   crouch: () => void
-  item: () => void
-  inspect: () => void
-  light: () => void
   sound: () => void
   pause: () => void
 }
@@ -20,9 +11,6 @@ export function touchControls(actions: Actions) {
   const panel = document.querySelector<HTMLElement>('#touch-controls')!
   const stick = panel.querySelector<HTMLElement>('#stick')!
   const nub = stick.querySelector('div')!
-  const primary = panel.querySelector<HTMLButtonElement>('[data-action="primary"]')!
-  const link = panel.querySelector<HTMLButtonElement>('[data-action="link"]')!
-  const inspect = panel.querySelector<HTMLButtonElement>('[data-action="inspect"]')!
   const crouch = panel.querySelector<HTMLButtonElement>('[data-action="crouch"]')
   const motion = { forward: 0, right: 0, sprint: false, crouch: false }
   const held = new Map<number, HTMLButtonElement>()
@@ -30,7 +18,6 @@ export function touchControls(actions: Actions) {
   let looking: number | undefined
   let lastX = 0, lastY = 0
   let centerX = 0, centerY = 0, radius = 1
-  let inspecting = false
 
   function move(x: number, y: number) {
     const dx = x - centerX, dy = y - centerY
@@ -46,11 +33,6 @@ export function touchControls(actions: Actions) {
     nub.style.transform = `translate(${dx * scale * radius}px, ${dy * scale * radius}px)`
   }
 
-  function setInspect(value: boolean) {
-    inspecting = value
-    inspect.setAttribute('aria-pressed', String(value))
-  }
-
   // Capture each thumb independently so swiping over a button never triggers it.
   panel.addEventListener('pointerdown', e => {
     if (e.button !== 0) return
@@ -62,14 +44,12 @@ export function touchControls(actions: Actions) {
       held.set(e.pointerId, button)
       panel.setPointerCapture(e.pointerId)
       button.classList.add('held')
-      const action = button.dataset.action as keyof Omit<Actions, 'look' | 'turnItem' | 'release'>
+      const action = button.dataset.action as keyof Omit<Actions, 'look'>
       if (action === 'crouch') {
         motion.crouch = !motion.crouch
         crouch?.setAttribute('aria-pressed', String(motion.crouch))
         return
       }
-      if (action === 'inspect') setInspect(!inspecting)
-      if (action === 'item' || action === 'primary' || action === 'link') setInspect(false)
       actions[action]()
       return
     }
@@ -93,13 +73,8 @@ export function touchControls(actions: Actions) {
     if (e.pointerId === moving) move(e.clientX, e.clientY)
     if (e.pointerId !== looking) return
     const dx = e.clientX - lastX, dy = e.clientY - lastY
-    if (inspecting) {
-      if (Math.abs(dx) < 38) return
-      actions.turnItem(dx)
-    } else {
-      const sensitivity = 900 / Math.max(320, innerHeight)
-      actions.look(dx * sensitivity, dy * sensitivity)
-    }
+    const sensitivity = 900 / Math.max(320, innerHeight)
+    actions.look(dx * sensitivity, dy * sensitivity)
     lastX = e.clientX
     lastY = e.clientY
   })
@@ -114,7 +89,6 @@ export function touchControls(actions: Actions) {
     if (button) {
       held.delete(e.pointerId)
       button.classList.remove('held')
-      if (button === primary) actions.release()
     }
   }
   panel.addEventListener('pointerup', release)
@@ -123,21 +97,15 @@ export function touchControls(actions: Actions) {
   return {
     motion,
     get active() { return !panel.hidden },
-    get inspecting() { return inspecting },
     show() { panel.hidden = false },
     hide() {
       panel.hidden = true
       moving = looking = undefined
       move(centerX, centerY)
-      setInspect(false)
       motion.crouch = false
       crouch?.setAttribute('aria-pressed', 'false')
       held.forEach(button => button.classList.remove('held'))
       held.clear()
-    },
-    select(item: 'portal' | 'xp20' | 'meeseeks') {
-      link.hidden = item !== 'portal'
-      primary.textContent = item === 'portal' ? 'Portal' : item === 'xp20' ? 'Hold' : 'Press'
     },
   }
 }
