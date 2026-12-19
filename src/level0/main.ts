@@ -93,7 +93,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let frameId: number | undefined
   let pendingLock = false
   let dragMode = false
-  let drag: { id: number; x: number; y: number } | undefined
+  let edgeLookX = 0
+  let edgeLookY = 0
+  function setFreeLook(on: boolean) {
+    canvas.classList.toggle('free-look', on)
+    if (!on) edgeLookX = edgeLookY = 0
+  }
   const active = () => hostActive && !document.hidden && !contextLost
   function scheduleFrame() {
     if (active() && frameId === undefined) frameId = requestAnimationFrame(frame)
@@ -641,7 +646,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function pause() {
     pendingLock = false
     clearLandscapeAsk(false)
-    drag = undefined
+    setFreeLook(false)
     if (!playing || over) return
     redraw = true
     playing = false
@@ -675,6 +680,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     audio.cueDefeat('fold', 0.35, 0.5)
     ambience.cut(time + 8)
     audio.play(false, 1400)
+    setFreeLook(false)
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
@@ -711,6 +717,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     })
     audio.cue('fold', 0.24, 0.6)
     audio.play(false, 900)
+    setFreeLook(false)
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
@@ -762,6 +769,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     scheduleFrame()
     playing = false
     started = false
+    setFreeLook(false)
     restartRun()
     audio.toTitle()
     menu.hidden = false
@@ -831,6 +839,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (document.pointerLockElement === canvas) {
       if (!pendingLock || !active()) return document.exitPointerLock()
       pendingLock = false
+      dragMode = false
       startPlaying()
     } else if (!over && !dragMode && !touch.active) pause()
   })
@@ -839,6 +848,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const retry = over
     if (over) restartRun()
     playing = true
+    setFreeLook(dragMode && !touch.active)
     scheduleFrame()
     runtime?.onMode?.('playing')
     audio.play(true)
@@ -906,23 +916,19 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   window.addEventListener('mousemove', e => {
     if (playing && document.pointerLockElement === canvas) look(e.movementX, e.movementY)
   })
-  canvas.addEventListener('pointerdown', e => {
-    if (!playing || !dragMode || e.button !== 0 || drag) return
-    canvas.setPointerCapture(e.pointerId)
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
-  })
   canvas.addEventListener('pointermove', e => {
-    if (!playing || !drag || drag.id !== e.pointerId) return
-    look(e.clientX - drag.x, e.clientY - drag.y)
-    drag.x = e.clientX
-    drag.y = e.clientY
+    if (!playing || !dragMode || e.pointerType === 'touch') return
+    look(e.movementX, e.movementY)
+    const rect = canvas.getBoundingClientRect()
+    const margin = Math.min(72, Math.min(rect.width, rect.height) * 0.2)
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    edgeLookX = x < margin ? x / margin - 1 : x > rect.width - margin ? (x - (rect.width - margin)) / margin : 0
+    edgeLookY = y < margin ? y / margin - 1 : y > rect.height - margin ? (y - (rect.height - margin)) / margin : 0
   })
-  function endDrag(e: PointerEvent) {
-    if (drag?.id === e.pointerId) drag = undefined
-  }
-  canvas.addEventListener('pointerup', endDrag)
-  canvas.addEventListener('pointercancel', endDrag)
-  canvas.addEventListener('lostpointercapture', endDrag)
+  canvas.addEventListener('pointerleave', () => {
+    edgeLookX = edgeLookY = 0
+  })
   window.addEventListener('keydown', e => {
     if (e.code === 'F3' && !play.disabled) {
       e.preventDefault()
@@ -992,6 +998,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playerSprinting = false
     if (!playing && !started) time += Math.min(0.05, elapsed / 1000)
     if (playing) {
+      const frameSeconds = Math.min(0.05, elapsed / 1000)
+      if (dragMode && (edgeLookX || edgeLookY)) {
+        yaw -= edgeLookX * 2.2 * frameSeconds
+        pitch = T.MathUtils.clamp(pitch - edgeLookY * 1.5 * frameSeconds, -1.45, 1.45)
+      }
       lag += Math.min(0.1, elapsed / 1000)
       while (lag >= dt) {
         prev.copy(curr)

@@ -61,6 +61,10 @@ main {
   height: 100%;
   display: block;
 }
+#view.free-look {
+  cursor: none;
+}
+
 canvas {
   touch-action: none;
 }
