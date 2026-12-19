@@ -9,6 +9,17 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.5',
+    highlights: {
+      ru: [
+        'Аватар Telegram-бота в стиле favicon: фирменная буква B на тёмном круге',
+      ],
+      en: [
+        'Telegram bot avatar in the favicon style: the brand B on a dark circle',
+      ],
+    },
+  },
+  {
     version: '0.5.4',
     highlights: {
       ru: [

@@ -10,7 +10,7 @@ In [@BotFather](https://t.me/BotFather), open `/mybots` and select the bot. Set 
 
 ## Bot profile
 
-Bot name, English and Russian descriptions, and the menu button live in `telegram/profile.json`. The avatar is `telegram/avatar.png` (512 x 512). Run `node scripts/telegram-profile.mjs` to print the BotFather-ready copy and character counts, or apply the Bot API fields with `TELEGRAM_BOT_TOKEN=... node scripts/telegram-profile.mjs --apply`. See [telegram/README.md](telegram/README.md) for the full checklist.
+Bot name, English and Russian descriptions, and the menu button live in `telegram/profile.json`. The avatar is `telegram/avatar.png` (512 x 512), generated from `telegram/avatar.svg` in the favicon style. Run `node scripts/telegram-profile.mjs` to print the BotFather-ready copy and character counts, or apply the Bot API fields with `TELEGRAM_BOT_TOKEN=... node scripts/telegram-profile.mjs --apply`. See [telegram/README.md](telegram/README.md) for the full checklist.
 
 Do not add bot commands: the bot has no command server, so `/start` and custom commands would not answer. The Mini App button is the whole interaction.
 
