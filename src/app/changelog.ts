@@ -9,6 +9,23 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.2',
+    highlights: {
+      ru: [
+        'Добавлен финал забега: замкните петлю, включите радио и CRT в стартовой комнате и войдите в дверь из скотча',
+        'После подготовки выхода меняются свет, звук и поведение Being; финал завершает забег экраном со статистикой',
+        'Экран завершения показывает время, число пройденных комнат и пережитых событий; доступны «Снова» и возврат в меню',
+        'Цель не зависит от редких событий: пропущенная встреча не создаёт тупик',
+      ],
+      en: [
+        'Added a run ending: seal the loop, power the radio and CRT in the start room, then enter the taped door',
+        'Once the exit is armed, light, sound and Being behavior change; the ending closes the run with a stats screen',
+        'The completion screen shows run time, visited rooms and survived events, with Again and Back to menu actions',
+        'The goal does not depend on rare encounters, so a missed event never creates a dead end',
+      ],
+    },
+  },
+  {
     version: '0.5.1',
     highlights: {
       ru: [

@@ -22,6 +22,10 @@ Turn the device sideways and tap **Enter**. Drag the left stick to walk and push
 - Tap **Jump** to jump, **Use** to interact with the radio or CRT, and **Crouch** for low ducts.
 - Upper-left buttons: pause and sound. Turning upright pauses. Rotate back and tap **Resume**.
 
+### Goal
+
+Seal the looping passage by finding the damp stain and the north room, then return to the start room. Switch on both the radio and the CRT and walk into the blue tape door. The run ends with an ambiguous result and a short stats screen: run time, visited rooms and survived events.
+
 ### Keyboard and mouse
 
 Open the address Vite prints and click **Enter**. Walk into the blue tape door outline to clip through the wall.

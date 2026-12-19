@@ -916,7 +916,7 @@ test('greeter speaks welcomes in many languages', () => {
   }
 })
 
-test('greeter plays four languages on approach, then waits for a cooldown', () => {
+test('greeter plays four languages on approach, then repeats while the player stays near', () => {
   const voice = new StandeeVoice()
   const spot = standeeInCell(2, -1)!
   const near = { x: spot.x + 0.8, z: spot.z + 0.8 }
@@ -932,10 +932,16 @@ test('greeter plays four languages on approach, then waits for a cooldown', () =
   }
   assert.equal(lines.size, 4)
   assert.equal(voice.update(near, [spot], 10, false).spot, undefined)
-  assert.equal(voice.update(near, [spot], 30, false).spot, undefined)
-  assert.equal(voice.update(near, [spot], 43, false).spot, spot)
+  assert.equal(voice.update(near, [spot], 15, false).spot, undefined)
+  const repeat = voice.update(near, [spot], 16.5, false)
+  assert.equal(repeat.spot, spot)
+  assert.equal(repeat.caption, '')
+  const nextLine = voice.update(near, [spot], 17.4, false)
+  assert.ok(nextLine.caption.length > 0)
+  voice.silence()
+  assert.equal(voice.update(near, [spot], 18, false).spot, spot, 're-approach starts immediately without a global cooldown')
   voice.reset()
-  assert.equal(voice.update(near, [spot], 44, false).spot, spot)
+  assert.equal(voice.update(near, [spot], 19, false).spot, spot)
 })
 
 test('distant sounds stay quiet before a gap and chime toward nearby landmarks', () => {

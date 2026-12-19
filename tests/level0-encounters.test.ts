@@ -138,6 +138,8 @@ test('greeter speech follows visibility, distance and volume settings', () => {
   assert.equal(gone.caption, '')
   const stillGone = voice.update(far, [spot], 4.5, false, { visible: () => true, volume: 0.4 })
   assert.equal(stillGone.caption, '')
+  const back = voice.update(near, [spot], 4.6, false, { visible: () => true, volume: 0.4 })
+  assert.equal(back.spot, spot, 'leaving early does not consume a cooldown')
   voice.reset()
 })
 

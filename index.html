@@ -46,7 +46,7 @@
           <i></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.5.1</span>
+            <span data-version-label>v0.5.2</span>
           </button>
         </div>
         <div class="volume">
@@ -81,6 +81,11 @@
         <section>
           <h1>THE BACKROOMS</h1>
           <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
+          <dl id="run-stats" class="run-stats" hidden>
+            <div><dt data-i18n="statTime">Run time</dt><dd id="stat-time">00:00</dd></div>
+            <div><dt data-i18n="statRooms">Rooms visited</dt><dd id="stat-rooms">0</dd></div>
+            <div><dt data-i18n="statEvents">Events survived</dt><dd id="stat-events">0</dd></div>
+          </dl>
           <p class="touch-help" data-i18n="touchHelp">Drag the stick to move. Push it to the edge to sprint. Swipe to look around.</p>
           <div class="actions">
             <button id="play" disabled>

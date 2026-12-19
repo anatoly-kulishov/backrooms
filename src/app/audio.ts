@@ -392,9 +392,12 @@ export class Mixer {
     return this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
   }
 
-  /** Overall speech level follows the shared volume slider. */
+  /**
+   * Speech gain inside the mixer. The shared volume slider already scales
+   * master gain, so scaling here too would make voices fade faster than SFX.
+   */
   get speechVolume() {
-    return (this.slider.valueAsNumber / 100) ** 1.5 * 0.85
+    return 1
   }
 
   /** Play a recorded greeter line. Returns its clip length in seconds. */

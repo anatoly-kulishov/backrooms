@@ -1,6 +1,6 @@
 import { t } from './i18n'
 
-export type MenuMode = 'title' | 'pause' | 'over'
+export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 
 const root = document.documentElement
 const portrait = matchMedia('(orientation: portrait)')
@@ -18,18 +18,25 @@ function playButton() {
 export function refreshMenuLabels() {
   const mode = (menu().dataset.mode as MenuMode | undefined) ?? 'title'
   const title = menu().querySelector('h1')!
+  const tagline = menu().querySelector<HTMLElement>('.tagline')
   const playLabel = menu().querySelector('[data-play-label]')!
   const leave = menu().querySelector<HTMLButtonElement>('#leave')
+  const stats = menu().querySelector<HTMLElement>('#run-stats')
   if (mode === 'pause') {
     title.textContent = t('paused')
     playLabel.textContent = t('resume')
   } else if (mode === 'over') {
     title.textContent = t('found')
     playLabel.textContent = t('tryAgain')
+  } else if (mode === 'complete') {
+    title.textContent = t('endingTitle')
+    playLabel.textContent = t('runAgain')
   } else {
     title.textContent = 'THE BACKROOMS'
     playLabel.textContent = t('enter')
   }
+  if (tagline) tagline.textContent = mode === 'complete' ? t('endingLead') : t('tagline')
+  if (stats) stats.hidden = mode !== 'complete'
   if (leave) leave.hidden = mode === 'title'
 }
 

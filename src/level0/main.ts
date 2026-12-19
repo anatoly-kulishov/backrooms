@@ -23,6 +23,7 @@ import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounte
 import { surfaceAt } from './surface'
 import { createLevel0Nav } from './nav'
 import { isGeneratedRoomVisible } from './visibility'
+import { Level0Run, formatRunTime } from './run'
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
@@ -33,6 +34,9 @@ const hint = document.querySelector<HTMLElement>('#hint')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
 const debug = document.querySelector('pre')!
+const statTime = document.querySelector<HTMLElement>('#stat-time')!
+const statRooms = document.querySelector<HTMLElement>('#stat-rooms')!
+const statEvents = document.querySelector<HTMLElement>('#stat-events')!
 
 function lookDir(pitch: number, yaw: number) {
   return new T.Vector3(0, 0, -1).applyEuler(new T.Euler(pitch, yaw, 0, 'YXZ'))
@@ -150,6 +154,7 @@ export async function level0Main(audio: Mixer) {
   let exposure = 1.15
   let exposureTarget = 1.15
   let activeEncounter: EncounterEvent | undefined
+  const run = new Level0Run()
   const sightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
   const frustum = new T.Frustum()
   const projectionScreen = new T.Matrix4()
@@ -613,8 +618,45 @@ export async function level0Main(audio: Mixer) {
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
+  function finishRun() {
+    if (over) return
+    over = true
+    playing = false
+    redraw = true
+    keys.clear()
+    jump = false
+    playerSpeed = 0
+    playerVx = 0
+    playerVz = 0
+    playerJumped = false
+    playerSprinting = false
+    standeeVoice.silence()
+    caption.hidden = true
+    aim.classList.remove('valid')
+    const ended = encounters.reset(time)
+    cleanupEncounter(ended ?? activeEncounter)
+    activeEncounter = undefined
+    const stats = run.finish()
+    statTime.textContent = formatRunTime(stats.elapsed)
+    statRooms.textContent = String(stats.rooms)
+    statEvents.textContent = String(stats.events)
+    audio.cue('signal', 0.26, 0.46, {
+      x: noclip.trigger.x,
+      y: 1.2,
+      z: noclip.trigger.z,
+    })
+    audio.cue('fold', 0.24, 0.6)
+    audio.play(false, 900)
+    if (touch.active) touch.hide()
+    menu.hidden = false
+    aim.hidden = true
+    setMenuMode('complete')
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+  }
+
   function restartRun() {
     over = false
+    run.reset()
     sealed = false
     playerSpeed = 0
     playerVx = 0
@@ -738,6 +780,7 @@ export async function level0Main(audio: Mixer) {
       audio.cue('draw', 0.18)
       tell(t('intro'), 2.4)
     }
+    run.visit(curr.x, curr.z)
     previousTime = performance.now()
     markPlayed()
     menu.hidden = true
@@ -855,6 +898,11 @@ export async function level0Main(audio: Mixer) {
 
         if (noclipCool > 0) noclipCool -= dt
         else if (nearNoclip(curr, pitch, yaw) && (forward > 0.15 || touch.motion.forward > 0.15)) {
+          if (run.exitReady) {
+            finishRun()
+            lag = 0
+            break
+          }
           sim.warp(noclip.exit)
           curr.copy(sim.position)
           prev.copy(curr)
@@ -874,6 +922,19 @@ export async function level0Main(audio: Mixer) {
 
         lag -= dt
         time += dt
+        run.tick(dt)
+      }
+      if (!over) {
+      run.visit(curr.x, curr.z)
+      if (run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))) {
+        audio.cue('signal', 0.28, 0.46, {
+          x: noclip.trigger.x,
+          y: 1.3,
+          z: noclip.trigger.z,
+        })
+        audio.distant('buzz', 0.65, 0)
+        entity.investigate(noclip.trigger.x, noclip.trigger.z, time, sealed)
+        tell(t('exitReady'), 4.2)
       }
       const eye = prev.clone().lerp(curr, lag / dt)
       eye.y += sim.eyeOffset
@@ -882,13 +943,15 @@ export async function level0Main(audio: Mixer) {
       if (encounterTick.ended) cleanupEncounter(encounterTick.ended)
       let encounterStarted = false
       if (encounterTick.started) encounterStarted = startEncounter(encounterTick.started, eye)
+      if (encounterStarted && encounterTick.started) run.recordEvent()
       activeEncounter = encounterTick.started && !encounterStarted ? undefined : encounterTick.active
       const canSee = (ax: number, az: number, bx: number, bz: number) =>
         sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
       const lamps = lampSources(eye.x, eye.z, 4, canSee)
       const locallyLit = localIllumination(eye.x, eye.z, canSee)
       const wet = surfaceAt(curr.x, curr.z) === 'wet'
-      exposureTarget = 1.15 + (locallyLit ? 0 : 0.08) + (wet ? 0.015 : 0)
+      const exitPulse = run.exitReady ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
+      exposureTarget = 1.15 + (locallyLit ? 0 : 0.08) + (wet ? 0.015 : 0) + exitPulse
       if (activeEncounter?.kind === 'crt') {
         const id = crtInteractId(activeEncounter.id)
         if (interact.isOn(id)) {
@@ -949,6 +1012,7 @@ export async function level0Main(audio: Mixer) {
       if (caption.hidden !== !nextCaption) caption.hidden = !nextCaption
       if (nextCaption && caption.textContent !== nextCaption) caption.textContent = nextCaption
       ambience.distant(eye, yaw, time, activeStandees)
+      }
     }
     if (!playing) exposureTarget = 1.15
     const alpha = playing ? lag / dt : 1

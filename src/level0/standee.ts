@@ -431,6 +431,7 @@ export type StandeeSettings = {
 }
 
 const STOP_DISTANCE = 8.5
+const REPEAT_GAP = 6
 
 export type StandeeSpeaker = {
   /** Plays a recorded greeting line; may return its length in seconds. */
@@ -442,7 +443,7 @@ export type StandeeSpeaker = {
 export class StandeeVoice {
   private queue: Greeting[] = []
   private nextSpeakAt = 0
-  private nextTriggerAt = 0
+  private nextSequenceAt = 0
   private cursor = 0
   private caption = ''
   private captionUntil = 0
@@ -454,7 +455,7 @@ export class StandeeVoice {
   reset() {
     this.queue = []
     this.nextSpeakAt = 0
-    this.nextTriggerAt = 0
+    this.nextSequenceAt = 0
     this.cursor = 0
     this.caption = ''
     this.captionUntil = 0
@@ -464,6 +465,8 @@ export class StandeeVoice {
 
   silence() {
     this.queue = []
+    this.nextSpeakAt = 0
+    this.nextSequenceAt = 0
     this.caption = ''
     this.captionUntil = 0
     this.activeSpot = undefined
@@ -475,6 +478,15 @@ export class StandeeVoice {
     try {
       this.speaker.stop?.()
     } catch { /* audio output is optional */ }
+  }
+
+  private startSequence(spot: StandeeSpot, time: number) {
+    this.stopSpeech()
+    const total = greetings.length
+    const start = (this.cursor + spot.language) % total
+    this.queue = Array.from({ length: 4 }, (_, i) => greetings[(start + i) % total])
+    this.cursor = (this.cursor + 4) % total
+    this.nextSpeakAt = time + 0.75
   }
 
   private speak(greeting: Greeting, spot: StandeeSpot, audible: boolean, volume: number) {
@@ -505,7 +517,7 @@ export class StandeeVoice {
       if (distance > STOP_DISTANCE || hidden) this.silence()
     }
     let started: StandeeSpot | undefined
-    if (!this.queue.length && time >= this.nextTriggerAt) {
+    if (!this.activeSpot) {
       let nearest: StandeeSpot | undefined
       let distance = 5.4
       for (const spot of spots) {
@@ -519,15 +531,13 @@ export class StandeeVoice {
       }
       if (nearest) {
         started = nearest
-        this.stopSpeech()
         this.activeSpot = nearest
-        const total = greetings.length
-        const start = (this.cursor + nearest.language) % total
-        this.queue = Array.from({ length: 4 }, (_, i) => greetings[(start + i) % total])
-        this.cursor = (this.cursor + 4) % total
-        this.nextSpeakAt = time + 0.75
-        this.nextTriggerAt = time + 42
+        this.startSequence(nearest, time)
       }
+    }
+    if (this.activeSpot && !this.queue.length && time >= this.nextSequenceAt) {
+      started = this.activeSpot
+      this.startSequence(this.activeSpot, time)
     }
     if (this.queue.length && time >= this.nextSpeakAt) {
       const greeting = this.queue.shift()!
@@ -540,9 +550,9 @@ export class StandeeVoice {
         : greeting.text
       this.captionUntil = time + Math.max(2.05, duration)
       this.nextSpeakAt = time + Math.max(2.35, duration + 0.35)
+      if (!this.queue.length) this.nextSequenceAt = this.captionUntil + REPEAT_GAP
     }
     if (time > this.captionUntil) this.caption = ''
-    if (!this.queue.length && time > this.captionUntil) this.activeSpot = undefined
     return { spot: started, caption: time <= this.captionUntil ? this.caption : '' }
   }
 }
