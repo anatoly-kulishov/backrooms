@@ -8,6 +8,12 @@ Create a separate Vercel project for this repository with `VITE_TELEGRAM=1` in i
 
 In [@BotFather](https://t.me/BotFather), open `/mybots` and select the bot. Set **Bot Settings > Menu Button > Configure Menu Button** to the production Telegram URL, with `Play` as its label. For the main Mini App profile button, use **Bot Settings > Configure Mini App > Main Mini App** and set the same HTTPS URL. The direct link for a main Mini App is `https://t.me/<botusername>?startapp`. This build has no bot server, login or payments. [Telegram Mini Apps reference](https://core.telegram.org/bots/webapps)
 
+## Bot profile
+
+Bot name, English and Russian descriptions, and the menu button live in `telegram/profile.json`. The avatar is `telegram/avatar.png` (512 x 512). Run `node scripts/telegram-profile.mjs` to print the BotFather-ready copy and character counts, or apply the Bot API fields with `TELEGRAM_BOT_TOKEN=... node scripts/telegram-profile.mjs --apply`. See [telegram/README.md](telegram/README.md) for the full checklist.
+
+Do not add bot commands: the bot has no command server, so `/start` and custom commands would not answer. The Mini App button is the whole interaction.
+
 ## Local verification
 
 Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or set **Graphics** in Settings before loading the game. Change it in Settings and reload to apply it to a game that has already loaded. A physical Telegram client needs an HTTPS staging preview reachable from the device.

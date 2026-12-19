@@ -5,7 +5,9 @@ import { enterImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome } from './app/menu'
 import { mark } from './app/ready'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
-import { initialQuality, isSoftwareRenderer, qualityPreference, parseQuality } from './app/view'
+import { initialQuality, isSoftwareRenderer, parseQuality } from './app/view'
+import { bindPreferenceControls } from './app/settings-ui'
+import { bindControlsOnboarding, createTipRotator, deviceLoadingTips } from './app/onboarding'
 import type { Mixer } from './app/audio'
 import type { Level0Controller } from './level0/main'
 import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
@@ -37,16 +39,19 @@ if (!telegram) {
 bindLanguageControls()
 bindChangelog()
 bindMenuChrome()
-
-const quality = document.querySelector<HTMLSelectElement>('#quality')!
-quality.value = qualityPreference()
-quality.addEventListener('change', () => {
-  try { localStorage.setItem('backrooms.quality', parseQuality(quality.value) ?? 'auto') } catch { /* Optional storage. */ }
-})
+bindPreferenceControls()
+const controlsOnboarding = bindControlsOnboarding(
+  document.querySelector<HTMLDialogElement>('#controls-onboard')!,
+  document.querySelector<HTMLButtonElement>('#controls-onboard-ok')!,
+)
+const loadingTips = () => deviceLoadingTips(root.classList.contains('touch'), telegram)
+let splashTips: ReturnType<typeof createTipRotator> | undefined
 
 document.querySelector('[data-play-label]')!.textContent = t('enter')
 
 function exposeMenu() {
+  splashTips?.stop()
+  splashTips = undefined
   loading.querySelector('video')?.pause()
   loading.remove()
   menu.inert = false
@@ -112,6 +117,8 @@ function startLoaderLoop() {
 
 async function startWeb() {
   const pictures = loading.querySelectorAll<HTMLImageElement>('img[data-src]')
+  splashTips = createTipRotator(document.querySelector<HTMLElement>('#loading-tip')!, loadingTips)
+  splashTips.start()
   applySources(pictures)
   mark('mode-import')
   const audio = import('./app/audio').then(({ Mixer }) => new Mixer())
@@ -132,6 +139,8 @@ function startTelegram() {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!
   const cancel = document.querySelector<HTMLButtonElement>('#cancel-load')!
   const loadStatus = document.querySelector<HTMLElement>('#load-status')!
+  const loadTip = document.querySelector<HTMLElement>('#load-tip')!
+  const quality = document.querySelector<HTMLSelectElement>('#quality')!
   const volume = document.querySelector<HTMLInputElement>('#volume')!
   const sound = document.querySelector<HTMLInputElement>('#sound-toggle')!
   const readout = document.querySelector<HTMLOutputElement>('#volume-label')!
@@ -147,6 +156,18 @@ function startTelegram() {
   let hostActive = true
   let queued: 'mouse' | 'touch' | undefined
   let startupError: CopyKey | undefined
+  const loadTipRotator = createTipRotator(loadTip, loadingTips)
+
+  function startLoadTips() {
+    loadTip.hidden = false
+    loadTipRotator.start()
+  }
+
+  function stopLoadTips() {
+    loadTipRotator.stop()
+    loadTip.hidden = true
+    loadTip.textContent = ''
+  }
 
   function updateActivity() {
     const active = hostActive && !document.hidden
@@ -169,6 +190,8 @@ function startTelegram() {
   function updateLaunch() {
     loadStatus.textContent = queued ? t('loadingGame') : ''
     cancel.hidden = !queued
+    if (queued) startLoadTips()
+    else stopLoadTips()
     play.setAttribute('aria-busy', String(!!queued))
     const label = play.querySelector('[data-play-label]')!
     if (queued) label.textContent = t('loading')
@@ -315,7 +338,12 @@ function startTelegram() {
   play.addEventListener('click', launch)
   play.disabled = false
   exposeMenu()
-  void afterPaint().then(() => { mark('shell-menu-ready'); mark('menu-ready'); host.ready() })
+  void afterPaint().then(() => {
+    mark('shell-menu-ready')
+    mark('menu-ready')
+    host.ready()
+    controlsOnboarding.maybeShow()
+  })
 }
 
 mark('boot')
@@ -326,6 +354,7 @@ else {
     console.error(reason)
   }).finally(() => {
     exposeMenu()
+    if (!play.disabled) controlsOnboarding.maybeShow()
     void afterPaint().then(registerWebWorker)
   })
 }

@@ -13,18 +13,24 @@ import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
 import { buildLevel0Interactables } from './interact'
 import { StandeeVoice, loadStandeeModel } from './standee'
-import { t } from '../app/i18n'
+import { t, tFormat } from '../app/i18n'
+import { reducedFlashes, soundCaptions } from '../app/comfort'
+import { saveBestRun } from '../app/record'
+import { soundArrow } from '../app/sound-captions'
+import { createSoundCaptionView } from '../app/sound-caption-view'
+import { haptic } from '../app/telegram'
 import { enterImmersive } from '../app/immersive'
 import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, type MenuMode } from '../app/menu'
 import { mark } from '../app/ready'
 import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../app/view'
+import { lookSensitivity } from '../app/look'
 import { touchControls } from '../app/touch'
 import { createLevel0Metrics } from './metrics'
 import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounters'
 import { surfaceAt } from './surface'
 import { createLevel0Nav } from './nav'
 import { isGeneratedRoomVisible } from './visibility'
-import { Level0Run, formatRunTime } from './run'
+import { Level0Run, doorRefusal, formatRunTime, objectiveChecklist } from './run'
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
@@ -34,11 +40,16 @@ const aim = document.querySelector<HTMLElement>('#aim')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
+const soundCaption = document.querySelector<HTMLElement>('#sound-caption')!
+const soundCaptionView = createSoundCaptionView(soundCaption)
 const objective = document.querySelector<HTMLElement>('#objective')!
+const objectiveStepElements = [...document.querySelectorAll<HTMLElement>('#objective-steps li')]
 const debug = document.querySelector('pre')!
 const statTime = document.querySelector<HTMLElement>('#stat-time')!
 const statRooms = document.querySelector<HTMLElement>('#stat-rooms')!
 const statEvents = document.querySelector<HTMLElement>('#stat-events')!
+const statBest = document.querySelector<HTMLElement>('#stat-best')!
+const recordNote = document.querySelector<HTMLElement>('#record-note')!
 
 function lookDir(pitch: number, yaw: number) {
   return new T.Vector3(0, 0, -1).applyEuler(new T.Euler(pitch, yaw, 0, 'YXZ'))
@@ -192,7 +203,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     sealed = false,
     away = 0,
     noclipCool = 0,
+    nextAwayHint = 0,
+    nextRadioCaption = 0,
     over = false
+  let wasChasing = false
   const prev = new T.Vector3().copy(sim.position)
   const curr = prev.clone()
   stream(curr.x, curr.z)
@@ -612,6 +626,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     until = time + seconds
   }
 
+
+
   function useNearby() {
     if (!playing || over) return
     const eye = new T.Vector3().copy(sim.position)
@@ -619,6 +635,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const target = interact.target(eye, lookDir(pitch, yaw), canSeeInteract)
     if (!target) return
     const result = interact.use(target)
+    haptic(result.cue === 'fault' ? 'warning' : 'light')
     if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
     if (result.cue === 'fault') {
       audio.cue('click', 0.14, 1.1, { x: result.x, y: result.y, z: result.z })
@@ -640,8 +657,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function look(dx: number, dy: number) {
-    yaw -= dx * 0.002
-    pitch = T.MathUtils.clamp(pitch - dy * 0.002, -1.45, 1.45)
+    const scale = lookSensitivity() * 0.002
+    yaw -= dx * scale
+    pitch = T.MathUtils.clamp(pitch - dy * scale, -1.45, 1.45)
   }
 
   function pause() {
@@ -653,6 +671,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playing = false
     standeeVoice.silence()
     caption.hidden = true
+    soundCaptionView.clear()
     audio.play(false)
     keys.clear()
     jump = false
@@ -677,6 +696,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     jump = false
     standeeVoice.silence()
     caption.hidden = true
+    soundCaptionView.clear()
+    haptic('error')
     audio.cueDefeat('deny', 0.55, 0.62)
     audio.cueDefeat('fold', 0.35, 0.5)
     ambience.cut(time + 8)
@@ -711,6 +732,18 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     statTime.textContent = formatRunTime(stats.elapsed)
     statRooms.textContent = String(stats.rooms)
     statEvents.textContent = String(stats.events)
+    const { best, isRecord } = saveBestRun(stats)
+    statBest.textContent = formatRunTime(best.elapsed)
+    recordNote.hidden = false
+    recordNote.textContent = isRecord
+      ? t('newRecord')
+      : tFormat('bestRunNote', {
+          time: formatRunTime(best.elapsed),
+          rooms: best.rooms,
+          events: best.events,
+        })
+    soundCaptionView.clear()
+    haptic('success')
     audio.cue('signal', 0.26, 0.46, {
       x: noclip.trigger.x,
       y: 1.2,
@@ -739,6 +772,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     visitedNorth = false
     away = 0
     noclipCool = 0
+    nextAwayHint = 0
+    nextRadioCaption = 0
+    soundCaptionView.clear()
+    wasChasing = false
     nextBreath = 0
     nextShadow = 0
     nextTelemetry = 0
@@ -958,6 +995,24 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   let renderedPlay = false
   let objectiveShown = ''
+  function renderObjective() {
+    const items = objectiveChecklist(
+      seenLandmark,
+      visitedNorth,
+      sealed,
+      interact.isOn('radio'),
+      interact.isOn('crt'),
+    )
+    objectiveStepElements.forEach((element, index) => {
+      const item = items[index]
+      if (!item) return
+      element.classList.toggle('done', item.done)
+      element.classList.toggle('current', item.current)
+      if (item.current) element.setAttribute('aria-current', 'step')
+      else element.removeAttribute('aria-current')
+    })
+    objective.hidden = false
+  }
   function frame(now: number) {
     frameId = undefined
     if (!active()) return
@@ -975,6 +1030,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         nextShadow = 0
         pendingResize = true
         mark('quality-' + next)
+        if (time >= until) {
+          tell(t(next === 'low' ? 'qualityReducedLow' : 'qualityReducedBalanced'), 2.8)
+        }
       }
     }
     if (pendingResize) applyResize()
@@ -1002,8 +1060,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (playing) {
       const frameSeconds = Math.min(0.05, elapsed / 1000)
       if (dragMode && (edgeLookX || edgeLookY)) {
-        yaw -= edgeLookX * 2.2 * frameSeconds
-        pitch = T.MathUtils.clamp(pitch - edgeLookY * 1.5 * frameSeconds, -1.45, 1.45)
+        const edgeScale = lookSensitivity()
+        yaw -= edgeLookX * 2.2 * edgeScale * frameSeconds
+        pitch = T.MathUtils.clamp(pitch - edgeLookY * 1.5 * edgeScale * frameSeconds, -1.45, 1.45)
       }
       lag += Math.min(0.1, elapsed / 1000)
       while (lag >= dt) {
@@ -1031,8 +1090,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (!sealed && seenLandmark && visitedNorth) {
           const eye = curr.clone()
           eye.y += sim.eyeOffset
-          if (lookingAtGate(eye, pitch, yaw)) away = 0
-          else {
+          if (lookingAtGate(eye, pitch, yaw)) {
+            away = 0
+            if (time >= nextAwayHint) {
+              tell(t('turnAway'), 2.2)
+              nextAwayHint = time + 4
+            }
+          } else {
             away += dt
             const doorwayClear = gateClear([
               { x: curr.x, z: curr.z, radius: PLAYER_RADIUS },
@@ -1047,6 +1111,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
               for (const solid of shiftWalls) sim.setSolid(solid, true)
               for (const mesh of shiftMeshes) mesh.visible = true
               audio.cue('seal', 0.4, 0.92)
+              haptic('success')
               tell(t('loopSeal'), 3)
             }
           }
@@ -1073,7 +1138,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           ambience.cut(time + 0.7)
           audio.cue('cross', 0.48, 0.88)
           audio.cue('fold', 0.22, 1.1)
-          tell(t('noclip'), 2.4)
+          haptic('warning')
+          tell(t(doorRefusal(
+            seenLandmark,
+            visitedNorth,
+            sealed,
+            interact.isOn('radio'),
+            interact.isOn('crt'),
+          )), 3.2)
         }
 
         lag -= dt
@@ -1090,13 +1162,20 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         })
         audio.distant('buzz', 0.65, 0)
         entity.investigate(noclip.trigger.x, noclip.trigger.z, time, sealed)
+        haptic('heavy')
         tell(t('exitReady'), 4.2)
       }
-      const objectiveKey = run.exitReady ? 'objectiveExit' : sealed ? 'objectiveSeal' : 'objectiveStart'
+      const objectiveKey = [
+        seenLandmark,
+        visitedNorth,
+        sealed,
+        interact.isOn('radio'),
+        interact.isOn('crt'),
+        run.exitReady,
+      ].map(Number).join('')
       if (objectiveShown !== objectiveKey) {
         objectiveShown = objectiveKey
-        objective.textContent = t(objectiveKey)
-        objective.hidden = false
+        renderObjective()
       }
       const eye = prev.clone().lerp(curr, lag / dt)
       eye.y += sim.eyeOffset
@@ -1111,7 +1190,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
       const { lamps, locallyLit } = lampEnvironment(eye.x, eye.z, canSee)
       const wet = surfaceAt(curr.x, curr.z) === 'wet'
-      const exitPulse = run.exitReady ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
+      const exitPulse = run.exitReady && !reducedFlashes() ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
       exposureTarget = 1.15 + (locallyLit ? 0 : 0.08) + (wet ? 0.015 : 0) + exitPulse
       if (activeEncounter?.kind === 'crt') {
         const id = crtInteractId(activeEncounter.id)
@@ -1193,6 +1272,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
               entity.body.position.z - radioPos.z,
             )
             if (distance <= 15) entity.investigate(radioPos.x, radioPos.z, time, sealed)
+            if (soundCaptions() && time >= nextRadioCaption) {
+              soundCaptionView.show(
+                `${t('soundRadio')} ${soundArrow(radioPos.x - curr.x, radioPos.z - curr.z, yaw)}`,
+                1.4,
+                time,
+              )
+              nextRadioCaption = time + 5
+            }
           }
         }
         nextRadioNoise = time + 1.4
@@ -1212,6 +1299,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       })
       const entityDist = entityState.dist
       if (entityState.chasing) exposureTarget += 0.035
+      if (entityState.chasing && !wasChasing && !entityState.caught) haptic('medium')
+      wasChasing = entityState.chasing
       if (entityState.caught) {
         gameOver()
       } else {
@@ -1225,6 +1314,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           { x: beingPos.x, z: beingPos.z },
           sealed,
         )
+        const beingArrow = soundArrow(beingPos.x - curr.x, beingPos.z - curr.z, yaw)
+        if (entityState.chasing && entityDist < 20 && soundCaptions()) {
+          soundCaptionView.show(`${t('soundChasing')} ${beingArrow}`, 0.4, time)
+        }
         if (entityState.cue === 'blink') audio.cue('fold', 0.18, 0.72)
         else if (entityState.cue === 'step') {
           audio.beingStep(
@@ -1233,6 +1326,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             entityState.chasing,
             beingOccluded,
           )
+          if (entityDist < 18 && soundCaptions()) {
+            soundCaptionView.show(`${t('soundSteps')} ${beingArrow}`, 1.25, time)
+          }
         } else if (entityState.cue === 'whisper' || entityState.cue === 'chase') {
           audio.cue(
             'deny',
@@ -1284,6 +1380,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       focused = interact.target(eyeNow, lookDir(pitch, yaw), canSeeInteract)
     }
     aim.classList.toggle('valid', Boolean(focused))
+    touch.setUseReady(Boolean(focused))
     const prompt = focused ? t(interact.hint(focused) ?? 'use') : ''
     if (prompt && prompt !== hint.textContent) hint.textContent = prompt
     if (hint.hidden !== !prompt) hint.hidden = !prompt
@@ -1292,6 +1389,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     } else if (notice.hidden) {
       notice.hidden = false
     }
+    soundCaptionView.render(time, playing && !over && soundCaptions())
     if (renderer.shadowMap.enabled && time >= nextShadow) {
       const sx = playing ? curr.x : camera.position.x
       const sz = playing ? curr.z : camera.position.z
@@ -1299,7 +1397,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       renderer.shadowMap.needsUpdate = true
       nextShadow = time + (playing ? profiles[quality].shadowInterval : 0.5)
     }
-    const exposureStep = 1 - Math.exp(-2.8 * Math.min(0.05, elapsed / 1000))
+    const exposureRate = reducedFlashes() ? 0.8 : 2.8
+    const exposureStep = 1 - Math.exp(-exposureRate * Math.min(0.05, elapsed / 1000))
     exposure += (exposureTarget - exposure) * exposureStep
     renderer.toneMappingExposure = exposure
     renderer.render(scene, camera)

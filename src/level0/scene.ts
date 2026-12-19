@@ -1,4 +1,5 @@
 import { level0Asset } from '../app/assets'
+import { reducedFlashes } from '../app/comfort'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
@@ -1020,9 +1021,10 @@ export function buildLevel0(
   }
 
   function pulse(time: number) {
-    tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(time * 1.4))
-    furnitureLayer?.pulse(time)
-    lampLayer.pulse(time)
+    const phase = reducedFlashes() ? 0 : time
+    tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(phase * 1.4))
+    furnitureLayer?.pulse(phase)
+    lampLayer.pulse(phase)
   }
 
   function standees() {

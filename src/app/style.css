@@ -36,6 +36,7 @@ html.shot #aim,
 html.shot #hint,
 html.shot #notice,
 html.shot #caption,
+html.shot #sound-caption,
 html.shot #objective,
 html.shot #grain,
 html.shot #touch-controls {
@@ -247,6 +248,9 @@ main[inert] .volume, .volume[hidden] {
   right: 0;
   z-index: 6;
   width: 280px;
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   border: 1px solid #e4e6a83d;
   border-radius: 4px;
@@ -277,6 +281,22 @@ main[inert] .volume, .volume[hidden] {
   justify-content: space-between;
   min-height: 32px;
   cursor: pointer;
+}
+.setting-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-align: left;
+}
+.setting-copy small {
+  color: #d3d4b8;
+  font-size: 10px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-shadow: none;
 }
 .switch {
   position: relative;
@@ -328,7 +348,8 @@ main[inert] .volume, .volume[hidden] {
 .range-row {
   gap: 10px;
 }
-#volume {
+#volume,
+#sensitivity {
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
@@ -336,7 +357,8 @@ main[inert] .volume, .volume[hidden] {
   accent-color: var(--accent);
   cursor: pointer;
 }
-#volume-label {
+#volume-label,
+#sensitivity-label {
   flex: 0 0 4.5ch;
   width: 4.5ch;
   text-align: right;
@@ -375,7 +397,7 @@ h1 {
 }
 .run-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, auto));
+  grid-template-columns: repeat(4, minmax(0, auto));
   gap: 10px 30px;
   margin: 0 0 24px;
   padding: 14px 0 0;
@@ -402,6 +424,16 @@ h1 {
   font: 800 clamp(22px, 3.1vw, 38px)/1 'Barlow Condensed', Arial, sans-serif;
   letter-spacing: 0.02em;
   text-shadow: 0 2px 10px #000;
+}
+.record-note {
+  margin: -10px 0 20px;
+  color: var(--accent-lit);
+  font: 600 12px/1.45 'IBM Plex Mono', monospace;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 6px #000;
+}
+.record-note[hidden] {
+  display: none;
 }
 .actions {
   flex-wrap: wrap;
@@ -716,6 +748,7 @@ body:has(main[hidden]) #grain {
 body:has(main:not([hidden])) #hint,
 body:has(main:not([hidden])) #notice,
 body:has(main:not([hidden])) #caption,
+body:has(main:not([hidden])) #sound-caption,
 body:has(main:not([hidden])) #objective {
   display: none;
 }
@@ -725,16 +758,60 @@ body:has(main:not([hidden])) #objective {
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: min(76vw, 640px);
+  max-width: min(86vw, 760px);
   text-align: center;
   color: #f5edcf;
-  background: #0b140fb8;
+  background: #0b140fc4;
   border-radius: 4px;
   padding: 6px 12px;
   font: 600 11px 'IBM Plex Mono', monospace;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   pointer-events: none;
+}
+#objective-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#objective-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: #9b9d8b;
+}
+#objective-steps li::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+#objective-steps li.done {
+  color: #96b17f;
+}
+#objective-steps li.done::before {
+  content: '\2713';
+  width: auto;
+  height: auto;
+  border: 0;
+  transform: none;
+  font-size: 11px;
+  line-height: 1;
+}
+#objective-steps li.current {
+  color: #f5edcf;
+}
+#objective-steps li.current::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 6px #e4e6a899;
 }
 @media (prefers-reduced-motion: reduce) {
   #grain {
@@ -761,7 +838,6 @@ main[data-mode='complete'] {
     linear-gradient(0deg, #0b0a08fa 0%, #0b0a08c4 60%, #0b0a0870 100%);
 }
 main[data-mode='pause'] .tagline,
-main[data-mode='over'] .tagline,
 main[data-mode='pause'] .controls-menu,
 main[data-mode='over'] .controls-menu,
 main[data-mode='complete'] .controls-menu,
@@ -814,6 +890,23 @@ main[data-mode='complete'] #play {
   line-height: 1.45;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 3px #000c;
+  pointer-events: none;
+}
+#sound-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 25%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 80vw;
+  text-align: center;
+  color: #dff5e8;
+  background: #0b140fb8;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font: 600 11px/1.3 'IBM Plex Mono', monospace;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   pointer-events: none;
 }
 
@@ -987,6 +1080,41 @@ html.fonts-ready .wordmark {
   width: 2em;
   animation: spin 1.25s linear infinite;
 }
+.loading-tip {
+  position: absolute;
+  z-index: 3;
+  top: max(24px, env(safe-area-inset-top));
+  left: max(24px, env(safe-area-inset-left));
+  max-width: min(42ch, 78vw);
+  padding: 10px 14px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 4px 4px 0;
+  background: #0e0a17d9;
+  color: #f6faf3;
+  font: 600 clamp(12px, 1.7vmin, 16px)/1.45 'IBM Plex Mono', monospace;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px #000c;
+  pointer-events: none;
+}
+.load-tip {
+  margin-top: 8px;
+  color: #f6faf3;
+  font: 600 12px/1.45 'IBM Plex Mono', monospace;
+  letter-spacing: 0.02em;
+  opacity: 0.88;
+}
+.load-tip[hidden] {
+  display: none;
+}
+html.reduce-flashes #grain,
+html.reduce-flashes #loading img.loading-frame,
+html.reduce-flashes #loading video.loading-loop,
+html.reduce-flashes #loading video.loading-loop.ready,
+html.reduce-flashes #loading .loading-label svg,
+html.reduce-flashes #loading::after,
+html.reduce-flashes #touch-controls .abilities [data-action='use'].ready {
+  animation: none;
+}
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
@@ -1094,7 +1222,8 @@ html.fonts-ready .wordmark {
 .touch .range-row {
   min-height: 44px;
 }
-.touch #volume {
+.touch #volume,
+.touch #sensitivity {
   width: auto;
   flex: 1 1 auto;
   min-height: 32px;
@@ -1142,7 +1271,6 @@ html.fonts-ready .wordmark {
 }
 .touch main[data-mode='pause'] .tagline,
 .touch main[data-mode='pause'] .touch-help,
-.touch main[data-mode='over'] .tagline,
 .touch main[data-mode='over'] .touch-help,
 .touch main[data-mode='complete'] .touch-help,
 html.played.touch .touch-help {
@@ -1151,6 +1279,12 @@ html.played.touch .touch-help {
 .touch main[data-mode='pause'] h1,
 .touch main[data-mode='over'] h1 {
   font-size: clamp(40px, 12dvh, 72px);
+}
+.touch main[data-mode='over'] .tagline {
+  display: block;
+  max-width: min(52ch, 92vw);
+  margin-bottom: 14px;
+  font-size: clamp(11px, 2.3dvh, 14px);
 }
 .touch main[data-mode='complete'] h1 {
   font-size: clamp(34px, 10dvh, 68px);
@@ -1367,6 +1501,91 @@ dialog.changelog::backdrop {
 .changelog-close:focus-visible {
   box-shadow: 0 0 0 1px var(--accent);
 }
+dialog.controls-card {
+  width: min(92vw, 34rem);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f6faf3;
+}
+dialog.controls-card::backdrop {
+  background: #060f15c9;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.controls-card-body {
+  max-height: min(86dvh, 36rem);
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid #e4e6a83d;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1b1d12f5, #10130ef7);
+  box-shadow: 0 24px 80px #000c, 0 0 0 1px #0008, inset 0 1px 0 #fff1;
+  font-family: 'IBM Plex Mono', monospace;
+  text-align: left;
+}
+.controls-card-body h2 {
+  margin: 0;
+  color: var(--accent-lit);
+  font: 800 clamp(26px, 4vw, 34px)/1 'Barlow Condensed', Arial, sans-serif;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.controls-card-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.controls-card-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.controls-card-list li.touch-only {
+  display: none;
+}
+html.touch .controls-card-list li.desktop-only {
+  display: none;
+}
+html.touch .controls-card-list li.touch-only {
+  display: flex;
+}
+.controls-card-goal {
+  margin: 0 0 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e4e6a822;
+  color: #c6c58b;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.controls-card-ok {
+  min-height: 44px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--ink);
+  cursor: pointer;
+  font: 600 13px 'IBM Plex Mono', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.controls-card-ok:hover,
+.controls-card-ok:focus-visible {
+  background: var(--accent-lit);
+  outline: none;
+}
+.controls-card-ok:focus-visible {
+  box-shadow: 0 0 0 2px #0e1618, 0 0 0 3px var(--accent);
+}
 .changelog-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -1518,6 +1737,10 @@ body:has(#sound-toggle:not(:checked)) .waves {
   border-color: var(--accent);
   background: #ecd48566;
 }
+#stick.floating {
+  border-color: #e4e6a8cc;
+  background: #071920b8;
+}
 .abilities {
   position: absolute;
   bottom: var(--bottom);
@@ -1552,9 +1775,30 @@ body:has(#sound-toggle:not(:checked)) .waves {
   background: var(--accent);
   color: var(--ink);
 }
+#touch-controls .abilities [data-action='use'].ready {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: 0 0 0 3px #e4e6a833, 0 0 18px #e4e6a877;
+  animation: use-ready 1.4s ease-in-out infinite;
+}
+@keyframes use-ready {
+  50% {
+    box-shadow: 0 0 0 5px #e4e6a81f, 0 0 26px #e4e6a8aa;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #touch-controls .abilities [data-action='use'].ready {
+    animation: none;
+  }
+}
 .touch #objective {
-  max-width: 56vw;
+  max-width: 68vw;
+  padding: 5px 9px;
   font-size: 10px;
+}
+.touch #objective-steps {
+  gap: 2px 9px;
 }
 
 .touch #notice {
@@ -1563,6 +1807,11 @@ body:has(#sound-toggle:not(:checked)) .waves {
   font-size: clamp(12px, 3.2dvh, 15px);
   padding: 8px 12px;
   backdrop-filter: blur(6px);
+}
+.touch #sound-caption {
+  bottom: 31%;
+  max-width: 62vw;
+  font-size: 10px;
 }
 
 #quality {

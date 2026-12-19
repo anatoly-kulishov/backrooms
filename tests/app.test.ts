@@ -5,6 +5,17 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
 import { isTelegramEntry } from '../src/app/telegram'
+import {
+  clampLookSensitivity,
+  LOOK_SENSITIVITY_DEFAULT,
+  LOOK_SENSITIVITY_MAX,
+  LOOK_SENSITIVITY_MIN,
+  parseLookSensitivity,
+} from '../src/app/look'
+import { parseFlag } from '../src/app/comfort'
+import { isBetterRun, parseRunRecord } from '../src/app/record'
+import { soundArrow } from '../src/app/sound-captions'
+import { createSoundCaptionView } from '../src/app/sound-caption-view'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 
@@ -68,6 +79,30 @@ test('offline precache covers every startup asset and all listed files exist', (
   }
 })
 
+test('Telegram bot profile copy fits Telegram limits and has an avatar', () => {
+  const profile = JSON.parse(readFileSync('telegram/profile.json', 'utf8')) as {
+    name: string
+    menuButtonText: string
+    url: string
+    shortDescriptions: Record<string, string>
+    descriptions: Record<string, string>
+  }
+  assert.ok(profile.name.length > 0 && profile.name.length <= 64)
+  assert.ok(profile.menuButtonText.length > 0 && profile.menuButtonText.length <= 64)
+  assert.match(profile.url, /^https:\/\//)
+  assert.equal(Object.hasOwn(profile.shortDescriptions, 'ru'), true)
+  assert.equal(Object.hasOwn(profile.descriptions, 'ru'), true)
+  for (const text of Object.values(profile.shortDescriptions)) {
+    assert.ok(text.length > 0 && text.length <= 120)
+    assert.doesNotMatch(text, /https?:\/\//)
+  }
+  for (const text of Object.values(profile.descriptions)) {
+    assert.ok(text.length > 0 && text.length <= 512)
+    assert.doesNotMatch(text, /https?:\/\//)
+  }
+  assert.ok(existsSync('telegram/avatar.png'))
+})
+
 test('Telegram starts only via the explicit entry, launch hint or dedicated build', () => {
   const url = (suffix: string) => new URL(suffix, 'https://backrooms.example')
   assert.equal(isTelegramEntry(url('/')), false)
@@ -123,4 +158,54 @@ test('manifest icons and screenshots exist and service worker placeholders are w
 test('interface copy avoids en and em dashes', () => {
   const source = readFileSync('src/app/i18n.ts', 'utf8')
   assert.doesNotMatch(source, /[\u2013\u2014]/)
+})
+
+test('look sensitivity clamps values and falls back for bad storage', () => {
+  assert.equal(parseLookSensitivity(null), LOOK_SENSITIVITY_DEFAULT)
+  assert.equal(parseLookSensitivity(''), LOOK_SENSITIVITY_DEFAULT)
+  assert.equal(parseLookSensitivity('nope'), LOOK_SENSITIVITY_DEFAULT)
+  assert.equal(parseLookSensitivity('125'), 125)
+  assert.equal(parseLookSensitivity('999'), LOOK_SENSITIVITY_MAX)
+  assert.equal(parseLookSensitivity('1'), LOOK_SENSITIVITY_MIN)
+  assert.equal(clampLookSensitivity(137), 135)
+  assert.equal(clampLookSensitivity(Number.NaN), LOOK_SENSITIVITY_DEFAULT)
+})
+
+test('comfort flags and best-run records reject malformed storage', () => {
+  assert.equal(parseFlag('1', false), true)
+  assert.equal(parseFlag('0', true), false)
+  assert.equal(parseFlag('nope', true), true)
+  assert.equal(parseFlag(null, false), false)
+  assert.deepEqual(parseRunRecord('{"elapsed":65.4,"rooms":8,"events":2}'), {
+    elapsed: 65.4,
+    rooms: 8,
+    events: 2,
+  })
+  assert.equal(parseRunRecord('{"elapsed":-1,"rooms":1,"events":0}'), undefined)
+  assert.equal(parseRunRecord('broken'), undefined)
+  assert.equal(isBetterRun({ elapsed: 60, rooms: 2, events: 0 }, undefined), true)
+  assert.equal(isBetterRun({ elapsed: 61, rooms: 9, events: 3 }, { elapsed: 60, rooms: 2, events: 0 }), false)
+})
+
+test('sound captions point to the sound source in listener space', () => {
+  assert.equal(soundArrow(0, -10, 0), '↑')
+  assert.equal(soundArrow(10, 0, 0), '→')
+  assert.equal(soundArrow(0, 10, 0), '↓')
+  assert.equal(soundArrow(-10, 0, 0), '←')
+  assert.equal(soundArrow(0, 10, Math.PI), '↑')
+})
+
+test('sound caption view hides after its timeout or when disabled', () => {
+  const element = { hidden: true, textContent: '' } as HTMLElement
+  const view = createSoundCaptionView(element)
+  view.show('Steps ↑', 2, 10)
+  view.render(11, true)
+  assert.equal(element.hidden, false)
+  assert.equal(element.textContent, 'Steps ↑')
+  view.render(12, true)
+  assert.equal(element.hidden, true)
+  view.show('Chasing →', 1, 20)
+  view.render(20, false)
+  assert.equal(element.hidden, true)
+  view.clear()
 })

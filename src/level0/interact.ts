@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { CopyKey } from '../app/i18n'
+import { reducedFlashes } from '../app/comfort'
 import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from './props'
 import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 
@@ -408,20 +409,23 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   }
 
   function update(time: number) {
-    if (screenMap) {
+    const reduced = reducedFlashes()
+    if (screenMap && !reduced) {
       screenMap.offset.y = (time * 0.37) % 1
       screenMap.offset.x = Math.sin(time * 1.9) * 0.025
     }
     if (state.radio) {
-      led.emissiveIntensity = 0.9 + Math.sin(time * 7.3) * 0.25
+      led.emissiveIntensity = reduced ? 0.95 : 0.9 + Math.sin(time * 7.3) * 0.25
     }
     if (state.crt) {
-      crtLight.intensity = 0.52 + Math.sin(time * 19.7) * 0.08
-      screen.emissiveIntensity = 0.82 + Math.sin(time * 23.1) * 0.16 + Math.sin(time * 5.3) * 0.08
+      crtLight.intensity = reduced ? 0.52 : 0.52 + Math.sin(time * 19.7) * 0.08
+      screen.emissiveIntensity = reduced
+        ? 0.82
+        : 0.82 + Math.sin(time * 23.1) * 0.16 + Math.sin(time * 5.3) * 0.08
     }
     for (const item of dynamicCrts.values()) {
       if (state[item.spot.id]) {
-        item.light.intensity = 0.48 + Math.sin(time * 19.7) * 0.08
+        item.light.intensity = reduced ? 0.48 : 0.48 + Math.sin(time * 19.7) * 0.08
       } else {
         item.light.intensity = 0
       }

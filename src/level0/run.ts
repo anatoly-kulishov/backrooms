@@ -6,9 +6,66 @@ export type RunStats = {
   events: number
 }
 
+export type ObjectiveStep = 'stain' | 'north' | 'loop' | 'power' | 'exit'
+
+export type ObjectiveItem = {
+  step: ObjectiveStep
+  done: boolean
+  current: boolean
+}
+
+/** Checklist state for the HUD; the first unfinished step is current. */
+export function objectiveChecklist(
+  seenStain: boolean,
+  visitedNorth: boolean,
+  sealed: boolean,
+  radioOn: boolean,
+  crtOn: boolean,
+): ObjectiveItem[] {
+  const states: Array<[ObjectiveStep, boolean]> = [
+    ['stain', seenStain],
+    ['north', visitedNorth],
+    ['loop', sealed],
+    ['power', radioOn && crtOn],
+    ['exit', false],
+  ]
+  let currentFound = false
+  return states.map(([step, done]) => {
+    const current = !done && !currentFound
+    if (current) currentFound = true
+    return { step, done, current }
+  })
+}
+
 /** Final sequence: seal the loop, power the radio and CRT, then enter the taped door. */
 export function canExitLevel(sealed: boolean, radioOn: boolean, crtOn: boolean) {
   return sealed && radioOn && crtOn
+}
+
+export type DoorRefusalKey =
+  | 'doorNeedSpots'
+  | 'doorNeedStain'
+  | 'doorNeedNorth'
+  | 'turnAway'
+  | 'doorNeedPower'
+  | 'doorNeedRadio'
+  | 'doorNeedCrt'
+
+/** Explain to the player which ending step still blocks the tape door. */
+export function doorRefusal(
+  seenStain: boolean,
+  visitedNorth: boolean,
+  sealed: boolean,
+  radioOn: boolean,
+  crtOn: boolean,
+): DoorRefusalKey {
+  if (!seenStain && !visitedNorth) return 'doorNeedSpots'
+  if (!seenStain) return 'doorNeedStain'
+  if (!visitedNorth) return 'doorNeedNorth'
+  if (!sealed) return 'turnAway'
+  if (!radioOn && !crtOn) return 'doorNeedPower'
+  if (!radioOn) return 'doorNeedRadio'
+  return 'doorNeedCrt'
 }
 
 export function formatRunTime(seconds: number) {

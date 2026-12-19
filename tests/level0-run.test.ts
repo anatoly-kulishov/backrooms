@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Scene } from 'three'
-import { Level0Run, canExitLevel, formatRunTime } from '../src/level0/run'
+import { Level0Run, canExitLevel, doorRefusal, formatRunTime, objectiveChecklist } from '../src/level0/run'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import { createLevel0Nav } from '../src/level0/nav'
 import { CELL } from '../src/level0/plan'
@@ -68,4 +68,25 @@ test('run time formatting is deterministic', () => {
   assert.equal(formatRunTime(9.9), '00:09')
   assert.equal(formatRunTime(65), '01:05')
   assert.equal(formatRunTime(3600), '60:00')
+})
+
+test('objective checklist marks completed steps and only the first unfinished step', () => {
+  const start = objectiveChecklist(false, false, false, false, false)
+  assert.deepEqual(start.filter(item => item.current).map(item => item.step), ['stain'])
+  const mid = objectiveChecklist(true, true, false, true, false)
+  assert.deepEqual(mid.filter(item => item.done).map(item => item.step), ['stain', 'north'])
+  assert.deepEqual(mid.filter(item => item.current).map(item => item.step), ['loop'])
+  const exit = objectiveChecklist(true, true, true, true, true)
+  assert.equal(exit.at(-1)?.current, true)
+})
+
+test('tape door refusal names the missing step', () => {
+  assert.equal(doorRefusal(false, false, false, false, false), 'doorNeedSpots')
+  assert.equal(doorRefusal(true, false, false, false, false), 'doorNeedNorth')
+  assert.equal(doorRefusal(false, true, false, false, false), 'doorNeedStain')
+  assert.equal(doorRefusal(true, true, false, true, true), 'turnAway')
+  assert.equal(doorRefusal(true, true, true, false, false), 'doorNeedPower')
+  assert.equal(doorRefusal(true, true, true, true, false), 'doorNeedCrt')
+  assert.equal(doorRefusal(true, true, true, false, true), 'doorNeedRadio')
+  assert.equal(canExitLevel(true, true, true), true)
 })

@@ -27,6 +27,23 @@ type TelegramApp = {
   enableClosingConfirmation?: () => void
   disableClosingConfirmation?: () => void
   openLink?: (url: string) => void
+  HapticFeedback?: {
+    impactOccurred?: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void
+    notificationOccurred?: (type: 'error' | 'success' | 'warning') => void
+    selectionChanged?: () => void
+  }
+}
+
+export type HapticKind = 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'select'
+
+export function haptic(kind: HapticKind) {
+  const feedback = webApp()?.HapticFeedback
+  if (!feedback) return
+  try {
+    if (kind === 'select') feedback.selectionChanged?.()
+    else if (kind === 'light' || kind === 'medium' || kind === 'heavy') feedback.impactOccurred?.(kind)
+    else feedback.notificationOccurred?.(kind)
+  } catch { /* Older clients or disabled haptics. */ }
 }
 
 const SDK = '/telegram-web-app.js'

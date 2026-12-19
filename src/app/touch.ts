@@ -12,6 +12,7 @@ export function touchControls(actions: Actions) {
   const stick = panel.querySelector<HTMLElement>('#stick')!
   const nub = stick.querySelector('div')!
   const crouch = panel.querySelector<HTMLButtonElement>('[data-action="crouch"]')
+  const use = panel.querySelector<HTMLButtonElement>('[data-action="use"]')
   const motion = { forward: 0, right: 0, sprint: false, crouch: false }
   const held = new Map<number, HTMLButtonElement>()
   let moving: number | undefined
@@ -31,6 +32,33 @@ export function touchControls(actions: Actions) {
     motion.sprint = extent >= 0.96
     stick.classList.toggle('sprinting', motion.sprint)
     nub.style.transform = `translate(${dx * scale * radius}px, ${dy * scale * radius}px)`
+  }
+
+  function resetStick() {
+    stick.classList.remove('floating')
+    stick.style.left = ''
+    stick.style.top = ''
+    stick.style.bottom = ''
+    nub.style.transform = ''
+  }
+
+  function beginStick(e: PointerEvent, fixed: boolean) {
+    moving = e.pointerId
+    const box = stick.getBoundingClientRect()
+    const width = box.width || 1
+    radius = width * 0.32
+    if (fixed) {
+      centerX = box.left + box.width / 2
+      centerY = box.top + box.height / 2
+    } else {
+      stick.classList.add('floating')
+      stick.style.left = `${e.clientX - width / 2}px`
+      stick.style.top = `${e.clientY - box.height / 2}px`
+      stick.style.bottom = 'auto'
+      centerX = e.clientX
+      centerY = e.clientY
+    }
+    move(e.clientX, e.clientY)
   }
 
   function toggleCrouch() {
@@ -61,14 +89,10 @@ export function touchControls(actions: Actions) {
       pressAction(action)
       return
     }
-    if (stick.contains(target)) {
+    const onStick = stick.contains(target)
+    if (onStick || e.clientX < innerWidth * 0.5) {
       if (moving !== undefined) return
-      moving = e.pointerId
-      const box = stick.getBoundingClientRect()
-      centerX = box.left + box.width / 2
-      centerY = box.top + box.height / 2
-      radius = box.width * 0.32
-      move(e.clientX, e.clientY)
+      beginStick(e, onStick)
     } else {
       if (looking !== undefined) return
       looking = e.pointerId
@@ -91,6 +115,7 @@ export function touchControls(actions: Actions) {
     if (e.pointerId === moving) {
       moving = undefined
       move(centerX, centerY)
+      resetStick()
     }
     if (e.pointerId === looking) looking = undefined
     const button = held.get(e.pointerId)
@@ -115,10 +140,15 @@ export function touchControls(actions: Actions) {
     motion,
     get active() { return !panel.hidden },
     show() { panel.hidden = false },
+    setUseReady(ready: boolean) {
+      use?.classList.toggle('ready', ready)
+    },
     hide() {
       panel.hidden = true
+      use?.classList.remove('ready')
       moving = looking = undefined
       move(centerX, centerY)
+      resetStick()
       motion.crouch = false
       crouch?.setAttribute('aria-pressed', 'false')
       held.forEach(button => button.classList.remove('held'))

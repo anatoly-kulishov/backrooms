@@ -22,6 +22,7 @@ export function refreshMenuLabels() {
   const playLabel = menu().querySelector('[data-play-label]')!
   const leave = menu().querySelector<HTMLButtonElement>('#leave')
   const stats = menu().querySelector<HTMLElement>('#run-stats')
+  const recordNote = menu().querySelector<HTMLElement>('#record-note')
   if (mode === 'pause') {
     title.textContent = t('paused')
     playLabel.textContent = t('resume')
@@ -35,8 +36,13 @@ export function refreshMenuLabels() {
     title.textContent = 'THE BACKROOMS'
     playLabel.textContent = t('enter')
   }
-  if (tagline) tagline.textContent = mode === 'complete' ? t('endingLead') : t('tagline')
+  if (tagline) {
+    tagline.textContent = mode === 'complete' ? t('endingLead')
+      : mode === 'over' ? t('overLead')
+        : t('tagline')
+  }
   if (stats) stats.hidden = mode !== 'complete'
+  if (recordNote) recordNote.hidden = mode !== 'complete'
   if (leave) leave.hidden = mode === 'title'
 }
 
@@ -80,6 +86,11 @@ export function closeMenuChrome() {
   const changelog = document.querySelector<HTMLDialogElement>('#changelog[open]')
   if (changelog) {
     changelog.close()
+    return true
+  }
+  const onboard = document.querySelector<HTMLDialogElement>('#controls-onboard[open]')
+  if (onboard) {
+    onboard.close()
     return true
   }
   const settings = menu().querySelector<HTMLElement>('#settings-panel:not([hidden])')
