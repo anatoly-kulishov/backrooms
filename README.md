@@ -47,6 +47,8 @@ To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (
 
 To rebuild streamed furniture models, run `npm run furniture` with Blender installed.
 
+Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
+
 ## Stack
 
 [Three.js](https://threejs.org/), [Rapier](https://rapier.rs/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Barlow Condensed](https://github.com/jpt/barlow), [IBM Plex Mono](https://github.com/IBM/plex) via [Fontsource](https://fontsource.org/).

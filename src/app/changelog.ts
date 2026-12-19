@@ -9,6 +9,27 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.3',
+    highlights: {
+      ru: [
+        'Добавлено Telegram Mini App: полноэкранный режим, ориентация, safe area, BackButton, пауза при сворачивании',
+        'Раннее меню и отложенная загрузка мира: трафик до меню снижен с 17,97 МБ до 93 КБ, до управления - на 71%',
+        'Мобильные GLB, текстуры, заставка и звук Opus с резервным MP3; облегчённый банк эффектов',
+        'Профили качества Low, Balanced и High с автоматическим снижением; управление мышью без pointer lock и остановка фонового рендера',
+        'Общий расчёт видимости ламп для света и звука, исправление установки PWA и расширенная телеметрия',
+        'Telegram SDK отдаётся с того же домена, а внешняя ссылка скрыта в Telegram-режиме',
+      ],
+      en: [
+        'Added a Telegram Mini App: fullscreen, orientation, safe areas, BackButton and pause on minimise',
+        'Early menu with deferred world loading: traffic to the menu dropped from 17.97 MB to 93 KB, and to controls by 71%',
+        'Mobile GLB, textures, splash and Opus audio with MP3 fallback; lighter effects bank',
+        'Low, Balanced and High quality profiles with automatic downgrade; mouse look without pointer lock and background rendering stops',
+        'Shared lamp visibility for light and sound, PWA install fix and expanded telemetry',
+        'Telegram SDK is served from the same origin and the external link is hidden in Telegram mode',
+      ],
+    },
+  },
+  {
     version: '0.5.2',
     highlights: {
       ru: [
