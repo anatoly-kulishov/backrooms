@@ -6,6 +6,7 @@ import {
   generatedCellKind,
   generatedFurniture,
   generatedInteriorObstacles,
+  generatedStepObstacles,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
@@ -217,7 +218,7 @@ export function createLevel0Nav(
     let list = furnitureCache.get(key)
     if (list) return list
     if (!coreCell(ix, iz)) {
-      list = generatedFurniture(ix, iz)
+      list = [...generatedFurniture(ix, iz), ...generatedStepObstacles(ix, iz)]
       const spot = standeeInCell(ix, iz)
       if (spot) list = [...list, standeeSolid(spot)]
     } else {

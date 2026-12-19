@@ -4,6 +4,7 @@ import { join, relative } from 'node:path'
 import { defineConfig } from 'vite'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+let dedicatedTelegram = false
 
 const sha256 = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex').slice(0, 16)
@@ -23,8 +24,6 @@ const CORE_PUBLIC = [
   '/loading/armchair.webp',
   '/loading/ladder.webp',
   '/loading/depth.webp',
-  '/loading/loop.webm',
-  '/loading/loop.mp4',
   '/artwork/level0/backrooms-wall-diffuse.webp',
   '/artwork/level0/backrooms-wall-normal.webp',
   '/artwork/level0/backrooms-wall-roughness.webp',
@@ -92,7 +91,11 @@ export default defineConfig({
     {
       name: 'pwa-service-worker',
       apply: 'build',
+      configResolved(config) {
+        dedicatedTelegram = config.env.VITE_TELEGRAM === '1'
+      },
       generateBundle(_, bundle) {
+        if (dedicatedTelegram) return
         const precache: Array<{ url: string; revision: string }> = []
         const seen = new Set<string>()
         const add = (url: string, revision: string) => {
@@ -113,10 +116,10 @@ export default defineConfig({
           const file = join('public', url.slice(1))
           add(url, sha256(readFileSync(file)))
         }
-        // Include every public file hash so a changed asset at the same URL
-        // produces a new service-worker version even when it is not precached.
+        // Public PWA assets keep their URLs, but Telegram profiles never belong to its precache.
         const publicRevisions = Object.fromEntries(
-          publicFiles().map(file => [file, sha256(readFileSync(join('public', file)))]),
+          publicFiles().filter(file => !file.startsWith('mobile/'))
+            .map(file => [file, sha256(readFileSync(join('public', file)))]),
         )
         const versionHash = sha256(JSON.stringify({ precache, publicRevisions })).slice(0, 12)
         const template = readFileSync('tools/sw.js', 'utf8')

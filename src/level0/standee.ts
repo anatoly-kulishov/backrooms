@@ -1,3 +1,4 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getLang } from '../app/i18n'
@@ -315,7 +316,7 @@ function makePrintTexture() {
 
 /** Load the caveman cutout GLB once and normalize its scale, origin and facing. */
 export async function loadStandeeModel() {
-  const gltf = await new GLTFLoader().loadAsync(STANDEE_MODEL_URL)
+  const gltf = await new GLTFLoader().loadAsync(level0Asset(STANDEE_MODEL_URL))
   const model = prepareLevel0Model(gltf.scene)
   model.updateMatrixWorld(true)
   const box = new T.Box3().setFromObject(model)

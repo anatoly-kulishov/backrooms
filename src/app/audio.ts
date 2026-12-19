@@ -6,6 +6,7 @@ import greeterCues from './greeter.json'
 import { spatial, type SoundPoint } from '../shared/audio'
 import type { Point } from '../shared/types'
 import { t } from './i18n'
+import { decodeBank } from './audio-bank'
 
 export type Cue = keyof typeof cues
 export type DistantSound = 'scrape' | 'knock' | 'door' | 'buzz' | 'whisper' | 'chime'
@@ -70,7 +71,14 @@ export class Mixer {
   private previous = 80
   onMute?: (message: string) => void
 
-  constructor() {
+  private readonly mobile: boolean
+  private hostActive = true
+  private effects?: Promise<void>
+  private speech?: Promise<void>
+
+  constructor(options: { context?: AudioContext; mode?: 'telegram' | 'browser' } = {}) {
+    this.mobile = options.mode === 'telegram'
+    this.ctx = options.context
     // Mute lasts for this play session. Restore only an audible level on launch.
     try {
       const saved = Number(localStorage.getItem('backrooms.volume'))
@@ -78,9 +86,10 @@ export class Mixer {
     } catch { /* Storage is optional. */ }
     this.slider.valueAsNumber = this.previous
     this.unlock()
-    void this.titleMusic()
+    if (!this.mobile) void this.titleMusic()
     this.slider.oninput = () => {
       if (this.title || !this.playing) this.unlock()
+      if (this.title && this.slider.valueAsNumber > 0) void this.titleMusic()
       this.volume()
     }
     this.toggle.onchange = () => this.enable(this.toggle.checked)
@@ -108,9 +117,7 @@ export class Mixer {
     try {
       let buffer = this.titleBuffer
       if (!buffer) {
-        const response = await fetch(theme)
-        if (!response.ok) throw new Error('Title track unavailable')
-        buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+        buffer = await decodeBank(ctx, 'title', theme, this.mobile)
         this.titleBuffer = buffer
       }
       if (!this.title || this.playing || this.music) return
@@ -145,6 +152,18 @@ export class Mixer {
     this.volume()
   }
 
+  /** Telegram can deactivate a visible page, including its menu and defeat tail. */
+  setHostActive(active: boolean) {
+    this.hostActive = active
+    this.volume()
+    if (!active) {
+      this.stopSpeech()
+      void this.ctx?.suspend().catch(() => {})
+    } else if (this.title && !document.hidden) {
+      this.unlock()
+    }
+  }
+
   private volume() {
     const value = this.slider.valueAsNumber
     if (value) this.previous = value
@@ -153,7 +172,7 @@ export class Mixer {
     this.readout.value = value ? value + '%' : t('off')
     // Menu: title music. In-game: SFX only. Pause: silence.
     const menuMusic = this.title && !this.playing && !!this.music
-    const live = !document.hidden && value > 0 && (this.playing || menuMusic || this.tailing)
+    const live = this.hostActive && !document.hidden && value > 0 && (this.playing || menuMusic || this.tailing)
     const now = this.ctx?.currentTime ?? 0
     if (this.ctx && this.master) {
       if (!live) {
@@ -179,6 +198,7 @@ export class Mixer {
   private enable(enabled: boolean) {
     if (this.title) this.unlock()
     // Mute must always win, even while the AudioContext is still suspended.
+    if (enabled && this.title) void this.titleMusic()
     this.slider.valueAsNumber = enabled ? (this.previous || 80) : 0
     this.volume()
     if (this.playing) {
@@ -200,20 +220,24 @@ export class Mixer {
   }
 
   async load() {
+    await (this.effects ??= this.loadEffects())
+    if (!this.mobile) await (this.speech ??= this.loadSpeech())
+  }
+
+  private async loadEffects() {
     try {
-      const response = await fetch(bank)
-      if (!response.ok) throw new Error('Sound bank unavailable')
-      const decoder = new OfflineAudioContext(1, 1, 48000)
-      const pcm = await decoder.decodeAudioData(await response.arrayBuffer())
+      const decoder = new OfflineAudioContext(1, 1, this.mobile ? 24000 : 48000)
+      const pcm = await decodeBank(decoder, 'sounds', bank, this.mobile)
       this.sliceCues(decoder, pcm, cues).forEach((clip, name) => this.buffers.set(name as Cue, clip))
     } catch (error) {
       console.warn('Playing without sound', error)
     }
+  }
+
+  private async loadSpeech() {
     try {
-      const response = await fetch(greeter)
-      if (!response.ok) throw new Error('Greeter voice bank unavailable')
-      const decoder = new OfflineAudioContext(1, 1, 48000)
-      const pcm = await decoder.decodeAudioData(await response.arrayBuffer())
+      const decoder = new OfflineAudioContext(1, 1, this.mobile ? 24000 : 48000)
+      const pcm = await decodeBank(decoder, 'greeter', greeter, this.mobile)
       this.greeterBuffers = this.sliceCues(decoder, pcm, greeterCues)
     } catch (error) {
       console.warn('Greeter voices unavailable', error)
@@ -224,8 +248,8 @@ export class Mixer {
   unlock() {
     window.clearTimeout(this.suspendTimer)
     try {
-      if (!this.ctx) {
-        const ctx = new AudioContext({ latencyHint: 'interactive' })
+      if (!this.input) {
+        const ctx = this.ctx ?? new AudioContext({ latencyHint: 'interactive' })
         const input = ctx.createGain()
         const master = new GainNode(ctx, { gain: 0 })
         const wet = new GainNode(ctx, { gain: 0.13 })
@@ -241,7 +265,7 @@ export class Mixer {
         this.master = master
         this.wet = wet
       }
-      if (this.ctx.state !== 'running')
+      if (this.hostActive && this.ctx && this.ctx.state !== 'running')
         void this.ctx.resume().catch(error => console.warn('Audio suspended', error))
     } catch (error) {
       console.warn('Audio output unavailable', error)
@@ -252,6 +276,7 @@ export class Mixer {
     window.clearTimeout(this.tailTimer)
     this.tailTimer = undefined
     if (active) {
+      if (this.mobile) this.speech ??= this.loadSpeech()
       this.tailing = false
       this.stopDefeat()
     }
@@ -389,7 +414,7 @@ export class Mixer {
 
   /** True while game audio is actively audible (not paused, muted or hidden). */
   get audible() {
-    return this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
+    return this.hostActive && this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
   }
 
   /**

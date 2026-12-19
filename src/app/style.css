@@ -1536,3 +1536,74 @@ body:has(#sound-toggle:not(:checked)) .waves {
   padding: 8px 12px;
   backdrop-filter: blur(6px);
 }
+
+#quality {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid #e4e6a861;
+  border-radius: 4px;
+  background: #10130e;
+  color: inherit;
+  font: inherit;
+}
+#quality-hint {
+  display: block;
+  margin-top: 6px;
+  color: #d3d4b8;
+  font-size: 10px;
+  text-transform: none;
+}
+#load-status:not(:empty) {
+  margin-top: 8px;
+  color: var(--accent);
+  font: 600 12px/1.35 'IBM Plex Mono', monospace;
+}
+#cancel-load:not([hidden]) {
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid #e4e6a861;
+  border-radius: 4px;
+  background: #10130e;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+html.telegram {
+  --telegram-poster: url('/mobile/loading/doorway.webp');
+  --left: max(16px, env(safe-area-inset-left), var(--telegram-inset-left, 0px));
+  --right: max(16px, env(safe-area-inset-right), var(--telegram-inset-right, 0px));
+  --top: max(10px, env(safe-area-inset-top), var(--telegram-inset-top, 0px));
+  --bottom: max(16px, env(safe-area-inset-bottom), var(--telegram-inset-bottom, 0px));
+  touch-action: auto;
+}
+html.telegram,
+html.telegram body {
+  height: min(var(--tg-layout-height, 100dvh), 100dvh);
+}
+.telegram body {
+  position: relative;
+}
+.telegram main {
+  padding: max(3.5dvh, var(--top)) max(4vw, var(--right)) max(5dvh, var(--bottom)) max(4vw, var(--left));
+  overflow: auto;
+  touch-action: pan-y;
+}
+.telegram:not(.played) main {
+  background:
+    linear-gradient(0deg, #12100aeb, #12100a3d 62%),
+    linear-gradient(90deg, #12100a9e, transparent 80%),
+    var(--telegram-poster) 50% 44% / cover;
+}
+.telegram #touch-controls,
+html.telegram.need-rotate #rotate {
+  position: absolute;
+}
+html.telegram.need-rotate #rotate {
+  background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), var(--telegram-poster) 50% 44% / cover;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+.telegram #loading {
+  display: none;
+}

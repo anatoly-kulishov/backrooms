@@ -1,3 +1,4 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import type { Solid } from '../shared/types'
 import { CELL, CEILING, dampSpot, GATE_WIDTH, WALL } from './plan'
@@ -143,7 +144,6 @@ export function buildLevel0Props(scene: T.Scene) {
 
   buildParlorChair(scene, parlorChair.x, parlorChair.z, wood, velvet)
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
-  buildDebris(scene, voidMat, cardboard)
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
   buildBaseboards(scene, base)
@@ -263,28 +263,10 @@ function buildOfficeChair(
   scene.add(g)
 }
 
-/** Small dark floor objects - shoes / bags / scraps, not loot. */
-function buildDebris(scene: T.Scene, voidMat: T.MeshStandardMaterial, cardboard: T.MeshStandardMaterial) {
-  const spots: Array<[number, number, number, number, number, T.MeshStandardMaterial]> = [
-    [CELL * 1.35, CELL * 1.55, 0.22, 0.08, 0.14, voidMat],
-    [CELL * 1.48, CELL * 1.62, 0.18, 0.07, 0.12, voidMat],
-    [CELL * 0.4, CELL * 0.85, 0.28, 0.1, 0.2, cardboard],
-    [-0.6, CELL * 1.1, 0.16, 0.06, 0.22, voidMat],
-    [CELL * 2.05, CELL * 0.55, 0.2, 0.09, 0.15, voidMat],
-    [CELL * 0.15, -0.4, 0.24, 0.05, 0.18, cardboard],
-  ]
-  for (const [x, z, w, h, d, mat] of spots) {
-    const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), mat)
-    mesh.position.set(x, h / 2 + 0.01, z)
-    mesh.rotation.y = (x + z) * 0.7
-    scene.add(mesh)
-  }
-}
-
 const wallMaps = new T.TextureLoader()
 
 function wallPlate(url: string, onSettled?: () => void) {
-  const map = wallMaps.load(url, () => onSettled?.(), undefined, () => onSettled?.())
+  const map = wallMaps.load(level0Asset(url), () => onSettled?.(), undefined, () => onSettled?.())
   tuneTexture(map, { srgb: true, anisotropy: 8 })
   return new T.MeshStandardMaterial({
     map,

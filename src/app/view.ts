@@ -1,22 +1,67 @@
-import * as T from 'three'
+import type { PerspectiveCamera, WebGLRenderer } from 'three'
 
-/** Fit the drawing buffer to the CSS canvas and the mobile/desktop pixel budget. */
-export function fitRenderer(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera) {
-  const width = window.visualViewport?.width ?? innerWidth
-  const height = window.visualViewport?.height ?? innerHeight
-  camera.aspect = width / Math.max(1, height)
-  camera.updateProjectionMatrix()
-  const touch = document.documentElement.classList.contains('touch')
-  const scale = renderScale()
-  const pixels = (touch ? 1280 * 720 : 1920 * 1080) * scale * scale
-  const budget = Math.sqrt(pixels / Math.max(1, width * height))
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, budget))
-  renderer.setSize(width, height, false)
-  return { width, height, buffer: renderer.getDrawingBufferSize(new T.Vector2()) }
+export const profiles = {
+  low: { pixels: 960 * 540, dpr: 1, shadowSize: 0, shadowInterval: Infinity, anisotropy: 2, menuFps: 10 },
+  balanced: { pixels: 1280 * 720, dpr: 1.35, shadowSize: 512, shadowInterval: 0.24, anisotropy: 4, menuFps: 15 },
+  high: { pixels: 1920 * 1080, dpr: 1.6, shadowSize: 1024, shadowInterval: 0.12, anisotropy: 16, menuFps: 30 },
+} as const
+
+export type Quality = keyof typeof profiles
+export type QualityPreference = Quality | 'auto'
+
+export function parseQuality(value: string | null): QualityPreference {
+  return value === 'low' || value === 'balanced' || value === 'high' ? value : 'auto'
 }
 
-function renderScale() {
-  const raw = Number(new URLSearchParams(location.search).get('scale'))
-  if (!Number.isFinite(raw) || raw <= 0) return 1
-  return Math.min(1, Math.max(0.5, raw))
+export function qualityPreference(): QualityPreference {
+  const query = new URLSearchParams(location.search)
+  if (query.has('quality')) return parseQuality(query.get('quality'))
+  try {
+    return parseQuality(localStorage.getItem('backrooms.quality'))
+  } catch {
+    return 'auto'
+  }
+}
+
+export function initialQuality(telegram: boolean, touch: boolean, preference = qualityPreference()): Quality {
+  if (preference !== 'auto') return preference
+  return telegram || touch ? 'balanced' : 'high'
+}
+
+/** Ignore isolated stalls and require two consecutive slow windows before stepping down. */
+export class FrameBudget {
+  private samples = 0
+  private slow = 0
+  private slowWindows = 0
+
+  sample(ms: number, current: Quality): Quality {
+    if (current === 'low' || ms <= 0) return current
+    if (ms > 36) this.slow++
+    if (++this.samples < 90) return current
+    this.slowWindows = this.slow >= 45 ? this.slowWindows + 1 : 0
+    this.samples = this.slow = 0
+    if (this.slowWindows < 2) return current
+    this.slowWindows = 0
+    return current === 'high' ? 'balanced' : 'low'
+  }
+}
+
+export function pixelRatio(quality: Quality, width: number, height: number, dpr: number, scale: number) {
+  const profile = profiles[quality]
+  const factor = Number.isFinite(scale) && scale > 0 ? Math.min(1, Math.max(0.5, scale)) : 1
+  const budget = Math.sqrt(profile.pixels / Math.max(1, width * height)) * factor
+  return Math.min(dpr, profile.dpr, budget)
+}
+
+/** The host may reserve part of the window for its own controls. */
+export function fitRenderer(renderer: WebGLRenderer, camera: PerspectiveCamera, quality: Quality, telegram: boolean) {
+  const viewport = telegram ? renderer.domElement.getBoundingClientRect() : window.visualViewport
+  const width = Math.max(1, Math.round(viewport?.width || innerWidth))
+  const height = Math.max(1, Math.round(viewport?.height || innerHeight))
+  const scale = Number(new URLSearchParams(location.search).get('scale'))
+  const ratio = pixelRatio(quality, width, height, devicePixelRatio, scale)
+  camera.aspect = width / height
+  camera.updateProjectionMatrix()
+  renderer.setDrawingBufferSize(width, height, ratio)
+  return { width, height }
 }

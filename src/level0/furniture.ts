@@ -1,3 +1,4 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js'
@@ -150,7 +151,7 @@ export async function loadLevel0Furniture(): Promise<FurnitureAssets> {
   const loader = new GLTFLoader()
   const entries = await Promise.all(
     furnitureTypes.map(async type => {
-      const gltf = await loader.loadAsync(FILES[type])
+      const gltf = await loader.loadAsync(level0Asset(FILES[type]))
       const full = bakeGeometry(gltf.scene)
       const lod = await simplifyGeometry(full, FURNITURE_LOD_RATIO)
       const asset: FurnitureGeometry = {

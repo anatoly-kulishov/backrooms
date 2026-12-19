@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
+import { isTelegramEntry } from '../src/app/telegram'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 
@@ -37,9 +39,12 @@ test('offline precache covers every startup asset and all listed files exist', (
   const config = readFileSync('vite.config.ts', 'utf8')
   const block = config.match(/const CORE_PUBLIC = \[([\s\S]*?)\n\]/)
   assert.ok(block, 'CORE_PUBLIC list missing')
-  const listed = new Set([...block[1].matchAll(/'([^']+)'/g)].map(match => match[1]))
+  const entries = [...block[1].matchAll(/'([^']+)'/g)].map(match => match[1])
+  const listed = new Set(entries)
+  assert.equal(listed.size, entries.length, 'duplicate precache URL')
   for (const path of listed) {
     assert.ok(path.startsWith('/'), `${path} must be root relative`)
+    assert.ok(!path.startsWith('/mobile/'), `${path} is a Telegram resource`)
     assert.ok(existsSync(join('public', path.slice(1))), `${path} does not exist in public/`)
   }
   const inputs = [
@@ -49,13 +54,53 @@ test('offline precache covers every startup asset and all listed files exist', (
   ]
   const referenced = new Set<string>()
   for (const text of inputs) {
-    for (const match of text.matchAll(/\/(?:artwork|loading|icons)\/[A-Za-z0-9_./-]+/g)) {
+    for (const match of text.matchAll(/(?<=["'`])\/(?:artwork|loading|icons)\/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+/g)) {
       referenced.add(match[0])
     }
   }
   for (const path of referenced) {
+    if (/^\/loading\/loop\.(?:mp4|webm)$/.test(path)) {
+      assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)
+      assert.ok(!listed.has(path), 'optional splash video must not block worker installation')
+      continue
+    }
     assert.ok(listed.has(path), `${path} is missing from CORE_PUBLIC`)
   }
+})
+
+test('Telegram starts only via the explicit entry, launch hint or dedicated build', () => {
+  const url = (suffix: string) => new URL(suffix, 'https://backrooms.example')
+  assert.equal(isTelegramEntry(url('/')), false)
+  assert.equal(isTelegramEntry(url('/?source=pwa')), false)
+  assert.equal(isTelegramEntry(url('/?tg=0')), false)
+  assert.equal(isTelegramEntry(url('/?tg=1')), true)
+  assert.equal(isTelegramEntry(url('/tg/')), true)
+  assert.equal(isTelegramEntry(url('/#tgWebAppVersion=8.0')), true)
+  assert.equal(isTelegramEntry(url('/'), true), true)
+})
+
+test('an installed PWA worker bypasses Telegram navigations and their assets', async () => {
+  const handlers = new Map<string, (event: unknown) => void>()
+  const origin = 'https://backrooms.example'
+  const context = {
+    URL,
+    Request,
+    fetch: async (request: Request) => request.url,
+    caches: { open: () => { throw new Error('Telegram must not open the PWA cache') } },
+    self: {
+      location: { origin },
+      addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
+      clients: { get: async () => ({ url: `${origin}/?tg=1` }) },
+    },
+  }
+  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[]'), context)
+  const dispatch = handlers.get('fetch')!
+  let response: Promise<unknown> | undefined
+  const respondWith = (value: Promise<unknown>) => { response = value }
+  dispatch({ request: new Request(`${origin}/tg/`), respondWith })
+  assert.equal(response, undefined)
+  dispatch({ request: new Request(`${origin}/assets/main.js`), clientId: 'mini-app', respondWith })
+  assert.equal(await response, `${origin}/assets/main.js`)
 })
 
 test('manifest icons and screenshots exist and service worker placeholders are wired', () => {

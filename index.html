@@ -9,7 +9,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Backrooms" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>The Backrooms</title>
     <meta name="author" content="Anatoly Kulishov" />
@@ -74,6 +73,16 @@
                 <output id="volume-label" for="volume">80%</output>
               </span>
             </label>
+            <label class="setting-row setting-quality">
+              <span data-i18n="quality">Graphics</span>
+              <select id="quality" aria-describedby="quality-hint">
+                <option value="auto" data-i18n="qualityAuto">Auto</option>
+                <option value="low" data-i18n="qualityLow">Low</option>
+                <option value="balanced" data-i18n="qualityBalanced">Balanced</option>
+                <option value="high" data-i18n="qualityHigh">High</option>
+              </select>
+            </label>
+            <small id="quality-hint" data-i18n="qualityHint">Applies when the game loads.</small>
           </div>
         </div>
       </header>
@@ -121,6 +130,8 @@
             </a>
           </div>
           <button type="button" id="leave" hidden data-i18n="leave">Back to menu</button>
+          <button type="button" id="cancel-load" hidden data-i18n="cancelLoad">Cancel</button>
+          <div id="load-status" role="status" aria-live="polite"></div>
           <div id="error" role="alert"></div>
         </section>
       </div>
@@ -170,13 +181,13 @@
     </div>
     <pre hidden></pre>
     <div id="loading" role="status">
-      <img class="loading-frame doorway" src="/loading/doorway.webp" alt="" fetchpriority="high" />
-      <img class="loading-frame armchair" src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
-      <img class="loading-frame ladder" src="/loading/ladder.webp" alt="" loading="lazy" decoding="async" />
-      <img class="loading-frame depth" src="/loading/depth.webp" alt="" loading="lazy" decoding="async" />
+      <img class="loading-frame doorway" data-src="/loading/doorway.webp" alt="" fetchpriority="high" />
+      <img class="loading-frame armchair" data-src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
+      <img class="loading-frame ladder" data-src="/loading/ladder.webp" alt="" loading="lazy" decoding="async" />
+      <img class="loading-frame depth" data-src="/loading/depth.webp" alt="" loading="lazy" decoding="async" />
       <video class="loading-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
-        <source src="/loading/loop.webm" type="video/webm" />
-        <source src="/loading/loop.mp4" type="video/mp4" />
+        <source data-src="/loading/loop.webm" type="video/webm" />
+        <source data-src="/loading/loop.mp4" type="video/mp4" />
       </video>
       <div class="wordmark" aria-hidden="true"><span>THE</span>BACKROOMS</div>
       <div class="loading-label">

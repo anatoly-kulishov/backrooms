@@ -1,3 +1,4 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELL, CEILING, WALL } from './plan'
@@ -21,10 +22,10 @@ export const level0Ladder = {
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   const [stop, ladder, fieldCase, windowModel] = await Promise.all([
-    loader.loadAsync('/artwork/level0/mirrored_stop.glb'),
-    loader.loadAsync('/artwork/level0/service_ladder.glb'),
-    loader.loadAsync('/artwork/level0/field_case.glb'),
-    loader.loadAsync('/artwork/level0/window.glb'),
+    loader.loadAsync(level0Asset('/artwork/level0/mirrored_stop.glb')),
+    loader.loadAsync(level0Asset('/artwork/level0/service_ladder.glb')),
+    loader.loadAsync(level0Asset('/artwork/level0/field_case.glb')),
+    loader.loadAsync(level0Asset('/artwork/level0/window.glb')),
   ])
 
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
@@ -57,7 +58,10 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   windowModel.scene.position.set(-CELL / 2 + WALL, 0, -0.45)
   windowModel.scene.rotation.y = Math.PI / 2
   scene.add(windowModel.scene)
+}
 
+/** Physics uses authored solids, so all three visual replacements can wait. */
+export async function loadChairModels(scene: T.Scene) {
   await Promise.all([
     swapChair(scene, '/artwork/level0/armchair.glb', 'parlor-fallback', parlorChair.x, parlorChair.z, parlorChair.yaw),
     swapChair(scene, '/artwork/level0/ladderback_chair.glb', 'office-fallback', officeChair.x, officeChair.z, officeChair.yaw),
@@ -85,7 +89,7 @@ async function swapChair(
   yaw: number,
 ) {
   try {
-    const gltf = await loader.loadAsync(url)
+    const gltf = await loader.loadAsync(level0Asset(url))
     plant(gltf.scene, x, z, yaw)
     scene.add(gltf.scene)
     scene.getObjectByName(fallback)?.removeFromParent()
@@ -96,7 +100,7 @@ async function swapChair(
 
 async function swapSunkChair(scene: T.Scene) {
   try {
-    const gltf = await loader.loadAsync('/artwork/level0/movie_chair.glb')
+    const gltf = await loader.loadAsync(level0Asset('/artwork/level0/movie_chair.glb'))
     const chair = prepareLevel0Model(gltf.scene)
     placeSunkChair(chair)
     scene.add(chair)

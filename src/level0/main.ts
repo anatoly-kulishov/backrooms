@@ -5,7 +5,8 @@ import { Motion, PLAYER_RADIUS, dt } from '../shared/motion'
 import { spatial } from '../shared/audio'
 import { CELL, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
 import { BEING_RADIUS } from './being'
-import { level0Ladder } from './models'
+import { setTextureAnisotropyLimit } from './quality'
+import { level0Ladder, loadChairModels } from './models'
 import { level0Wing, level0World } from './layout'
 import { buildLevel0 } from './scene'
 import { loadLevel0Furniture } from './furniture'
@@ -14,9 +15,9 @@ import { buildLevel0Interactables } from './interact'
 import { StandeeVoice, loadStandeeModel } from './standee'
 import { t } from '../app/i18n'
 import { enterImmersive } from '../app/immersive'
-import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlayed, setMenuMode } from '../app/menu'
+import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, type MenuMode } from '../app/menu'
 import { mark } from '../app/ready'
-import { fitRenderer } from '../app/view'
+import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../app/view'
 import { touchControls } from '../app/touch'
 import { createLevel0Metrics } from './metrics'
 import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounters'
@@ -60,8 +61,49 @@ function nearNoclip(feet: T.Vector3, pitch: number, yaw: number) {
   return look.z < -0.35
 }
 
+export type Level0Controller = {
+  requestStart(mode: 'touch' | 'mouse', gestureUsed?: boolean): void
+  pause(): void
+  back(): boolean
+  setActive(active: boolean): void
+  resize(): void
+}
+
+export type Level0Runtime = {
+  telegram: boolean
+  context?: WebGL2RenderingContext
+  immersive?: () => void
+  onMode?: (mode: MenuMode | 'playing') => void
+  active?: boolean
+  quality?: Quality
+  onController?: (controller: Level0Controller) => void
+}
+
 /** Level 0 playable slice. */
-export async function level0Main(audio: Mixer) {
+export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise<Level0Controller> {
+  const params = new URLSearchParams(location.search)
+  const telegram = runtime?.telegram ?? false
+  let quality = runtime?.quality ?? initialQuality(telegram, document.documentElement.classList.contains('touch'))
+  const capture = params.has('splashShot') || params.has('shot') || params.has('being')
+  const budget = !capture && qualityPreference() === 'auto' ? new FrameBudget() : undefined
+  const deferChairs = telegram && quality !== 'high' && !capture
+  setTextureAnisotropyLimit(profiles[quality].anisotropy)
+  let hostActive = runtime?.active ?? true
+  let contextLost = false
+  let frameId: number | undefined
+  let pendingLock = false
+  let dragMode = false
+  let drag: { id: number; x: number; y: number } | undefined
+  const active = () => hostActive && !document.hidden && !contextLost
+  function scheduleFrame() {
+    if (active() && frameId === undefined) frameId = requestAnimationFrame(frame)
+  }
+
+  function setMode(mode: MenuMode) {
+    setMenuMode(mode)
+    runtime?.onMode?.(mode)
+  }
+
   const furniturePromise = loadLevel0Furniture().catch(err => {
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
@@ -85,16 +127,15 @@ export async function level0Main(audio: Mixer) {
     stream,
     standees,
     shadows,
-    modelsReady,
+    setShadowSize,
     assetsReady,
     setBlackout,
     alterCell,
     resetAlterations,
-    lampSources,
-    localIllumination,
+    lampEnvironment,
     setCrtPower,
     resetCrtPower,
-  } = buildLevel0(scene, sim, furniture, metrics)
+  } = buildLevel0(scene, sim, furniture, metrics, deferChairs)
   const interact = buildLevel0Interactables(scene, { setCrtPower })
   const ambience = new Level0Ambience(audio)
   const standeeVoice = new StandeeVoice({
@@ -106,11 +147,17 @@ export async function level0Main(audio: Mixer) {
     stop: () => audio.stopSpeech(),
   })
 
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
-  renderer.shadowMap.needsUpdate = true
+  const renderer = new T.WebGLRenderer({ canvas, context: runtime?.context, antialias: quality === 'high' })
+  const antialias = renderer.getContext().getContextAttributes()?.antialias
+  function configureShadows() {
+    const size = profiles[quality].shadowSize
+    setShadowSize(size)
+    renderer.shadowMap.enabled = size > 0
+    renderer.shadowMap.type = T.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = size > 0
+  }
+  configureShadows()
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
@@ -256,9 +303,15 @@ export async function level0Main(audio: Mixer) {
   }
   const portrait = matchMedia('(orientation: portrait)')
 
+  let pendingResize = false
   function resize() {
-    redraw = true
-    const fit = fitRenderer(renderer, camera)
+    pendingResize = redraw = true
+    scheduleFrame()
+  }
+
+  function applyResize() {
+    pendingResize = false
+    const fit = fitRenderer(renderer, camera, quality, telegram)
     const search = new URLSearchParams(location.search)
     const shotScale = Number(search.get('shotScale'))
     // Capture-only override: render loader art above the gameplay pixel budget.
@@ -270,14 +323,20 @@ export async function level0Main(audio: Mixer) {
       console.info('[backrooms] drawing-buffer', renderer.getDrawingBufferSize(new T.Vector2()).toArray().join('x'))
     }
   }
-  resize()
+  applyResize()
   window.addEventListener('resize', resize)
   window.visualViewport?.addEventListener('resize', resize)
 
   // Dev: ?splashShot=<name> frames, ?being=1 stands in the wing looking at the entity.
-  const params = new URLSearchParams(location.search)
   const telemetry = params.has('telemetry')
-  Object.assign(window, { __level0Metrics: () => metrics.snapshot() })
+  function snapshot() {
+    return {
+      ...metrics.snapshot(), quality, active: active(), playing, antialias,
+      bufferWidth: canvas.width, bufferHeight: canvas.height, shadowSize: profiles[quality].shadowSize,
+      controls: !playing ? 'menu' : touch.active ? 'touch' : dragMode ? 'drag' : 'locked',
+    }
+  }
+  Object.assign(window, { __level0Metrics: snapshot })
   const splashShot = params.has('splashShot')
   const beingShot = params.has('being')
   const chairShot = params.get('shot') === 'chair'
@@ -468,6 +527,7 @@ export async function level0Main(audio: Mixer) {
         menu.hidden = true
         aim.hidden = true
         redraw = true
+        scheduleFrame()
         return true
       },
     })
@@ -489,6 +549,7 @@ export async function level0Main(audio: Mixer) {
         aim.hidden = true
         audio.play(true)
         redraw = true
+        scheduleFrame()
         return true
       },
     })
@@ -578,6 +639,9 @@ export async function level0Main(audio: Mixer) {
   }
 
   function pause() {
+    pendingLock = false
+    clearLandscapeAsk(false)
+    drag = undefined
     if (!playing || over) return
     redraw = true
     playing = false
@@ -594,7 +658,7 @@ export async function level0Main(audio: Mixer) {
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
-    setMenuMode('pause')
+    setMode('pause')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
@@ -614,7 +678,7 @@ export async function level0Main(audio: Mixer) {
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
-    setMenuMode('over')
+    setMode('over')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
@@ -650,7 +714,7 @@ export async function level0Main(audio: Mixer) {
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
-    setMenuMode('complete')
+    setMode('complete')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
@@ -690,10 +754,12 @@ export async function level0Main(audio: Mixer) {
     curr.copy(sim.position)
     yaw = level0Spawn.yaw
     pitch = -0.05
-    setMenuMode('title')
+    setMode('title')
   }
 
   function returnToTitle() {
+    redraw = true
+    scheduleFrame()
     playing = false
     started = false
     restartRun()
@@ -719,51 +785,62 @@ export async function level0Main(audio: Mixer) {
   })
 
   function lockError() {
-    audio.play(false)
-    status.textContent = t('lockError')
+    if (!pendingLock || !active()) return
+    pendingLock = false
+    if (telegram) {
+      dragMode = true
+      startPlaying()
+    } else {
+      audio.play(false)
+      status.textContent = t('lockError')
+    }
   }
 
-  const beginTouchPlay = () => {
-    enterImmersive()
+  function beginTouchPlay() {
+    if (!active() || menu.hidden) return
     touch.show()
     startPlaying()
   }
-  bindLandscapeResume(() => {
-    if (!menu.hidden) beginTouchPlay()
-  })
-  bindLeave(() => returnToTitle())
+  bindLandscapeResume(beginTouchPlay)
+  bindLeave(returnToTitle)
 
-  play.onclick = async () => {
-    const touchMode = document.documentElement.classList.contains('touch')
+  function requestStart(mode: 'touch' | 'mouse', gestureUsed = false) {
+    if (!active() || playing || pendingLock) return
     status.textContent = ''
-    audio.unlock()
-    if (touchMode) {
-      enterImmersive()
-      if (isPortraitTouch()) {
-        askLandscape(menu.dataset.mode !== 'pause')
-        return
-      }
-      beginTouchPlay()
+    dragMode = false
+    if (!gestureUsed) audio.unlock()
+    if (mode === 'touch') {
+      if (!gestureUsed) (runtime?.immersive ?? enterImmersive)()
+      if (isPortraitTouch()) askLandscape(menu.dataset.mode !== 'pause')
+      else beginTouchPlay()
       return
     }
+    pendingLock = true
+    // A cold Mini App load has already consumed the original click.
+    if (telegram && gestureUsed) return lockError()
     try {
-      await canvas.requestPointerLock()
+      canvas.requestPointerLock()?.catch(lockError)
     } catch {
       lockError()
     }
   }
+  if (!runtime) play.onclick = () => requestStart(document.documentElement.classList.contains('touch') ? 'touch' : 'mouse')
 
   document.addEventListener('pointerlockerror', lockError)
   document.addEventListener('pointerlockchange', () => {
-    if (touch.active) return
-    if (document.pointerLockElement === canvas) startPlaying()
-    else if (!over) pause()
+    if (document.pointerLockElement === canvas) {
+      if (!pendingLock || !active()) return document.exitPointerLock()
+      pendingLock = false
+      startPlaying()
+    } else if (!over && !dragMode && !touch.active) pause()
   })
 
   function startPlaying() {
     const retry = over
     if (over) restartRun()
     playing = true
+    scheduleFrame()
+    runtime?.onMode?.('playing')
     audio.play(true)
     if (!started) {
       started = true
@@ -789,18 +866,69 @@ export async function level0Main(audio: Mixer) {
     play.querySelector('span')!.textContent = t('resume')
   }
 
+  function back() {
+    if (document.documentElement.classList.contains('need-rotate')) clearLandscapeAsk()
+    else if (playing || pendingLock) pause()
+    else if (started) returnToTitle()
+    else return false
+    return true
+  }
+
+  function refreshActivity() {
+    if (!active()) {
+      pause()
+      if (frameId !== undefined) cancelAnimationFrame(frameId)
+      frameId = undefined
+    } else {
+      previousTime = performance.now()
+      resize()
+    }
+  }
+  function setActive(value: boolean) {
+    hostActive = value
+    refreshActivity()
+  }
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault()
+    contextLost = true
+    refreshActivity()
+    status.textContent = t('webglLost')
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false
+    configureShadows()
+    nextShadow = 0
+    status.textContent = ''
+    refreshActivity()
+  })
   window.addEventListener('blur', pause)
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause()
-  })
+  document.addEventListener('visibilitychange', refreshActivity)
   window.addEventListener('mousemove', e => {
-    if (playing && !touch.active) look(e.movementX, e.movementY)
+    if (playing && document.pointerLockElement === canvas) look(e.movementX, e.movementY)
   })
+  canvas.addEventListener('pointerdown', e => {
+    if (!playing || !dragMode || e.button !== 0 || drag) return
+    canvas.setPointerCapture(e.pointerId)
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  })
+  canvas.addEventListener('pointermove', e => {
+    if (!playing || !drag || drag.id !== e.pointerId) return
+    look(e.clientX - drag.x, e.clientY - drag.y)
+    drag.x = e.clientX
+    drag.y = e.clientY
+  })
+  function endDrag(e: PointerEvent) {
+    if (drag?.id === e.pointerId) drag = undefined
+  }
+  canvas.addEventListener('pointerup', endDrag)
+  canvas.addEventListener('pointercancel', endDrag)
+  canvas.addEventListener('lostpointercapture', endDrag)
   window.addEventListener('keydown', e => {
     if (e.code === 'F3' && !play.disabled) {
       e.preventDefault()
       if (!e.repeat) {
         redraw = true
+        scheduleFrame()
         debug.hidden = !debug.hidden
       }
     }
@@ -821,10 +949,27 @@ export async function level0Main(audio: Mixer) {
 
   const down = (key: string) => Number(keys.has(key))
 
+  let renderedPlay = false
   function frame(now: number) {
+    frameId = undefined
+    if (!active()) return
+    if (playing || !started || chairShot) scheduleFrame()
+    if (!playing && started && !redraw && !chairShot) return
     const elapsed = Math.max(0, now - previousTime)
+    if (!playing && !redraw && !capture && elapsed < 1000 / profiles[quality].menuFps - 1) return
     previousTime = now
-    requestAnimationFrame(frame)
+    if (playing && budget) {
+      const next = budget.sample(elapsed, quality)
+      if (next !== quality) {
+        quality = next
+        setTextureAnisotropyLimit(profiles[next].anisotropy)
+        configureShadows()
+        nextShadow = 0
+        pendingResize = true
+        mark('quality-' + next)
+      }
+    }
+    if (pendingResize) applyResize()
     stream(curr.x, curr.z)
     if (chairShot) {
       if (shotManual) return
@@ -838,8 +983,6 @@ export async function level0Main(audio: Mixer) {
       renderer.render(scene, camera)
       return
     }
-    // Keep the title view alive (fluorescent pulse) until the first Enter.
-    if (!playing && !redraw && started) return
     redraw = false
     const forward = down('KeyW') - down('KeyS') + touch.motion.forward
     const right = down('KeyD') - down('KeyA') + touch.motion.right
@@ -947,8 +1090,7 @@ export async function level0Main(audio: Mixer) {
       activeEncounter = encounterTick.started && !encounterStarted ? undefined : encounterTick.active
       const canSee = (ax: number, az: number, bx: number, bz: number) =>
         sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
-      const lamps = lampSources(eye.x, eye.z, 4, canSee)
-      const locallyLit = localIllumination(eye.x, eye.z, canSee)
+      const { lamps, locallyLit } = lampEnvironment(eye.x, eye.z, canSee)
       const wet = surfaceAt(curr.x, curr.z) === 'wet'
       const exitPulse = run.exitReady ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
       exposureTarget = 1.15 + (locallyLit ? 0 : 0.08) + (wet ? 0.015 : 0) + exitPulse
@@ -1131,12 +1273,12 @@ export async function level0Main(audio: Mixer) {
     } else if (notice.hidden) {
       notice.hidden = false
     }
-    if (time >= nextShadow) {
+    if (renderer.shadowMap.enabled && time >= nextShadow) {
       const sx = playing ? curr.x : camera.position.x
       const sz = playing ? curr.z : camera.position.z
       shadows(sx, sz)
       renderer.shadowMap.needsUpdate = true
-      nextShadow = time + (playing ? 0.12 : 0.5)
+      nextShadow = time + (playing ? profiles[quality].shadowInterval : 0.5)
     }
     const exposureStep = 1 - Math.exp(-2.8 * Math.min(0.05, elapsed / 1000))
     exposure += (exposureTarget - exposure) * exposureStep
@@ -1147,8 +1289,13 @@ export async function level0Main(audio: Mixer) {
       triangles: renderer.info.render.triangles,
     })
     if (telemetry && playing && time >= nextTelemetry) {
-      console.info('[backrooms] metrics', metrics.snapshot())
+      console.info('[backrooms] metrics', snapshot())
       nextTelemetry = time + 5
+    }
+    if (playing && !renderedPlay) {
+      renderedPlay = true
+      mark('first-play-frame')
+      if (deferChairs) void loadChairModels(scene).then(() => { nextShadow = 0 })
     }
     if (!markedFrame) {
       markedFrame = true
@@ -1156,6 +1303,9 @@ export async function level0Main(audio: Mixer) {
       resolveFirstFrame()
     }
   }
-  requestAnimationFrame(frame)
+  const controller = { requestStart, pause, back, setActive, resize }
+  runtime?.onController?.(controller)
+  scheduleFrame()
   await Promise.all([firstFrame, assetsReady])
+  return controller
 }

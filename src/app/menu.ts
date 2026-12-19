@@ -76,6 +76,26 @@ export function bindLeave(leave: () => void) {
   menu().querySelector('#leave')?.addEventListener('click', leave)
 }
 
+export function closeMenuChrome() {
+  const changelog = document.querySelector<HTMLDialogElement>('#changelog[open]')
+  if (changelog) {
+    changelog.close()
+    return true
+  }
+  const settings = menu().querySelector<HTMLElement>('#settings-panel:not([hidden])')
+  const toggle = menu().querySelector<HTMLButtonElement>('#settings-toggle')
+  if (settings && toggle) {
+    toggle.click()
+    toggle.focus()
+    return true
+  }
+  const controls = menu().querySelector<HTMLDetailsElement>('.controls-menu[open]')
+  if (!controls) return false
+  controls.open = false
+  controls.querySelector('summary')?.focus()
+  return true
+}
+
 /** Compact sound settings popover in the top bar. */
 export function bindMenuChrome() {
   const toggle = menu().querySelector<HTMLButtonElement>('#settings-toggle')

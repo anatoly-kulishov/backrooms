@@ -1,0 +1,23 @@
+# Telegram Mini App
+
+Use the regular site at `https://backrooms-rose.vercel.app/` for the PWA. The Telegram preview uses `https://backrooms-rose.vercel.app/tg/` or `https://backrooms-rose.vercel.app/?tg=1` after the updated build is deployed. A plain browser can open either preview without the Telegram bridge.
+
+## Production setup
+
+Create a separate Vercel project for this repository with `VITE_TELEGRAM=1` in its build environment. Set the build command to `npm run build`, the output directory to `dist`, and attach the Telegram hostname. Use `https://telegram.backrooms.example/` as a placeholder for that hostname. Keep the existing PWA on its own origin so a Mini App never starts under a previously installed PWA service worker. For a temporary test with the existing host, use `https://backrooms-rose.vercel.app/tg/`.
+
+In [@BotFather](https://t.me/BotFather), open `/mybots` and select the bot. Set **Bot Settings > Menu Button > Configure Menu Button** to the production Telegram URL, with `Play` as its label. For the main Mini App profile button, use **Bot Settings > Configure Mini App > Main Mini App** and set the same HTTPS URL. The direct link for a main Mini App is `https://t.me/<botusername>?startapp`. This build has no bot server, login or payments. [Telegram Mini Apps reference](https://core.telegram.org/bots/webapps)
+
+## Local verification
+
+Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or set **Graphics** in Settings before loading the game. Change it in Settings and reload to apply it to a game that has already loaded. A physical Telegram client needs an HTTPS staging preview reachable from the device.
+
+| Client | Checks |
+| --- | --- |
+| Telegram iOS | Start once from portrait and again from landscape. Check safe areas, orientation changes, the first audio cue, minimise and resume, and repeated Back presses. |
+| Telegram Android | Check swipe look and the movement stick together. Verify pause, Back, swipe-to-minimise in the menu, fullscreen, and browser-link handoff. |
+| Telegram Desktop | Start and try WASD, mouse capture and click-and-drag look when capture fails, then Escape and Back. |
+| Telegram Web | Test the same desktop controls without native fullscreen support. Check that the ordinary web link still opens when the Telegram link bridge is unavailable. |
+| Regular desktop and Android browsers | Confirm that Telegram SDK stays absent. Install the PWA, wait for the service worker to activate, disable the network and reload. Expect the static splash and a playable game offline. |
+
+Use a new WebView session or fresh browser context for cold measurements. Enable `telemetry=1` and collect `backrooms:shell-menu-ready`, `backrooms:start-intent`, `backrooms:first-play-frame` and `backrooms:game-ready` from the Performance panel. The Telegram menu target is a visible, enabled Start button within 2.2 seconds from navigation. The menu should require no game chunk, model, sound bank or splash video. Record bytes and time separately until the visible menu, from Start until the first controllable frame, and for background loading. The earlier Chrome baseline used an 844 × 390 viewport, DPR 2, SwiftShader and no throttling. Its local web build took about 8 to 9 seconds to show the menu, transferred 17.97 MB of HTTP bodies without a worker, and transferred 20.44 MB with a worker through the local gzip server. Measure native Telegram clients separately.

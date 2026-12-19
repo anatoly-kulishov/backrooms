@@ -3,6 +3,12 @@ import * as T from 'three'
 export const WORLD_ANISOTROPY = 16
 export const MODEL_ANISOTROPY = 8
 
+let textureLimit = WORLD_ANISOTROPY
+
+export function setTextureAnisotropyLimit(limit: number) {
+  textureLimit = limit
+}
+
 export type TextureQuality = {
   srgb?: boolean
   anisotropy?: number
@@ -17,7 +23,7 @@ export function tuneTexture<M extends T.Texture>(texture: M, options: TextureQua
   texture.generateMipmaps = true
   texture.minFilter = T.LinearMipmapLinearFilter
   texture.magFilter = T.LinearFilter
-  texture.anisotropy = Math.max(texture.anisotropy, options.anisotropy ?? MODEL_ANISOTROPY)
+  texture.anisotropy = Math.min(textureLimit, Math.max(texture.anisotropy, options.anisotropy ?? MODEL_ANISOTROPY))
   // Loader textures upload themselves once their image arrives; avoid early warnings.
   if ((texture as T.Texture & { image?: unknown }).image) texture.needsUpdate = true
   return texture

@@ -1,3 +1,4 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Solid } from '../shared/types'
@@ -228,7 +229,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let useGlb = false
   const dressedReady = typeof window === 'undefined'
     ? Promise.resolve()
-    : new GLTFLoader().loadAsync('/artwork/level0/bacteria_lifeform.glb').then(gltf => {
+    : new GLTFLoader().loadAsync(level0Asset('/artwork/level0/bacteria_lifeform.glb')).then(gltf => {
       const model = prepareLevel0Model(gltf.scene)
       placeholder.clear()
       placeholder.add(model)

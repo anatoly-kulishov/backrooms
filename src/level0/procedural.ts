@@ -40,7 +40,8 @@ export function edgeHash(ax: number, az: number, bx: number, bz: number, salt = 
 
 export type GeneratedCellKind = 'room' | 'hall' | 'corridor'
 export type CorridorAxis = 'h' | 'v' | 'j'
-export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition'
+export type CorridorProfile = 'hallway' | 'tunnel' | 'duct'
+export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition' | 'frames' | 'steps'
 export type GeneratedCeilingProfile = 'flat' | 'beam' | 'soffit'
 
 function cellRandom(ix: number, iz: number, salt: number) {
@@ -53,6 +54,23 @@ function zoneHash(ix: number, iz: number, salt: number, size = 5) {
   return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791))
 }
 
+function mod(value: number, size: number) {
+  return ((value % size) + size) % size
+}
+
+/** Long parallel corridor bands inside dedicated far districts. */
+function corridorDistrictAxis(ix: number, iz: number): 'h' | 'v' | undefined {
+  if (coreCell(ix, iz)) return undefined
+  const nearCore = ix >= -4 && ix <= 8 && iz >= -4 && iz <= 6
+  if (nearCore) return undefined
+  const zone = zoneHash(ix, iz, 301)
+  if (zone < 0.28 || zone >= 0.46) return undefined
+  const horizontal = zoneHash(ix, iz, 303) < 0.5
+  const row = mod(horizontal ? iz : ix, 5)
+  if (row !== 2) return undefined
+  return horizontal ? 'h' : 'v'
+}
+
 /** Ordinary yellow rooms, long room rows, open hall blocks and corridor networks. */
 export function generatedCellKind(ix: number, iz: number): GeneratedCellKind {
   if (coreCell(ix, iz)) return 'room'
@@ -62,6 +80,7 @@ export function generatedCellKind(ix: number, iz: number): GeneratedCellKind {
     const zone = zoneHash(ix, iz, 301)
     if (zone < 0.16) return 'room'
     if (zone < 0.28) return 'hall'
+    if (corridorDistrictAxis(ix, iz)) return 'corridor'
   }
   const h = cellRandom(ix, iz, 17)
   if (h < 0.24) return 'corridor'
@@ -83,15 +102,26 @@ export function generatedCeilingProfile(ix: number, iz: number): GeneratedCeilin
 /** Interior architecture layered on room/hall cells. */
 export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
   if (coreCell(ix, iz)) return 'plain'
+  // Keep the guaranteed landmark greeter in a plain room.
+  if (ix === 2 && iz === -1) return 'plain'
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return 'plain'
   const h = cellRandom(ix, iz, 29)
-  if (kind === 'hall') return h < 0.48 ? 'pillars' : 'plain'
-  return h < 0.36 ? 'partition' : 'plain'
+  if (kind === 'hall') {
+    if (h < 0.4) return 'pillars'
+    if (h < 0.52) return 'frames'
+    return 'plain'
+  }
+  if (h < 0.26) return 'partition'
+  if (h < 0.37) return 'frames'
+  if (h < 0.45) return 'steps'
+  return 'plain'
 }
 
 export function corridorAxis(ix: number, iz: number): CorridorAxis | undefined {
   if (generatedCellKind(ix, iz) !== 'corridor') return undefined
+  const districtAxis = corridorDistrictAxis(ix, iz)
+  if (districtAxis) return districtAxis
   const h = cellRandom(ix, iz, 33)
   if (h < 0.18) return 'j'
   return h < 0.59 ? 'h' : 'v'
@@ -99,8 +129,19 @@ export function corridorAxis(ix: number, iz: number): CorridorAxis | undefined {
 
 export const CRAWL_HEIGHT = 1.32
 
+export function corridorProfile(ix: number, iz: number): CorridorProfile | undefined {
+  if (generatedCellKind(ix, iz) !== 'corridor') return undefined
+  if (corridorLow(ix, iz)) return 'duct'
+  return cellRandom(ix, iz, 47) < 0.42 ? 'tunnel' : 'hallway'
+}
+
+export function corridorTunnel(ix: number, iz: number) {
+  return corridorProfile(ix, iz) === 'tunnel'
+}
+
 export function corridorWidth(ix: number, iz: number) {
   if (corridorLow(ix, iz)) return 1.15 + cellRandom(ix, iz, 22) * 0.32
+  if (corridorTunnel(ix, iz)) return 1.42 + cellRandom(ix, iz, 23) * 0.26
   return 1.7 + cellRandom(ix, iz, 21) * 1.15
 }
 
@@ -501,14 +542,16 @@ export function generatedInteriorObstacles(ix: number, iz: number): Solid[] {
   const cx = ix * CELL
   const cz = iz * CELL
   const yWall = WALL_H / 2
-  if (style === 'pillars') {
+  if (style === 'pillars' || style === 'frames') {
+    const width = style === 'pillars' ? 0.38 : 0.2
+    const reach = style === 'pillars' ? 1.35 : 1.45
     return CORNERS.map(([sx, sz]): Solid => [
-      cx + sx * 1.35,
+      cx + sx * reach,
       yWall,
-      cz + sz * 1.35,
-      0.38,
+      cz + sz * reach,
+      width,
       WALL_H,
-      0.38,
+      width,
       'wall',
     ])
   }
@@ -520,6 +563,55 @@ export function generatedInteriorObstacles(ix: number, iz: number): Solid[] {
     ]
   }
   return []
+}
+
+function stepsCorner(ix: number, iz: number): [number, number] {
+  return CORNERS[Math.floor(cellRandom(ix, iz, 131) * CORNERS.length) % CORNERS.length]
+}
+
+/** Stairs and overhead portal frames layered on special rooms. */
+export function generatedStructureSolids(ix: number, iz: number): Solid[] {
+  if (coreCell(ix, iz)) return []
+  const style = generatedCellStyle(ix, iz)
+  const cx = ix * CELL
+  const cz = iz * CELL
+  if (style === 'frames') {
+    const reach = 1.45
+    const y = CEILING - 0.24
+    return [
+      [cx, y, cz - reach, reach * 2 + 0.2, 0.2, 0.2, 'ceiling'],
+      [cx, y, cz + reach, reach * 2 + 0.2, 0.2, 0.2, 'ceiling'],
+      [cx - reach, y, cz, 0.2, 0.2, reach * 2 + 0.2, 'ceiling'],
+      [cx + reach, y, cz, 0.2, 0.2, reach * 2 + 0.2, 'ceiling'],
+    ]
+  }
+  if (style === 'steps') {
+    const [sx, sz] = stepsCorner(ix, iz)
+    const zCenter = cz + sz * 2.045
+    const depth = 0.99
+    const steps: Array<[number, number, number]> = [
+      [0.93, 0.3, 0.18],
+      [1.23, 0.3, 0.36],
+      [1.53, 0.3, 0.54],
+      [2.11, 0.86, 0.72],
+    ]
+    return steps.map(([offset, width, height]): Solid => [
+      cx + sx * offset,
+      height / 2,
+      zCenter,
+      width,
+      height,
+      depth,
+      'metal',
+    ])
+  }
+  return []
+}
+
+/** Low step footprints that the Being walks around without blocking sight. */
+export function generatedStepObstacles(ix: number, iz: number): Solid[] {
+  if (coreCell(ix, iz) || generatedCellStyle(ix, iz) !== 'steps') return []
+  return generatedStructureSolids(ix, iz).filter(solid => solid[6] === 'metal')
 }
 
 /** 0 near authored rooms, rising to 1 far from the core: reality decays slowly. */
@@ -604,6 +696,7 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
+  if (style === 'frames' || style === 'steps') return []
   const office = generatedOfficeCell(ix, iz)
   const density = cellRandom(ix, iz, 32)
   let rawCount: number
@@ -702,6 +795,17 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
       [cx, CEILING - 0.1, cz + half - depth / 2, CELL, 0.2, depth, 'ceiling'],
     )
   }
+  if (corridorTunnel(ix, iz) && corridorIsStraight(ix, iz)) {
+    const axis = corridorAxis(ix, iz)
+    const span = corridorWidth(ix, iz) + 0.24
+    for (const offset of [-1.35, 0, 1.35]) {
+      if (axis === 'v') {
+        solids.push([cx, CEILING - 0.13, cz + offset, span, 0.26, 0.22, 'ceiling'])
+      } else {
+        solids.push([cx + offset, CEILING - 0.13, cz, 0.22, 0.26, span, 'ceiling'])
+      }
+    }
+  }
   if (kind === 'corridor' && corridorIsStraight(ix, iz)) {
     const axis = corridorAxis(ix, iz)
     const width = corridorWidth(ix, iz)
@@ -750,6 +854,7 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
     }
   }
   solids.push(...generatedInteriorObstacles(ix, iz))
+  solids.push(...generatedStructureSolids(ix, iz))
   solids.push(...generatedFurniture(ix, iz))
   return solids
 }

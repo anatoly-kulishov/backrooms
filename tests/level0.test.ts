@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
+import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
@@ -22,6 +22,8 @@ import {
   corridorAxis,
   corridorIsStraight,
   corridorLow,
+  corridorProfile,
+  corridorTunnel,
   corridorWidth,
   forcedEdgeCacheSize,
   furnitureTypes,
@@ -40,6 +42,7 @@ import {
   generatedOutlet,
   generatedRegion,
   generatedRegions,
+  generatedStructureSolids,
   generatedWetCell,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
@@ -224,6 +227,7 @@ test('generated space mixes ordinary rooms, pillar halls, partitions and corrido
         straightCorridors++
         const width = corridorWidth(x, z)
         if (corridorLow(x, z)) assert.ok(width >= 1.15 && width <= 1.47)
+        else if (corridorTunnel(x, z)) assert.ok(width >= 1.42 && width <= 1.7)
         else assert.ok(width >= 1.7 && width <= 2.85)
         const offset = width / 2 + WALL / 2
         const sideWalls = generatedCellSolids(x, z).filter(
@@ -242,6 +246,62 @@ test('generated space mixes ordinary rooms, pillar halls, partitions and corrido
   assert.ok(axes.has('h') && axes.has('v') && axes.has('j'))
   assert.ok(hallsMerged > 0, 'expected at least one merged hall pair')
   assert.ok(straightCorridors > 0, 'expected at least one straight corridor')
+})
+
+test('generated space adds long corridor runs, narrow tunnels, frame rooms and stair rooms', () => {
+  const styles = new Set<string>()
+  const profiles = new Set<string>()
+  let longestRun = 0
+  let frames: [number, number] | undefined
+  let steps: [number, number] | undefined
+  for (let x = -30; x <= 30; x++) {
+    for (let z = -30; z <= 30; z++) {
+      if (coreCell(x, z)) continue
+      const style = generatedCellStyle(x, z)
+      styles.add(style)
+      if (style === 'frames' && !frames) frames = [x, z]
+      if (style === 'steps' && !steps) steps = [x, z]
+      if (generatedCellKind(x, z) !== 'corridor') continue
+      profiles.add(corridorProfile(x, z)!)
+      const axis = corridorAxis(x, z)
+      if (!axis || axis === 'j' || !corridorIsStraight(x, z)) continue
+      for (const sign of [1, -1]) {
+        let run = 1
+        let cx = x
+        let cz = z
+        while (true) {
+          const nx = cx + (axis === 'h' ? sign : 0)
+          const nz = cz + (axis === 'v' ? sign : 0)
+          if (coreCell(nx, nz)) break
+          if (generatedCellKind(nx, nz) !== 'corridor' || corridorAxis(nx, nz) !== axis) break
+          if (!corridorIsStraight(nx, nz) || !isLevel0EdgeOpen(cx, cz, nx, nz)) break
+          run++
+          cx = nx
+          cz = nz
+        }
+        longestRun = Math.max(longestRun, run)
+      }
+    }
+  }
+  assert.ok(longestRun >= 5, `longest straight corridor run ${longestRun}`)
+  assert.ok(profiles.has('hallway') && profiles.has('tunnel'))
+  assert.ok(styles.has('frames') && styles.has('steps'))
+  assert.ok(frames && steps)
+
+  const frameObstacles = generatedInteriorObstacles(frames[0], frames[1])
+  assert.equal(frameObstacles.length, 4)
+  assert.ok(frameObstacles.every(solid => solid[6] === 'wall'))
+  const frameLintels = generatedStructureSolids(frames[0], frames[1])
+  assert.equal(frameLintels.length, 4)
+  assert.ok(frameLintels.every(solid => solid[6] === 'ceiling'))
+
+  const stairSolids = generatedStructureSolids(steps[0], steps[1])
+  assert.equal(stairSolids.length, 4)
+  assert.ok(stairSolids.every(solid => solid[6] === 'metal'))
+  for (let i = 1; i < stairSolids.length; i++) {
+    assert.ok(stairSolids[i][4] > stairSolids[i - 1][4], 'stairs rise toward the landing')
+  }
+  assert.ok(stairSolids[3][4] <= CEILING - 1.4, 'stairs keep headroom under the ceiling')
 })
 
 test('generated districts include long room runs, hall blocks and varied ceilings', () => {

@@ -18,6 +18,7 @@ import {
   corridorLow,
   generatedCellKind,
   generatedCellSolids,
+  generatedCellStyle,
   generatedFurniture,
 } from '../src/level0/procedural'
 
@@ -150,6 +151,35 @@ test('generated furniture collider blocks the player in a streamed room', () => 
   assert.ok(sim.position.x < obstacle[0] - 0.5, `capsule reached x ${sim.position.x}`)
   assert.ok(sim.position.y > 0.5, `capsule stayed on the streamed floor at y ${sim.position.y}`)
   assert.ok(Math.abs(sim.position.x - (cell[0] * CELL)) < CELL)
+})
+
+test('generated stair rooms are climbable to their raised landing', () => {
+  let cell: [number, number] | undefined
+  for (let x = -12; x <= 12 && !cell; x++) {
+    for (let z = -12; z <= 12 && !cell; z++) {
+      if (!coreCell(x, z) && generatedCellStyle(x, z) === 'steps') cell = [x, z]
+    }
+  }
+  assert.ok(cell)
+  const [ix, iz] = cell
+  const cx = ix * CELL
+  const cz = iz * CELL
+  const solids = generatedCellSolids(ix, iz)
+  const sim = level0()
+  for (const solid of solids) {
+    if (solid[6] !== 'ceiling') sim.addSolid(solid)
+  }
+  const stairs = solids.filter(solid => solid[6] === 'metal')
+  assert.equal(stairs.length, 4)
+  const landing = stairs[3]
+  const sx = Math.sign(landing[0] - cx)
+  sim.warp({ x: cx + sx * 0.15, y: 0, z: landing[2] })
+  const yaw = sx > 0 ? -Math.PI / 2 : Math.PI / 2
+  for (let i = 0; i < 120; i++) {
+    sim.step({ right: 0, forward: 1, yaw, sprint: false, jump: false })
+  }
+  assert.ok(sim.position.y > 1.4, `capsule stayed low at ${sim.position.y}`)
+  assert.ok(sim.feetY > 0.6, `feet reached ${sim.feetY}`)
 })
 
 test('cardboard standee collider blocks the player capsule', () => {

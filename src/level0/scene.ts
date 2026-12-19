@@ -1,6 +1,7 @@
+import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CELL, CEILING, WALL, cells, coreCell, dampSpot, isLevel0Gateway, level0Links } from './plan'
+import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
 import type { Motion } from '../shared/motion'
 import {
   CRAWL_HEIGHT,
@@ -14,7 +15,6 @@ import {
   generatedRegion,
   generatedRegions,
   generatedWetCell,
-  isLevel0EdgeOpen,
   type GeneratedFurnitureItem,
   type GeneratedLandmark,
   type LampState,
@@ -22,9 +22,10 @@ import {
 import { createFurnitureLayer, type FurnitureAssets } from './furniture'
 import { createLampLayer, type LampPlacement } from './lamps'
 import type { Level0Metrics } from './metrics'
+import { createLevel0Nav } from './nav'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './props'
-import { loadLevel0Models } from './models'
+import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti } from './graffiti'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
@@ -40,7 +41,16 @@ const FLOOR_TILE = 0.62
 const CEIL_TILE = 0.61
 
 function loadMap(url: string, srgb: boolean, onSettled?: () => void) {
-  const tex = loader.load(url, () => onSettled?.(), undefined, () => onSettled?.())
+  const source = level0Asset(url)
+  const tex = loader.load(source, onSettled, undefined, () => {
+    if (source === url) return onSettled?.()
+    // Keep references held by materials when a compact variant cannot decode.
+    loader.load(url, original => {
+      tex.image = original.image
+      tex.needsUpdate = true
+      onSettled?.()
+    }, undefined, onSettled)
+  })
   // Renderer clamps to capabilities.getMaxAnisotropy() at upload time.
   return tuneTexture(tex, { srgb, anisotropy: WORLD_ANISOTROPY, repeat: true })
 }
@@ -193,12 +203,67 @@ export function litByLocalLamps(
   return false
 }
 
+const lightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+
+/** A detour around a closed wall must not turn on the lamp directly behind it. */
+export function reachableLightCells(cx: number, cz: number, sealed: boolean) {
+  const start = `${cx},${cz}`
+  const seen = new Set<string>([start])
+  let frontier: Array<[number, number]> = [[cx, cz]]
+  for (let depth = 0; depth < 3; depth++) {
+    const next: Array<[number, number]> = []
+    for (const [ix, iz] of frontier) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = ix + dx
+        const nz = iz + dz
+        const key = `${nx},${nz}`
+        if (Math.abs(nx - cx) + Math.abs(nz - cz) !== depth + 1) continue
+        if (seen.has(key) || !lightNav.linked([ix, iz], [nx, nz], sealed)) continue
+        seen.add(key)
+        next.push([nx, nz])
+      }
+    }
+    frontier = next
+  }
+  return seen
+}
+
+type LampSight = (ax: number, az: number, bx: number, bz: number) => boolean
+
+/** Share the nearest twelve sight probes between exposure and positional hum. */
+export function sampleLamps(items: Iterable<LampPlacement>, x: number, z: number, sight: LampSight) {
+  const nearest: { lamp: LampPlacement; d2: number }[] = []
+  const ix = Math.round(x / CELL)
+  const iz = Math.round(z / CELL)
+  let sameRoom = false
+  for (const lamp of items) {
+    if (lamp.state === 'dead') continue
+    const d2 = (lamp.x - x) ** 2 + (lamp.z - z) ** 2
+    if (d2 <= 2 * CELL * CELL && Math.round(lamp.x / CELL) === ix && Math.round(lamp.z / CELL) === iz) sameRoom = true
+    if (nearest.length === 12 && d2 >= nearest[11].d2) continue
+    let index = nearest.length
+    while (index && nearest[index - 1].d2 > d2) index--
+    nearest.splice(index, 0, { lamp, d2 })
+    if (nearest.length > 12) nearest.pop()
+  }
+  const checked = nearest.map(({ lamp }) => ({
+    ...lamp,
+    occluded: !sight(x, z, lamp.x, lamp.z),
+  }))
+  const visible = checked.filter(lamp => !lamp.occluded)
+  return {
+    locallyLit: sameRoom || litByLocalLamps(visible, x, z),
+    lamps: visible.concat(checked.filter(lamp => lamp.occluded)).slice(0, 4),
+  }
+}
+
 /** Build Level 0 visuals with Yasu wallpaper, amini ceiling and Carpet011 floor. */
 export function buildLevel0(
   scene: T.Scene,
   sim?: Motion,
   furniture?: FurnitureAssets,
   metrics?: Level0Metrics,
+  deferChairs = false,
 ) {
   const textureLoads: Promise<void>[] = []
   const loadTexture = (url: string, srgb: boolean) => {
@@ -213,7 +278,6 @@ export function buildLevel0(
   const floorMap = loadTexture('/artwork/level0/carpet011-color.webp', true)
   const floorNorm = loadTexture('/artwork/level0/carpet011-normal.webp', false)
   const ceilMap = loadTexture('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
-  const texturesReady = Promise.all(textureLoads).then(() => undefined)
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
@@ -362,8 +426,14 @@ export function buildLevel0(
   // One cached overhead key casts furniture, prop and Being shadows without
   // the cost of shadow maps on every fluorescent point light.
   const shadowKey = new T.DirectionalLight(0xfff0c8, 0.32)
-  shadowKey.castShadow = true
-  shadowKey.shadow.mapSize.set(1024, 1024)
+  function setShadowSize(size: number) {
+    shadowKey.castShadow = size > 0
+    const shadow = shadowKey.shadow
+    if (shadow.mapSize.x === size) return
+    shadow.map?.dispose()
+    shadow.map = null
+    if (size) shadow.mapSize.set(size, size)
+  }
   shadowKey.shadow.camera.left = -14
   shadowKey.shadow.camera.right = 14
   shadowKey.shadow.camera.top = 14
@@ -422,7 +492,8 @@ export function buildLevel0(
   })
   const entity = buildEntity(scene, level0Wing, metrics)
   const assetsReady = Promise.all([
-    texturesReady,
+    ...textureLoads,
+    deferChairs ? undefined : loadChairModels(scene),
     propsReady,
     modelsReady,
     entity.dressedReady,
@@ -574,45 +645,7 @@ export function buildLevel0(
     scene.add(light)
     return light
   })
-  const coreLinks = new Set(
-    [...level0Links, ...level0Wing.links].map(([ax, az, bx, bz]) =>
-      ax < bx || (ax === bx && az < bz)
-        ? `${ax},${az}-${bx},${bz}`
-        : `${bx},${bz}-${ax},${az}`,
-    ),
-  )
-  function lightEdgeOpen(ax: number, az: number, bx: number, bz: number) {
-    const aCore = coreCell(ax, az)
-    const bCore = coreCell(bx, bz)
-    if (aCore && bCore) {
-      const key = ax < bx || (ax === bx && az < bz)
-        ? `${ax},${az}-${bx},${bz}`
-        : `${bx},${bz}-${ax},${az}`
-      return coreLinks.has(key)
-    }
-    if (aCore || bCore) return isLevel0Gateway(ax, az, bx, bz)
-    return isLevel0EdgeOpen(ax, az, bx, bz)
-  }
-  function reachableLightCells(cx: number, cz: number) {
-    const start = `${cx},${cz}`
-    const seen = new Set<string>([start])
-    let frontier: Array<[number, number]> = [[cx, cz]]
-    for (let depth = 0; depth < 3; depth++) {
-      const next: Array<[number, number]> = []
-      for (const [ix, iz] of frontier) {
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const nx = ix + dx
-          const nz = iz + dz
-          const key = `${nx},${nz}`
-          if (seen.has(key) || !lightEdgeOpen(ix, iz, nx, nz)) continue
-          seen.add(key)
-          next.push([nx, nz])
-        }
-      }
-      frontier = next
-    }
-    return seen
-  }
+  let poolSealed = false
 
   function buildChunk(chx: number, chz: number): Chunk | null {
     const buildStart = performance.now()
@@ -762,11 +795,11 @@ export function buildLevel0(
   }
 
   function updateLightPool(cx: number, cz: number) {
-    const reachable = reachableLightCells(cx, cz)
+    poolSealed = shiftMeshes.some(mesh => mesh.visible)
+    const reachable = reachableLightCells(cx, cz, poolSealed)
     const nearest: Array<{
       key: string
       dist: number
-      reachable: boolean
       x: number
       y: number
       z: number
@@ -774,13 +807,12 @@ export function buildLevel0(
       base: number
     }> = []
     for (const [key, light] of coreLights) {
-      if (blackouts.has(key)) continue
+      if (!reachable.has(key) || blackouts.has(key)) continue
       const dist = Math.max(Math.abs(light.ix - cx), Math.abs(light.iz - cz))
       if (dist > 3) continue
       nearest.push({
         key,
         dist,
-        reachable: reachable.has(key),
         x: light.x,
         y: light.y,
         z: light.z,
@@ -793,7 +825,7 @@ export function buildLevel0(
         const dist = Math.max(Math.abs(ix - cx), Math.abs(iz - cz))
         if (dist > 3) continue
         const key = `${ix},${iz}`
-        if (blackouts.has(key) || alteredCells.has(key)) continue
+        if (!reachable.has(key) || blackouts.has(key) || alteredCells.has(key)) continue
         const { offsets } = generatedLampPattern(ix, iz)
         const anchor = fixtureLight(offsets, ix * CELL, iz * CELL, ix * 11 + iz * 17)
         if (!anchor) continue
@@ -801,7 +833,6 @@ export function buildLevel0(
         nearest.push({
           key,
           dist,
-          reachable: reachable.has(key),
           x: anchor.x,
           y: corridorLow(ix, iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35,
           z: anchor.z,
@@ -812,7 +843,6 @@ export function buildLevel0(
     }
     nearest.sort(
       (a, b) =>
-        Number(b.reachable) - Number(a.reachable) ||
         a.dist - b.dist ||
         Number(a.dim) - Number(b.dim) ||
         a.key.localeCompare(b.key),
@@ -872,61 +902,12 @@ export function buildLevel0(
     }
   }
 
-  function lampSources(
-    x: number,
-    z: number,
-    limit = 4,
-    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
-  ) {
-    const ranked: Array<{
-      x: number
-      y: number
-      z: number
-      state: LampState
-      d2: number
-    }> = []
-    const consider = (lamp: LampPlacement) => {
-      if (lamp.state === 'dead') return
-      const dx = lamp.x - x
-      const dz = lamp.z - z
-      ranked.push({ x: lamp.x, y: lamp.y, z: lamp.z, state: lamp.state, d2: dx * dx + dz * dz })
-    }
-    for (const lamp of coreLamps) consider(lamp)
-    for (const chunk of chunks.values()) {
-      for (const lamp of chunk.lamps) consider(lamp)
-    }
-    ranked.sort((a, b) => a.d2 - b.d2)
-    // Spatial prefilter first: sight traces only run for a bounded candidate set.
-    const probes = ranked.slice(0, Math.min(ranked.length, Math.max(limit, 12)))
-    const checked = probes.map(({ x: lx, y, z: lz, state, d2 }) => ({
-      x: lx,
-      y,
-      z: lz,
-      state,
-      d2,
-      occluded: sight ? !sight(x, z, lx, lz) : false,
-    }))
-    checked.sort((a, b) => Number(a.occluded) - Number(b.occluded) || a.d2 - b.d2)
-    return checked.slice(0, limit).map(({ x: lx, y, z: lz, state, occluded }) => ({
-      x: lx,
-      y,
-      z: lz,
-      state,
-      occluded,
-    }))
-  }
-
-  /** True when a working local fixture or one seen through an opening lights the spot. */
-  function localIllumination(
-    x: number,
-    z: number,
-    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
-  ) {
-    const lamps = function* () {
+  function lampEnvironment(x: number, z: number, sight: LampSight) {
+    function* lamps() {
       yield* coreLamps
       for (const chunk of chunks.values()) yield* chunk.lamps
     }
-    return litByLocalLamps(lamps(), x, z, sight)
+    return sampleLamps(lamps(), x, z, sight)
   }
 
   function rebuildLampChunks(touched: Chunk[]) {
@@ -1022,6 +1003,7 @@ export function buildLevel0(
       }
       updateLightPool(cx, cz)
     }
+    if (poolSealed !== shiftMeshes.some(mesh => mesh.visible)) updateLightPool(cx, cz)
     const next = pendingBuild.shift()
     if (next && !chunks.has(next.key) && !builtEmpty.has(next.key)) {
       if (!buildChunk(next.chx, next.chz)) builtEmpty.add(next.key)
@@ -1065,13 +1047,13 @@ export function buildLevel0(
     stream,
     standees,
     shadows,
+    setShadowSize,
     modelsReady,
     assetsReady,
     setBlackout,
     alterCell,
     resetAlterations,
-    lampSources,
-    localIllumination,
+    lampEnvironment,
     setCrtPower,
     resetCrtPower,
   }
