@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { morty } from '../src/layout'
-import { Motion, type Input } from '../src/motion'
+import { morty } from '../src/shared/layout'
+import { Motion, type Input } from '../src/shared/motion'
 await RAPIER.init()
 
 function start(x: number, z: number, y = 0) {

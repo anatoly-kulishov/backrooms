@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Motion, dt } from '../src/motion'
-import { level0Ladder } from '../src/level0-models'
-import { level0PropSolids, parlorChair } from '../src/level0-props'
-import { CELL, coreCell, level0Spawn } from '../src/level0-plan'
+import { Motion, dt } from '../src/shared/motion'
+import { level0Ladder } from '../src/level0/level0-models'
+import { level0PropSolids, parlorChair } from '../src/level0/level0-props'
+import { CELL, coreCell, level0Spawn } from '../src/level0/level0-plan'
 import {
   corridorAxis,
   corridorLow,
@@ -12,7 +12,7 @@ import {
   generatedCellSolids,
   generatedFurniture,
   generatedLoftLayout,
-} from '../src/level0-procedural'
+} from '../src/level0/level0-procedural'
 
 await RAPIER.init()
 

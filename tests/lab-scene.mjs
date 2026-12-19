@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { underground } from '/src/underground.ts'
-import { LabActions } from '/src/lab-actions.ts'
-import { IllustratedView } from '/src/ink.ts'
+import { underground } from '/src/classic/underground/underground.ts'
+import { LabActions } from '/src/classic/lab/lab-actions.ts'
+import { IllustratedView } from '/src/classic/house/ink.ts'
 const ink = new IllustratedView()
 const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 renderer.setSize(innerWidth, innerHeight)

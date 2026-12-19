@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, Quaternion, Scene, Texture, Vector3, type Object3D } from 'three'
-import { addBeth } from '../src/beth-smith'
-import { rimRadius } from '../src/beth-wine'
-import { KitchenWalk, kitchenPose, walkDuration } from '../src/kitchen-walk'
-import { furnishings } from '../src/house-plan'
+import { addBeth } from '../src/classic/house/characters/beth-smith'
+import { rimRadius } from '../src/classic/house/characters/beth-wine'
+import { KitchenWalk, kitchenPose, walkDuration } from '../src/classic/house/rooms/kitchen-walk'
+import { furnishings } from '../src/classic/house/rooms/house-plan'
 
 test('Beth walks the clear aisle, plants alternating feet and pauses to sip', () => {
   const scene = new Scene()

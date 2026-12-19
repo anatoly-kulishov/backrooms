@@ -36,7 +36,7 @@ export default defineConfig({
       apply: 'build',
       generateBundle(_, bundle) {
         const classic = Object.values(bundle).find(item =>
-          item.type === 'chunk' && item.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/main.ts'),
+          item.type === 'chunk' && item.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/classic/main.ts'),
         )
         const assets = Object.keys(bundle)
           .filter(name => !/\.(?:map|txt|md)$/.test(name) && name !== 'sw.js')

@@ -1,6 +1,6 @@
-import { Mixer } from './audio'
-import { bindLanguageControls, t } from './i18n'
-import { mark } from './ready'
+import { Mixer } from './app/audio'
+import { bindLanguageControls, t } from './app/i18n'
+import { mark } from './app/ready'
 import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
 
 bindLanguageControls()
@@ -71,8 +71,8 @@ async function start() {
   const audio = new Mixer()
   mark('mode-import')
   const game = classic
-    ? import('./main').then(({ main }) => main(audio))
-    : import('./level0-main').then(({ level0Main }) => level0Main(audio))
+    ? import('./classic/main').then(({ main }) => main(audio))
+    : import('./level0/level0-main').then(({ level0Main }) => level0Main(audio))
   await Promise.all([splashPainted(), game, audio.load(), document.fonts.ready])
   mark('menu-ready')
 

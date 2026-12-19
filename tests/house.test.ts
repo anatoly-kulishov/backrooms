@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Ray, Vector3 } from 'three'
-import { Motion, dt } from '../src/motion'
-import { residenceDoors } from '../src/doors'
-import { placement, Passage, exits } from '../src/portals'
+import { Motion, dt } from '../src/shared/motion'
+import { residenceDoors } from '../src/classic/house/rooms/doors'
+import { placement, Passage, exits } from '../src/classic/house/portals'
 import {
   front,
   patio,
@@ -23,7 +23,7 @@ import {
   shedDoors,
   shedFront,
   refrigerator,
-} from '../src/house-plan'
+} from '../src/classic/house/rooms/house-plan'
 
 await RAPIER.init()
 function walker(x: number, z: number) {

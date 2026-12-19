@@ -44,13 +44,13 @@ The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribut
 | `public/loading/corridor.webp` | Loading crossfade | Through doorway into the next cell |
 | `public/loading/dim.webp` | Loading crossfade | South wall / taped door route |
 
-Recapture at 1920×1080 WebP ~0.92: with `npm run dev` running, `node scripts/capture-splash.mjs` (`?splashShot=1` presets in `src/level0-main.ts`).
+Recapture at 1920×1080 WebP ~0.92: with `npm run dev` running, `node scripts/capture-splash.mjs` (`?splashShot=1` presets in `src/level0/level0-main.ts`).
 
 ## Title music
 
 | Local file | Source | License |
 |---|---|---|
-| `src/title.ogg` | [Creepy (CrEEP)](https://opengameart.org/content/creepy) by TokyoGeisha | CC0 1.0 |
+| `src/app/title.ogg` | [Creepy (CrEEP)](https://opengameart.org/content/creepy) by TokyoGeisha | CC0 1.0 |
 
 Loops on splash/menu. Stops on Enter so Level 0 is only ambience, footsteps, and heartbeat.
 
@@ -66,8 +66,8 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates and stains in `level0-props.ts`.
-- Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `level0-furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
-- Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `level0-lamps.ts`.
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates and stains in `src/level0/level0-props.ts`.
+- Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/level0-furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
+- Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/level0-lamps.ts`.
 - Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms and ladder lofts with procedural metal platforms.
-- Wing + silhouette: `level0-wing.ts` seed 42, east of noclip exit.
+- Wing + silhouette: `src/level0/level0-wing.ts` seed 42, east of noclip exit.

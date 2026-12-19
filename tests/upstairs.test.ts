@@ -1,11 +1,11 @@
-import { stairWalls, flight, wing } from '../src/house-plan'
+import { stairWalls, flight, wing } from '../src/classic/house/rooms/house-plan'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
-import { Motion, dt } from '../src/motion'
-import { residenceDoors } from '../src/doors'
-import { placement, Passage, exits } from '../src/portals'
+import { Motion, dt } from '../src/shared/motion'
+import { residenceDoors } from '../src/classic/house/rooms/doors'
+import { placement, Passage, exits } from '../src/classic/house/portals'
 import {
   balcony,
   deckEdge,
@@ -23,7 +23,7 @@ import {
   divider,
   sliderWall,
   closets,
-} from '../src/upstairs-plan'
+} from '../src/classic/house/rooms/upstairs-plan'
 await RAPIER.init()
 
 function upstairs(x: number, z: number) {

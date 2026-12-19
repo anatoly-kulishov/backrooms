@@ -1,10 +1,10 @@
-import { JerryRoutine } from '/src/jerry-routine.ts'
-import { garage } from '/src/garage.ts'
-import { houseActions } from '/src/house-actions.ts'
-import { shedDoors } from '/src/house-plan.ts'
-import { IllustratedView } from '/src/ink.ts'
-import { PortalView } from '/src/portal-view.ts'
-import { exits, Pair, placement } from '/src/portals.ts'
+import { JerryRoutine } from '/src/classic/house/characters/jerry-routine.ts'
+import { garage } from '/src/classic/house/rooms/garage.ts'
+import { houseActions } from '/src/classic/house/rooms/house-actions.ts'
+import { shedDoors } from '/src/classic/house/rooms/house-plan.ts'
+import { IllustratedView } from '/src/classic/house/ink.ts'
+import { PortalView } from '/src/classic/house/portal-view.ts'
+import { exits, Pair, placement } from '/src/classic/house/portals.ts'
 import * as T from 'three'
 const scene = new T.Scene()
 const animate = await garage(scene)

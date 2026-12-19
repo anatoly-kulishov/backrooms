@@ -334,11 +334,11 @@ render('claps', 2.81, () => {
 })
 
 const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(sr),
-  '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '112k', '-bitexact', 'src/sounds.ogg'],
+  '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '112k', '-bitexact', 'src/app/sounds.ogg'],
   { input: Buffer.concat(parts), stdio: ['pipe', 'inherit', 'inherit'] })
 if (result.error) throw result.error
 if (result.status !== 0) process.exit(1)
-writeFileSync('src/sounds.json', '{\n' + Object.entries(cues).map(([name, cue]) =>
+writeFileSync('src/app/sounds.json', '{\n' + Object.entries(cues).map(([name, cue]) =>
   '  "' + name + '": ' + JSON.stringify(cue)).join(',\n') + '\n}\n')
 console.log(Object.keys(cues).length, 'cues,', cursor / sr, 'seconds')
 
@@ -400,7 +400,7 @@ for (const [seconds, gain] of [[0.073, 0.13], [0.126, 0.071], [0.6, 0.21], [1.2,
   }
 }
 const music = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(sr),
-  '-ac', '2', '-i', '-', '-af', 'volume=0.56', '-c:a', 'libopus', '-b:a', '128k', '-bitexact', 'src/title.ogg'],
+  '-ac', '2', '-i', '-', '-af', 'volume=0.56', '-c:a', 'libopus', '-b:a', '128k', '-bitexact', 'src/app/title.ogg'],
   { input: Buffer.from(stereo.buffer), stdio: ['pipe', 'inherit', 'inherit'] })
 if (music.error) throw music.error
 if (music.status !== 0) process.exit(1)

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { dressBeing } from '../src/level0-being.ts'
+import { dressBeing } from '../src/level0/level0-being.ts'
 
 const buf = readFileSync('public/artwork/level0/mannequiny.glb')
 const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)

@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
-import { Companion } from '../src/companion'
-import { morty, solids, type Room } from '../src/layout'
-import { dt, Motion } from '../src/motion'
-import { exits, Pair } from '../src/portals'
-import { level } from '../src/upstairs-plan'
+import { Companion } from '../src/classic/house/characters/companion'
+import { morty, solids, type Room } from '../src/shared/layout'
+import { dt, Motion } from '../src/shared/motion'
+import { exits, Pair } from '../src/classic/house/portals'
+import { level } from '../src/classic/house/rooms/upstairs-plan'
 
 await RAPIER.init()
 

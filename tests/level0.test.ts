@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0-plan'
-import { level0Layout, level0Wing } from '../src/layout'
-import { level0PropSolids } from '../src/level0-props'
+import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0/level0-plan'
+import { level0Layout, level0Wing } from '../src/shared/layout'
+import { level0PropSolids } from '../src/level0/level0-props'
 import { Scene, Vector3 } from 'three'
-import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0-wing'
-import { createLevel0Nav } from '../src/level0-nav'
+import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/level0-wing'
+import { createLevel0Nav } from '../src/level0/level0-nav'
 import {
   CRAWL_HEIGHT,
   corridorAxis,
@@ -28,9 +28,9 @@ import {
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
-} from '../src/level0-procedural'
-import { coreCell } from '../src/level0-plan'
-import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0-archetypes'
+} from '../src/level0/level0-procedural'
+import { coreCell } from '../src/level0/level0-plan'
+import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/level0-archetypes'
 
 test('Level 0 has eight hand-authored rooms', () => {
   assert.equal(cells.length, 8)

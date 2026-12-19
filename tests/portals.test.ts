@@ -9,12 +9,12 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three'
-import { PortalView } from '../src/portal-view'
-import { PortalTransit } from '../src/portal-transit'
+import { PortalView } from '../src/classic/house/portal-view'
+import { PortalTransit } from '../src/classic/house/portal-transit'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Motion, type Input } from '../src/motion'
-import { Passage, Portals, clear, exits, placement, Pair, other } from '../src/portals'
-import { type Room } from '../src/layout'
+import { Motion, type Input } from '../src/shared/motion'
+import { Passage, Portals, clear, exits, placement, Pair, other } from '../src/classic/house/portals'
+import { type Room } from '../src/shared/layout'
 
 await RAPIER.init()
 const garage = exits.garage[0]
