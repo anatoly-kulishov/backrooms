@@ -2,7 +2,14 @@ export type Lang = 'en' | 'ru'
 
 const copy = {
   en: {
-    build: 'LEVEL 0 / THE BACKROOMS',
+    build: 'LEVEL 0',
+    changelogOpen: 'Open version history',
+    changelogTitle: "What's new",
+    changelogLead: 'Recent updates to The Backrooms.',
+    changelogNew: 'New',
+    close: 'Close',
+    settings: 'Settings',
+    controls: 'Controls',
     sound: 'Sound',
     soundVolume: 'Sound volume',
     tagline: 'Level 0. Fluorescent hum. Wrong geometry.',
@@ -39,7 +46,14 @@ const copy = {
     langRu: 'RU',
   },
   ru: {
-    build: 'УРОВЕНЬ 0 / THE BACKROOMS',
+    build: 'УРОВЕНЬ 0',
+    changelogOpen: 'Открыть список изменений',
+    changelogTitle: 'Что нового',
+    changelogLead: 'Последние обновления The Backrooms.',
+    changelogNew: 'Новое',
+    close: 'Закрыть',
+    settings: 'Настройки',
+    controls: 'Управление',
     sound: 'Звук',
     soundVolume: 'Громкость',
     tagline: 'Уровень 0. Гудение ламп. Неверная геометрия.',

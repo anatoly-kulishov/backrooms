@@ -60,6 +60,49 @@ export function bindLeave(leave: () => void) {
   menu().querySelector('#leave')?.addEventListener('click', leave)
 }
 
+/** Compact sound settings popover in the top bar. */
+export function bindMenuChrome() {
+  const toggle = menu().querySelector<HTMLButtonElement>('#settings-toggle')
+  const panel = menu().querySelector<HTMLElement>('#settings-panel')
+  const controls = menu().querySelector<HTMLDetailsElement>('.controls-menu')
+  const play = menu().querySelector<HTMLButtonElement>('#play')
+  if (!toggle || !panel) return
+  const close = () => {
+    if (panel.hidden) return
+    panel.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+  }
+  const open = () => {
+    panel.hidden = false
+    toggle.setAttribute('aria-expanded', 'true')
+  }
+  toggle.addEventListener('click', () => {
+    if (panel.hidden) open()
+    else close()
+  })
+  document.addEventListener('pointerdown', event => {
+    const target = event.target as Node
+    if (!panel.hidden && !panel.contains(target) && !toggle.contains(target)) close()
+    if (controls?.open && !controls.contains(target)) controls.open = false
+  })
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return
+    if (!panel.hidden) {
+      close()
+      toggle.focus()
+      return
+    }
+    if (controls?.open) {
+      controls.open = false
+      controls.querySelector('summary')?.focus()
+    }
+  })
+  play?.addEventListener('click', () => {
+    close()
+    if (controls) controls.open = false
+  })
+}
+
 /** First portrait Enter may start after the turn. Pause resume waits for a new tap. */
 export function bindLandscapeResume(start: () => void) {
   document.querySelector('#rotate-back')?.addEventListener('click', () => clearLandscapeAsk())

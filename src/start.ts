@@ -1,9 +1,13 @@
 import { Mixer } from './app/audio'
+import { bindChangelog } from './app/changelog-ui'
 import { bindLanguageControls, t } from './app/i18n'
+import { bindMenuChrome } from './app/menu'
 import { mark } from './app/ready'
 import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
 
 bindLanguageControls()
+bindChangelog()
+bindMenuChrome()
 document.querySelector('[data-play-label]')!.textContent = t('enter')
 
 const loading = document.querySelector<HTMLElement>('#loading')!
