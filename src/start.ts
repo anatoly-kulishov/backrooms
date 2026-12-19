@@ -214,7 +214,8 @@ function startTelegram() {
   function startQueued() {
     const mode = queued
     cancelLaunch(true)
-    if (mode) requestGame(mode, true)
+    // A mouse start needs a fresh click to request pointer lock after the world loads.
+    if (mode === 'touch') requestGame(mode, true)
   }
 
   async function prepare(mode: 'mouse' | 'touch') {
