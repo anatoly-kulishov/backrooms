@@ -5,6 +5,7 @@ export type MenuMode = 'title' | 'pause' | 'over'
 const root = document.documentElement
 const portrait = matchMedia('(orientation: portrait)')
 let resumeOnRotate = false
+let previousFocus: HTMLElement | null = null
 
 function menu() {
   return document.querySelector('main')!
@@ -48,12 +49,20 @@ export function isPortraitTouch() {
 
 export function askLandscape(autoStart = false) {
   resumeOnRotate = autoStart
+  const active = document.activeElement
+  previousFocus = active instanceof HTMLElement ? active : null
   root.classList.add('need-rotate')
+  document.querySelector<HTMLButtonElement>('#rotate-back')?.focus({ preventScroll: true })
 }
 
-export function clearLandscapeAsk() {
+export function clearLandscapeAsk(restoreFocus = true) {
   resumeOnRotate = false
   root.classList.remove('need-rotate')
+  const restore = previousFocus?.isConnected
+    ? previousFocus
+    : menu().querySelector<HTMLButtonElement>('#play')
+  previousFocus = null
+  if (restoreFocus && !menu().hidden) restore?.focus({ preventScroll: true })
 }
 
 export function bindLeave(leave: () => void) {
@@ -103,13 +112,13 @@ export function bindMenuChrome() {
   })
 }
 
-/** First portrait Enter may start after the turn. Pause resume waits for a new tap. */
+/** First portrait Start game tap may start after the turn. Pause resume waits for a new tap. */
 export function bindLandscapeResume(start: () => void) {
   document.querySelector('#rotate-back')?.addEventListener('click', () => clearLandscapeAsk())
   portrait.addEventListener('change', () => {
     if (portrait.matches || !root.classList.contains('need-rotate')) return
     const resume = resumeOnRotate
-    clearLandscapeAsk()
+    clearLandscapeAsk(!resume)
     if (resume && !menu().hidden) start()
   })
 }

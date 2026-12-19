@@ -27,7 +27,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -35,14 +35,14 @@
   ],
   "screenshots": [
     {
-      "src": "/loading/room.webp",
-      "sizes": "1920x1080",
+      "src": "/loading/doorway.webp",
+      "sizes": "2560x1440",
       "type": "image/webp",
       "form_factor": "wide"
     },
     {
-      "src": "/loading/corridor.webp",
-      "sizes": "1920x1080",
+      "src": "/loading/armchair.webp",
+      "sizes": "2560x1440",
       "type": "image/webp",
       "form_factor": "wide"
     }

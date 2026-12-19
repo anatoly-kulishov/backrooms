@@ -1,20 +1,25 @@
 import bank from './sounds.ogg?url'
 import theme from './title.ogg?url'
 import cues from './sounds.json'
+import greeter from './greeter.ogg?url'
+import greeterCues from './greeter.json'
 import { spatial, type SoundPoint } from '../shared/audio'
 import type { Point } from '../shared/types'
+import { t } from './i18n'
 
 export type Cue = keyof typeof cues
 export type DistantSound = 'scrape' | 'knock' | 'door' | 'buzz' | 'whisper' | 'chime'
 type Location = SoundPoint
 type Voice = {
   source: AudioBufferSourceNode
+  filter: BiquadFilterNode
   level: GainNode
   stereo: StereoPannerNode
   position?: Location
   volume: number
   pan: number
   active: boolean
+  occluded: boolean
 }
 
 function smooth(param: AudioParam, value: number, now: number, seconds = 0.024) {
@@ -37,15 +42,22 @@ function reflections(ctx: AudioContext) {
 
 export class Mixer {
   private buffers = new Map<Cue, AudioBuffer>()
+  private greeterBuffers = new Map<string, AudioBuffer>()
   private voices = new Set<Voice>()
+  private defeatVoices = new Set<Voice>()
   private loops = new Map<string, Voice>()
+  private speechVoice?: Voice
   private ctx?: AudioContext
   private master?: GainNode
   private input?: GainNode
   private wet?: GainNode
   private suspendTimer?: number
+  private tailTimer?: number
+  private tailing = false
   private playing = false
   private title = true
+  private titleBuffer?: AudioBuffer
+  private titleLoading = false
   private music?: { source: AudioBufferSourceNode; level: GainNode }
   private listener: Point = { x: 0, y: 1, z: 0 }
   private yaw = 0
@@ -53,6 +65,7 @@ export class Mixer {
   private slider = document.querySelector<HTMLInputElement>('#volume')!
   private controls = document.querySelector<HTMLElement>('.volume')!
   private toggle = document.querySelector<HTMLInputElement>('#sound-toggle')!
+  private touchSound = document.querySelector<HTMLButtonElement>('[data-action="sound"]')
   private readout = document.querySelector<HTMLOutputElement>('#volume-label')!
   private previous = 80
   onMute?: (message: string) => void
@@ -83,18 +96,24 @@ export class Mixer {
     window.addEventListener('pointerdown', resumeTitle)
     window.addEventListener('touchend', resumeTitle, { passive: true })
     document.addEventListener('visibilitychange', () => this.volume())
+    document.addEventListener('backrooms:lang', () => this.volume())
     this.volume()
   }
 
   /** Creepy loop on splash/menu only. Stops on Enter so Level 0 stays quiet. */
   private async titleMusic() {
     const ctx = this.ctx
-    if (!ctx || !this.master) return
+    if (!ctx || !this.master || this.music || this.titleLoading) return
+    this.titleLoading = true
     try {
-      const response = await fetch(theme)
-      if (!response.ok) throw new Error('Title track unavailable')
-      const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
-      if (!this.title || this.playing) return
+      let buffer = this.titleBuffer
+      if (!buffer) {
+        const response = await fetch(theme)
+        if (!response.ok) throw new Error('Title track unavailable')
+        buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+        this.titleBuffer = buffer
+      }
+      if (!this.title || this.playing || this.music) return
       const level = new GainNode(ctx, { gain: 0 })
       const source = new AudioBufferSourceNode(ctx, { buffer, loop: true })
       source.connect(level).connect(this.master)
@@ -103,17 +122,38 @@ export class Mixer {
       this.volume()
     } catch (error) {
       console.warn('Title music unavailable', error)
+    } finally {
+      this.titleLoading = false
     }
+  }
+
+  /** Return to the title menu and bring the theme back. */
+  toTitle() {
+    window.clearTimeout(this.tailTimer)
+    this.tailTimer = undefined
+    this.tailing = false
+    this.playing = false
+    this.title = true
+    this.controls.hidden = false
+    this.stopDefeat()
+    if (this.ctx) {
+      for (const voice of this.loops.values()) voice.active = false
+      this.finishFrame()
+    }
+    this.unlock()
+    void this.titleMusic()
+    this.volume()
   }
 
   private volume() {
     const value = this.slider.valueAsNumber
     if (value) this.previous = value
     this.toggle.checked = value > 0
-    this.readout.value = value ? value + '%' : 'Off'
+    this.touchSound?.setAttribute('aria-pressed', value > 0 ? 'true' : 'false')
+    this.readout.value = value ? value + '%' : t('off')
     // Menu: title music. In-game: SFX only. Pause: silence.
     const menuMusic = this.title && !this.playing && !!this.music
-    const live = !document.hidden && value > 0 && (this.playing || menuMusic)
+    const live = !document.hidden && value > 0 && (this.playing || menuMusic || this.tailing)
     const now = this.ctx?.currentTime ?? 0
     if (this.ctx && this.master) {
       if (!live) {
@@ -141,7 +181,22 @@ export class Mixer {
     // Mute must always win, even while the AudioContext is still suspended.
     this.slider.valueAsNumber = enabled ? (this.previous || 80) : 0
     this.volume()
-    if (this.playing) this.onMute?.(this.slider.valueAsNumber ? 'Sound ' + this.readout.value : 'Sound muted')
+    if (this.playing) {
+      this.onMute?.(
+        this.slider.valueAsNumber ? `${t('sound')} ${this.readout.value}` : t('soundMuted'),
+      )
+    }
+  }
+
+  private sliceCues(decoder: BaseAudioContext, pcm: AudioBuffer, table: Record<string, number[]>) {
+    const clips = new Map<string, AudioBuffer>()
+    // Independent buffers let loops wrap exactly at the sample seam.
+    for (const [name, [start, length]] of Object.entries(table)) {
+      const clip = decoder.createBuffer(1, Math.round(length * pcm.sampleRate), pcm.sampleRate)
+      pcm.copyFromChannel(clip.getChannelData(0), 0, Math.round(start * pcm.sampleRate))
+      clips.set(name, clip)
+    }
+    return clips
   }
 
   async load() {
@@ -150,15 +205,18 @@ export class Mixer {
       if (!response.ok) throw new Error('Sound bank unavailable')
       const decoder = new OfflineAudioContext(1, 1, 48000)
       const pcm = await decoder.decodeAudioData(await response.arrayBuffer())
-      // Independent buffers let pitched loops wrap exactly at the sample seam.
-      for (const name of Object.keys(cues) as Cue[]) {
-        const [start, length] = cues[name]
-        const clip = decoder.createBuffer(1, Math.round(length * pcm.sampleRate), pcm.sampleRate)
-        pcm.copyFromChannel(clip.getChannelData(0), 0, Math.round(start * pcm.sampleRate))
-        this.buffers.set(name, clip)
-      }
+      this.sliceCues(decoder, pcm, cues).forEach((clip, name) => this.buffers.set(name as Cue, clip))
     } catch (error) {
       console.warn('Playing without sound', error)
+    }
+    try {
+      const response = await fetch(greeter)
+      if (!response.ok) throw new Error('Greeter voice bank unavailable')
+      const decoder = new OfflineAudioContext(1, 1, 48000)
+      const pcm = await decoder.decodeAudioData(await response.arrayBuffer())
+      this.greeterBuffers = this.sliceCues(decoder, pcm, greeterCues)
+    } catch (error) {
+      console.warn('Greeter voices unavailable', error)
     }
   }
 
@@ -190,7 +248,13 @@ export class Mixer {
     }
   }
 
-  play(active: boolean) {
+  play(active: boolean, tailMs = 0) {
+    window.clearTimeout(this.tailTimer)
+    this.tailTimer = undefined
+    if (active) {
+      this.tailing = false
+      this.stopDefeat()
+    }
     if (active && this.title) {
       this.title = false
       this.unlock()
@@ -210,8 +274,21 @@ export class Mixer {
       for (const voice of this.loops.values()) voice.active = false
       this.finishFrame()
     }
+    if (!active && !this.title && tailMs > 0) {
+      this.tailing = true
+      window.clearTimeout(this.suspendTimer)
+      this.tailTimer = window.setTimeout(() => {
+        this.tailing = false
+        this.tailTimer = undefined
+        this.volume()
+        if (!this.playing) void this.ctx?.suspend()
+      }, tailMs)
+    } else if (!active) {
+      this.tailing = false
+    }
     this.volume()
-    if (!active && this.ctx && !this.title) {
+    if (!active && this.ctx && !this.title && !this.tailing) {
+      window.clearTimeout(this.suspendTimer)
       this.suspendTimer = window.setTimeout(() => {
         if (!this.playing) void this.ctx?.suspend()
       }, 80)
@@ -227,45 +304,135 @@ export class Mixer {
   }
 
   private place(voice: Voice, initial: boolean) {
-    const { level, stereo, position, volume, pan } = voice
+    const { level, stereo, filter, position, volume, pan, occluded } = voice
     const location = position && spatial(this.listener, this.yaw, position)
-    const gain = volume * (location?.gain ?? 1)
+    const gain = volume * (location?.gain ?? 1) * (occluded ? 0.72 : 1)
     const balance = location?.pan ?? pan
+    const cutoff = occluded ? 620 : 22000
     if (initial) {
       level.gain.value = voice.source.loop ? 0 : gain
       stereo.pan.value = balance
+      filter.frequency.value = cutoff
     } else {
       const now = level.context.currentTime
       smooth(level.gain, gain, now)
       smooth(stereo.pan, balance, now)
+      smooth(filter.frequency, cutoff, now, 0.06)
     }
   }
 
-  private start(name: Cue, loop: boolean, volume: number, rate: number, position?: Location, pan = 0) {
+  private start(
+    name: Cue,
+    loop: boolean,
+    volume: number,
+    rate: number,
+    position?: Location,
+    pan = 0,
+    occluded = false,
+  ) {
     const ctx = this.ctx, buffer = this.buffers.get(name)
     if (!ctx || !buffer || !this.playing || !this.input) return
     const source = new AudioBufferSourceNode(ctx, { buffer, loop, playbackRate: rate })
+    const filter = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 620 : 22000,
+      Q: 0.4,
+    })
     const level = ctx.createGain(), stereo = ctx.createStereoPanner()
-    const voice = { source, stereo, level, volume, position, pan, active: true }
-    source.connect(level).connect(stereo).connect(this.input)
+    const voice = { source, filter, stereo, level, volume, position, pan, active: true, occluded }
+    source.connect(filter).connect(level).connect(stereo).connect(this.input)
     this.place(voice, true)
     this.voices.add(voice)
     source.onended = () => {
       this.voices.delete(voice)
+      this.defeatVoices.delete(voice)
+      filter.disconnect()
       stereo.disconnect()
     }
     source.start()
     return voice
   }
 
-  cue(name: Cue, volume: number, rate = 1, position?: Location, pan = 0) {
+  cue(name: Cue, volume: number, rate = 1, position?: Location, pan = 0, occluded = false) {
     if (position && !spatial(this.listener, this.yaw, position).gain) return
-    this.start(name, false, volume, rate, position, pan)
+    this.start(name, false, volume, rate, position, pan, occluded)
+  }
+
+  /** Start a cue that belongs to the defeat tail and can be cancelled on retry or title return. */
+  cueDefeat(name: Cue, volume: number, rate = 1) {
+    const voice = this.start(name, false, volume, rate)
+    if (voice) this.defeatVoices.add(voice)
+  }
+
+  /** Fade out defeat cues quickly so they never stack on a new run or the menu theme. */
+  stopDefeat(fadeMs = 40) {
+    if (!this.defeatVoices.size) return
+    const ctx = this.ctx
+    const fade = Math.max(0, fadeMs) / 1000
+    for (const voice of this.defeatVoices) {
+      this.defeatVoices.delete(voice)
+      this.voices.delete(voice)
+      try {
+        if (ctx && fade > 0) {
+          const now = ctx.currentTime
+          const gain = voice.level.gain
+          gain.cancelScheduledValues(now)
+          gain.setValueAtTime(gain.value, now)
+          gain.linearRampToValueAtTime(0, now + fade)
+          voice.source.stop(now + fade + 0.01)
+        } else {
+          voice.source.stop()
+        }
+      } catch { /* already stopped */ }
+    }
   }
 
   /** True while game audio is actively audible (not paused, muted or hidden). */
   get audible() {
     return this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
+  }
+
+  /** Overall speech level follows the shared volume slider. */
+  get speechVolume() {
+    return (this.slider.valueAsNumber / 100) ** 1.5 * 0.85
+  }
+
+  /** Play a recorded greeter line. Returns its clip length in seconds. */
+  speak(code: string, volume: number, position?: Location, occluded = false) {
+    this.stopSpeech()
+    const ctx = this.ctx, buffer = this.greeterBuffers.get(code)
+    if (!ctx || !buffer) return 0
+    if (!this.playing || !this.input || volume <= 0.001) return buffer.duration
+    if (position && spatial(this.listener, this.yaw, position).gain * volume < 0.001) {
+      return buffer.duration
+    }
+    const source = new AudioBufferSourceNode(ctx, { buffer })
+    const filter = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 620 : 22000,
+      Q: 0.4,
+    })
+    const level = ctx.createGain(), stereo = ctx.createStereoPanner()
+    const voice = { source, filter, stereo, level, volume, position, pan: 0, active: true, occluded }
+    source.connect(filter).connect(level).connect(stereo).connect(this.input)
+    this.place(voice, true)
+    this.voices.add(voice)
+    this.speechVoice = voice
+    source.onended = () => {
+      if (this.speechVoice === voice) this.speechVoice = undefined
+      this.voices.delete(voice)
+      filter.disconnect()
+      stereo.disconnect()
+    }
+    source.start()
+    return buffer.duration
+  }
+
+  stopSpeech() {
+    const voice = this.speechVoice
+    if (!voice) return
+    this.speechVoice = undefined
+    try { voice.source.stop() } catch { /* already stopped */ }
   }
 
   private noiseBuffer(ctx: AudioContext) {
@@ -366,7 +533,7 @@ export class Mixer {
   }
 
   /** Low filtered breath from the Being when it is close. */
-  breath(position: SoundPoint, intensity = 1) {
+  breath(position: SoundPoint, intensity = 1, occluded = false) {
     const ctx = this.ctx, input = this.input
     if (!ctx || !input || !this.playing || intensity < 0.01) return
     const { gain, pan } = spatial(this.listener, this.yaw, position)
@@ -377,8 +544,13 @@ export class Mixer {
     panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
     panner.connect(input)
     const master = ctx.createGain()
-    master.gain.value = Math.min(0.55, volume)
-    master.connect(panner)
+    master.gain.value = Math.min(0.55, volume) * (occluded ? 0.72 : 1)
+    const wall = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 520 : 22000,
+      Q: 0.4,
+    })
+    master.connect(wall).connect(panner)
     const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
     const filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
@@ -397,9 +569,96 @@ export class Mixer {
       source.disconnect()
       filter.disconnect()
       env.disconnect()
+      wall.disconnect()
       master.disconnect()
       panner.disconnect()
     }
+  }
+
+  /** Dry crunch and metallic ring for Being footsteps, distinct from player carpet. */
+  beingStep(position: SoundPoint, intensity = 1, chasing = false, occluded = false) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || intensity < 0.01) return
+    const { gain, pan } = spatial(this.listener, this.yaw, position)
+    const volume = Math.min(0.5, gain * intensity) * (occluded ? 0.72 : 1)
+    if (volume < 0.006) return
+    const now = ctx.currentTime
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    const master = ctx.createGain()
+    master.gain.value = volume
+    const wall = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 520 : 22000,
+      Q: 0.4,
+    })
+    master.connect(wall).connect(panner)
+    panner.connect(input)
+    const burst = (start: number, duration: number, peak: number, frequency: number) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = 1.35
+      filter.frequency.setValueAtTime(frequency, now + start)
+      filter.frequency.exponentialRampToValueAtTime(frequency * 0.62, now + start + duration)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now + start)
+      env.gain.exponentialRampToValueAtTime(peak, now + start + 0.008)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + start + duration)
+      source.connect(filter).connect(env).connect(master)
+      source.start(now + start)
+      source.stop(now + start + duration + 0.03)
+    }
+    burst(0, 0.13, 0.72, chasing ? 1850 : 1450)
+    burst(0.045, 0.09, 0.36, 3100)
+    const ring = ctx.createOscillator()
+    ring.type = 'triangle'
+    ring.frequency.setValueAtTime(chasing ? 430 : 360, now)
+    ring.frequency.exponentialRampToValueAtTime(chasing ? 245 : 210, now + 0.14)
+    const ringGain = ctx.createGain()
+    ringGain.gain.setValueAtTime(0.0001, now)
+    ringGain.gain.exponentialRampToValueAtTime(0.22, now + 0.006)
+    ringGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)
+    ring.connect(ringGain).connect(master)
+    ring.start(now)
+    ring.stop(now + 0.18)
+    const thud = ctx.createOscillator()
+    thud.type = 'sine'
+    thud.frequency.setValueAtTime(chasing ? 82 : 68, now)
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.16)
+    const thudGain = ctx.createGain()
+    thudGain.gain.setValueAtTime(0.0001, now)
+    thudGain.gain.exponentialRampToValueAtTime(0.55, now + 0.012)
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2)
+    thud.connect(thudGain).connect(master)
+    thud.start(now)
+    thud.stop(now + 0.22)
+  }
+
+  /** Wet carpet squelch layered under a footstep. */
+  squelch(volume: number, pan = 0) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || volume < 0.004) return
+    const now = ctx.currentTime
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    const master = ctx.createGain()
+    master.gain.value = Math.min(0.25, volume)
+    master.connect(panner)
+    panner.connect(input)
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 1.1
+    filter.frequency.setValueAtTime(620, now)
+    filter.frequency.exponentialRampToValueAtTime(260, now + 0.15)
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.exponentialRampToValueAtTime(0.55, now + 0.012)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.17)
+    source.connect(filter).connect(env).connect(master)
+    source.start(now)
+    source.stop(now + 0.2)
   }
 
   /** Soft lub-dub for Level 0 stress. Mid-bass so laptop speakers can hear it. */
@@ -441,17 +700,26 @@ export class Mixer {
 
   // Each audible emitter claims its loop once per frame. Leaving a zone
   // or stopping a source automatically retires old loops.
-  loop(id: string, name: Cue, volume: number, rate = 1, position?: Location, pan = 0) {
+  loop(
+    id: string,
+    name: Cue,
+    volume: number,
+    rate = 1,
+    position?: Location,
+    pan = 0,
+    occluded = false,
+  ) {
     if (volume < 0.001 || (position && spatial(this.listener, this.yaw, position).gain * volume < 0.001)) return
     let voice = this.loops.get(id)
     if (!voice) {
-      voice = this.start(name, true, volume, rate, position, pan)
+      voice = this.start(name, true, volume, rate, position, pan, occluded)
       if (!voice) return
       this.loops.set(id, voice)
     }
     voice.active = true
     voice.position = position
     voice.volume = volume
+    voice.occluded = occluded
     smooth(voice.source.playbackRate, rate, voice.source.context.currentTime, 0.04)
   }
 

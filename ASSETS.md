@@ -24,6 +24,9 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 | `public/artwork/level0/outlet.webp` | Outlet plate from [Backrooms Blender Kit](https://sketchfab.com/3d-models/backrooms-blender-kit-89fad66d968e44aabedf65ac5a06f877) by rjh41; checker background masked to alpha | CC BY 4.0 |
 | `public/artwork/level0/switch.webp` | Toggle plate from the same Blender Kit by rjh41 | CC BY 4.0 |
 | `public/artwork/level0/mannequiny.glb` | [Mannequiny](https://opengameart.org/content/mannequiny-the-open-3d-mannequin) 0.4.0 (GDQuest / Luciano Muñoz et al.), spare, no longer loaded | CC BY 4.0 |
+| `public/artwork/level0/captain_clark.glb` | [Captain Clark](https://sketchfab.com/3d-models/captain-clark-e3d778bf4a7a4cf6a2360d53be60571e) by BALD_0S PLAYZ, scaled to 1.9 m, textures 512 px JPEG, animations Idle/Walk/Run/Kill/CWalk/CIdle kept, spare and not loaded yet | CC BY 4.0 |
+| `public/artwork/level0/window.glb` | [Window [Backrooms]](https://sketchfab.com/3d-models/window-backrooms-3168eac4cca9477e92c4dbc06d9d82f4) by SamelCookie, re-exported: backdrop box replaced by a thin wall plane, silhouettes flattened into the opening and clipped, window centred on X with sill at y = 0.91 and wall face at z = 0 | CC BY 4.0 |
+| `public/artwork/level0/caveman_cutout.glb` | [Backrooms Movie Caveman Cutout](https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae) by Larpsolete Gaming, 512 px optimized export, used as the Level 0 greeter standee. Non-commercial license, do not ship in a monetized build without permission | CC BY-NC 4.0 |
 | `public/artwork/level0/mirrored_stop.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/service_ladder.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/field_case.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
@@ -34,17 +37,28 @@ Full waiver text for amini pack: `public/artwork/level0/LICENSE-textures.txt`.
 
 Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt` and `public/artwork/level0/LICENSE-yasu-wallpaper.txt`.
 
+Caveman cutout attribution and non-commercial notice: `public/artwork/level0/ATTRIBUTION-caveman-cutout.txt`.
+
 The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribution assets need author credit. Mannequiny stays in the tree as a spare and is not loaded.
 
 ## Splash
 
 | Local file | Role | Notes |
 |---|---|---|
-| `public/loading/room.webp` | Loading crossfade | Empty start cell, eye-height corner |
-| `public/loading/corridor.webp` | Loading crossfade | Through doorway into the next cell |
-| `public/loading/dim.webp` | Loading crossfade | South wall / taped door route |
+| `public/loading/doorway.webp` | Loading still / loop poster | Mirrored STOP sign through the north doorway, lit ceiling |
+| `public/loading/armchair.webp` | Loading still | Movie armchair in the parlor cell, three-quarter front |
+| `public/loading/ladder.webp` | Loading still | Service ladder up to the dark ceiling niche |
+| `public/loading/depth.webp` | Loading still | Fluorescent colonnade and CRT in the procedural wing |
+| `public/loading/loop.mp4` | Loading loop (H.264) | 5 s seamless slow push on the doorway shot, 1920×1080, no audio |
+| `public/loading/loop.webm` | Loading loop (VP9) | Same loop, smaller; skipped for reduced motion and Save-Data |
 
-Recapture at 1920×1080 WebP ~0.92: with `npm run dev` running, `node scripts/capture-splash.mjs` (`?splashShot=1` presets in `src/level0/main.ts`).
+All loader frames are rendered in-engine. Movie stills used as composition references are not shipped.
+
+Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer: `npm run splash` (needs `npm run build` first, or a dev server on :5173). Recapture the loop at 1920×1080: `npm run splash:loop`. Presets live in `src/level0/main.ts` (`?splashShot=<name>`, capture-only `shotScale`).
+
+## Icons
+
+`public/icons/favicon.svg` is the source mark (yellow wall, dark doorway, ceiling lamp, mirrored STOP). `npm run icons` rasterizes it into `favicon-16/32/48.png`, `apple-touch-icon.png`, `icon-192/512.png` and `icon-maskable-512.png` via `scripts/build-icons.mjs`.
 
 ## Title music
 
@@ -71,4 +85,5 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.
 - Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms, office clusters, wet and unlit cells, painted wall marks and scattered outlets.
 - Wing + silhouette: `src/level0/wing.ts` seed 42, east of noclip exit.
-- Guidance: `src/level0/standee.ts` procedural cardboard greeter with multilingual speech synthesis captions; `Level0Ambience.distant` schedules synthesized far-off cues (`Mixer.distant`), biased toward nearby standees as chimes or whispers.
+- Guidance: `src/level0/standee.ts` greeter standee with multilingual recorded greetings and captions; `Level0Ambience.distant` schedules synthesized far-off cues (`Mixer.distant`), biased toward nearby standees as chimes or whispers.
+- Greeter voices: `src/app/greeter.ogg` (sprite) and `src/app/greeter.json` (offsets), generated by `tools/voice-bank.mjs` (`npm run voices`) from Microsoft Edge neural TTS voices (Jenny, Elvira, Yvette, Tanja, Svetlana, Francisca, Isabella, Zofia, Emel, Nanami, Xiaoxiao, SunHi, Swara, Zariyah), then band-limited and echoed as a cheap standee speaker. Text and language list stay in `src/level0/standee.ts`.

@@ -11,6 +11,8 @@ bindMenuChrome()
 document.querySelector('[data-play-label]')!.textContent = t('enter')
 
 const loading = document.querySelector<HTMLElement>('#loading')!
+const splashShownAt = performance.now()
+const SPLASH_MIN_MS = 2200
 const menu = document.querySelector('main')!
 const play = menu.querySelector<HTMLButtonElement>('#play')!
 const coarse = matchMedia('(pointer: coarse)')
@@ -28,16 +30,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       console.warn('Service worker unavailable', error)
     })
   }, { once: true })
-}
-
-// Rotate which frame leads so refreshes cycle room → corridor → dim.
-const pictures = Array.from(loading.querySelectorAll('img'))
-try {
-  const index = Number(sessionStorage.getItem('backrooms.splash')) || 0
-  loading.prepend(...pictures.slice(index))
-  sessionStorage.setItem('backrooms.splash', String((index + 1) % pictures.length))
-} catch {
-  // Storage may be disabled. Keep the default order.
 }
 
 function preloadSplashFont() {
@@ -66,12 +58,31 @@ async function splashPainted() {
   await new Promise(requestAnimationFrame)
 }
 
+function startLoaderLoop() {
+  const loop = loading.querySelector<HTMLVideoElement>('video.loading-loop')
+  if (!loop || !loading.isConnected) return
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  if (connection?.saveData) return
+  const reveal = () => {
+    if (loading.isConnected) loop.classList.add('ready')
+  }
+  loop.addEventListener('playing', reveal, { once: true })
+  loop.load()
+  loop.play().catch(() => {})
+}
+
 async function start() {
   mark('boot')
   const audio = new Mixer()
   mark('mode-import')
   const game = import('./level0/main').then(({ level0Main }) => level0Main(audio))
-  await Promise.all([splashPainted(), game, audio.load(), document.fonts.ready])
+  const splash = splashPainted()
+  splash.then(startLoaderLoop).catch(() => {})
+  await Promise.all([splash, game, audio.load(), document.fonts.ready])
+  // Let the opening still and loop breathe even on a warm cache.
+  const remaining = SPLASH_MIN_MS - (performance.now() - splashShownAt)
+  if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining))
   mark('menu-ready')
 
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -84,6 +95,7 @@ start().catch(error => {
   document.querySelector('#error')!.textContent = t('loadError')
   console.error(error)
 }).finally(() => {
+  loading.querySelector('video')?.pause()
   loading.remove()
   menu.inert = false
   menu.removeAttribute('aria-hidden')

@@ -1,10 +1,35 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { furnitureTypes, type GeneratedFurnitureItem, type GeneratedFurnitureType } from './procedural'
 
-export type FurnitureAssets = Record<GeneratedFurnitureType, T.BufferGeometry>
-export type FurnitureLayer = { update(items: readonly GeneratedFurnitureItem[]): void }
+export const FURNITURE_FULL_DISTANCE = 9
+export const FURNITURE_LOD_DISTANCE = 11
+export const FURNITURE_LOD_RATIO = 0.35
+
+export type FurnitureGeometry = {
+  full: T.BufferGeometry
+  lod: T.BufferGeometry
+  fullTriangles: number
+  lodTriangles: number
+}
+export type FurnitureAssets = Record<GeneratedFurnitureType, FurnitureGeometry>
+export type FurnitureCounts = { total: number; full: number; lod: number }
+export type FurnitureLayer = {
+  setChunk(key: string, items: readonly GeneratedFurnitureItem[]): void
+  removeChunk(key: string): void
+  /** Re-evaluate near/far LOD threshold after the player moves. Returns true when anything changed. */
+  setView(px: number, pz: number): boolean
+  counts(): FurnitureCounts
+  pulse(time: number): void
+  /** Toggle the screen emission of one generated CRT instance. */
+  setCrtPower(x: number, z: number, on: boolean): boolean
+  /** Read the overridden or default CRT emission state. */
+  crtPower(x: number, z: number): boolean | undefined
+  /** Restore every generated CRT to its default glowing state. */
+  resetCrtPower(): boolean
+}
 
 const FILES: Record<GeneratedFurnitureType, string> = {
   chair: '/artwork/level0/furniture/chair.glb',
@@ -18,6 +43,32 @@ const FILES: Record<GeneratedFurnitureType, string> = {
 }
 
 const fallbackColor = new T.Color('#7a6d52')
+const FALLBACK_ROUGHNESS = 0.84
+const FALLBACK_METALNESS = 0.03
+export const FURNITURE_PBR_KEY = 'level0-furniture-pbr'
+
+export function triangleCount(geometry: T.BufferGeometry) {
+  const count = geometry.index ? geometry.index.count : geometry.getAttribute('position').count
+  return Math.floor(count / 3)
+}
+
+/** Two normalized bytes per vertex keep the source material's roughness and metalness. */
+function pbrAttribute(count: number, roughness: number, metalness: number) {
+  const data = new Uint8Array(count * 2)
+  const r = Math.round(Math.max(0, Math.min(1, roughness)) * 255)
+  const m = Math.round(Math.max(0, Math.min(1, metalness)) * 255)
+  for (let i = 0; i < count; i++) {
+    data[i * 2] = r
+    data[i * 2 + 1] = m
+  }
+  return new T.BufferAttribute(data, 2, true)
+}
+
+function glowAttribute(count: number, lit: boolean) {
+  const data = new Uint8Array(count)
+  if (lit) data.fill(255)
+  return new T.BufferAttribute(data, 1, true)
+}
 
 /** Collapse a GLB model into one vertex-coloured geometry for instancing. */
 function bakeGeometry(root: T.Object3D) {
@@ -27,8 +78,17 @@ function bakeGeometry(root: T.Object3D) {
     if (!(obj instanceof T.Mesh)) return
     const source = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
     source.applyMatrix4(obj.matrixWorld)
-    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
-    const color = mat && 'color' in mat ? (mat as T.MeshStandardMaterial).color : fallbackColor
+    const raw = Array.isArray(obj.material) ? obj.material[0] : obj.material
+    const mat = raw as (T.Material & {
+      color?: T.Color
+      roughness?: number
+      metalness?: number
+    }) | undefined
+    const color = mat?.color ?? fallbackColor
+    const roughness = typeof mat?.roughness === 'number' ? mat.roughness : FALLBACK_ROUGHNESS
+    const metalness = typeof mat?.metalness === 'number' ? mat.metalness : FALLBACK_METALNESS
+    const name = (mat as T.Material & { name?: string })?.name?.toLowerCase() ?? ''
+    const glowing = name.includes('screen')
     if (!source.getAttribute('normal')) source.computeVertexNormals()
     const position = source.getAttribute('position')
     for (const name of Object.keys(source.attributes)) {
@@ -41,6 +101,8 @@ function bakeGeometry(root: T.Object3D) {
       colors[i * 3 + 2] = color.b
     }
     source.setAttribute('color', new T.BufferAttribute(colors, 3))
+    source.setAttribute('aPbr', pbrAttribute(position.count, roughness, metalness))
+    source.setAttribute('aGlow', glowAttribute(position.count, glowing))
     parts.push(source)
   })
   if (!parts.length) throw new Error('Empty furniture model')
@@ -51,70 +113,341 @@ function bakeGeometry(root: T.Object3D) {
   return merged
 }
 
+function withFurnitureAttributes(geometry: T.BufferGeometry) {
+  if (geometry.getAttribute('aPbr') && geometry.getAttribute('aGlow')) return geometry
+  const count = geometry.getAttribute('position').count
+  const clone = geometry.clone()
+  if (!clone.getAttribute('aPbr')) {
+    clone.setAttribute('aPbr', pbrAttribute(count, FALLBACK_ROUGHNESS, FALLBACK_METALNESS))
+  }
+  if (!clone.getAttribute('aGlow')) clone.setAttribute('aGlow', glowAttribute(count, false))
+  return clone
+}
+
+async function simplifyGeometry(full: T.BufferGeometry, ratio: number) {
+  // SimplifyModifier counts vertices after welding, not source non-indexed vertices.
+  const welded = mergeVertices(full.clone())
+  const weldedVertices = welded.getAttribute('position').count
+  welded.dispose()
+  const remove = Math.floor(weldedVertices * (1 - ratio))
+  if (remove <= 0) return full.clone()
+  const source = full.clone()
+  try {
+    const modifier = new SimplifyModifier()
+    const lod = await modifier.modify(source, remove)
+    if (!lod.getAttribute('normal')) lod.computeVertexNormals()
+    lod.computeBoundingSphere()
+    return lod
+  } catch (err) {
+    console.warn('Furniture LOD simplification failed, using full geometry', err)
+    return full.clone()
+  } finally {
+    source.dispose()
+  }
+}
+
 export async function loadLevel0Furniture(): Promise<FurnitureAssets> {
   const loader = new GLTFLoader()
   const entries = await Promise.all(
     furnitureTypes.map(async type => {
       const gltf = await loader.loadAsync(FILES[type])
-      return [type, bakeGeometry(gltf.scene)] as const
+      const full = bakeGeometry(gltf.scene)
+      const lod = await simplifyGeometry(full, FURNITURE_LOD_RATIO)
+      const asset: FurnitureGeometry = {
+        full,
+        lod,
+        fullTriangles: triangleCount(full),
+        lodTriangles: triangleCount(lod),
+      }
+      return [type, asset] as const
     }),
   )
   return Object.fromEntries(entries) as FurnitureAssets
 }
 
-/** One instanced draw call per furniture type across all streamed chunks. */
+type Lod = 'full' | 'lod'
+type ItemRecord = {
+  chunk: string
+  type: GeneratedFurnitureType
+  lod: Lod
+  item: GeneratedFurnitureItem
+  pool: SlotPool
+  slot: number
+  powered: boolean
+}
+type SlotPool = {
+  mesh: T.InstancedMesh
+  entries: ItemRecord[]
+  dirty: Set<number>
+  powered: T.InstancedBufferAttribute
+  overflowWarned: boolean
+}
+
+function crtKey(x: number, z: number) {
+  return `${x.toFixed(2)},${z.toFixed(2)}`
+}
+
+/** Chunk-aware instanced furniture with incremental range uploads and distance LOD. */
 export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): FurnitureLayer {
   const CAPACITY = 512
+  const glowUniform = { value: 0.85 }
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
-    metalness: 0.03,
+    roughness: 1,
+    metalness: 1,
+    dithering: true,
   })
-  const meshes = {} as Record<GeneratedFurnitureType, T.InstancedMesh>
-  for (const type of furnitureTypes) {
-    const mesh = new T.InstancedMesh(assets[type], material, CAPACITY)
-    mesh.count = 0
-    mesh.visible = false
-    mesh.frustumCulled = false
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    scene.add(mesh)
-    meshes[type] = mesh
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uFurnitureGlow = glowUniform
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec2 aPbr;\nattribute float aGlow;\nattribute float aPowered;\nvarying vec2 vPbr;\nvarying float vGlow;\nvarying float vPowered;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvPbr = aPbr;\nvGlow = aGlow;\nvPowered = aPowered;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float uFurnitureGlow;\nvarying vec2 vPbr;\nvarying float vGlow;\nvarying float vPowered;',
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor *= clamp(vPbr.x, 0.08, 1.0);',
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\nmetalnessFactor *= clamp(vPbr.y, 0.0, 1.0);',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.11, 0.27, 0.18) * vGlow * vPowered * uFurnitureGlow;',
+      )
   }
+  material.customProgramCacheKey = () => FURNITURE_PBR_KEY
   const matrix = new T.Matrix4()
   const position = new T.Vector3()
   const quaternion = new T.Quaternion()
   const euler = new T.Euler()
   const scale = new T.Vector3(1, 1, 1)
-  const counts = {} as Record<GeneratedFurnitureType, number>
-  const overflow = new Set<GeneratedFurnitureType>()
 
-  function update(items: readonly GeneratedFurnitureItem[]) {
-    for (const type of furnitureTypes) counts[type] = 0
-    for (const item of items) {
-      const index = counts[item.type]
-      if (index >= CAPACITY) {
-        if (!overflow.has(item.type)) {
-          overflow.add(item.type)
-          console.warn(`Furniture instance capacity reached for ${item.type}`)
-        }
-        continue
-      }
-      counts[item.type] = index + 1
-      position.set(item.x, item.y, item.z)
-      euler.set(item.tiltX, item.yaw, item.tiltZ, 'YXZ')
-      quaternion.setFromEuler(euler)
-      matrix.compose(position, quaternion, scale)
-      meshes[item.type].setMatrixAt(index, matrix)
-    }
-    for (const type of furnitureTypes) {
-      const mesh = meshes[type]
-      mesh.count = counts[type]
-      mesh.visible = mesh.count > 0
-      if (mesh.count > 0) mesh.instanceMatrix.needsUpdate = true
-    }
+  function createPool(type: GeneratedFurnitureType, lod: Lod): SlotPool {
+    const base = withFurnitureAttributes(lod === 'full' ? assets[type].full : assets[type].lod)
+    const geometry = base.clone()
+    const powered = new T.InstancedBufferAttribute(new Float32Array(CAPACITY).fill(1), 1)
+    powered.setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute('aPowered', powered)
+    const mesh = new T.InstancedMesh(geometry, material, CAPACITY)
+    mesh.count = 0
+    mesh.visible = false
+    mesh.frustumCulled = true
+    // Only near furniture casts into the cached shadow map; far LOD does not.
+    mesh.castShadow = lod === 'full'
+    mesh.receiveShadow = true
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(mesh)
+    return { mesh, entries: [], dirty: new Set(), powered, overflowWarned: false }
   }
 
-  return { update }
+  const pools = {} as Record<GeneratedFurnitureType, Record<Lod, SlotPool>>
+  for (const type of furnitureTypes) {
+    pools[type] = { full: createPool(type, 'full'), lod: createPool(type, 'lod') }
+  }
+  const chunkRecords = new Map<string, ItemRecord[]>()
+  const crtOverrides = new Map<string, boolean>()
+  let viewX = 0
+  let viewZ = 0
+
+  function writeMatrix(pool: SlotPool, record: ItemRecord, slot: number) {
+    const item = record.item
+    position.set(item.x, item.y, item.z)
+    euler.set(item.tiltX, item.yaw, item.tiltZ, 'YXZ')
+    quaternion.setFromEuler(euler)
+    matrix.compose(position, quaternion, scale)
+    pool.mesh.setMatrixAt(slot, matrix)
+    pool.powered.setX(slot, record.powered ? 1 : 0)
+    pool.dirty.add(slot)
+  }
+
+  function flushPool(pool: SlotPool) {
+    const count = pool.entries.length
+    pool.mesh.count = count
+    pool.mesh.visible = count > 0
+    if (count > 0) {
+      pool.mesh.computeBoundingSphere()
+      if (pool.dirty.size) {
+        const attribute = pool.mesh.instanceMatrix
+        for (const slot of pool.dirty) {
+          if (slot < count) attribute.addUpdateRange(slot * 16, 16)
+        }
+        attribute.needsUpdate = true
+        pool.powered.needsUpdate = true
+      }
+    }
+    pool.dirty.clear()
+  }
+
+  function flushPools(touched: Set<SlotPool>) {
+    for (const pool of touched) flushPool(pool)
+  }
+
+  function addRecord(
+    chunk: string,
+    item: GeneratedFurnitureItem,
+    lod: Lod,
+    touched: Set<SlotPool>,
+  ): ItemRecord | undefined {
+    const pool = pools[item.type][lod]
+    if (pool.entries.length >= CAPACITY) {
+      if (!pool.overflowWarned) {
+        pool.overflowWarned = true
+        console.warn(`Furniture instance capacity reached for ${item.type} (${lod})`)
+      }
+      return undefined
+    }
+    const slot = pool.entries.length
+    const powered = item.type === 'crt' ? (crtOverrides.get(crtKey(item.x, item.z)) ?? true) : true
+    const record: ItemRecord = { chunk, type: item.type, lod, item, pool, slot, powered }
+    pool.entries.push(record)
+    writeMatrix(pool, record, slot)
+    touched.add(pool)
+    return record
+  }
+
+  function removeRecord(record: ItemRecord, touched: Set<SlotPool>) {
+    const pool = record.pool
+    const last = pool.entries.pop()
+    if (!last) return
+    if (last !== record) {
+      pool.entries[record.slot] = last
+      last.slot = record.slot
+      writeMatrix(pool, last, record.slot)
+    }
+    record.slot = -1
+    touched.add(pool)
+  }
+
+  function removeChunkRecords(key: string, touched: Set<SlotPool>) {
+    const records = chunkRecords.get(key)
+    if (!records) return false
+    for (const record of [...records]) removeRecord(record, touched)
+    chunkRecords.delete(key)
+    return true
+  }
+
+  function removeChunk(key: string) {
+    const touched = new Set<SlotPool>()
+    if (!removeChunkRecords(key, touched)) return
+    flushPools(touched)
+  }
+
+  function setChunk(key: string, items: readonly GeneratedFurnitureItem[]) {
+    const touched = new Set<SlotPool>()
+    removeChunkRecords(key, touched)
+    const records: ItemRecord[] = []
+    for (const item of items) {
+      const dx = item.x - viewX
+      const dz = item.z - viewZ
+      const lod: Lod = dx * dx + dz * dz <= FURNITURE_FULL_DISTANCE ** 2 ? 'full' : 'lod'
+      const record = addRecord(key, item, lod, touched)
+      if (record) records.push(record)
+    }
+    chunkRecords.set(key, records)
+    flushPools(touched)
+  }
+
+  function setView(px: number, pz: number) {
+    viewX = px
+    viewZ = pz
+    const touched = new Set<SlotPool>()
+    let changed = false
+    for (const records of chunkRecords.values()) {
+      for (const record of records) {
+        const dx = record.item.x - viewX
+        const dz = record.item.z - viewZ
+        const d2 = dx * dx + dz * dz
+        const next: Lod = record.lod === 'full'
+          ? (d2 > FURNITURE_LOD_DISTANCE ** 2 ? 'lod' : 'full')
+          : (d2 < FURNITURE_FULL_DISTANCE ** 2 ? 'full' : 'lod')
+        if (next === record.lod) continue
+        const target = pools[record.type][next]
+        if (target.entries.length >= CAPACITY) continue
+        removeRecord(record, touched)
+        record.lod = next
+        record.pool = target
+        record.slot = target.entries.length
+        target.entries.push(record)
+        writeMatrix(target, record, record.slot)
+        touched.add(target)
+        changed = true
+      }
+    }
+    if (changed) flushPools(touched)
+    return changed
+  }
+
+  function counts(): FurnitureCounts {
+    let full = 0
+    let lod = 0
+    for (const type of furnitureTypes) {
+      full += pools[type].full.entries.length
+      lod += pools[type].lod.entries.length
+    }
+    return { total: full + lod, full, lod }
+  }
+
+  function setCrtPower(x: number, z: number, on: boolean) {
+    const key = crtKey(x, z)
+    const changedOverride = crtOverrides.get(key) !== on
+    crtOverrides.set(key, on)
+    let changed = changedOverride
+    for (const records of chunkRecords.values()) {
+      for (const record of records) {
+        if (record.type !== 'crt' || crtKey(record.item.x, record.item.z) !== key) continue
+        if (record.powered === on) continue
+        record.powered = on
+        record.pool.powered.setX(record.slot, on ? 1 : 0)
+        record.pool.powered.needsUpdate = true
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  function crtPower(x: number, z: number) {
+    const key = crtKey(x, z)
+    const override = crtOverrides.get(key)
+    if (override !== undefined) return override
+    for (const records of chunkRecords.values()) {
+      for (const record of records) {
+        if (record.type === 'crt' && crtKey(record.item.x, record.item.z) === key) {
+          return record.powered
+        }
+      }
+    }
+    return undefined
+  }
+
+  function resetCrtPower() {
+    let changed = crtOverrides.size > 0
+    crtOverrides.clear()
+    for (const records of chunkRecords.values()) {
+      for (const record of records) {
+        if (record.type !== 'crt' || record.powered) continue
+        record.powered = true
+        record.pool.powered.setX(record.slot, 1)
+        record.pool.powered.needsUpdate = true
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  function pulse(time: number) {
+    glowUniform.value = 0.82 + Math.sin(time * 7.1) * 0.12 + Math.sin(time * 19.3) * 0.06
+  }
+
+  return { setChunk, removeChunk, setView, counts, pulse, setCrtPower, crtPower, resetCrtPower }
 }

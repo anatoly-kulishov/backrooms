@@ -2,6 +2,26 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { LampState } from './procedural'
 
+/** Local bounds of the procedural troffer around its placement point. */
+export const LAMP_FIXTURE = {
+  halfX: 0.62,
+  halfZ: 0.285,
+  bottomY: -0.069,
+  topY: 0,
+}
+
+export function lampFixtureBox(
+  x: number,
+  y: number,
+  z: number,
+  scale = 1,
+  target = new T.Box3(),
+) {
+  target.min.set(x - LAMP_FIXTURE.halfX * scale, y + LAMP_FIXTURE.bottomY * scale, z - LAMP_FIXTURE.halfZ * scale)
+  target.max.set(x + LAMP_FIXTURE.halfX * scale, y + LAMP_FIXTURE.topY, z + LAMP_FIXTURE.halfZ * scale)
+  return target
+}
+
 export type LampPlacement = {
   x: number
   y: number
@@ -10,9 +30,13 @@ export type LampPlacement = {
   scale?: number
 }
 export type LampLayer = {
-  update(items: readonly LampPlacement[]): void
+  setChunk(key: string, items: readonly LampPlacement[]): void
+  removeChunk(key: string): void
+  count(): number
   pulse(time: number): void
 }
+
+const CAPACITY = 1024
 
 function paint(geo: T.BufferGeometry, color: string) {
   const c = new T.Color(color)
@@ -101,86 +125,227 @@ function buildTubeGeometry() {
   return merged
 }
 
-/** Instanced fluorescent fixtures across authored core and streamed chunks. */
+type LampRecord = {
+  chunk: string
+  item: LampPlacement
+  bodySlot: number
+  tubeSlot: number
+}
+type MeshEntries = {
+  mesh: T.InstancedMesh
+  entries: LampRecord[]
+  dirty: Set<number>
+  flicker?: T.InstancedBufferAttribute
+}
+
+/** Incremental instanced fluorescent fixtures across authored core and streamed chunks. */
 export function createLampLayer(scene: T.Scene): LampLayer {
-  const CAPACITY = 1024
+  const lampTime = { value: 0 }
+  function flickerMaterial(material: T.MeshStandardMaterial, amplitude: number) {
+    material.onBeforeCompile = shader => {
+      shader.uniforms.uLampTime = lampTime
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float aFlicker;\nvarying float vFlicker;',
+        )
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlicker = aFlicker;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uLampTime;\nvarying float vFlicker;',
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>\nfloat lampFlicker = 1.0 + sin(uLampTime * (5.5 + vFlicker * 3.5) + vFlicker * 37.0) * ${amplitude.toFixed(3)} + sin(uLampTime * (17.0 + vFlicker * 11.0) + vFlicker * 11.0) * ${(amplitude * 0.35).toFixed(3)};\ntotalEmissiveRadiance *= max(0.35, lampFlicker);`,
+        )
+    }
+    material.customProgramCacheKey = () => `lamp-flicker-${amplitude}`
+    return material
+  }
   const bodyMat = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.72,
     metalness: 0.16,
+    dithering: true,
   })
-  const litMat = new T.MeshStandardMaterial({
+  const litMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#fff5dc',
     emissive: '#fff0c4',
     emissiveIntensity: 1.32,
     roughness: 0.35,
     metalness: 0,
-  })
-  const dimMat = new T.MeshStandardMaterial({
+    dithering: true,
+  }), 0.075)
+  const dimMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#dfd3b4',
     emissive: '#c5a367',
     emissiveIntensity: 0.42,
     roughness: 0.45,
     metalness: 0,
-  })
+    dithering: true,
+  }), 0.06)
   const deadMat = new T.MeshStandardMaterial({
     color: '#7b786c',
     emissive: '#1b1812',
     emissiveIntensity: 0.07,
     roughness: 0.48,
     metalness: 0.08,
+    dithering: true,
   })
   const bodyGeo = buildBodyGeometry()
   const tubeGeo = buildTubeGeometry()
-  const bodies = new T.InstancedMesh(bodyGeo, bodyMat, CAPACITY)
-  bodies.count = 0
-  bodies.visible = false
-  bodies.frustumCulled = false
-  bodies.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  scene.add(bodies)
-  const tubes: Record<LampState, T.InstancedMesh> = {
-    lit: new T.InstancedMesh(tubeGeo, litMat, CAPACITY),
-    dim: new T.InstancedMesh(tubeGeo, dimMat, CAPACITY),
-    dead: new T.InstancedMesh(tubeGeo, deadMat, CAPACITY),
-  }
-  for (const mesh of Object.values(tubes)) {
-    mesh.count = 0
-    mesh.visible = false
-    mesh.frustumCulled = false
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    scene.add(mesh)
-  }
   const matrix = new T.Matrix4()
 
-  function update(items: readonly LampPlacement[]) {
-    const counts: Record<LampState, number> = { lit: 0, dim: 0, dead: 0 }
-    let total = 0
+  function meshEntries(
+    geo: T.BufferGeometry,
+    material: T.Material,
+    flicker = false,
+  ): MeshEntries {
+    let geometry = geo
+    let attribute: T.InstancedBufferAttribute | undefined
+    if (flicker) {
+      geometry = geo.clone()
+      attribute = new T.InstancedBufferAttribute(new Float32Array(CAPACITY), 1)
+      attribute.setUsage(T.DynamicDrawUsage)
+      geometry.setAttribute('aFlicker', attribute)
+    }
+    const mesh = new T.InstancedMesh(geometry, material, CAPACITY)
+    mesh.count = 0
+    mesh.visible = false
+    mesh.frustumCulled = true
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(mesh)
+    return { mesh, entries: [], dirty: new Set(), flicker: attribute }
+  }
+
+  const bodies = meshEntries(bodyGeo, bodyMat)
+  const tubes: Record<LampState, MeshEntries> = {
+    lit: meshEntries(tubeGeo, litMat, true),
+    dim: meshEntries(tubeGeo, dimMat, true),
+    dead: meshEntries(tubeGeo, deadMat, true),
+  }
+  const chunkRecords = new Map<string, LampRecord[]>()
+  let warned = false
+
+  function write(target: MeshEntries, slot: number, item: LampPlacement) {
+    const scale = item.scale ?? 1
+    matrix.makeScale(scale, scale, scale)
+    matrix.setPosition(item.x, item.y, item.z)
+    target.mesh.setMatrixAt(slot, matrix)
+    if (target.flicker) {
+      const raw = Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453
+      target.flicker.setX(slot, raw - Math.floor(raw))
+    }
+    target.dirty.add(slot)
+  }
+
+  function flush(target: MeshEntries) {
+    const count = target.entries.length
+    target.mesh.count = count
+    target.mesh.visible = count > 0
+    if (count > 0) {
+      target.mesh.computeBoundingSphere()
+      if (target.dirty.size) {
+        const attribute = target.mesh.instanceMatrix
+        for (const slot of target.dirty) {
+          if (slot < count) {
+            attribute.addUpdateRange(slot * 16, 16)
+            target.flicker?.addUpdateRange(slot, 1)
+          }
+        }
+        attribute.needsUpdate = true
+        if (target.flicker) target.flicker.needsUpdate = true
+      }
+    }
+    target.dirty.clear()
+  }
+
+  function flushTargets(touched: Set<MeshEntries>) {
+    for (const target of touched) flush(target)
+  }
+
+  function removeRecord(record: LampRecord, touched: Set<MeshEntries>) {
+    const bodySlot = record.bodySlot
+    const lastBody = bodies.entries.pop()
+    if (lastBody) {
+      if (lastBody !== record) {
+        bodies.entries[bodySlot] = lastBody
+        lastBody.bodySlot = bodySlot
+        write(bodies, bodySlot, lastBody.item)
+      }
+      touched.add(bodies)
+    }
+    record.bodySlot = -1
+
+    const tube = tubes[record.item.state]
+    const tubeSlot = record.tubeSlot
+    const lastTube = tube.entries.pop()
+    if (lastTube) {
+      if (lastTube !== record) {
+        tube.entries[tubeSlot] = lastTube
+        lastTube.tubeSlot = tubeSlot
+        write(tube, tubeSlot, lastTube.item)
+      }
+      touched.add(tube)
+    }
+    record.tubeSlot = -1
+  }
+
+  function removeChunkRecords(key: string, touched: Set<MeshEntries>) {
+    const records = chunkRecords.get(key)
+    if (!records) return false
+    for (const record of [...records]) removeRecord(record, touched)
+    chunkRecords.delete(key)
+    return true
+  }
+
+  function removeChunk(key: string) {
+    const touched = new Set<MeshEntries>()
+    if (!removeChunkRecords(key, touched)) return
+    flushTargets(touched)
+  }
+
+  function setChunk(key: string, items: readonly LampPlacement[]) {
+    const touched = new Set<MeshEntries>()
+    removeChunkRecords(key, touched)
+    const records: LampRecord[] = []
     for (const item of items) {
-      if (total >= CAPACITY) break
-      const scale = item.scale ?? 1
-      matrix.makeScale(scale, scale, scale)
-      matrix.setPosition(item.x, item.y, item.z)
-      bodies.setMatrixAt(total, matrix)
-      const index = counts[item.state]
-      if (index < CAPACITY) tubes[item.state].setMatrixAt(index, matrix)
-      counts[item.state] = index + 1
-      total++
+      if (bodies.entries.length >= CAPACITY) {
+        if (!warned) {
+          warned = true
+          console.warn('Lamp instance capacity reached')
+        }
+        break
+      }
+      const tube = tubes[item.state]
+      const record: LampRecord = {
+        chunk: key,
+        item,
+        bodySlot: bodies.entries.length,
+        tubeSlot: tube.entries.length,
+      }
+      bodies.entries.push(record)
+      write(bodies, record.bodySlot, item)
+      touched.add(bodies)
+      tube.entries.push(record)
+      write(tube, record.tubeSlot, item)
+      touched.add(tube)
+      records.push(record)
     }
-    bodies.count = total
-    bodies.visible = total > 0
-    if (total > 0) bodies.instanceMatrix.needsUpdate = true
-    for (const state of ['lit', 'dim', 'dead'] as const) {
-      const mesh = tubes[state]
-      mesh.count = Math.min(counts[state], CAPACITY)
-      mesh.visible = mesh.count > 0
-      if (mesh.count > 0) mesh.instanceMatrix.needsUpdate = true
-    }
+    chunkRecords.set(key, records)
+    flushTargets(touched)
+  }
+
+  function count() {
+    return bodies.entries.length
   }
 
   function pulse(time: number) {
-    litMat.emissiveIntensity = 1.3 + Math.sin(time * 21.7) * 0.035 + Math.sin(time * 2.3) * 0.025
-    dimMat.emissiveIntensity = 0.4 + Math.sin(time * 5.1) * 0.035
+    lampTime.value = time
+    litMat.emissiveIntensity = 1.3 + Math.sin(time * 2.3) * 0.012
+    dimMat.emissiveIntensity = 0.4 + Math.sin(time * 1.7) * 0.01
   }
 
-  return { update, pulse }
+  return { setChunk, removeChunk, count, pulse }
 }

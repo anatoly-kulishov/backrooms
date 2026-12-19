@@ -1,0 +1,9 @@
+Backrooms Movie Caveman Cutout
+Author: Larpsolete Gaming (https://sketchfab.com/obsoletegamer)
+Source: https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae
+Local: caveman_cutout.glb
+License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/
+Modifications: uses the 512 px optimized GLB export; normalized, scaled and centered at runtime as the Level 0 greeter standee.
+
+Non-commercial license: do not ship in a monetized build without separate permission.

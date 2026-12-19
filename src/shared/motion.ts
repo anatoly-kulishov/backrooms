@@ -10,6 +10,7 @@ export type MotionWorld = {
 }
 
 export const dt = 1 / 60
+export const PLAYER_RADIUS = 0.32
 export const eyeOffset = 1.65 - 0.9
 export const crouchEyeOffset = 1.02 - 0.55
 const identity = { x: 0, y: 0, z: 0, w: 1 }
@@ -25,6 +26,22 @@ export type Input = {
   sprint: boolean
   jump: boolean
   crouch?: boolean
+}
+export type MotionEvents = {
+  /** Actual horizontal distance travelled this step, metres. */
+  moved: number
+  /** A jump actually left the ground or ladder. */
+  jumped: boolean
+  /** Sprint speed was actually applied and moved the body. */
+  sprinting: boolean
+  /** Stance changed to crouched this step. */
+  crouched: boolean
+  /** Stance changed to standing this step. */
+  stood: boolean
+  /** Mounted a ladder this step. */
+  mountedLadder: boolean
+  /** Left a ladder by top, bottom or jump. */
+  dismountedLadder: boolean
 }
 export type Ladder = {
   x: number
@@ -63,7 +80,10 @@ export class Motion {
     this.body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 0.915, start.z),
     )
-    this.capsule = this.world.createCollider(RAPIER.ColliderDesc.capsule(STAND_HALF_HEIGHT, 0.32), this.body)
+    this.capsule = this.world.createCollider(
+      RAPIER.ColliderDesc.capsule(STAND_HALF_HEIGHT, PLAYER_RADIUS),
+      this.body,
+    )
     this.controller.setNormalNudgeFactor(0.002)
     this.controller.enableAutostep(0.24, 0.18, false)
     this.controller.enableSnapToGround(0.24)
@@ -123,6 +143,11 @@ export class Motion {
     return this.isCrouched ? crouchEyeOffset : eyeOffset
   }
 
+  /** World height of the feet, independent of crouch capsule centre shifts. */
+  get feetY() {
+    return this.position.y - (this.isCrouched ? CROUCH_FEET : STAND_FEET) - 0.015
+  }
+
   private canStand() {
     if (!this.isCrouched) return true
     const p = this.position
@@ -176,23 +201,41 @@ export class Motion {
     this.vx = 0
     this.vz = 0
     this.vy = 0
+    this.climbing = undefined
+    this.ladderCool = 0
     this.grounded = true
     this.body.setTranslation(next, true)
     this.body.setNextKinematicTranslation(next)
     this.world.step()
   }
 
-  step({ right, forward, yaw, sprint, jump, crouch }: Input) {
+  step({ right, forward, yaw, sprint, jump, crouch }: Input): MotionEvents {
+    const events: MotionEvents = {
+      moved: 0,
+      jumped: false,
+      sprinting: false,
+      crouched: false,
+      stood: false,
+      mountedLadder: false,
+      dismountedLadder: false,
+    }
     const wantsCrouch = crouch === true && !this.climbing
-    if (wantsCrouch && !this.isCrouched) this.setStance(true)
-    else if (!wantsCrouch && this.isCrouched && this.canStand()) this.setStance(false)
-    const baseSpeed = this.isCrouched ? 2.8 : sprint ? 7.5 : 4.5
+    if (wantsCrouch && !this.isCrouched) {
+      this.setStance(true)
+      events.crouched = true
+    } else if (!wantsCrouch && this.isCrouched && this.canStand()) {
+      this.setStance(false)
+      events.stood = true
+    }
+    const sprintRequested = sprint && !this.isCrouched
+    const baseSpeed = this.isCrouched ? 2.8 : sprintRequested ? 7.5 : 4.5
     const speed = baseSpeed / Math.max(1, Math.hypot(right, forward))
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
     const wishX = (right * c - forward * s) * speed
     const wishZ = (-right * s - forward * c) * speed
     this.ladderCool = Math.max(0, this.ladderCool - dt)
+    let pendingJump = false
 
     if (this.climbing) {
       const ladder = this.climbing
@@ -213,7 +256,8 @@ export class Motion {
           z: ladder.topSpot.z,
         })
         this.world.step()
-        return
+        events.dismountedLadder = true
+        return events
       }
       if (jump) {
         this.climbing = undefined
@@ -222,6 +266,8 @@ export class Motion {
         this.vz = ladder.nz * 2.2
         this.vy = Math.sqrt(40) * 0.55
         this.grounded = false
+        pendingJump = true
+        events.dismountedLadder = true
       } else if (forward < -0.1 && y <= ladder.bottomY + 0.001) {
         this.climbing = undefined
         this.ladderCool = 0.25
@@ -229,6 +275,7 @@ export class Motion {
         this.vz = 0
         this.vy = 0
         this.grounded = false
+        events.dismountedLadder = true
       } else {
         this.vx = 0
         this.vy = 0
@@ -236,7 +283,7 @@ export class Motion {
         this.grounded = false
         this.body.setNextKinematicTranslation({ x: ladder.x, y, z: ladder.z })
         this.world.step()
-        return
+        return events
       }
     }
 
@@ -263,7 +310,8 @@ export class Motion {
           z: ladder.z,
         })
         this.world.step()
-        return
+        events.mountedLadder = true
+        return events
       }
     }
 
@@ -272,16 +320,25 @@ export class Motion {
       this.vx = wishX
       this.vz = wishZ
     }
-    if (jump && this.grounded && !this.isCrouched) this.vy = Math.sqrt(40) + 10 * dt
+    if (!pendingJump && jump && this.grounded && !this.isCrouched) {
+      this.vy = Math.sqrt(40) + 10 * dt
+      pendingJump = true
+    }
     this.vy -= 20 * dt
     const p = this.position
     const wanted = new Vector3(this.vx * dt, this.vy * dt, this.vz * dt)
     this.controller.computeColliderMovement(this.capsule, wanted)
     const m = this.controller.computedMovement()
+    const moved = Math.hypot(m.x, m.z)
+    events.moved = moved
+    const verticalBudget = this.vy * dt
+    events.jumped = pendingJump && m.y > 0.005 && m.y >= verticalBudget * 0.5
+    events.sprinting = sprintRequested && moved / dt > 5
     this.grounded = this.controller.computedGrounded() && this.vy <= 0
     if (this.grounded || (this.vy > 0 && m.y < this.vy * dt - 0.001)) this.vy = 0
     const next = new Vector3().copy(p).add(m)
     this.body.setNextKinematicTranslation(next)
     this.world.step()
+    return events
   }
 }

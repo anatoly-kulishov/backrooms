@@ -28,12 +28,16 @@
     <meta name="twitter:description" content="Level 0. Fluorescent hum. Wrong geometry." />
     <meta name="twitter:image" content="/src/app/og.jpg" />
     <meta name="twitter:image:alt" content="The Backrooms - yellow Level 0 corridor under fluorescent lights." />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
   <body>
     <canvas id="view" aria-label="The Backrooms Level 0"></canvas>
+    <div id="grain" aria-hidden="true"></div>
     <div id="aim" hidden></div>
+    <div id="hint" hidden></div>
     <div id="notice" hidden></div>
     <div id="caption" role="status" aria-live="polite" hidden></div>
     <main inert aria-hidden="true" data-mode="title">
@@ -42,7 +46,7 @@
           <i></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.5.0</span>
+            <span data-version-label>v0.5.1</span>
           </button>
         </div>
         <div class="volume">
@@ -80,7 +84,7 @@
           <p class="touch-help" data-i18n="touchHelp">Drag the stick to move. Push it to the edge to sprint. Swipe to look around.</p>
           <div class="actions">
             <button id="play" disabled>
-              <span data-play-label>Enter</span>
+              <span data-play-label>Start game</span>
               <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4">
                 <path d="M1 11h22M14 2l9 9-9 9" />
               </svg>
@@ -137,7 +141,7 @@
         <button data-action="pause" aria-label="Pause" data-i18n-aria="pause">
           <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg>
         </button>
-        <button data-action="sound" aria-label="Sound" data-i18n-aria="sound">
+        <button data-action="sound" aria-label="Sound" data-i18n-aria="sound" aria-pressed="true">
           <svg viewBox="0 0 24 24">
             <path d="M3 9h4l5-4v14l-5-4H3Z"/>
             <path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>
@@ -161,9 +165,14 @@
     </div>
     <pre hidden></pre>
     <div id="loading" role="status">
-      <img class="room" src="/loading/room.webp" alt="" fetchpriority="high" />
-      <img class="corridor" src="/loading/corridor.webp" alt="" />
-      <img class="dim" src="/loading/dim.webp" alt="" />
+      <img class="loading-frame doorway" src="/loading/doorway.webp" alt="" fetchpriority="high" />
+      <img class="loading-frame armchair" src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
+      <img class="loading-frame ladder" src="/loading/ladder.webp" alt="" loading="lazy" decoding="async" />
+      <img class="loading-frame depth" src="/loading/depth.webp" alt="" loading="lazy" decoding="async" />
+      <video class="loading-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
+        <source src="/loading/loop.webm" type="video/webm" />
+        <source src="/loading/loop.mp4" type="video/mp4" />
+      </video>
       <div class="wordmark" aria-hidden="true"><span>THE</span>BACKROOMS</div>
       <div class="loading-label">
         <span data-i18n="loading">Loading</span>

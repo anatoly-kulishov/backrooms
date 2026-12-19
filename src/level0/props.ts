@@ -1,17 +1,77 @@
 import * as T from 'three'
 import type { Solid } from '../shared/types'
-import { CELL, CEILING, dampSpot, WALL } from './plan'
+import { CELL, CEILING, dampSpot, GATE_WIDTH, WALL } from './plan'
+import { tuneTexture } from './quality'
 
 /** Movie armchair in cell (1,1), clear of the north doorway. */
 export const parlorChair = { x: 5.05, z: 6.05, yaw: 0.42 }
 /** Ladderback chair left in the south half of cell (1,0). */
 export const officeChair = { x: CELL * 0.72, z: -CELL * 0.28, yaw: 0.55 }
+/** Clear wall between the south opening and the east wall of cell (1,0). */
+const returnWidth = (CELL - GATE_WIDTH) / 2 - WALL
+const rightReturnX = CELL + GATE_WIDTH / 2 + returnWidth / 2
+export const sunkChair = {
+  // The transformed GLB extends 48 cm left and 38 cm right of its origin.
+  x: rightReturnX + 0.04,
+  y: -0.12,
+  z: -CELL / 2 + 0.42,
+  pitch: 0.38,
+  yaw: 0.2,
+  roll: 0.04,
+}
+
+export function placeSunkChair(chair: T.Object3D) {
+  chair.position.set(sunkChair.x, sunkChair.y, sunkChair.z)
+  chair.rotation.set(sunkChair.pitch, sunkChair.yaw, sunkChair.roll)
+}
+
+export function buildSunkChairFallback(plastic: T.Material) {
+  const chair = new T.Group()
+  chair.name = 'sunk-fallback'
+  placeSunkChair(chair)
+  const seat = new T.Mesh(new T.BoxGeometry(0.65, 0.12, 0.68), plastic)
+  seat.position.set(0, 0.28, -0.08)
+  const back = new T.Mesh(new T.BoxGeometry(0.58, 0.94, 0.1), plastic)
+  back.position.set(0, 0.75, 0.21)
+  chair.add(seat, back)
+  return chair
+}
+
 /** Crates that carry the interactive radio and CRT in the start room. */
 export const radioCrate = { x: -1.9, z: -1.55, w: 0.72, h: 0.48, d: 0.52 }
 export const crtCrate = { x: 1.85, z: -1.55, w: 0.8, h: 0.48, d: 0.58 }
 
 const ARMCHAIR = { w: 1.464, d: 1.386, h: 1.49 }
 const LADDERBACK = { w: 0.561, d: 0.493, h: 0.902 }
+
+export type Level0Switch = {
+  id: string
+  x: number
+  y: number
+  z: number
+  axis: 0 | 1
+  cell: [number, number]
+  faulty?: boolean
+}
+
+/** Wall toggles mounted beside core doorways. */
+export const level0Switches: readonly Level0Switch[] = [
+  { id: 'switch-start-south', x: CELL * 0.42, y: 1.22, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0, cell: [0, 0] },
+  { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.55, axis: 1, cell: [0, 0] },
+  { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.55, axis: 1, cell: [0, 1] },
+  { id: 'switch-start-west-faulty', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.18, z: CELL * 0.32, axis: 1, cell: [0, 0], faulty: true },
+]
+
+/** Final room-side position of a wall plate after moving it off the wall face. */
+export function wallPlatePoint(
+  x: number,
+  y: number,
+  z: number,
+  axis: 0 | 1,
+): { x: number; y: number; z: number } {
+  if (axis === 1) return { x: x + (x > 0 ? -0.08 : 0.08), y, z }
+  return { x, y, z: z + (z > 0 ? -0.08 : 0.08) }
+}
 
 function yawAabb(width: number, depth: number, yaw: number) {
   const c = Math.abs(Math.cos(yaw))
@@ -35,6 +95,8 @@ export function level0PropSolids(): Solid[] {
   // Ladderback chair in the start-adjacent room.
   const office = yawAabb(LADDERBACK.w, LADDERBACK.d, officeChair.yaw)
   solids.push([officeChair.x, LADDERBACK.h / 2, officeChair.z, office.w, LADDERBACK.h, office.d, 'prop'])
+  // Only the exposed seat and lower back block movement, clear of the gateway.
+  solids.push([rightReturnX, 0.38, sunkChair.z + 0.2, 0.76, 0.76, 0.9, 'prop'])
   for (const crate of [radioCrate, crtCrate]) {
     solids.push([crate.x, crate.h / 2, crate.z, crate.w, crate.h, crate.d, 'prop'])
   }
@@ -42,6 +104,12 @@ export function level0PropSolids(): Solid[] {
 }
 
 export function buildLevel0Props(scene: T.Scene) {
+  const plateLoads: Promise<void>[] = []
+  const trackLoad = () => {
+    let settle!: () => void
+    plateLoads.push(new Promise<void>(resolve => { settle = resolve }))
+    return settle
+  }
   const plastic = new T.MeshStandardMaterial({ color: '#6a6558', roughness: 0.92, metalness: 0.05 })
   const cardboard = new T.MeshStandardMaterial({ color: '#8a7348', roughness: 0.95, metalness: 0 })
   const voidMat = new T.MeshStandardMaterial({ color: '#1a1814', roughness: 0.9, metalness: 0 })
@@ -64,6 +132,7 @@ export function buildLevel0Props(scene: T.Scene) {
     if (
       Math.abs(x - parlorChair.x) < 0.05 ||
       Math.abs(x - officeChair.x) < 0.05 ||
+      x === rightReturnX ||
       Math.abs(x - radioCrate.x) < 0.05 ||
       Math.abs(x - crtCrate.x) < 0.05
     ) continue
@@ -75,51 +144,39 @@ export function buildLevel0Props(scene: T.Scene) {
   buildParlorChair(scene, parlorChair.x, parlorChair.z, wood, velvet)
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
   buildDebris(scene, voidMat, cardboard)
-  buildOutlets(scene)
-  buildSwitches(scene)
+  buildOutlets(scene, trackLoad())
+  buildSwitches(scene, trackLoad())
   buildBaseboards(scene, base)
   buildStains(scene, stainMat)
   buildLooseTile(scene)
   buildWallVent(scene, plastic, voidMat)
-  buildSinkingProps(scene, plastic, cardboard, wood, voidMat)
+  buildLooseProps(scene, plastic, cardboard, wood, voidMat)
+  return Promise.all(plateLoads).then(() => undefined)
 }
 
 /**
- * Glitched clutter: half through wallpaper / carpet - Escape the Backrooms beat.
- * Visual only; no colliders so the player does not snag on the clip.
+ * Liminal clutter: some furniture sinks into walls or floors as in the film,
+ * while loose floor props stay clear of textures.
  */
-function buildSinkingProps(
+function buildLooseProps(
   scene: T.Scene,
   plastic: T.MeshStandardMaterial,
   cardboard: T.MeshStandardMaterial,
   wood: T.MeshStandardMaterial,
   voidMat: T.MeshStandardMaterial,
 ) {
-  // Office chair sunk into south wall of cell (1,0).
-  {
-    const g = new T.Group()
-    g.name = 'sunk-fallback'
-    g.position.set(CELL * 1.15, -0.08, -CELL / 2 + 0.05)
-    g.rotation.y = 0.2
-    g.rotation.x = 0.35
-    const seat = new T.Mesh(new T.BoxGeometry(0.46, 0.08, 0.46), plastic)
-    seat.position.y = 0.3
-    const back = new T.Mesh(new T.BoxGeometry(0.44, 0.55, 0.08), plastic)
-    back.position.set(0, 0.58, -0.18)
-    g.add(seat, back)
-    scene.add(g)
-  }
-  // Box half through floor near east corridor.
+  scene.add(buildSunkChairFallback(plastic))
+  // Cardboard box resting on the floor near the east corridor.
   {
     const box = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 0.4), cardboard)
-    box.position.set(CELL * 2.15, -0.12, CELL * 0.7)
-    box.rotation.set(0.15, 0.6, 0.08)
+    box.position.set(CELL * 2.15, 0.2, CELL * 0.7)
+    box.rotation.y = 0.6
     scene.add(box)
   }
-  // Table leg / pipe piercing wallpaper in north room.
+  // Fallen pipe lying on the carpet in the north room, clear of the west wall.
   {
     const pipe = new T.Mesh(new T.CylinderGeometry(0.04, 0.045, 1.4, 6), voidMat)
-    pipe.position.set(-CELL / 2 + 0.02, 0.9, CELL * 1.7)
+    pipe.position.set(-1.75, 0.05, CELL * 1.63)
     pipe.rotation.z = Math.PI / 2
     pipe.rotation.y = 0.2
     scene.add(pipe)
@@ -131,7 +188,7 @@ function buildSinkingProps(
     cabinet.rotation.y = -0.12
     scene.add(cabinet)
   }
-  // Fluorescent tube fallen and half buried in carpet.
+  // Fluorescent tube fallen on the carpet, not buried in it.
   {
     const tube = new T.Mesh(
       new T.CylinderGeometry(0.035, 0.035, 1.3, 8),
@@ -144,9 +201,8 @@ function buildSinkingProps(
       }),
     )
     tube.rotation.z = Math.PI / 2
-    tube.position.set(CELL * 0.3, 0.02, CELL * 1.35)
+    tube.position.set(CELL * 0.3, 0.04, CELL * 1.35)
     tube.rotation.y = 0.4
-    tube.rotation.x = 0.08
     scene.add(tube)
   }
 }
@@ -227,15 +283,16 @@ function buildDebris(scene: T.Scene, voidMat: T.MeshStandardMaterial, cardboard:
 
 const wallMaps = new T.TextureLoader()
 
-function wallPlate(url: string) {
-  const map = wallMaps.load(url)
-  map.colorSpace = T.SRGBColorSpace
+function wallPlate(url: string, onSettled?: () => void) {
+  const map = wallMaps.load(url, () => onSettled?.(), undefined, () => onSettled?.())
+  tuneTexture(map, { srgb: true, anisotropy: 8 })
   return new T.MeshStandardMaterial({
     map,
     transparent: true,
     alphaTest: 0.35,
     roughness: 0.62,
     metalness: 0.04,
+    dithering: true,
     side: T.DoubleSide,
   })
 }
@@ -251,39 +308,33 @@ function placeWallPlate(
   height: number,
 ) {
   const plate = new T.Mesh(new T.PlaneGeometry(width, height), mat)
+  const point = wallPlatePoint(x, y, z, axis)
+  plate.position.set(point.x, point.y, point.z)
   // Old box plates sat inside the wall thickness; planes have to sit on the room face.
-  if (axis === 1) {
-    plate.position.set(x + (x > 0 ? -0.08 : 0.08), y, z)
-    plate.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2
-  } else {
-    plate.position.set(x, y, z + (z > 0 ? -0.08 : 0.08))
-    if (z > 0) plate.rotation.y = Math.PI
-  }
+  if (axis === 1) plate.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2
+  else if (z > 0) plate.rotation.y = Math.PI
   scene.add(plate)
 }
 
-function buildOutlets(scene: T.Scene) {
-  const mat = wallPlate('/artwork/level0/outlet.webp')
+function buildOutlets(scene: T.Scene, onSettled?: () => void) {
+  const mat = wallPlate('/artwork/level0/outlet.webp', onSettled)
   const plates: Array<[number, number, number, 0 | 1]> = [
-    // [x, y, z, axis] axis 0 = face ±Z, 1 = face ±X
+    // [x, y, z, axis] axis 0 = face ±Z, 1 = face ±X. Each sits on a solid wall return, never in an opening.
     [dampSpot.x - 0.85, 0.42, CELL / 2 - WALL / 2 - 0.02, 0],
-    [CELL * 0.9, 0.4, -CELL / 2 + WALL / 2 + 0.02, 0],
+    [CELL * 0.6, 0.4, -CELL / 2 + WALL / 2 + 0.02, 0],
     [CELL * 1.5 - WALL / 2 - 0.02, 0.4, CELL * 1.2, 1],
-    [CELL * 2 + CELL / 2 - WALL / 2 - 0.02, 0.38, CELL * 0.2, 1],
-    [-CELL / 2 + WALL / 2 + 0.02, 0.4, CELL * 2.1, 1],
+    [CELL * 2 + CELL / 2 - WALL / 2 - 0.02, 0.38, CELL * 0.4, 1],
+    [-CELL / 2 + WALL / 2 + 0.02, 0.4, CELL * 1.6, 1],
   ]
   for (const [x, y, z, axis] of plates) placeWallPlate(scene, mat, x, y, z, axis, 0.12, 0.17)
 }
 
-function buildSwitches(scene: T.Scene) {
-  const mat = wallPlate('/artwork/level0/switch.webp')
+function buildSwitches(scene: T.Scene, onSettled?: () => void) {
+  const mat = wallPlate('/artwork/level0/switch.webp', onSettled)
   // Toggle plates beside a few doorways, above outlet height.
-  const plates: Array<[number, number, number, 0 | 1]> = [
-    [CELL * 0.42, 1.22, -CELL / 2 + WALL / 2 + 0.02, 0],
-    [CELL / 2 - WALL / 2 - 0.02, 1.24, CELL * 0.55, 1],
-    [-CELL / 2 + WALL / 2 + 0.02, 1.2, CELL * 1.55, 1],
-  ]
-  for (const [x, y, z, axis] of plates) placeWallPlate(scene, mat, x, y, z, axis, 0.09, 0.15)
+  for (const item of level0Switches) {
+    placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
+  }
 }
 
 /** Thin skirting along a few walls - sells "room" without new floorplan. */
@@ -292,7 +343,8 @@ function buildBaseboards(scene: T.Scene, mat: T.MeshStandardMaterial) {
   const t = 0.03
   const boards: Array<[number, number, number, number, number, number]> = [
     [0, h / 2, -CELL / 2 + WALL / 2 + t / 2 + 0.01, CELL - 0.2, h, t],
-    [CELL, h / 2, -CELL / 2 + WALL / 2 + t / 2 + 0.01, CELL - 0.2, h, t],
+    [CELL * 0.75 - GATE_WIDTH / 4, h / 2, -CELL / 2 + WALL + t / 2, returnWidth + WALL, h, t],
+    [rightReturnX, h / 2, -CELL / 2 + WALL + t / 2, returnWidth, h, t],
     [CELL * 1.5, h / 2, CELL * 1.5, CELL - 0.4, h, t],
     [-CELL / 2 + WALL / 2 + t / 2 + 0.01, h / 2, CELL, t, h, CELL - 0.3],
     [CELL * 2.5 - WALL / 2 - t / 2 - 0.01, h / 2, 0, t, h, CELL - 0.3],

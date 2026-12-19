@@ -1,8 +1,64 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { defineConfig } from 'vite'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+
+const sha256 = (value: string | Uint8Array) =>
+  createHash('sha256').update(value).digest('hex').slice(0, 16)
+
+/** Minimal public assets required for a complete first launch offline. */
+const CORE_PUBLIC = [
+  '/manifest.webmanifest',
+  '/icons/favicon.svg',
+  '/icons/favicon-16.png',
+  '/icons/favicon-32.png',
+  '/icons/favicon-48.png',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/icons/apple-touch-icon.png',
+  '/loading/doorway.webp',
+  '/loading/armchair.webp',
+  '/loading/ladder.webp',
+  '/loading/depth.webp',
+  '/loading/loop.webm',
+  '/loading/loop.mp4',
+  '/artwork/level0/backrooms-wall-diffuse.webp',
+  '/artwork/level0/backrooms-wall-normal.webp',
+  '/artwork/level0/backrooms-wall-roughness.webp',
+  '/artwork/level0/carpet011-color.webp',
+  '/artwork/level0/carpet011-normal.webp',
+  '/artwork/level0/backrooms-ceiling-tile-diffuse.webp',
+  '/artwork/level0/outlet.webp',
+  '/artwork/level0/switch.webp',
+  '/artwork/level0/bacteria_lifeform.glb',
+  '/artwork/level0/caveman_cutout.glb',
+  '/artwork/level0/furniture/boxes.glb',
+  '/artwork/level0/furniture/cabinet.glb',
+  '/artwork/level0/furniture/carton.glb',
+  '/artwork/level0/furniture/chair.glb',
+  '/artwork/level0/furniture/crt.glb',
+  '/artwork/level0/furniture/dresser.glb',
+  '/artwork/level0/furniture/sofa.glb',
+  '/artwork/level0/furniture/table.glb',
+  '/artwork/level0/armchair.glb',
+  '/artwork/level0/ladderback_chair.glb',
+  '/artwork/level0/movie_chair.glb',
+  '/artwork/level0/field_case.glb',
+  '/artwork/level0/mirrored_stop.glb',
+  '/artwork/level0/service_ladder.glb',
+  '/artwork/level0/window.glb',
+]
+
+function publicFiles(dir = 'public'): string[] {
+  return readdirSync(dir).flatMap(name => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return publicFiles(path)
+    return [relative('public', path).replaceAll('\\', '/')]
+  })
+}
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
@@ -37,24 +93,35 @@ export default defineConfig({
       name: 'pwa-service-worker',
       apply: 'build',
       generateBundle(_, bundle) {
-        const assets = Object.keys(bundle)
-          .filter(name => !/\.(?:map|txt|md)$/.test(name) && name !== 'sw.js')
-          .map(name => '/' + name)
-        const precache = [...new Set([
-          '/',
-          '/manifest.webmanifest',
-          '/icons/icon-192.png',
-          '/icons/icon-512.png',
-          '/icons/apple-touch-icon.png',
-          '/loading/room.webp',
-          '/loading/corridor.webp',
-          '/loading/dim.webp',
-          ...assets,
-        ])]
-        const hash = createHash('sha256').update(precache.join('|')).digest('hex').slice(0, 8)
+        const precache: Array<{ url: string; revision: string }> = []
+        const seen = new Set<string>()
+        const add = (url: string, revision: string) => {
+          if (seen.has(url)) return
+          seen.add(url)
+          precache.push({ url, revision })
+        }
+        // Vite emits HTML outside the JS/asset bundle, so add the shell here.
+        add('/', sha256(readFileSync('index.html')))
+        for (const [name, item] of Object.entries(bundle)) {
+          if (name === 'sw.js' || /\.(?:map|txt|md)$/.test(name)) continue
+          const source = item.type === 'asset' ? item.source : item.code
+          const revision = sha256(typeof source === 'string' ? Buffer.from(source) : source)
+          if (name === 'index.html') add('/', revision)
+          else add('/' + name, revision)
+        }
+        for (const url of CORE_PUBLIC) {
+          const file = join('public', url.slice(1))
+          add(url, sha256(readFileSync(file)))
+        }
+        // Include every public file hash so a changed asset at the same URL
+        // produces a new service-worker version even when it is not precached.
+        const publicRevisions = Object.fromEntries(
+          publicFiles().map(file => [file, sha256(readFileSync(join('public', file)))]),
+        )
+        const versionHash = sha256(JSON.stringify({ precache, publicRevisions })).slice(0, 12)
         const template = readFileSync('tools/sw.js', 'utf8')
         const source = template
-          .replace('__VERSION__', `backrooms-${hash}`)
+          .replace('__VERSION__', `backrooms-${versionHash}`)
           .replace('__PRECACHE__', JSON.stringify(precache))
         this.emitFile({ type: 'asset', fileName: 'sw.js', source })
       },

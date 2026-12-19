@@ -1,27 +1,35 @@
 import * as T from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import type { Mixer } from '../app/audio'
-import { Motion, dt } from '../shared/motion'
-import { CELL, dampSpot, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
+import { Motion, PLAYER_RADIUS, dt } from '../shared/motion'
+import { spatial } from '../shared/audio'
+import { CELL, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
+import { BEING_RADIUS } from './being'
 import { level0Ladder } from './models'
 import { level0Wing, level0World } from './layout'
 import { buildLevel0 } from './scene'
 import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
 import { buildLevel0Interactables } from './interact'
-import { StandeeVoice } from './standee'
+import { StandeeVoice, loadStandeeModel } from './standee'
 import { t } from '../app/i18n'
 import { enterImmersive } from '../app/immersive'
 import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlayed, setMenuMode } from '../app/menu'
 import { mark } from '../app/ready'
 import { fitRenderer } from '../app/view'
 import { touchControls } from '../app/touch'
+import { createLevel0Metrics } from './metrics'
+import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounters'
+import { surfaceAt } from './surface'
+import { createLevel0Nav } from './nav'
+import { isGeneratedRoomVisible } from './visibility'
 
 const canvas = document.querySelector('canvas')!
 const menu = document.querySelector('main')!
 const play = menu.querySelector<HTMLButtonElement>('#play')!
 const status = document.querySelector('#error')!
 const aim = document.querySelector<HTMLElement>('#aim')!
+const hint = document.querySelector<HTMLElement>('#hint')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
 const debug = document.querySelector('pre')!
@@ -54,6 +62,9 @@ export async function level0Main(audio: Mixer) {
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
   })
+  const standeePromise = loadStandeeModel().catch(err => {
+    console.warn('Caveman cutout unavailable, keeping cardboard greeter', err)
+  })
   await RAPIER.init()
   mark('physics')
   const sim = new Motion(level0World)
@@ -61,11 +72,35 @@ export async function level0Main(audio: Mixer) {
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
-  const furniture = await furniturePromise
-  const { shiftMeshes, pulse, entity, stream, standees, shadows } = buildLevel0(scene, sim, furniture)
-  const interact = buildLevel0Interactables(scene)
+  const [furniture] = await Promise.all([furniturePromise, standeePromise])
+  const metrics = createLevel0Metrics()
+  const {
+    shiftMeshes,
+    pulse,
+    entity,
+    stream,
+    standees,
+    shadows,
+    modelsReady,
+    assetsReady,
+    setBlackout,
+    alterCell,
+    resetAlterations,
+    lampSources,
+    localIllumination,
+    setCrtPower,
+    resetCrtPower,
+  } = buildLevel0(scene, sim, furniture, metrics)
+  const interact = buildLevel0Interactables(scene, { setCrtPower })
   const ambience = new Level0Ambience(audio)
-  const standeeVoice = new StandeeVoice()
+  const standeeVoice = new StandeeVoice({
+    play: (greeting, volume, spot) => audio.speak(
+      greeting.code,
+      volume,
+      { x: spot.x, y: 1.35, z: spot.z },
+    ),
+    stop: () => audio.stopSpeech(),
+  })
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   renderer.shadowMap.enabled = true
@@ -73,6 +108,8 @@ export async function level0Main(audio: Mixer) {
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   renderer.outputColorSpace = T.SRGBColorSpace
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.15
   const camera = new T.PerspectiveCamera(72, 1, 0.04, 60)
 
   for (let i = 0; i < 3 && !sim.grounded; i++)
@@ -90,7 +127,9 @@ export async function level0Main(audio: Mixer) {
     time = 0,
     until = 0,
     nextBreath = 0,
-    nextShadow = 0
+    nextShadow = 0,
+    nextTelemetry = 0,
+    nextRadioNoise = 0
   let seenLandmark = false,
     visitedNorth = false,
     sealed = false,
@@ -101,51 +140,252 @@ export async function level0Main(audio: Mixer) {
   const curr = prev.clone()
   stream(curr.x, curr.z)
   let markedFrame = false
+  let resolveFirstFrame!: () => void
+  const firstFrame = new Promise<void>(resolve => { resolveFirstFrame = resolve })
   let playerSpeed = 0
   let playerVx = 0
   let playerVz = 0
   let playerJumped = false
+  let playerSprinting = false
+  let exposure = 1.15
+  let exposureTarget = 1.15
+  let activeEncounter: EncounterEvent | undefined
+  const sightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  const frustum = new T.Frustum()
+  const projectionScreen = new T.Matrix4()
+  const roomPoint = new T.Vector3()
+
+  function syncCamera(eye: T.Vector3) {
+    camera.position.copy(eye)
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    camera.updateMatrixWorld()
+    projectionScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(projectionScreen)
+  }
+
+  function isVisiblePoint(x: number, z: number) {
+    const dx = x - curr.x
+    const dz = z - curr.z
+    const distance = Math.hypot(dx, dz)
+    if (distance < 0.8) return true
+    const look = lookDir(pitch, yaw)
+    const dot = (dx * look.x + dz * look.z) / distance
+    if (dot < 0.25) return false
+    return sightNav.hasSight({ x: curr.x, z: curr.z }, { x, z }, sealed)
+  }
+
+  /** Conservative check for altered rooms: frustum, real lamp shells and sight lines. */
+  function isRoomVisible(ix: number, iz: number) {
+    return isGeneratedRoomVisible(ix, iz, {
+      frustum,
+      hasSight: (x, z) => sightNav.hasSight({ x: curr.x, z: curr.z }, { x, z }, sealed),
+      inView: (x, y, z) => {
+        roomPoint.set(x, y, z).project(camera)
+        return (
+          roomPoint.z >= -1 && roomPoint.z <= 1 &&
+          Math.abs(roomPoint.x) <= 1 && Math.abs(roomPoint.y) <= 1
+        )
+      },
+    })
+  }
+
+  const encounters = new Level0Encounters({
+    reachable: (x, z) => entity.canReach(x, z, sealed),
+    visible: isVisiblePoint,
+    roomVisible: isRoomVisible,
+  })
+
+  function canSeeInteract(x: number, z: number) {
+    return sightNav.hasSight({ x: curr.x, z: curr.z }, { x, z }, sealed)
+  }
+
+  function cleanupEncounter(event: EncounterEvent | undefined) {
+    if (!event) return
+    if (event.kind === 'blackout') setBlackout(event.cells, false, curr.x, curr.z)
+    else if (event.kind === 'crt') interact.deactivateFarCrt(crtInteractId(event.id))
+  }
+
+  function startEncounter(event: EncounterEvent, eye: T.Vector3) {
+    if (event.kind === 'investigate') {
+      if (!entity.investigate(event.x, event.z, time, sealed)) {
+        encounters.dismiss(time)
+        return false
+      }
+      const { gain, pan } = spatial(eye, yaw, { x: event.x, y: 1.5, z: event.z })
+      if (gain > 0.01) audio.distant('scrape', 1.15 * gain, pan)
+    } else if (event.kind === 'changed') {
+      if (isRoomVisible(event.cell[0], event.cell[1])) {
+        encounters.dismiss(time)
+        return false
+      }
+      alterCell(event.cell[0], event.cell[1], curr.x, curr.z)
+      const { gain, pan } = spatial(eye, yaw, {
+        x: event.cell[0] * CELL,
+        y: 1.5,
+        z: event.cell[1] * CELL,
+      })
+      if (gain > 0.01) audio.distant('whisper', 0.75 * gain, pan)
+      tell(t('roomChanged'), 2.8)
+    } else if (event.kind === 'blackout') {
+      setBlackout(event.cells, true, curr.x, curr.z)
+      const { gain, pan } = spatial(eye, yaw, {
+        x: event.cell[0] * CELL,
+        y: 2.4,
+        z: event.cell[1] * CELL,
+      })
+      if (gain > 0.01) audio.distant('buzz', 1.1 * gain, pan)
+    } else {
+      const id = crtInteractId(event.id)
+      interact.activateFarCrt({
+        id,
+        x: event.x,
+        y: event.y,
+        z: event.z,
+        yaw: event.yaw,
+        tiltX: event.tiltX,
+        tiltZ: event.tiltZ,
+      })
+      audio.cue('signal', 0.2, 0.62, { x: event.x, y: event.y + 0.8, z: event.z })
+    }
+    return true
+  }
   const portrait = matchMedia('(orientation: portrait)')
 
   function resize() {
     redraw = true
     const fit = fitRenderer(renderer, camera)
-    if (new URLSearchParams(location.search).has('telemetry')) {
-      console.info('[backrooms] drawing-buffer', fit.buffer.x, fit.buffer.y)
+    const search = new URLSearchParams(location.search)
+    const shotScale = Number(search.get('shotScale'))
+    // Capture-only override: render loader art above the gameplay pixel budget.
+    if (search.has('splashShot') && Number.isFinite(shotScale) && shotScale > 0) {
+      renderer.setPixelRatio(Math.min(4, shotScale))
+      renderer.setSize(fit.width, fit.height, false)
+    }
+    if (search.has('telemetry')) {
+      console.info('[backrooms] drawing-buffer', renderer.getDrawingBufferSize(new T.Vector2()).toArray().join('x'))
     }
   }
   resize()
   window.addEventListener('resize', resize)
   window.visualViewport?.addEventListener('resize', resize)
 
-  // Dev: ?splashShot=1 frames, ?being=1 stands in the wing looking at the entity.
+  // Dev: ?splashShot=<name> frames, ?being=1 stands in the wing looking at the entity.
   const params = new URLSearchParams(location.search)
+  const telemetry = params.has('telemetry')
+  Object.assign(window, { __level0Metrics: () => metrics.snapshot() })
   const splashShot = params.has('splashShot')
   const beingShot = params.has('being')
   const chairShot = params.get('shot') === 'chair'
   const shotManual = chairShot && params.has('capture')
   let shotStart = performance.now()
   let shotCut = false
-  const splashPresets = [
-    // Empty start cell: corner + carpet + ceiling, doorway off to the side.
-    { name: 'room', x: -1.1, z: 0.7, yaw: 0.42, pitch: -0.08 },
-    // Through the east opening into the next cell (same wallpaper, shifted lamp).
-    // yaw −π/2 looks +X (yaw 0 is −Z in this camera setup).
-    { name: 'corridor', x: 1.05, z: 0.2, yaw: -Math.PI / 2, pitch: -0.05 },
-    // North route: openings in perspective, no noclip panel in frame.
-    { name: 'dim', x: 0.12, z: -1.05, yaw: Math.PI, pitch: -0.04 },
-  ] as const
-  function poseAt(shot: (typeof splashPresets)[number]) {
+
+  type SplashPose = {
+    name: string
+    x: number
+    z: number
+    yaw: number
+    pitch: number
+    setup?: () => void
+  }
+  const splashExtras: T.Object3D[] = []
+  let splashFlicker: { light: T.PointLight; base: number } | undefined
+  function clearSplashExtras() {
+    for (const extra of splashExtras.splice(0)) extra.removeFromParent()
+    splashFlicker = undefined
+  }
+  function splashLight(
+    color: number,
+    intensity: number,
+    distance: number,
+    x: number,
+    y: number,
+    z: number,
+  ) {
+    const light = new T.PointLight(color, intensity, distance, 1.6)
+    light.position.set(x, y, z)
+    scene.add(light)
+    splashExtras.push(light)
+    return light
+  }
+
+  const splashPresets: SplashPose[] = [
+    {
+      // Symmetrical dark doorway with the mirrored STOP sign, lamp above.
+      name: 'doorway',
+      x: 0.22,
+      z: 6.62,
+      yaw: Math.PI,
+      pitch: 0,
+      setup() {
+        const light = splashLight(0xffecb4, 1.45, 8.5, 0.25, 2.3, 9.35)
+        splashFlicker = { light, base: light.intensity }
+      },
+    },
+    {
+      // Movie armchair under the ceiling panels, three-quarter front view.
+      name: 'armchair',
+      x: 7.2,
+      z: 7.55,
+      yaw: 1.0,
+      pitch: -0.15,
+      setup() {
+        splashLight(0xffefc0, 0.95, 7, 5.05, 2.45, 5.6)
+      },
+    },
+    {
+      // Ladder up to the dark ceiling niche in the start room.
+      name: 'ladder',
+      x: 1.75,
+      z: -0.9,
+      yaw: Math.PI,
+      pitch: 0.11,
+      setup() {
+        splashLight(0xfff0c4, 0.75, 6, 1.75, 2.2, 1.45)
+      },
+    },
+    {
+      // Colonnade of fluorescents receding into the procedural wing.
+      name: 'depth',
+      x: 16.2,
+      z: 5.4,
+      yaw: 0,
+      pitch: -0.02,
+    },
+  ]
+  const titlePose: SplashPose = {
+    // Title screen: show depth and fluorescents, not the spawn wall corner.
+    name: 'title',
+    x: 0.12,
+    z: -1.05,
+    yaw: level0Spawn.yaw,
+    pitch: -0.04,
+  }
+
+  function findSplashShot(indexOrName: number | string) {
+    if (typeof indexOrName === 'string') return splashPresets.find(s => s.name === indexOrName)
+    return splashPresets[indexOrName]
+  }
+
+  function poseAt(shot: SplashPose) {
+    clearSplashExtras()
     sim.warp({ x: shot.x, y: 0, z: shot.z })
     prev.copy(sim.position)
     curr.copy(sim.position)
     yaw = shot.yaw
     pitch = shot.pitch
+    if (splashShot) {
+      // Build the whole streamed neighbourhood now so shots are stable.
+      for (let i = 0; i < 90; i++) stream(shot.x, shot.z)
+      shadows(shot.x, shot.z)
+      renderer.shadowMap.needsUpdate = true
+      shot.setup?.()
+    }
     redraw = true
   }
 
   // Title screen: show depth and fluorescents, not the spawn wall corner.
-  if (!splashShot && !chairShot) poseAt(splashPresets[2])
+  if (!splashShot && !chairShot) poseAt(titlePose)
 
   function applyChairShot(t: number) {
     const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -249,11 +489,27 @@ export async function level0Main(audio: Mixer) {
     })
   }
 
+  function applySplashLoop(t: number) {
+    const base = splashPresets.find(shot => shot.name === 'doorway')!
+    const phase = (t / 5) * Math.PI * 2
+    const x = base.x + Math.sin(phase) * 0.03
+    const z = base.z + Math.sin(phase) * 0.11
+    const yawNow = base.yaw + Math.sin(phase) * 0.01
+    const pitchNow = base.pitch + Math.sin(phase) * 0.004
+    camera.position.set(x, sim.position.y + sim.eyeOffset, z)
+    camera.rotation.set(pitchNow, yawNow, 0, 'YXZ')
+    if (splashFlicker) {
+      splashFlicker.light.intensity = splashFlicker.base *
+        (1 + 0.055 * Math.sin(phase * 3) + 0.028 * Math.sin(phase * 7))
+    }
+  }
+
   if (splashShot) {
+    entity.body.visible = false
     Object.assign(window, {
-      __splashReady: true,
-      __splashGo(index: number) {
-        const shot = splashPresets[index]
+      __splashReady: false,
+      __splashGo(indexOrName: number | string) {
+        const shot = findSplashShot(indexOrName)
         if (!shot) return false
         poseAt(shot)
         playing = true
@@ -267,6 +523,15 @@ export async function level0Main(audio: Mixer) {
         await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))
         return canvas.toDataURL('image/png')
       },
+      __splashSeek(t: number, type = 'image/png', quality = 0.94) {
+        applySplashLoop(t)
+        pulse(0)
+        renderer.render(scene, camera)
+        return canvas.toDataURL(type, quality)
+      },
+    })
+    assetsReady.finally(() => {
+      Object.assign(window, { __splashReady: true })
     })
   }
 
@@ -279,15 +544,26 @@ export async function level0Main(audio: Mixer) {
     if (!playing || over) return
     const eye = new T.Vector3().copy(sim.position)
     eye.y += sim.eyeOffset
-    const target = interact.target(eye, lookDir(pitch, yaw))
+    const target = interact.target(eye, lookDir(pitch, yaw), canSeeInteract)
     if (!target) return
     const result = interact.use(target)
-    audio.cue(
-      result.cue,
-      result.cue === 'tune' ? 0.2 : 0.16,
-      result.cue === 'tune' ? 0.68 : 0.92,
-      { x: result.x, y: result.y, z: result.z },
-    )
+    if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
+    if (result.cue === 'fault') {
+      audio.cue('click', 0.14, 1.1, { x: result.x, y: result.y, z: result.z })
+      audio.cue('deny', 0.12, 1.55, { x: result.x, y: result.y, z: result.z })
+    } else {
+      audio.cue(
+        result.cue,
+        result.cue === 'tune' ? 0.2 : 0.16,
+        result.cue === 'tune' ? 0.68 : 0.92,
+        { x: result.x, y: result.y, z: result.z },
+      )
+    }
+    if (result.kind === 'crt' && result.id !== 'crt' && !result.on) {
+      const ended = encounters.dismiss(time)
+      if (ended) cleanupEncounter(ended)
+      activeEncounter = undefined
+    }
     tell(t(result.message), 2.4)
   }
 
@@ -309,6 +585,7 @@ export async function level0Main(audio: Mixer) {
     playerVx = 0
     playerVz = 0
     playerJumped = false
+    playerSprinting = false
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
@@ -325,10 +602,10 @@ export async function level0Main(audio: Mixer) {
     jump = false
     standeeVoice.silence()
     caption.hidden = true
-    audio.cue('deny', 0.55, 0.62)
-    audio.cue('fold', 0.35, 0.5)
+    audio.cueDefeat('deny', 0.55, 0.62)
+    audio.cueDefeat('fold', 0.35, 0.5)
     ambience.cut(time + 8)
-    audio.play(false)
+    audio.play(false, 1400)
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
@@ -343,16 +620,25 @@ export async function level0Main(audio: Mixer) {
     playerVx = 0
     playerVz = 0
     playerJumped = false
+    playerSprinting = false
     seenLandmark = false
     visitedNorth = false
     away = 0
     noclipCool = 0
     nextBreath = 0
     nextShadow = 0
+    nextTelemetry = 0
+    nextRadioNoise = 0
     for (const solid of shiftWalls) sim.setSolid(solid, false)
     for (const mesh of shiftMeshes) mesh.visible = false
+    const endedEncounter = encounters.reset(time)
+    cleanupEncounter(endedEncounter ?? activeEncounter)
+    activeEncounter = undefined
     entity.reset()
-    interact.reset()
+    const resetSwitches = interact.reset()
+    for (const cell of resetSwitches) setBlackout([cell], false, curr.x, curr.z)
+    resetAlterations(curr.x, curr.z)
+    resetCrtPower()
     standeeVoice.reset()
     caption.hidden = true
     aim.classList.remove('valid')
@@ -360,7 +646,7 @@ export async function level0Main(audio: Mixer) {
     sim.warp(level0Spawn)
     prev.copy(sim.position)
     curr.copy(sim.position)
-    yaw = 0
+    yaw = level0Spawn.yaw
     pitch = -0.05
     setMenuMode('title')
   }
@@ -369,6 +655,7 @@ export async function level0Main(audio: Mixer) {
     playing = false
     started = false
     restartRun()
+    audio.toTitle()
     menu.hidden = false
     aim.hidden = true
     if (touch.active) touch.hide()
@@ -442,8 +729,9 @@ export async function level0Main(audio: Mixer) {
       sim.warp(level0Spawn)
       prev.copy(sim.position)
       curr.copy(sim.position)
-      yaw = 0
+      yaw = level0Spawn.yaw
       pitch = -0.05
+      encounters.reset(time)
       audio.cue('draw', 0.22)
       tell(t('intro'), 3.2)
     } else if (retry) {
@@ -515,20 +803,28 @@ export async function level0Main(audio: Mixer) {
     const sprint = touch.motion.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')
     const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight') || touch.motion.crouch
     playerJumped = false
+    playerSprinting = false
     if (!playing && !started) time += Math.min(0.05, elapsed / 1000)
     if (playing) {
       lag += Math.min(0.1, elapsed / 1000)
       while (lag >= dt) {
         prev.copy(curr)
-        const jumped = jump && sim.grounded
-        sim.step({ forward, right, yaw, jump, sprint, crouch })
+        const prevFeetY = sim.feetY
+        const events = sim.step({ forward, right, yaw, jump, sprint, crouch })
         jump = false
         curr.copy(sim.position)
+        const currFeetY = sim.feetY
         playerVx = (curr.x - prev.x) / dt
         playerVz = (curr.z - prev.z) / dt
         playerSpeed = Math.hypot(playerVx, playerVz)
-        if (jumped) playerJumped = true
-        ambience.travel(prev, curr, sim.grounded, jumped)
+        if (events.jumped) playerJumped = true
+        if (events.sprinting) playerSprinting = true
+        ambience.travel(
+          { x: prev.x, y: prevFeetY, z: prev.z },
+          { x: curr.x, y: currFeetY, z: curr.z },
+          sim.grounded,
+          events,
+        )
 
         if (Math.hypot(curr.x - dampSpot.x, curr.z - dampSpot.z) < 1.35) seenLandmark = true
         if (Math.hypot(curr.x - northCell.x, curr.z - northCell.z) < CELL * 0.42) visitedNorth = true
@@ -539,7 +835,15 @@ export async function level0Main(audio: Mixer) {
           if (lookingAtGate(eye, pitch, yaw)) away = 0
           else {
             away += dt
-            if (away > 0.45) {
+            const doorwayClear = gateClear([
+              { x: curr.x, z: curr.z, radius: PLAYER_RADIUS },
+              {
+                x: entity.body.position.x,
+                z: entity.body.position.z,
+                radius: BEING_RADIUS,
+              },
+            ])
+            if (away > 0.45 && doorwayClear) {
               sealed = true
               for (const solid of shiftWalls) sim.setSolid(solid, true)
               for (const mesh of shiftMeshes) mesh.visible = true
@@ -558,6 +862,7 @@ export async function level0Main(audio: Mixer) {
           playerVx = 0
           playerVz = 0
           playerJumped = false
+          playerSprinting = false
           yaw = noclip.exit.yaw
           pitch = -0.05
           noclipCool = 1.4
@@ -572,16 +877,80 @@ export async function level0Main(audio: Mixer) {
       }
       const eye = prev.clone().lerp(curr, lag / dt)
       eye.y += sim.eyeOffset
-      ambience.hum(eye, yaw, time)
+      syncCamera(eye)
+      const encounterTick = encounters.update(time, { x: curr.x, z: curr.z })
+      if (encounterTick.ended) cleanupEncounter(encounterTick.ended)
+      let encounterStarted = false
+      if (encounterTick.started) encounterStarted = startEncounter(encounterTick.started, eye)
+      activeEncounter = encounterTick.started && !encounterStarted ? undefined : encounterTick.active
+      const canSee = (ax: number, az: number, bx: number, bz: number) =>
+        sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
+      const lamps = lampSources(eye.x, eye.z, 4, canSee)
+      const locallyLit = localIllumination(eye.x, eye.z, canSee)
+      const wet = surfaceAt(curr.x, curr.z) === 'wet'
+      exposureTarget = 1.15 + (locallyLit ? 0 : 0.08) + (wet ? 0.015 : 0)
+      if (activeEncounter?.kind === 'crt') {
+        const id = crtInteractId(activeEncounter.id)
+        if (interact.isOn(id)) {
+          const occluded = !sightNav.hasSight(
+            { x: curr.x, z: curr.z },
+            { x: activeEncounter.x, z: activeEncounter.z },
+            sealed,
+          )
+          audio.loop('far-crt', 'signal', 0.16, 0.55, {
+            x: activeEncounter.x,
+            y: activeEncounter.y + 0.8,
+            z: activeEncounter.z,
+          }, 0, occluded)
+        }
+      }
+      if (interact.isOn('crt')) {
+        const crtPos = interact.position('crt')
+        if (crtPos) {
+          const occluded = !sightNav.hasSight(
+            { x: curr.x, z: curr.z },
+            { x: crtPos.x, z: crtPos.z },
+            sealed,
+          )
+          audio.loop('core-crt', 'signal', 0.075, 0.68, crtPos, 0, occluded)
+        }
+      }
+      if (interact.isOn('radio')) {
+        const radioPos = interact.position('radio')
+        if (radioPos) {
+          const occluded = !sightNav.hasSight(
+            { x: curr.x, z: curr.z },
+            { x: radioPos.x, z: radioPos.z },
+            sealed,
+          )
+          audio.loop('radio-noise', 'tune', 0.11, 0.64, radioPos, 0, occluded)
+        }
+      }
+      ambience.hum(eye, yaw, time, { lamps, wet, dark: !locallyLit })
       const activeStandees = standees()
-      const voiceState = standeeVoice.update({ x: curr.x, z: curr.z }, activeStandees, time, audio.audible)
+      const voiceState = standeeVoice.update(
+        { x: curr.x, z: curr.z },
+        activeStandees,
+        time,
+        audio.audible,
+        {
+          volume: audio.speechVolume,
+          visible: spot => sightNav.hasSight(
+            { x: curr.x, z: curr.z },
+            { x: spot.x, z: spot.z },
+            sealed,
+          ),
+        },
+      )
       if (voiceState.spot) {
         audio.cue('tune', 0.13, 0.48, { x: voiceState.spot.x, y: 1.35, z: voiceState.spot.z })
       }
-      caption.hidden = !voiceState.caption
-      caption.textContent = voiceState.caption
+      const nextCaption = voiceState.caption
+      if (caption.hidden !== !nextCaption) caption.hidden = !nextCaption
+      if (nextCaption && caption.textContent !== nextCaption) caption.textContent = nextCaption
       ambience.distant(eye, yaw, time, activeStandees)
     }
+    if (!playing) exposureTarget = 1.15
     const alpha = playing ? lag / dt : 1
     const eye = prev.clone().lerp(curr, alpha)
     eye.y += sim.eyeOffset
@@ -590,6 +959,19 @@ export async function level0Main(audio: Mixer) {
     if (playing) {
       const look = lookDir(pitch, yaw)
       const frameDt = Math.min(0.05, elapsed / 1000)
+      if (time >= nextRadioNoise) {
+        if (interact.isOn('radio')) {
+          const radioPos = interact.position('radio')
+          if (radioPos) {
+            const distance = Math.hypot(
+              entity.body.position.x - radioPos.x,
+              entity.body.position.z - radioPos.z,
+            )
+            if (distance <= 15) entity.investigate(radioPos.x, radioPos.z, time, sealed)
+          }
+        }
+        nextRadioNoise = time + 1.4
+      }
       const entityState = entity.update(eye, look, frameDt, time, {
         player: {
           x: curr.x,
@@ -597,12 +979,14 @@ export async function level0Main(audio: Mixer) {
           vx: playerVx,
           vz: playerVz,
           speed: playerSpeed,
-          sprint,
+          sprinting: playerSprinting,
           jumped: playerJumped,
+          crouched: sim.crouched,
           sealed,
         },
       })
       const entityDist = entityState.dist
+      if (entityState.chasing) exposureTarget += 0.035
       if (entityState.caught) {
         gameOver()
       } else {
@@ -611,13 +995,18 @@ export async function level0Main(audio: Mixer) {
           y: 1.45,
           z: entity.body.position.z,
         }
+        const beingOccluded = !sightNav.hasSight(
+          { x: curr.x, z: curr.z },
+          { x: beingPos.x, z: beingPos.z },
+          sealed,
+        )
         if (entityState.cue === 'blink') audio.cue('fold', 0.18, 0.72)
         else if (entityState.cue === 'step') {
-          audio.cue(
-            'soft2',
-            entityState.chasing ? 0.14 : 0.07,
-            entityState.chasing ? 0.7 : 0.55,
+          audio.beingStep(
             beingPos,
+            entityState.chasing ? 1 : 0.65,
+            entityState.chasing,
+            beingOccluded,
           )
         } else if (entityState.cue === 'whisper' || entityState.cue === 'chase') {
           audio.cue(
@@ -625,10 +1014,12 @@ export async function level0Main(audio: Mixer) {
             entityState.cue === 'chase' ? 0.28 : 0.14,
             entityState.cue === 'chase' ? 0.58 : 0.48,
             beingPos,
+            0,
+            beingOccluded,
           )
         }
         if (time >= nextBreath && entityDist < 11) {
-          audio.breath(beingPos, entityState.chasing ? 1 : 0.65)
+          audio.breath(beingPos, entityState.chasing ? 1 : 0.65, beingOccluded)
           nextBreath = time + (entityState.chasing ? 1.15 : 2.4 + Math.random() * 1.3)
         }
       }
@@ -645,13 +1036,17 @@ export async function level0Main(audio: Mixer) {
       if (keys.has('ShiftLeft') || keys.has('ShiftRight')) stress += 0.1
       ambience.pulse(time, Math.min(1, stress))
       if (!debug.hidden) {
+        const perf = metrics.snapshot()
         debug.textContent = [
           'WORLD   Level 0',
           `POS     ${curr.x.toFixed(2)}  ${curr.y.toFixed(2)}  ${curr.z.toFixed(2)}`,
           `LOOP    ${seenLandmark ? 'stain' : '-'} ${visitedNorth ? 'north' : '-'} ${sealed ? 'sealed' : 'open'}`,
           `CLIP    cool ${noclipCool.toFixed(2)}  ladder ${sim.onLadder ? 'climb' : 'off'}  crouch ${sim.crouched ? 'on' : 'off'}`,
           `BEING   ${entityState.state} ${entity.body.position.x.toFixed(1)} ${entity.body.position.z.toFixed(1)} dist ${entityDist.toFixed(2)}`,
+          `EVENT   ${activeEncounter ? activeEncounter.kind : 'quiet'}`,
           `YAW     ${yaw.toFixed(2)}`,
+          `PERF    frame ${perf.frame.avgMs.toFixed(1)} p95 ${perf.frame.p95Ms.toFixed(1)} calls ${perf.render.calls} tris ${perf.render.triangles}`,
+          `STREAM  build ${perf.stream.lastBuildMs.toFixed(1)} furn ${perf.stream.lastFurnitureMs.toFixed(1)} nav ${perf.nav.lastMs.toFixed(2)} loaded ${perf.loaded.chunks}/${perf.loaded.furniture}/${perf.loaded.lamps}`,
         ].join('\n')
       }
     }
@@ -661,14 +1056,16 @@ export async function level0Main(audio: Mixer) {
     if (playing && !over) {
       const eyeNow = new T.Vector3().copy(sim.position)
       eyeNow.y += sim.eyeOffset
-      focused = interact.target(eyeNow, lookDir(pitch, yaw))
+      focused = interact.target(eyeNow, lookDir(pitch, yaw), canSeeInteract)
     }
     aim.classList.toggle('valid', Boolean(focused))
-    if (focused && time >= until) {
-      notice.textContent = t('use')
+    const prompt = focused ? t(interact.hint(focused) ?? 'use') : ''
+    if (prompt && prompt !== hint.textContent) hint.textContent = prompt
+    if (hint.hidden !== !prompt) hint.hidden = !prompt
+    if (time >= until) {
+      if (!notice.hidden) notice.hidden = true
+    } else if (notice.hidden) {
       notice.hidden = false
-    } else {
-      notice.hidden = time >= until
     }
     if (time >= nextShadow) {
       const sx = playing ? curr.x : camera.position.x
@@ -677,11 +1074,24 @@ export async function level0Main(audio: Mixer) {
       renderer.shadowMap.needsUpdate = true
       nextShadow = time + (playing ? 0.12 : 0.5)
     }
+    const exposureStep = 1 - Math.exp(-2.8 * Math.min(0.05, elapsed / 1000))
+    exposure += (exposureTarget - exposure) * exposureStep
+    renderer.toneMappingExposure = exposure
     renderer.render(scene, camera)
+    metrics.recordFrame(elapsed, {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    })
+    if (telemetry && playing && time >= nextTelemetry) {
+      console.info('[backrooms] metrics', metrics.snapshot())
+      nextTelemetry = time + 5
+    }
     if (!markedFrame) {
       markedFrame = true
       mark('first-frame')
+      resolveFirstFrame()
     }
   }
   requestAnimationFrame(frame)
+  await Promise.all([firstFrame, assetsReady])
 }

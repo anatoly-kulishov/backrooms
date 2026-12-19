@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
 import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return sourceFiles(path)
+    return /\.(?:ts|mts|js|css)$/.test(name) ? [path] : []
+  })
+}
 
 test('changelog starts with the current package version', () => {
   assert.equal(CHANGELOG[0].version, pkg.version)
@@ -22,4 +31,51 @@ test('every changelog release has Russian and English highlights', () => {
       [...entry.highlights.en],
     )
   }
+})
+
+test('offline precache covers every startup asset and all listed files exist', () => {
+  const config = readFileSync('vite.config.ts', 'utf8')
+  const block = config.match(/const CORE_PUBLIC = \[([\s\S]*?)\n\]/)
+  assert.ok(block, 'CORE_PUBLIC list missing')
+  const listed = new Set([...block[1].matchAll(/'([^']+)'/g)].map(match => match[1]))
+  for (const path of listed) {
+    assert.ok(path.startsWith('/'), `${path} must be root relative`)
+    assert.ok(existsSync(join('public', path.slice(1))), `${path} does not exist in public/`)
+  }
+  const inputs = [
+    readFileSync('index.html', 'utf8'),
+    readFileSync('public/manifest.webmanifest', 'utf8'),
+    ...sourceFiles('src').map(file => readFileSync(file, 'utf8')),
+  ]
+  const referenced = new Set<string>()
+  for (const text of inputs) {
+    for (const match of text.matchAll(/\/(?:artwork|loading|icons)\/[A-Za-z0-9_./-]+/g)) {
+      referenced.add(match[0])
+    }
+  }
+  for (const path of referenced) {
+    assert.ok(listed.has(path), `${path} is missing from CORE_PUBLIC`)
+  }
+})
+
+test('manifest icons and screenshots exist and service worker placeholders are wired', () => {
+  const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as {
+    icons: Array<{ src: string }>
+    screenshots: Array<{ src: string }>
+  }
+  for (const item of [...manifest.icons, ...manifest.screenshots]) {
+    assert.ok(existsSync(join('public', item.src.slice(1))), `${item.src} is missing`)
+  }
+  const sw = readFileSync('tools/sw.js', 'utf8')
+  assert.ok(sw.includes('__VERSION__'))
+  assert.ok(sw.includes('__PRECACHE__'))
+  const config = readFileSync('vite.config.ts', 'utf8')
+  assert.ok(config.includes("replace('__VERSION__'"))
+  assert.ok(config.includes("replace('__PRECACHE__'"))
+  assert.ok(config.includes("add('/', sha256(readFileSync('index.html')))"))
+})
+
+test('interface copy avoids en and em dashes', () => {
+  const source = readFileSync('src/app/i18n.ts', 'utf8')
+  assert.doesNotMatch(source, /[\u2013\u2014]/)
 })

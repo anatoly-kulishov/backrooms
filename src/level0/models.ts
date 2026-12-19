@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELL, CEILING, WALL } from './plan'
-import { officeChair, parlorChair } from './props'
+import { officeChair, parlorChair, placeSunkChair } from './props'
+import { prepareLevel0Model } from './quality'
 import type { Motion } from '../shared/motion'
 
 const loader = new GLTFLoader()
@@ -19,35 +20,43 @@ export const level0Ladder = {
 
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
-  const [stop, ladder, fieldCase] = await Promise.all([
+  const [stop, ladder, fieldCase, windowModel] = await Promise.all([
     loader.loadAsync('/artwork/level0/mirrored_stop.glb'),
     loader.loadAsync('/artwork/level0/service_ladder.glb'),
     loader.loadAsync('/artwork/level0/field_case.glb'),
+    loader.loadAsync('/artwork/level0/window.glb'),
   ])
 
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
   // Model faces +Z, rotate to face the doorway (toward -Z).
+  prepareLevel0Model(stop.scene)
   stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
   stop.scene.rotation.y = Math.PI
-  shadowize(stop.scene)
   scene.add(stop.scene)
   addBoxCollider(sim, stop.scene)
 
   // Dark field case left at the lower-right end of the blue tape door frame.
   const wallFace = -CELL / 2 + WALL
+  prepareLevel0Model(fieldCase.scene, { castShadow: true, receiveShadow: true })
   fieldCase.scene.position.set(0.72, 0, wallFace + 0.3)
   fieldCase.scene.rotation.y = -0.42
-  shadowize(fieldCase.scene)
   scene.add(fieldCase.scene)
   addBoxCollider(sim, fieldCase.scene)
 
   // Service ladder on a solid north-wall return in the start room.
   const northFace = CELL / 2 - WALL
+  prepareLevel0Model(ladder.scene)
   ladder.scene.position.set(level0Ladder.x, 0.02, northFace - 0.2)
   ladder.scene.rotation.y = Math.PI
-  shadowize(ladder.scene)
   scene.add(ladder.scene)
   addHighNiche(scene, level0Ladder.x, northFace)
+
+  // Four-pane window with a tall silhouette pressed against the glass, on the
+  // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.
+  prepareLevel0Model(windowModel.scene)
+  windowModel.scene.position.set(-CELL / 2 + WALL, 0, -0.45)
+  windowModel.scene.rotation.y = Math.PI / 2
+  scene.add(windowModel.scene)
 
   await Promise.all([
     swapChair(scene, '/artwork/level0/armchair.glb', 'parlor-fallback', parlorChair.x, parlorChair.z, parlorChair.yaw),
@@ -56,23 +65,15 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   ])
 }
 
-function shadowize(object: T.Object3D) {
-  object.traverse(obj => {
-    if (!(obj instanceof T.Mesh)) return
-    obj.castShadow = true
-    obj.receiveShadow = true
-  })
-  return object
-}
-
 function plant(object: T.Object3D, x: number, z: number, yaw: number, y = 0) {
+  prepareLevel0Model(object)
   object.position.set(x, y, z)
   object.rotation.y = yaw
   object.updateMatrixWorld(true)
   const box = new T.Box3().setFromObject(object)
   object.position.y += y - box.min.y
   object.updateMatrixWorld(true)
-  return shadowize(object)
+  return object
 }
 
 async function swapChair(
@@ -96,10 +97,8 @@ async function swapChair(
 async function swapSunkChair(scene: T.Scene) {
   try {
     const gltf = await loader.loadAsync('/artwork/level0/movie_chair.glb')
-    const chair = gltf.scene
-    chair.position.set(CELL * 1.15, -0.12, -CELL / 2 + 0.08)
-    chair.rotation.set(0.38, 0.2, 0.04)
-    shadowize(chair)
+    const chair = prepareLevel0Model(gltf.scene)
+    placeSunkChair(chair)
     scene.add(chair)
     scene.getObjectByName('sunk-fallback')?.removeFromParent()
   } catch (err) {

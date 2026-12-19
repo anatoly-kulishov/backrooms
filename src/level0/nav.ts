@@ -79,6 +79,8 @@ function edgeKey(ax: number, az: number, bx: number, bz: number) {
 export type Level0NavOptions = {
   /** Restricts navigation to cells accepted by the predicate (used by the Being). */
   allowCell?: (x: number, z: number) => boolean
+  /** Separate cell filter for sight lines, so patrol bounds never blind the Being. */
+  sightCell?: (x: number, z: number) => boolean
   /** Body radius for wall and doorway clearance. Defaults to the slim test walker. */
   radius?: number
   /** Clearance kept around furniture. Defaults to FURNITURE_MARGIN. */
@@ -98,6 +100,7 @@ export function createLevel0Nav(
     [...level0Links, ...wingLinks].map(([ax, az, bx, bz]) => edgeKey(ax, az, bx, bz)),
   )
   const allowCell = options.allowCell
+  const sightCell = options.sightCell
   const radius = options.radius ?? AGENT_RADIUS
   const furnitureMargin = options.furnitureMargin ?? FURNITURE_MARGIN
   const obstacleMargin = options.obstacleMargin ?? 0.14
@@ -115,10 +118,10 @@ export function createLevel0Nav(
   function linked(a: NavCell, b: NavCell, sealed: boolean, respectAllowed = true) {
     if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return false
     if (respectAllowed && allowCell && (!allowCell(a[0], a[1]) || !allowCell(b[0], b[1]))) return false
-    const key = edgeKey(a[0], a[1], b[0], b[1])
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
     if (aCore && bCore) {
+      const key = edgeKey(a[0], a[1], b[0], b[1])
       if (!linkSet.has(key)) return false
       return !(sealed && key === SHIFT_EDGE)
     }
@@ -332,10 +335,11 @@ export function createLevel0Nav(
     const goal = cellKey(to[0], to[1])
     if (start === goal) return [from]
     const queue: NavCell[] = [from]
+    let head = 0
     const previous = new Map<string, NavCell>()
     const seen = new Set<string>([start])
-    while (queue.length && seen.size < 4000) {
-      const current = queue.shift()!
+    while (head < queue.length && seen.size < 4000) {
+      const current = queue[head++]
       for (const [dx, dz] of NEIGHBORS) {
         const next: NavCell = [current[0] + dx, current[1] + dz]
         const key = cellKey(next[0], next[1])
@@ -357,6 +361,130 @@ export function createLevel0Nav(
       }
     }
     return undefined
+  }
+
+  type ReachRegion = { cells: Set<string>; complete: boolean }
+
+  /** Reachability from one start cell, with a flag when the traversal budget was hit. */
+  function reachableRegion(
+    from: NavCell,
+    sealed = false,
+    respectAllowed = true,
+    maxCells = 4000,
+  ): ReachRegion {
+    const start = cellKey(from[0], from[1])
+    const seen = new Set<string>([start])
+    const queue: NavCell[] = [from]
+    let head = 0
+    while (head < queue.length) {
+      if (seen.size >= maxCells) return { cells: seen, complete: false }
+      const current = queue[head++]
+      for (const [dx, dz] of NEIGHBORS) {
+        const next: NavCell = [current[0] + dx, current[1] + dz]
+        const key = cellKey(next[0], next[1])
+        if (seen.has(key) || !linked(current, next, sealed, respectAllowed)) continue
+        seen.add(key)
+        queue.push(next)
+      }
+    }
+    return { cells: seen, complete: true }
+  }
+
+  /** All cells reachable from one start cell in a single graph traversal. */
+  function reachableCells(
+    from: NavCell,
+    sealed = false,
+    respectAllowed = true,
+  ): Set<string> {
+    return reachableRegion(from, sealed, respectAllowed).cells
+  }
+
+  /**
+   * Targeted A* check used when the breadth-first component cache is truncated.
+   * Returns undefined when its own node budget is exhausted without an answer.
+   */
+  function routeCells(
+    from: NavCell,
+    to: NavCell,
+    sealed = false,
+    respectAllowed = true,
+    maxNodes = 16000,
+  ): NavCell[] | null | undefined {
+    const startKey = cellKey(from[0], from[1])
+    const goalKey = cellKey(to[0], to[1])
+    if (startKey === goalKey) return [from]
+    if (respectAllowed && allowCell && !allowCell(to[0], to[1])) return null
+    type Node = { x: number; z: number; key: string; g: number; f: number; parent?: Node }
+    const heap: Node[] = []
+    const push = (node: Node) => {
+      heap.push(node)
+      let i = heap.length - 1
+      while (i > 0) {
+        const parent = (i - 1) >> 1
+        if (heap[parent].f <= node.f) break
+        heap[i] = heap[parent]
+        i = parent
+      }
+      heap[i] = node
+    }
+    const pop = () => {
+      const top = heap[0]
+      const last = heap.pop()!
+      if (heap.length) {
+        let i = 0
+        while (true) {
+          let child = i * 2 + 1
+          if (child >= heap.length) break
+          const right = child + 1
+          if (right < heap.length && heap[right].f < heap[child].f) child = right
+          if (heap[child].f >= last.f) break
+          heap[i] = heap[child]
+          i = child
+        }
+        heap[i] = last
+      }
+      return top
+    }
+    // Prefer progress toward the disturbance over finding the shortest possible route.
+    const heuristic = (x: number, z: number) => 1.5 * (Math.abs(to[0] - x) + Math.abs(to[1] - z))
+    if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > maxNodes) return undefined
+    push({ x: from[0], z: from[1], key: startKey, g: 0, f: heuristic(from[0], from[1]) })
+    const best = new Map<string, number>([[startKey, 0]])
+    const closed = new Set<string>()
+    let expanded = 0
+    while (heap.length) {
+      if (expanded >= maxNodes) return undefined
+      const current = pop()
+      if (closed.has(current.key)) continue
+      if (current.key === goalKey) {
+        const path: NavCell[] = []
+        for (let node: Node | undefined = current; node; node = node.parent) path.push([node.x, node.z])
+        return path.reverse()
+      }
+      closed.add(current.key)
+      expanded++
+      for (const [dx, dz] of NEIGHBORS) {
+        const next: NavCell = [current.x + dx, current.z + dz]
+        const key = cellKey(next[0], next[1])
+        if (closed.has(key) || !linked([current.x, current.z], next, sealed, respectAllowed)) continue
+        const g = current.g + 1
+        if ((best.get(key) ?? Infinity) <= g) continue
+        best.set(key, g)
+        push({ x: next[0], z: next[1], key, g, f: g + heuristic(next[0], next[1]), parent: current })
+      }
+    }
+    return null
+  }
+
+  function routeExists(
+    from: NavCell,
+    to: NavCell,
+    sealed = false,
+    respectAllowed = true,
+    maxNodes = 16000,
+  ): boolean | undefined {
+    const path = routeCells(from, to, sealed, respectAllowed, maxNodes)
+    return path === undefined ? undefined : path !== null
   }
 
   function nearestGridFree(point: NavPoint, sealed: boolean) {
@@ -604,6 +732,7 @@ export function createLevel0Nav(
     furniture = false,
     escape = false,
     tight = false,
+    sight = false,
   ) {
     const start = cellAt(a.x, a.z)
     const dx = b.x - a.x
@@ -620,7 +749,9 @@ export function createLevel0Nav(
       const pz = a.z + dz * t
       if (!insideCorridorBounds(px, pz)) return false
       const cell = cellAt(px, pz)
-      if (allowCell && !allowCell(cell[0], cell[1])) return false
+      if (sight) {
+        if (sightCell && !sightCell(cell[0], cell[1])) return false
+      } else if (allowCell && !allowCell(cell[0], cell[1])) return false
       const startObstacles = obstaclesForCell(start[0], start[1])
       const startFurniture = furniture
         ? furnitureObstacles(start[0], start[1])
@@ -640,7 +771,7 @@ export function createLevel0Nav(
         }
       }
       if (cell[0] === previous[0] && cell[1] === previous[1]) continue
-      if (!linked(previous, cell, sealed)) return false
+      if (!linked(previous, cell, sealed, !sight)) return false
       // Crossing the shared edge outside the opening passes through the wall.
       const open = opening(previous, cell)
       if (cell[0] !== previous[0]) {
@@ -655,7 +786,7 @@ export function createLevel0Nav(
 
   /** Sight line: walls block, only open doorways let the view through. */
   function hasSight(a: NavPoint, b: NavPoint, sealed = false) {
-    return clearSegment(a, b, sealed, false, false, true)
+    return clearSegment(a, b, sealed, false, false, true, true)
   }
 
   /** Movement guard: the Being may not step across a wall, sealed door or furniture. */
@@ -677,6 +808,10 @@ export function createLevel0Nav(
     cellAt,
     linked,
     findPath,
+    reachableCells,
+    reachableRegion,
+    routeExists,
+    routeCells,
     routeLength,
     waypoints,
     nextWaypoint,

@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0/plan'
+import { CELL, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
-import { Scene, Vector3 } from 'three'
+import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
 import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/wing'
+import {
+  FURNITURE_FULL_DISTANCE,
+  FURNITURE_LOD_DISTANCE,
+  FURNITURE_LOD_RATIO,
+  createFurnitureLayer,
+  type FurnitureAssets,
+} from '../src/level0/furniture'
+import { createLevel0Metrics } from '../src/level0/metrics'
 import { createLevel0Nav } from '../src/level0/nav'
 import {
   CRAWL_HEIGHT,
+  FORCED_EDGE_CACHE_LIMIT,
   corridorAxis,
   corridorIsStraight,
   corridorLow,
   corridorWidth,
+  forcedEdgeCacheSize,
   furnitureTypes,
+  generatedCeilingProfile,
   generatedCellKind,
   generatedCellSolids,
   generatedCellStyle,
@@ -40,6 +51,7 @@ import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src
 import { Level0Ambience } from '../src/level0/ambience'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import type { Mixer } from '../src/app/audio'
+import voiceCues from '../src/app/greeter.json'
 
 test('Level 0 has eight hand-authored rooms', () => {
   assert.equal(cells.length, 8)
@@ -123,6 +135,18 @@ test('Being sight is blocked by walls and open through aligned doorways', () => 
   assert.equal(nav.hasSight({ x: -1.6, z: 1.6 }, { x: CELL - 1.5, z: 1.6 }, false), false)
   assert.equal(nav.isWalkable({ x: 0, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
   assert.equal(nav.isWalkable({ x: 0, z: 0 }, { x: CELL, z: 0 }, false), true)
+  const restrictedPatrol = createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    allowCell: (x, z) => x === 0 && z === 0,
+  })
+  assert.equal(
+    restrictedPatrol.hasSight({ x: 0, z: 0 }, { x: CELL, z: 0 }, false),
+    true,
+    'patrol bounds must not block sight through an open doorway',
+  )
+  const lowBlocked = createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    sightCell: (x, z) => !(x === 1 && z === 0),
+  })
+  assert.equal(lowBlocked.hasSight({ x: 0, z: 0 }, { x: CELL, z: 0 }, false), false)
 })
 
 test('every Level 0 room has at least two exits, even after the shift seal', () => {
@@ -220,6 +244,95 @@ test('generated space mixes ordinary rooms, pillar halls, partitions and corrido
   assert.ok(straightCorridors > 0, 'expected at least one straight corridor')
 })
 
+test('generated districts include long room runs, hall blocks and varied ceilings', () => {
+  let longRoomRun = 0
+  let hallBlock = 0
+  let beams = 0
+  let soffits = 0
+  let gappedWalls = 0
+  for (let x = -20; x <= 20; x++) {
+    for (let z = -20; z <= 20; z++) {
+      if (coreCell(x, z)) continue
+      const kind = generatedCellKind(x, z)
+      if (kind === 'room' && generatedCellKind(x + 1, z) === 'room' && generatedCellKind(x + 2, z) === 'room') {
+        longRoomRun++
+      }
+      if (kind === 'hall' && generatedCellKind(x + 1, z) === 'hall' && generatedCellKind(x, z + 1) === 'hall') {
+        hallBlock++
+      }
+      const profile = generatedCeilingProfile(x, z)
+      if (profile === 'beam') beams++
+      if (profile === 'soffit') soffits++
+      for (const solid of generatedCellSolids(x, z)) {
+        if (solid[6] === 'wall' && solid[4] < WALL_H && solid[4] > 2.4) gappedWalls++
+      }
+    }
+  }
+  assert.ok(longRoomRun > 10, `room runs ${longRoomRun}`)
+  assert.ok(hallBlock > 5, `hall blocks ${hallBlock}`)
+  assert.ok(beams > 0 && soffits > 0, `ceilings ${beams}/${soffits}`)
+  assert.ok(gappedWalls > 0, 'expected walls that stop just short of the ceiling')
+})
+
+test('generated district zones form connected room rows and open hall blocks', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  let roomZone: [number, number] | undefined
+  let hallZone: [number, number] | undefined
+  outer: for (let dz = -10; dz <= 10; dz++) {
+    for (let dx = -10; dx <= 10; dx++) {
+      const bx = dx * 5
+      const bz = dz * 5
+      if (bx <= 8 && bx + 4 >= -4 && bz <= 6 && bz + 4 >= -4) continue
+      let allRoom = true
+      let allHall = true
+      for (let ox = 0; ox < 5; ox++) {
+        for (let oz = 0; oz < 5; oz++) {
+          const kind = generatedCellKind(bx + ox, bz + oz)
+          if (kind !== 'room') allRoom = false
+          if (kind !== 'hall') allHall = false
+        }
+      }
+      if (allRoom && !roomZone) roomZone = [dx, dz]
+      if (allHall && !hallZone) hallZone = [dx, dz]
+      if (roomZone && hallZone) break outer
+    }
+  }
+  assert.ok(roomZone && hallZone, 'expected dedicated 5x5 room and hall zones')
+  const [rdx, rdz] = roomZone
+  const roomX = rdx * 5
+  const roomZ = rdz * 5
+  for (let z = roomZ; z < roomZ + 5; z++) {
+    for (let x = roomX; x < roomX + 4; x++) {
+      assert.equal(generatedCellKind(x, z), 'room')
+      assert.equal(generatedCellKind(x + 1, z), 'room', 'room row must stay continuous')
+    }
+  }
+  const [hdx, hdz] = hallZone
+  const hallX = hdx * 5
+  const hallZ = hdz * 5
+  for (let z = hallZ; z < hallZ + 5; z++) {
+    for (let x = hallX; x < hallX + 5; x++) {
+      assert.equal(generatedCellKind(x, z), 'hall')
+      for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
+        if (x + dx > hallX + 4 || z + dz > hallZ + 4) continue
+        assert.equal(isFullyOpenEdge(x, z, x + dx, z + dz), true)
+        assert.equal(isLevel0EdgeOpen(x, z, x + dx, z + dz), true)
+        assert.equal(nav.linked([x, z], [x + dx, z + dz], false), true)
+      }
+    }
+  }
+  const sample = [
+    generatedCellKind(hallX, hallZ),
+    generatedCellKind(roomX, roomZ),
+    generatedCeilingProfile(hallX, hallZ),
+  ]
+  assert.deepEqual(
+    [generatedCellKind(hallX, hallZ), generatedCellKind(roomX, roomZ), generatedCeilingProfile(hallX, hallZ)],
+    sample,
+    'district structure stays deterministic across reads',
+  )
+})
+
 test('generated doorways vary in width and sideways offset while keeping wall returns solid', () => {
   const widths = new Set<string>()
   let offsetDoors = 0
@@ -295,18 +408,24 @@ test('generated pillars and partition stubs leave the cell center route clear', 
   }
 })
 
-test('every generated room and hall gets random furniture while tunnels stay clear', () => {
+test('generated rooms stay sparse while tunnels stay clear', () => {
   const finishes = new Set<string>()
+  let cells = 0
+  let items = 0
+  let empty = 0
   for (let x = -10; x <= 10; x++) {
     for (let z = -10; z <= 10; z++) {
       if (coreCell(x, z)) continue
       const kind = generatedCellKind(x, z)
+      const layout = generatedFurnitureLayout(x, z)
       const furniture = generatedFurniture(x, z)
       if (kind === 'corridor') {
         assert.equal(furniture.length, 0)
         continue
       }
-      assert.ok(furniture.length > 0, `cell ${x},${z} (${kind}) has no furniture`)
+      cells++
+      items += layout.length
+      if (!layout.length) empty++
       for (const solid of furniture) {
         assert.ok(solid[6].startsWith('furn-'))
         assert.ok(solid[3] > 0 && solid[4] > 0 && solid[5] > 0)
@@ -315,6 +434,8 @@ test('every generated room and hall gets random furniture while tunnels stay cle
     }
   }
   assert.ok(finishes.size >= 5, `only ${finishes.size} furniture finishes observed`)
+  assert.ok(items / cells < 0.8, `average furniture density ${(items / cells).toFixed(2)} is too high`)
+  assert.ok(empty / cells > 0.45, `only ${empty}/${cells} rooms are empty`)
 })
 
 test('furniture layout uses only exported Blender models and quarter-turn yaws', () => {
@@ -328,7 +449,7 @@ test('furniture layout uses only exported Blender models and quarter-turn yaws',
     for (let z = -10; z <= 10; z++) {
       if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
       const items = generatedFurnitureLayout(x, z)
-      assert.ok(items.length >= 1 && items.length <= 3, `cell ${x},${z} has ${items.length} items`)
+      assert.ok(items.length <= 3, `cell ${x},${z} has ${items.length} items`)
       for (const item of items) {
         assert.ok(furnitureTypes.includes(item.type))
         assert.ok(Math.abs(item.x - x * CELL) <= CELL / 2)
@@ -476,6 +597,21 @@ test('low crawl corridors exist without loft clutter in generated space', () => 
   const lowCeiling = generatedCellSolids(low[0], low[1]).find(solid => solid[6] === 'low-ceiling')
   assert.ok(lowCeiling)
   assert.ok(Math.abs(lowCeiling[1] - lowCeiling[4] / 2 - CRAWL_HEIGHT) < 1e-6)
+})
+
+test('distant movement noise skips hearing route searches', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const eye = new Vector3(75 * CELL, 1.65, 0)
+  const look = new Vector3(0, 0, -1)
+  const start = performance.now()
+  for (let i = 0; i < 20; i++) {
+    const result = entity.update(eye, look, 1 / 60, i / 60, {
+      player: { x: 75 * CELL, z: 0, vx: 4.5, vz: 0, speed: 4.5, sprinting: true },
+    })
+    assert.equal(result.state, 'roam')
+  }
+  const elapsed = performance.now() - start
+  assert.ok(elapsed < 50, `20 distant Being updates took ${elapsed.toFixed(1)} ms`)
 })
 
 test('Being navigation respects corridor width and merged hall openings', () => {
@@ -773,6 +909,11 @@ test('greeter speaks welcomes in many languages', () => {
   for (const prefix of ['en', 'es', 'fr', 'de', 'ru', 'ja', 'zh', 'ar']) {
     assert.ok(greetings.some(greeting => greeting.code.startsWith(prefix)), `missing ${prefix}`)
   }
+  for (const greeting of greetings) {
+    const cue = (voiceCues as Record<string, number[]>)[greeting.code]
+    assert.ok(cue, `missing recorded voice for ${greeting.code}`)
+    assert.ok(cue[1] >= 1 && cue[1] <= 4, `unexpected clip length for ${greeting.code}`)
+  }
 })
 
 test('greeter plays four languages on approach, then waits for a cooldown', () => {
@@ -791,9 +932,10 @@ test('greeter plays four languages on approach, then waits for a cooldown', () =
   }
   assert.equal(lines.size, 4)
   assert.equal(voice.update(near, [spot], 10, false).spot, undefined)
-  assert.equal(voice.update(near, [spot], 30, false).spot, spot)
+  assert.equal(voice.update(near, [spot], 30, false).spot, undefined)
+  assert.equal(voice.update(near, [spot], 43, false).spot, spot)
   voice.reset()
-  assert.equal(voice.update(near, [spot], 31, false).spot, spot)
+  assert.equal(voice.update(near, [spot], 44, false).spot, spot)
 })
 
 test('distant sounds stay quiet before a gap and chime toward nearby landmarks', () => {
@@ -816,4 +958,298 @@ test('distant sounds stay quiet before a gap and chime toward nearby landmarks',
   assert.equal(calls.length, 2)
   assert.equal(calls[1].kind, 'chime')
   assert.ok(calls[1].pan > 0.5)
+})
+
+test('gate waits until doorway is clear', () => {
+  const playerRadius = 0.32
+  const beingRadius = 0.62
+  assert.equal(gateClear([{ x: shiftGate.x, z: shiftGate.z, radius: playerRadius }]), false)
+  assert.equal(gateClear([{ x: shiftGate.x, z: shiftGate.z, radius: beingRadius }]), false)
+  assert.equal(gateClear([{ x: shiftGate.x + 1.2, z: shiftGate.z, radius: playerRadius }]), true)
+  assert.equal(gateClear([{ x: shiftGate.x, z: shiftGate.z + 0.6, radius: playerRadius }]), true)
+  assert.equal(
+    gateClear([
+      { x: shiftGate.x, z: shiftGate.z, radius: playerRadius },
+      { x: shiftGate.x + 2, z: shiftGate.z + 2, radius: beingRadius },
+    ]),
+    false,
+  )
+  assert.equal(
+    gateClear([
+      { x: shiftGate.x + 1.4, z: shiftGate.z, radius: playerRadius },
+      { x: shiftGate.x - 1.4, z: shiftGate.z, radius: beingRadius },
+    ]),
+    true,
+  )
+})
+
+test('crouch sprint does not increase hearing radius', () => {
+  const eye = new Vector3(8.2, 1.65, 0)
+  const look = new Vector3(1, 0, 0)
+  const listen = (player: { speed: number; sprint?: boolean; sprinting?: boolean }) => {
+    const entity = buildEntity(new Scene(), level0Wing)
+    entity.body.position.set(0, 0, 0)
+    return entity.update(eye, look, 1 / 60, 0, { player: { x: 8.2, z: 0, ...player } }).state
+  }
+  assert.equal(listen({ speed: 2.8, sprint: true }), 'roam')
+  assert.equal(listen({ speed: 2.8, sprinting: false }), 'roam')
+  assert.equal(listen({ speed: 7.5, sprinting: true }), 'investigate')
+})
+
+test('closed wall blocks capture even within catch radius', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  const eye = new Vector3(0, 1.65, -2.95)
+  const look = new Vector3(1, 0, 0)
+  // Enter chase inside the start room first.
+  entity.body.position.set(0, 0, 0)
+  const started = entity.update(eye, look, 1 / 60, 0, {
+    player: { x: 1.2, z: 0, speed: 0 },
+  })
+  assert.equal(started.state, 'chase')
+  // Now place the pair on opposite sides of the closed south wall, 0.85 m apart.
+  entity.body.position.set(0, 0, -2.1)
+  let caught = false
+  for (let i = 0; i < 40; i++) {
+    const result = entity.update(eye, look, 1 / 60, (i + 1) / 60, {
+      player: { x: 0, z: -2.95, speed: 0 },
+    })
+    if (result.caught) caught = true
+  }
+  assert.equal(caught, false, 'Being captured the player through a closed wall')
+})
+
+test('crawl entrance follows explicit capture rule', () => {
+  let low: [number, number] | undefined
+  let neighbor: [number, number] | undefined
+  for (let x = -12; x <= 12 && !low; x++) {
+    for (let z = -12; z <= 12 && !low; z++) {
+      if (coreCell(x, z) || !corridorLow(x, z) || corridorAxis(x, z) !== 'h') continue
+      for (const dx of [1, -1]) {
+        const nx = x + dx
+        if (corridorLow(nx, z) || coreCell(nx, z)) continue
+        if (!isLevel0EdgeOpen(x, z, nx, z)) continue
+        low = [x, z]
+        neighbor = [nx, z]
+        break
+      }
+    }
+  }
+  assert.ok(low && neighbor)
+  const [lx, lz] = low
+  const [nx, nz] = neighbor
+  const direction = Math.sign(nx - lx)
+  const boundary = ((lx + nx) / 2) * CELL
+  const z = lz * CELL
+  const entity = buildEntity(new Scene(), level0Wing)
+  entity.body.position.set(nx * CELL, 0, nz * CELL)
+  const visibleEye = new Vector3(boundary + direction * 1.3, 1.65, z)
+  const look = new Vector3(0, 0, 1)
+  const started = entity.update(visibleEye, look, 1 / 60, 0, {
+    player: { x: boundary + direction * 1.3, z, speed: 0 },
+  })
+  assert.equal(started.state, 'chase')
+  // Player centre is 5 cm inside the low crawl passage; the Being stays outside.
+  entity.body.position.set(boundary + direction * 0.85, 0, z)
+  const player = { x: boundary - direction * 0.05, z }
+  const eye = new Vector3(player.x, 1.65, z)
+  let caught = false
+  for (let i = 0; i < 40; i++) {
+    const result = entity.update(eye, look, 1 / 60, (i + 1) / 60, {
+      player: { ...player, speed: 0 },
+    })
+    if (result.caught) caught = true
+    const cell = [Math.round(entity.body.position.x / CELL), Math.round(entity.body.position.z / CELL)]
+    assert.equal(corridorLow(cell[0], cell[1]), false, 'Being entered the crawl passage')
+  }
+  assert.equal(caught, false, 'Being captured the player inside the crawl passage')
+})
+
+test('Being movement stays consistent across frame rates', () => {
+  const player = { x: -2.2, z: -3.2 }
+  const results: Array<{ x: number; z: number; moved: number }> = []
+  for (const fps of [30, 60, 120]) {
+    const entity = buildEntity(new Scene(), level0Wing)
+    entity.body.position.set(0.5, 0, -4)
+    const eye = new Vector3(player.x, 1.65, player.z)
+    const look = new Vector3(0, 0, 1)
+    const step = 1 / fps
+    let moved = 0
+    let prevX = entity.body.position.x
+    let prevZ = entity.body.position.z
+    for (let i = 0; i < Math.round(fps * 1.2); i++) {
+      entity.update(eye, look, step, i * step, { player: { ...player, speed: 0 } })
+      moved += Math.hypot(entity.body.position.x - prevX, entity.body.position.z - prevZ)
+      prevX = entity.body.position.x
+      prevZ = entity.body.position.z
+    }
+    results.push({ x: prevX, z: prevZ, moved })
+  }
+  const [at30, at60, at120] = results
+  for (const other of [at60, at120]) {
+    const delta = Math.hypot(at30.x - other.x, at30.z - other.z)
+    assert.ok(delta < 0.25, `frame-rate position drift ${delta.toFixed(3)} m`)
+    assert.ok(Math.abs(at30.moved - other.moved) < 0.35, `frame-rate distance drift ${at30.moved} vs ${other.moved}`)
+  }
+})
+
+test('forced edge cache stays bounded during long exploration', () => {
+  for (let x = 1000; x < 1000 + FORCED_EDGE_CACHE_LIMIT + 512; x++) {
+    isLevel0EdgeOpen(x, 1000, x + 1, 1000)
+  }
+  assert.ok(forcedEdgeCacheSize() > 0)
+  assert.ok(
+    forcedEdgeCacheSize() <= FORCED_EDGE_CACHE_LIMIT,
+    `edge cache grew to ${forcedEdgeCacheSize()}`,
+  )
+})
+
+test('furniture layer updates chunks incrementally and switches LOD by distance', () => {
+  const assets = {} as FurnitureAssets
+  for (const type of furnitureTypes) {
+    assets[type] = {
+      full: new BoxGeometry(1, 1, 1),
+      lod: new BoxGeometry(1, 1, 1),
+      fullTriangles: 12,
+      lodTriangles: 4,
+    }
+  }
+  const scene = new Scene()
+  const layer = createFurnitureLayer(scene, assets)
+  layer.setView(0, 0)
+  const item = (x: number, z: number) => ({
+    type: 'chair' as const,
+    x,
+    y: 0,
+    z,
+    yaw: 0,
+    tiltX: 0,
+    tiltZ: 0,
+  })
+  layer.setChunk('near', [item(2, 0)])
+  assert.deepEqual(layer.counts(), { total: 1, full: 1, lod: 0 })
+  layer.setChunk('far', [item(FURNITURE_LOD_DISTANCE + 5, 0)])
+  assert.deepEqual(layer.counts(), { total: 2, full: 1, lod: 1 })
+  const meshes = scene.children.filter((obj): obj is InstancedMesh => obj instanceof InstancedMesh)
+  assert.equal(meshes.length, furnitureTypes.length * 2)
+  assert.ok(meshes.some(mesh => mesh.castShadow && mesh.count > 0))
+  assert.ok(meshes.some(mesh => !mesh.castShadow && mesh.count > 0))
+  assert.ok(meshes.every(mesh => mesh.frustumCulled))
+  assert.ok(meshes.every(mesh => mesh.geometry.getAttribute('aPbr')), 'furniture keeps per-vertex roughness/metalness')
+  const furnitureMaterial = meshes[0].material
+  assert.equal(typeof (furnitureMaterial as { onBeforeCompile?: unknown }).onBeforeCompile, 'function')
+
+  for (const mesh of meshes) mesh.instanceMatrix.clearUpdateRanges()
+  layer.setChunk('third', [item(3, 0)])
+  const appendRanges = meshes.flatMap(mesh => mesh.instanceMatrix.updateRanges)
+  assert.equal(appendRanges.reduce((sum, range) => sum + range.count, 0), 16)
+
+  for (const mesh of meshes) mesh.instanceMatrix.clearUpdateRanges()
+  layer.removeChunk('near')
+  const removalRanges = meshes.flatMap(mesh => mesh.instanceMatrix.updateRanges)
+  assert.equal(removalRanges.reduce((sum, range) => sum + range.count, 0), 16)
+  assert.deepEqual(layer.counts(), { total: 2, full: 1, lod: 1 })
+
+  assert.equal(layer.setView(FURNITURE_LOD_DISTANCE + 5, 0), true)
+  assert.deepEqual(layer.counts(), { total: 2, full: 1, lod: 1 })
+  assert.equal(layer.setView(FURNITURE_LOD_DISTANCE + 5, 0), false)
+  layer.removeChunk('far')
+  layer.removeChunk('third')
+  assert.deepEqual(layer.counts(), { total: 0, full: 0, lod: 0 })
+})
+
+test('control windows stay within furniture triangle budget', () => {
+  const dir = join(process.cwd(), 'public', 'artwork', 'level0', 'furniture')
+  const modelTriangles = {} as Record<string, number>
+  for (const type of furnitureTypes) {
+    const file = join(dir, `${type}.glb`)
+    const buffer = readFileSync(file)
+    const jsonLength = buffer.readUInt32LE(12)
+    const json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'))
+    let triangles = 0
+    for (const mesh of json.meshes ?? []) {
+      for (const primitive of mesh.primitives ?? []) {
+        const accessor = primitive.indices !== undefined
+          ? json.accessors[primitive.indices]
+          : json.accessors[primitive.attributes?.POSITION]
+        if (accessor) triangles += Math.floor(accessor.count / 3)
+      }
+    }
+    modelTriangles[type] = triangles
+  }
+  for (const [cx, cz] of [[20, 20], [40, 40]] as const) {
+    let items = 0
+    let fullItems = 0
+    let lodItems = 0
+    let triangles = 0
+    const px = cx * CELL
+    const pz = cz * CELL
+    for (let chx = Math.floor((cx - 4) / 2); chx <= Math.floor((cx + 4) / 2); chx++) {
+      for (let chz = Math.floor((cz - 4) / 2); chz <= Math.floor((cz + 4) / 2); chz++) {
+        for (let dx = 0; dx < 2; dx++) {
+          for (let dz = 0; dz < 2; dz++) {
+            const ix = chx * 2 + dx
+            const iz = chz * 2 + dz
+            if (coreCell(ix, iz)) continue
+            for (const item of generatedFurnitureLayout(ix, iz)) {
+              items++
+              const near = (item.x - px) ** 2 + (item.z - pz) ** 2 <= FURNITURE_FULL_DISTANCE ** 2
+              if (near) {
+                fullItems++
+                triangles += modelTriangles[item.type]
+              } else {
+                lodItems++
+                triangles += modelTriangles[item.type] * FURNITURE_LOD_RATIO
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.ok(items <= 60, `window ${cx},${cz} has ${items} furniture items`)
+    assert.ok(lodItems > fullItems, `window ${cx},${cz} renders too much full detail`)
+    assert.ok(triangles < 200_000, `window ${cx},${cz} sends ${Math.round(triangles)} triangles`)
+  }
+})
+
+test('Being routes through freshly streamed generated chunks', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  const from = { x: 18 * CELL, z: 20 * CELL }
+  const to = { x: 20 * CELL, z: 20 * CELL }
+  const route = nav.waypoints(from, to, false)
+  assert.ok(route && route.length > 0)
+  let cursor = from
+  for (const point of route) {
+    assert.equal(nav.isWalkable(cursor, point, false), true)
+    cursor = point
+  }
+  assert.ok(Math.hypot(cursor.x - to.x, cursor.z - to.z) < 0.05)
+})
+
+test('telemetry records frame, streaming and navigation samples', () => {
+  const metrics = createLevel0Metrics()
+  metrics.recordFrame(16, { calls: 12, triangles: 340 })
+  metrics.recordFrame(32, { calls: 14, triangles: 500 })
+  metrics.recordChunkBuild(4)
+  metrics.recordFurnitureUpdate(1.5)
+  metrics.recordLampUpdate(0.5)
+  metrics.recordNav(0.2)
+  metrics.setLoaded({
+    chunks: 1,
+    furniture: 3,
+    furnitureFull: 1,
+    furnitureLod: 2,
+    lamps: 10,
+    solids: 20,
+    standees: 0,
+  })
+  const snapshot = metrics.snapshot()
+  assert.equal(snapshot.frame.lastMs, 32)
+  assert.equal(snapshot.frame.samples, 2)
+  assert.equal(snapshot.frame.p95Ms, 32)
+  assert.equal(snapshot.render.calls, 14)
+  assert.equal(snapshot.render.triangles, 500)
+  assert.equal(snapshot.stream.builds, 1)
+  assert.equal(snapshot.stream.lastFurnitureMs, 1.5)
+  assert.equal(snapshot.nav.samples, 1)
+  assert.equal(snapshot.loaded.furnitureLod, 2)
 })

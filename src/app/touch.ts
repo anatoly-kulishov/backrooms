@@ -33,6 +33,19 @@ export function touchControls(actions: Actions) {
     nub.style.transform = `translate(${dx * scale * radius}px, ${dy * scale * radius}px)`
   }
 
+  function toggleCrouch() {
+    motion.crouch = !motion.crouch
+    crouch?.setAttribute('aria-pressed', String(motion.crouch))
+  }
+
+  function pressAction(action: keyof Omit<Actions, 'look'>) {
+    if (action === 'crouch') {
+      toggleCrouch()
+      return
+    }
+    actions[action]()
+  }
+
   // Capture each thumb independently so swiping over a button never triggers it.
   panel.addEventListener('pointerdown', e => {
     if (e.button !== 0) return
@@ -45,12 +58,7 @@ export function touchControls(actions: Actions) {
       panel.setPointerCapture(e.pointerId)
       button.classList.add('held')
       const action = button.dataset.action as keyof Omit<Actions, 'look'>
-      if (action === 'crouch') {
-        motion.crouch = !motion.crouch
-        crouch?.setAttribute('aria-pressed', String(motion.crouch))
-        return
-      }
-      actions[action]()
+      pressAction(action)
       return
     }
     if (stick.contains(target)) {
@@ -94,6 +102,15 @@ export function touchControls(actions: Actions) {
   panel.addEventListener('pointerup', release)
   panel.addEventListener('pointercancel', release)
   panel.addEventListener('lostpointercapture', release)
+  // Keyboard and assistive activation arrives as click with detail 0.
+  panel.addEventListener('click', e => {
+    if (e.detail !== 0) return
+    const target = e.target as HTMLElement
+    const button = target.closest('button')
+    if (!button || !panel.contains(button)) return
+    const action = button.dataset.action as keyof Omit<Actions, 'look'>
+    if (action) pressAction(action)
+  })
   return {
     motion,
     get active() { return !panel.hidden },

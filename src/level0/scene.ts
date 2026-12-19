@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
+import { CELL, CEILING, WALL, cells, coreCell, dampSpot, isLevel0Gateway, level0Links } from './plan'
 import type { Motion } from '../shared/motion'
 import {
   CRAWL_HEIGHT,
@@ -14,18 +14,21 @@ import {
   generatedRegion,
   generatedRegions,
   generatedWetCell,
+  isLevel0EdgeOpen,
   type GeneratedFurnitureItem,
   type GeneratedLandmark,
   type LampState,
 } from './procedural'
 import { createFurnitureLayer, type FurnitureAssets } from './furniture'
 import { createLampLayer, type LampPlacement } from './lamps'
+import type { Level0Metrics } from './metrics'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './props'
 import { loadLevel0Models } from './models'
 import { buildLevel0Graffiti } from './graffiti'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
+import { WORLD_ANISOTROPY, tuneTexture } from './quality'
 
 const loader = new T.TextureLoader()
 
@@ -36,48 +39,45 @@ const FLOOR_TILE = 0.62
 /** Acoustic ceiling tile pitch in metres. */
 const CEIL_TILE = 0.61
 
-function loadMap(url: string, srgb: boolean) {
-  const tex = loader.load(url)
-  if (srgb) tex.colorSpace = T.SRGBColorSpace
-  tex.wrapS = tex.wrapT = T.RepeatWrapping
-  tex.generateMipmaps = true
-  tex.minFilter = T.LinearMipmapLinearFilter
-  tex.magFilter = T.LinearFilter
+function loadMap(url: string, srgb: boolean, onSettled?: () => void) {
+  const tex = loader.load(url, () => onSettled?.(), undefined, () => onSettled?.())
   // Renderer clamps to capabilities.getMaxAnisotropy() at upload time.
-  tex.anisotropy = 16
-  return tex
+  return tuneTexture(tex, { srgb, anisotropy: WORLD_ANISOTROPY, repeat: true })
 }
 
 /**
- * Bake world-metre tiling into BoxGeometry UVs so shared materials stay at repeat 1,1.
- * Face order matches Three.js BoxGeometry: +X -X +Y -Y +Z -Z.
+ * Project world-space metres onto box faces so shared materials stay at repeat 1,1
+ * and floor, ceiling and wallpaper grids continue across cell and chunk seams.
  */
-function boxUvMeters(geo: T.BoxGeometry, sx: number, sy: number, sz: number, tileU: number, tileV: number) {
-  const uv = geo.attributes.uv as T.BufferAttribute
-  const faces: Array<[number, number]> = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ]
-  for (let f = 0; f < 6; f++) {
-    const ru = faces[f][0] / tileU
-    const rv = faces[f][1] / tileV
-    const o = f * 4
-    for (let i = 0; i < 4; i++) {
-      const idx = o + i
-      uv.setXY(idx, uv.getX(idx) * ru, uv.getY(idx) * rv)
-    }
+function worldUvMeters(
+  geo: T.BufferGeometry,
+  tileU: number,
+  tileV: number,
+  originX = 0,
+  originY = 0,
+  originZ = 0,
+) {
+  const position = geo.getAttribute('position')
+  const normal = geo.getAttribute('normal')
+  const uv = geo.getAttribute('uv') as T.BufferAttribute
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) + originX
+    const y = position.getY(i) + originY
+    const z = position.getZ(i) + originZ
+    const nx = Math.abs(normal.getX(i))
+    const ny = Math.abs(normal.getY(i))
+    const nz = Math.abs(normal.getZ(i))
+    if (ny >= nx && ny >= nz) uv.setXY(i, x / tileU, z / tileV)
+    else if (nx >= nz) uv.setXY(i, z / tileU, y / tileV)
+    else uv.setXY(i, x / tileU, y / tileV)
   }
   uv.needsUpdate = true
 }
 
 type LandmarkMaterials = {
   stain: T.MeshStandardMaterial
-  arrow: T.MeshBasicMaterial
-  message: T.MeshBasicMaterial
+  arrow: T.MeshStandardMaterial
+  message: T.MeshStandardMaterial
 }
 let landmarkMats: LandmarkMaterials | undefined
 
@@ -89,9 +89,7 @@ function paintedTexture(paint: (c: CanvasRenderingContext2D, w: number, h: numbe
   ctx.clearRect(0, 0, w, h)
   paint(ctx, w, h)
   const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  return tex
+  return tuneTexture(tex, { srgb: true, anisotropy: 8 })
 }
 
 function landmarkMaterials(): LandmarkMaterials {
@@ -125,10 +123,13 @@ function landmarkMaterials(): LandmarkMaterials {
     c.fillText("DON'T MOVE,", w / 2, h * 0.28)
     c.fillText('STAY STILL', w / 2, h * 0.72)
   }, 768, 256)
-  const basic = (map: T.Texture) => new T.MeshBasicMaterial({
+  const painted = (map: T.Texture) => new T.MeshStandardMaterial({
     map,
     transparent: true,
     depthWrite: false,
+    roughness: 1,
+    metalness: 0,
+    dithering: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
@@ -142,12 +143,13 @@ function landmarkMaterials(): LandmarkMaterials {
       roughness: 1,
       metalness: 0,
       depthWrite: false,
+      dithering: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     }),
-    arrow: basic(arrow),
-    message: basic(message),
+    arrow: painted(arrow),
+    message: painted(message),
   }
   return landmarkMats
 }
@@ -168,15 +170,50 @@ function addLandmark(group: T.Group, mark: GeneratedLandmark) {
   group.add(mesh)
 }
 
+/** Local illumination ignores working lamps hidden behind closed walls. */
+export function litByLocalLamps(
+  lamps: Iterable<LampPlacement>,
+  x: number,
+  z: number,
+  sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
+) {
+  const ix = Math.round(x / CELL)
+  const iz = Math.round(z / CELL)
+  const maxD2 = (CELL * 1.45) ** 2
+  for (const lamp of lamps) {
+    if (lamp.state === 'dead') continue
+    const lix = Math.round(lamp.x / CELL)
+    const liz = Math.round(lamp.z / CELL)
+    if (lix === ix && liz === iz) return true
+    const dx = lamp.x - x
+    const dz = lamp.z - z
+    if (dx * dx + dz * dz > maxD2) continue
+    if (!sight || sight(x, z, lamp.x, lamp.z)) return true
+  }
+  return false
+}
+
 /** Build Level 0 visuals with Yasu wallpaper, amini ceiling and Carpet011 floor. */
-export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureAssets) {
-  const wallMap = loadMap('/artwork/level0/backrooms-wall-diffuse.webp', true)
-  const wallNorm = loadMap('/artwork/level0/backrooms-wall-normal.webp', false)
-  const wallRough = loadMap('/artwork/level0/backrooms-wall-roughness.webp', false)
+export function buildLevel0(
+  scene: T.Scene,
+  sim?: Motion,
+  furniture?: FurnitureAssets,
+  metrics?: Level0Metrics,
+) {
+  const textureLoads: Promise<void>[] = []
+  const loadTexture = (url: string, srgb: boolean) => {
+    let settle!: () => void
+    textureLoads.push(new Promise<void>(resolve => { settle = resolve }))
+    return loadMap(url, srgb, settle)
+  }
+  const wallMap = loadTexture('/artwork/level0/backrooms-wall-diffuse.webp', true)
+  const wallNorm = loadTexture('/artwork/level0/backrooms-wall-normal.webp', false)
+  const wallRough = loadTexture('/artwork/level0/backrooms-wall-roughness.webp', false)
   // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
-  const floorMap = loadMap('/artwork/level0/carpet011-color.webp', true)
-  const floorNorm = loadMap('/artwork/level0/carpet011-normal.webp', false)
-  const ceilMap = loadMap('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
+  const floorMap = loadTexture('/artwork/level0/carpet011-color.webp', true)
+  const floorNorm = loadTexture('/artwork/level0/carpet011-normal.webp', false)
+  const ceilMap = loadTexture('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
+  const texturesReady = Promise.all(textureLoads).then(() => undefined)
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
@@ -185,6 +222,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     roughnessMap: wallRough,
     roughness: 0.95,
     metalness: 0,
+    dithering: true,
   })
   const floorMat = new T.MeshStandardMaterial({
     map: floorMap,
@@ -194,11 +232,13 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     color: '#e8d9a8',
     roughness: 0.96,
     metalness: 0,
+    dithering: true,
   })
   const ceilMat = new T.MeshStandardMaterial({
     map: ceilMap,
     roughness: 0.86,
     metalness: 0,
+    dithering: true,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
@@ -239,6 +279,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         roughness: 0.95,
         metalness: 0,
         color: region.wall,
+        dithering: true,
       }),
       floor: new T.MeshStandardMaterial({
         map: floorMap,
@@ -247,36 +288,47 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         color: region.floor,
         roughness: 0.96,
         metalness: 0,
+        dithering: true,
       }),
       ceiling: new T.MeshStandardMaterial({
         map: ceilMap,
         roughness: 0.86,
         metalness: 0,
         color: region.ceiling,
+        dithering: true,
         polygonOffset: true,
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       }),
     }
   }
-  const puddleMat = new T.MeshStandardMaterial({
-    color: '#34332a',
-    roughness: 0.18,
-    metalness: 0.08,
+  const puddleMat = new T.MeshPhysicalMaterial({
+    color: '#26261f',
+    roughness: 0.14,
+    metalness: 0.05,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.58,
     depthWrite: false,
+    dithering: true,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
-  const outletMat = new T.MeshStandardMaterial({ color: '#d8cfb6', roughness: 0.78, metalness: 0.04 })
-  const outletHoleMat = new T.MeshStandardMaterial({ color: '#28261f', roughness: 0.7, metalness: 0.1 })
+  const outletMap = loadTexture('/artwork/level0/outlet.webp', true)
+  const outletMat = new T.MeshStandardMaterial({
+    map: outletMap,
+    alphaTest: 0.35,
+    roughness: 0.62,
+    metalness: 0.04,
+    dithering: true,
+    side: T.DoubleSide,
+  })
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
     if (key === 'puddle') return puddleMat
     if (key === 'outlet') return outletMat
-    if (key === 'outlet-hole') return outletHoleMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
     const split = key.indexOf(':')
     if (split < 0) return wallMat
@@ -338,9 +390,9 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const mat =
       finish === 'floor' ? floorMat : finish === 'ceiling' ? ceilMat : wallMat
     const geo = new T.BoxGeometry(w, h, d)
-    if (finish === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
-    else if (finish === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
-    else boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
+    if (finish === 'floor') worldUvMeters(geo, FLOOR_TILE, FLOOR_TILE, x, y, z)
+    else if (finish === 'ceiling') worldUvMeters(geo, CEIL_TILE, CEIL_TILE, x, y, z)
+    else worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
     mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' || finish === 'noclip'
@@ -354,7 +406,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
 
   const tapeMat = buildNoclipTape(scene)
   const beforeProps = new Set(scene.children)
-  buildLevel0Props(scene)
+  const propsReady = buildLevel0Props(scene)
   for (const object of scene.children) {
     if (beforeProps.has(object)) continue
     object.traverse(obj => {
@@ -365,8 +417,16 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     })
   }
   buildLevel0Graffiti(scene)
-  void loadLevel0Models(scene, sim).catch(err => console.warn('Level 0 prop models unavailable', err))
-  const entity = buildEntity(scene, level0Wing)
+  const modelsReady = loadLevel0Models(scene, sim).catch(err => {
+    console.warn('Level 0 prop models unavailable', err)
+  })
+  const entity = buildEntity(scene, level0Wing, metrics)
+  const assetsReady = Promise.all([
+    texturesReady,
+    propsReady,
+    modelsReady,
+    entity.dressedReady,
+  ]).then(() => undefined)
 
   /** Put a cell's practical light on a real working fixture, never in empty air. */
   function fixtureLight(
@@ -401,75 +461,111 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
       [1.05, 0.85, (ix + iz) % 2 === 0 ? 'lit' : 'dim'],
     ]
   }
+  const blackouts = new Set<string>()
+  const alteredCells = new Set<string>()
+  type CoreLight = {
+    ix: number
+    iz: number
+    x: number
+    y: number
+    z: number
+    dim: boolean
+    base: number
+  }
+  const coreLights = new Map<string, CoreLight>()
   for (const [ix, iz] of litCells) {
     const cx = ix * CELL
     const cz = iz * CELL
     const anchor = fixtureLight(coreLampOffsets(ix, iz), cx, cz, ix * 7 + iz * 13)
     const dim = anchor?.dim ?? true
-    const lamp = new T.PointLight(
-      dim ? 0xc4b48a : 0xfff3d0,
-      anchor ? (dim ? 0.38 : 1.05) : 0,
-      dim ? 7 : 9.5,
-      1.55,
-    )
-    lamp.position.set(anchor?.x ?? cx, CEILING - 0.35, anchor?.z ?? cz)
-    scene.add(lamp)
+    const base = anchor ? (dim ? 0.38 : 1.05) : 0
+    if (!anchor || base <= 0) continue
+    coreLights.set(`${ix},${iz}`, {
+      ix,
+      iz,
+      x: anchor.x,
+      y: CEILING - 0.35,
+      z: anchor.z,
+      dim,
+      base,
+    })
   }
 
   // Streamed infinite halls: 2x2-cell chunks merged per material.
   const CHUNK = 2
   const LOAD_RADIUS = 4
   const UNLOAD_RADIUS = 5
-  const LIGHT_POOL = 4
+  const LIGHT_POOL = 6
   type Chunk = {
+    key: string
     group: T.Group
     handles: number[]
     cells: Array<[number, number]>
     standees: StandeeSpot[]
+    lamps: LampPlacement[]
   }
   const chunks = new Map<string, Chunk>()
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
   const pendingDispose: Chunk[] = []
   let lastStream = ''
+  const CORE_LAMPS_KEY = '__core__'
   const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
   const lampLayer = createLampLayer(scene)
 
-  function refreshFurniture() {
-    if (!furnitureLayer) return
-    const items: GeneratedFurnitureItem[] = []
-    for (const chunk of chunks.values()) {
-      for (const [ix, iz] of chunk.cells) items.push(...generatedFurnitureLayout(ix, iz))
+  function coreLampPlacements(): LampPlacement[] {
+    const list: LampPlacement[] = []
+    for (const [ix, iz] of litCells) {
+      const dark = blackouts.has(`${ix},${iz}`)
+      for (const [ox, oz, state] of coreLampOffsets(ix, iz)) {
+        list.push({
+          x: ix * CELL + ox,
+          y: CEILING - 0.05,
+          z: iz * CELL + oz,
+          state: dark ? 'dead' : state,
+        })
+      }
     }
-    furnitureLayer.update(items)
+    return list
+  }
+  let coreLamps = coreLampPlacements()
+  const coreLampStart = performance.now()
+  lampLayer.setChunk(CORE_LAMPS_KEY, coreLamps)
+  metrics?.recordLampUpdate(performance.now() - coreLampStart)
+
+  function cellLampPlacements(ix: number, iz: number): LampPlacement[] {
+    const low = corridorLow(ix, iz)
+    const key = `${ix},${iz}`
+    const dark = blackouts.has(key) || alteredCells.has(key)
+    const { offsets } = generatedLampPattern(ix, iz)
+    return offsets.map(([ox, oz, state]) => ({
+      x: ix * CELL + ox,
+      y: low ? CRAWL_HEIGHT : CEILING - 0.05,
+      z: iz * CELL + oz,
+      state: dark ? 'dead' : state,
+      scale: low ? 0.72 : 1,
+    }))
   }
 
-  function refreshLamps() {
-    const items: LampPlacement[] = []
-    const y = CEILING - 0.05
-    for (const [ix, iz] of litCells) {
-      for (const [ox, oz, state] of coreLampOffsets(ix, iz)) {
-        items.push({ x: ix * CELL + ox, y, z: iz * CELL + oz, state })
-      }
-    }
+  function updateLoadedMetrics() {
+    if (!metrics) return
+    let solids = 0
+    let standeeCount = 0
     for (const chunk of chunks.values()) {
-      for (const [ix, iz] of chunk.cells) {
-        const low = corridorLow(ix, iz)
-        const { offsets } = generatedLampPattern(ix, iz)
-        for (const [ox, oz, state] of offsets) {
-          items.push({
-            x: ix * CELL + ox,
-            y: low ? CRAWL_HEIGHT : y,
-            z: iz * CELL + oz,
-            state,
-            scale: low ? 0.72 : 1,
-          })
-        }
-      }
+      solids += chunk.handles.length
+      standeeCount += chunk.standees.length
     }
-    lampLayer.update(items)
+    const furnitureCounts = furnitureLayer?.counts()
+    metrics.setLoaded({
+      chunks: chunks.size,
+      furniture: furnitureCounts?.total ?? 0,
+      furnitureFull: furnitureCounts?.full ?? 0,
+      furnitureLod: furnitureCounts?.lod ?? 0,
+      lamps: lampLayer.count(),
+      solids,
+      standees: standeeCount,
+    })
   }
-  refreshLamps()
 
   // Constant light pool: Three.js recompiles materials whenever the visible light count changes.
   const lightPool = Array.from({ length: LIGHT_POOL }, () => {
@@ -478,13 +574,56 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     scene.add(light)
     return light
   })
+  const coreLinks = new Set(
+    [...level0Links, ...level0Wing.links].map(([ax, az, bx, bz]) =>
+      ax < bx || (ax === bx && az < bz)
+        ? `${ax},${az}-${bx},${bz}`
+        : `${bx},${bz}-${ax},${az}`,
+    ),
+  )
+  function lightEdgeOpen(ax: number, az: number, bx: number, bz: number) {
+    const aCore = coreCell(ax, az)
+    const bCore = coreCell(bx, bz)
+    if (aCore && bCore) {
+      const key = ax < bx || (ax === bx && az < bz)
+        ? `${ax},${az}-${bx},${bz}`
+        : `${bx},${bz}-${ax},${az}`
+      return coreLinks.has(key)
+    }
+    if (aCore || bCore) return isLevel0Gateway(ax, az, bx, bz)
+    return isLevel0EdgeOpen(ax, az, bx, bz)
+  }
+  function reachableLightCells(cx: number, cz: number) {
+    const start = `${cx},${cz}`
+    const seen = new Set<string>([start])
+    let frontier: Array<[number, number]> = [[cx, cz]]
+    for (let depth = 0; depth < 3; depth++) {
+      const next: Array<[number, number]> = []
+      for (const [ix, iz] of frontier) {
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const nx = ix + dx
+          const nz = iz + dz
+          const key = `${nx},${nz}`
+          if (seen.has(key) || !lightEdgeOpen(ix, iz, nx, nz)) continue
+          seen.add(key)
+          next.push([nx, nz])
+        }
+      }
+      frontier = next
+    }
+    return seen
+  }
 
   function buildChunk(chx: number, chz: number): Chunk | null {
+    const buildStart = performance.now()
+    const chunkKey = `${chx},${chz}`
     const buckets: Record<string, T.BufferGeometry[]> = {}
     const handles: number[] = []
     const chunkCells: Array<[number, number]> = []
     const chunkStandees: StandeeSpot[] = []
     const chunkMarks: GeneratedLandmark[] = []
+    const chunkFurniture: GeneratedFurnitureItem[] = []
+    const chunkLamps: LampPlacement[] = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
         const ix = chx * CHUNK + dx
@@ -499,6 +638,8 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         }
         const mark = generatedLandmark(ix, iz)
         if (mark) chunkMarks.push(mark)
+        if (furnitureLayer) chunkFurniture.push(...generatedFurnitureLayout(ix, iz))
+        chunkLamps.push(...cellLampPlacements(ix, iz))
         for (const solid of generatedCellSolids(ix, iz)) {
           const [x, y, z, w, h, d, finish] = solid
           if (finish === 'prop') continue
@@ -515,9 +656,9 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
                   ? finish
                   : `wall:${region.id}`
           const family = key.split(':')[0]
-          if (family === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
-          else if (family === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
-          else if (family === 'wall') boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
+          if (family === 'floor') worldUvMeters(geo, FLOOR_TILE, FLOOR_TILE, x, y, z)
+          else if (family === 'ceiling') worldUvMeters(geo, CEIL_TILE, CEIL_TILE, x, y, z)
+          else if (family === 'wall') worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
           geo.translate(x, y, z)
           ;(buckets[key] ??= []).push(geo)
         }
@@ -526,7 +667,18 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
             const angle = edgeHash(ix, iz, ix, iz, 301 + k) * Math.PI * 2
             const reach = 0.35 + edgeHash(ix, iz, ix, iz, 311 + k) * 0.9
             const radius = 0.4 + edgeHash(ix, iz, ix, iz, 321 + k) * 0.42
-            const geo = new T.CircleGeometry(radius, 16)
+            const geo = new T.CircleGeometry(radius, 18)
+            const shape = geo.getAttribute('position')
+            const phaseA = edgeHash(ix, iz, ix, iz, 331 + k) * Math.PI * 2
+            const phaseB = edgeHash(ix, iz, ix, iz, 341 + k) * Math.PI * 2
+            for (let v = 1; v < shape.count; v++) {
+              const vx = shape.getX(v)
+              const vy = shape.getY(v)
+              const angle = Math.atan2(vy, vx)
+              const wobble = 0.86 + Math.sin(angle * 3 + phaseA) * 0.17 + Math.sin(angle * 5 + phaseB) * 0.09
+              shape.setXY(v, vx * wobble, vy * wobble)
+            }
+            shape.needsUpdate = true
             geo.rotateX(-Math.PI / 2)
             geo.translate(
               ix * CELL + Math.cos(angle) * reach,
@@ -538,20 +690,14 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         }
         const outlet = generatedOutlet(ix, iz)
         if (outlet) {
-          const plate = new T.BoxGeometry(0.13, 0.19, 0.022)
+          const plate = new T.PlaneGeometry(0.12, 0.17)
           plate.rotateY(outlet.yaw)
-          plate.translate(outlet.x, outlet.y, outlet.z)
+          plate.translate(
+            outlet.x + outlet.nx * 0.006,
+            outlet.y,
+            outlet.z + outlet.nz * 0.006,
+          )
           ;(buckets.outlet ??= []).push(plate)
-          for (const oy of [-0.032, 0.032]) {
-            const hole = new T.BoxGeometry(0.036, 0.046, 0.008)
-            hole.rotateY(outlet.yaw)
-            hole.translate(
-              outlet.x + outlet.nx * 0.012,
-              outlet.y + oy,
-              outlet.z + outlet.nz * 0.012,
-            )
-            ;(buckets['outlet-hole'] ??= []).push(hole)
-          }
         }
       }
     }
@@ -580,15 +726,35 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
       group.add(model)
     }
     scene.add(group)
-    const chunk: Chunk = { group, handles, cells: chunkCells, standees: chunkStandees }
-    chunks.set(`${chx},${chz}`, chunk)
+    const chunk: Chunk = {
+      key: chunkKey,
+      group,
+      handles,
+      cells: chunkCells,
+      standees: chunkStandees,
+      lamps: chunkLamps,
+    }
+    chunks.set(chunkKey, chunk)
+    metrics?.recordChunkBuild(performance.now() - buildStart)
+    const furnitureStart = performance.now()
+    furnitureLayer?.setChunk(chunkKey, chunkFurniture)
+    if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - furnitureStart)
+    const lampStart = performance.now()
+    lampLayer.setChunk(chunkKey, chunkLamps)
+    metrics?.recordLampUpdate(performance.now() - lampStart)
     return chunk
   }
 
   function disposeChunk(chunk: Chunk) {
+    const furnitureStart = performance.now()
+    furnitureLayer?.removeChunk(chunk.key)
+    if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - furnitureStart)
+    const lampStart = performance.now()
+    lampLayer.removeChunk(chunk.key)
+    metrics?.recordLampUpdate(performance.now() - lampStart)
     scene.remove(chunk.group)
     chunk.group.traverse(obj => {
-      if (obj instanceof T.Mesh) obj.geometry.dispose()
+      if (obj instanceof T.Mesh && !obj.userData.sharedGeometry) obj.geometry.dispose()
     })
     if (sim) {
       chunk.handles.forEach(handle => sim.removeSolid(handle))
@@ -596,24 +762,61 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   }
 
   function updateLightPool(cx: number, cz: number) {
+    const reachable = reachableLightCells(cx, cz)
     const nearest: Array<{
-      ix: number
-      iz: number
+      key: string
       dist: number
-      anchor: { x: number; z: number; dim: boolean }
-      low: boolean
+      reachable: boolean
+      x: number
+      y: number
+      z: number
+      dim: boolean
+      base: number
     }> = []
+    for (const [key, light] of coreLights) {
+      if (blackouts.has(key)) continue
+      const dist = Math.max(Math.abs(light.ix - cx), Math.abs(light.iz - cz))
+      if (dist > 3) continue
+      nearest.push({
+        key,
+        dist,
+        reachable: reachable.has(key),
+        x: light.x,
+        y: light.y,
+        z: light.z,
+        dim: light.dim,
+        base: light.base,
+      })
+    }
     for (const chunk of chunks.values()) {
       for (const [ix, iz] of chunk.cells) {
         const dist = Math.max(Math.abs(ix - cx), Math.abs(iz - cz))
-        if (dist > 2) continue
+        if (dist > 3) continue
+        const key = `${ix},${iz}`
+        if (blackouts.has(key) || alteredCells.has(key)) continue
         const { offsets } = generatedLampPattern(ix, iz)
         const anchor = fixtureLight(offsets, ix * CELL, iz * CELL, ix * 11 + iz * 17)
         if (!anchor) continue
-        nearest.push({ ix, iz, dist, anchor, low: corridorLow(ix, iz) })
+        const dim = anchor.dim
+        nearest.push({
+          key,
+          dist,
+          reachable: reachable.has(key),
+          x: anchor.x,
+          y: corridorLow(ix, iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35,
+          z: anchor.z,
+          dim,
+          base: dim ? 0.38 : 1.05,
+        })
       }
     }
-    nearest.sort((a, b) => a.dist - b.dist)
+    nearest.sort(
+      (a, b) =>
+        Number(b.reachable) - Number(a.reachable) ||
+        a.dist - b.dist ||
+        Number(a.dim) - Number(b.dim) ||
+        a.key.localeCompare(b.key),
+    )
     for (let i = 0; i < lightPool.length; i++) {
       const light = lightPool[i]
       const cell = nearest[i]
@@ -621,12 +824,155 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         light.intensity = 0
         continue
       }
-      const dim = cell.anchor.dim
-      const lightY = cell.low ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35
-      light.position.set(cell.anchor.x, lightY, cell.anchor.z)
-      light.color.set(dim ? 0xc4b48a : 0xfff3d0)
-      light.distance = dim ? 7 : 9.5
-      light.intensity = dim ? 0.38 : 1.05
+      light.position.set(cell.x, cell.y, cell.z)
+      light.color.set(cell.dim ? 0xc4b48a : 0xfff3d0)
+      light.distance = cell.dim ? 7 : 9.5
+      light.intensity = cell.base
+    }
+  }
+
+  function setBlackout(
+    cells: readonly (readonly [number, number])[],
+    dark: boolean,
+    px?: number,
+    pz?: number,
+  ) {
+    const keys = new Set<string>()
+    for (const [ix, iz] of cells) {
+      const key = `${ix},${iz}`
+      keys.add(key)
+      if (dark) blackouts.add(key)
+      else blackouts.delete(key)
+    }
+    if (!keys.size) return
+    let coreChanged = false
+    for (const key of keys) {
+      if (!coreLights.has(key)) continue
+      coreChanged = true
+    }
+    if (coreChanged) {
+      coreLamps = coreLampPlacements()
+      const lampStart = performance.now()
+      lampLayer.setChunk(CORE_LAMPS_KEY, coreLamps)
+      metrics?.recordLampUpdate(performance.now() - lampStart)
+      if (px !== undefined && pz !== undefined) {
+        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+      }
+    }
+    const touched: Chunk[] = []
+    for (const chunk of chunks.values()) {
+      if (chunk.cells.some(([ix, iz]) => keys.has(`${ix},${iz}`))) touched.push(chunk)
+    }
+    rebuildLampChunks(touched)
+    if (touched.length) {
+      updateLoadedMetrics()
+      if (px !== undefined && pz !== undefined) {
+        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+      }
+    }
+  }
+
+  function lampSources(
+    x: number,
+    z: number,
+    limit = 4,
+    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
+  ) {
+    const ranked: Array<{
+      x: number
+      y: number
+      z: number
+      state: LampState
+      d2: number
+    }> = []
+    const consider = (lamp: LampPlacement) => {
+      if (lamp.state === 'dead') return
+      const dx = lamp.x - x
+      const dz = lamp.z - z
+      ranked.push({ x: lamp.x, y: lamp.y, z: lamp.z, state: lamp.state, d2: dx * dx + dz * dz })
+    }
+    for (const lamp of coreLamps) consider(lamp)
+    for (const chunk of chunks.values()) {
+      for (const lamp of chunk.lamps) consider(lamp)
+    }
+    ranked.sort((a, b) => a.d2 - b.d2)
+    // Spatial prefilter first: sight traces only run for a bounded candidate set.
+    const probes = ranked.slice(0, Math.min(ranked.length, Math.max(limit, 12)))
+    const checked = probes.map(({ x: lx, y, z: lz, state, d2 }) => ({
+      x: lx,
+      y,
+      z: lz,
+      state,
+      d2,
+      occluded: sight ? !sight(x, z, lx, lz) : false,
+    }))
+    checked.sort((a, b) => Number(a.occluded) - Number(b.occluded) || a.d2 - b.d2)
+    return checked.slice(0, limit).map(({ x: lx, y, z: lz, state, occluded }) => ({
+      x: lx,
+      y,
+      z: lz,
+      state,
+      occluded,
+    }))
+  }
+
+  /** True when a working local fixture or one seen through an opening lights the spot. */
+  function localIllumination(
+    x: number,
+    z: number,
+    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
+  ) {
+    const lamps = function* () {
+      yield* coreLamps
+      for (const chunk of chunks.values()) yield* chunk.lamps
+    }
+    return litByLocalLamps(lamps(), x, z, sight)
+  }
+
+  function rebuildLampChunks(touched: Chunk[]) {
+    for (const chunk of touched) {
+      const lamps: LampPlacement[] = []
+      for (const [ix, iz] of chunk.cells) lamps.push(...cellLampPlacements(ix, iz))
+      chunk.lamps = lamps
+      const lampStart = performance.now()
+      lampLayer.setChunk(chunk.key, lamps)
+      metrics?.recordLampUpdate(performance.now() - lampStart)
+    }
+  }
+
+  /** Persistent room alteration: returning later reveals the lights are different. */
+  function alterCell(ix: number, iz: number, px?: number, pz?: number) {
+    if (coreCell(ix, iz)) return false
+    const key = `${ix},${iz}`
+    if (alteredCells.has(key)) return false
+    alteredCells.add(key)
+    const touched = [...chunks.values()].filter(chunk =>
+      chunk.cells.some(([cx, cz]) => cx === ix && cz === iz),
+    )
+    rebuildLampChunks(touched)
+    if (touched.length) {
+      updateLoadedMetrics()
+      if (px !== undefined && pz !== undefined) {
+        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+      }
+    }
+    return true
+  }
+
+  function resetAlterations(px?: number, pz?: number) {
+    if (!alteredCells.size) return
+    const cells = new Set(alteredCells)
+    alteredCells.clear()
+    const touched: Chunk[] = []
+    for (const chunk of chunks.values()) {
+      if (chunk.cells.some(([ix, iz]) => cells.has(`${ix},${iz}`))) touched.push(chunk)
+    }
+    rebuildLampChunks(touched)
+    if (touched.length) {
+      updateLoadedMetrics()
+      if (px !== undefined && pz !== undefined) {
+        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+      }
     }
   }
 
@@ -635,15 +981,19 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const cx = Math.round(px / CELL)
     const cz = Math.round(pz / CELL)
     const centerKey = `${cx},${cz}`
-    let furnitureDirty = false
+    let changed = false
     if (centerKey !== lastStream) {
       lastStream = centerKey
+      const viewStart = performance.now()
+      const viewChanged = furnitureLayer?.setView(px, pz) ?? false
+      if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - viewStart)
+      if (viewChanged) changed = true
       const curChx = Math.floor(cx / CHUNK)
       const curChz = Math.floor(cz / CHUNK)
       const curKey = `${curChx},${curChz}`
       if (!chunks.has(curKey) && !builtEmpty.has(curKey)) {
         if (!buildChunk(curChx, curChz)) builtEmpty.add(curKey)
-        else furnitureDirty = true
+        else changed = true
       }
       const minX = Math.floor((cx - LOAD_RADIUS) / CHUNK)
       const maxX = Math.floor((cx + LOAD_RADIUS) / CHUNK)
@@ -668,7 +1018,6 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         if (nearest > UNLOAD_RADIUS) {
           chunks.delete(key)
           pendingDispose.push(chunk)
-          furnitureDirty = true
         }
       }
       updateLightPool(cx, cz)
@@ -677,22 +1026,20 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     if (next && !chunks.has(next.key) && !builtEmpty.has(next.key)) {
       if (!buildChunk(next.chx, next.chz)) builtEmpty.add(next.key)
       else {
-        furnitureDirty = true
+        changed = true
         updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
       }
     }
     if (pendingDispose.length) {
       disposeChunk(pendingDispose.shift()!)
-      furnitureDirty = true
+      changed = true
     }
-    if (furnitureDirty) {
-      refreshFurniture()
-      refreshLamps()
-    }
+    if (changed) updateLoadedMetrics()
   }
 
   function pulse(time: number) {
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(time * 1.4))
+    furnitureLayer?.pulse(time)
     lampLayer.pulse(time)
   }
 
@@ -702,7 +1049,32 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     return list
   }
 
-  return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream, standees, shadows }
+  function setCrtPower(x: number, _y: number, z: number, on: boolean) {
+    return furnitureLayer?.setCrtPower(x, z, on) ?? false
+  }
+
+  function resetCrtPower() {
+    return furnitureLayer?.resetCrtPower() ?? false
+  }
+
+  return {
+    rooms: cells.length + level0Wing.cells.length,
+    shiftMeshes,
+    pulse,
+    entity,
+    stream,
+    standees,
+    shadows,
+    modelsReady,
+    assetsReady,
+    setBlackout,
+    alterCell,
+    resetAlterations,
+    lampSources,
+    localIllumination,
+    setCrtPower,
+    resetCrtPower,
+  }
 }
 
 /**

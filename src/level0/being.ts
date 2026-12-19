@@ -58,6 +58,7 @@ function material(spec: typeof BODY, wet = false) {
     metalness: spec.metalness,
     emissive: '#000000',
     emissiveIntensity: 0,
+    dithering: true,
     polygonOffset: wet,
     polygonOffsetFactor: wet ? -1 : 0,
     polygonOffsetUnits: wet ? -1 : 0,

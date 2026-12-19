@@ -120,8 +120,14 @@ export function wideOpeningSolids(
   ]
 }
 
+const CORE_BIAS = 131072
+const CORE_SPAN = 262144
+const coreKeys = new Set(
+  [...cells, ...wingCells].map(([x, z]) => (x + CORE_BIAS) * CORE_SPAN + (z + CORE_BIAS)),
+)
+
 export function coreCell(ix: number, iz: number) {
-  return cells.some(([x, z]) => x === ix && z === iz) || wingCells.some(([x, z]) => x === ix && z === iz)
+  return coreKeys.has((ix + CORE_BIAS) * CORE_SPAN + (iz + CORE_BIAS))
 }
 
 function cellKey(x: number, z: number) {
@@ -144,8 +150,8 @@ function worldCenter(ix: number, iz: number) {
   return { x: ix * CELL, z: iz * CELL }
 }
 
-/** Spawn in the middle of the first cell. */
-export const level0Spawn = { x: 0, y: 0, z: 0 }
+/** Spawn in the middle of the first cell, facing north toward the doorway and STOP. */
+export const level0Spawn = { x: 0, y: 0, z: 0, yaw: Math.PI }
 
 /** Carpet stain landmark in the start room. */
 export const dampSpot = { x: -1.15, z: 1.4, radius: 0.55 }
@@ -210,7 +216,7 @@ export function level0Solids(): Solid[] {
     const { x: cx, z: cz } = worldCenter(ix, iz)
     solids.push([cx, -0.08, cz, CELL, 0.16, CELL, 'floor'])
     // Thin slab below wall tops; walls bury their bright box-tops inside it.
-    solids.push([cx, CEILING - 0.02, cz, CELL + 0.2, 0.08, CELL + 0.2, 'ceiling'])
+    solids.push([cx, CEILING - 0.02, cz, CELL, 0.08, CELL, 'ceiling'])
 
     // North (+Z)
     if (!hasCell(ix, iz + 1)) {
@@ -272,6 +278,17 @@ export function level0Solids(): Solid[] {
 export const shiftWalls: Solid[] = [
   wallSeg(shiftGate.x, WALL_H / 2, shiftGate.z, DOOR, WALL_H, WALL, 'shift'),
 ]
+
+export type GateOccupant = { x: number; z: number; radius: number }
+
+/** True when no body overlaps the doorway footprint; sealing waits for this. */
+export function gateClear(occupants: readonly GateOccupant[]) {
+  const [gx, , gz, w, , d] = shiftWalls[0]
+  return occupants.every(
+    ({ x, z, radius }) =>
+      Math.abs(x - gx) >= w / 2 + radius || Math.abs(z - gz) >= d / 2 + radius,
+  )
+}
 
 /** Hand-authored Level 0 shell (wing + props are composed in layout.ts). */
 export const level0Layout = [...level0Solids(), ...shiftWalls]

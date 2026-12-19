@@ -1,29 +1,85 @@
 import * as T from 'three'
 import type { CopyKey } from '../app/i18n'
-import { crtCrate, radioCrate } from './props'
+import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from './props'
+import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 
-export type InteractId = 'radio' | 'crt'
-export type InteractCue = 'tune' | 'click' | 'signal'
+export type InteractId = string
+export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
+export type InteractKind = 'radio' | 'crt' | 'switch' | 'device'
+export type FarCrtRequest = {
+  id: InteractId
+  x: number
+  y: number
+  z: number
+  yaw: number
+  tiltX?: number
+  tiltZ?: number
+}
 export type InteractResult = {
   id: InteractId
+  kind: InteractKind
   on: boolean
   cue: InteractCue
   message: CopyKey
   x: number
   y: number
   z: number
+  cell?: [number, number]
 }
 
 type Spot = {
   id: InteractId
+  kind: InteractKind
+  label: CopyKey
   x: number
   y: number
   z: number
   radius: number
+  cell?: [number, number]
+  faulty?: boolean
+}
+
+/** Static snow and scanlines shared by CRT screens. */
+function crtScreenTexture() {
+  if (typeof document === 'undefined') return undefined
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  ctx.fillStyle = '#07130c'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  for (let y = 0; y < canvas.height; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(154, 214, 174, 0.22)' : 'rgba(0, 0, 0, 0.28)'
+    ctx.fillRect(0, y, canvas.width, 2)
+  }
+  let seed = 1337
+  for (let i = 0; i < 520; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const x = seed % canvas.width
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const y = seed % canvas.height
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    ctx.fillStyle = `rgba(180, 232, 198, ${0.08 + (seed % 30) / 100})`
+    ctx.fillRect(x, y, 1 + (seed % 2), 1)
+  }
+  const gradient = ctx.createRadialGradient(64, 48, 12, 64, 48, 76)
+  gradient.addColorStop(0, 'rgba(0,0,0,0)')
+  gradient.addColorStop(1, 'rgba(0,0,0,0.72)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  const texture = new T.CanvasTexture(canvas)
+  tuneTexture(texture, { srgb: true, anisotropy: MODEL_ANISOTROPY, repeat: true })
+  return texture
+}
+
+export type InteractOptions = {
+  /** Forward the powered state to the instanced furniture screen shader. */
+  setCrtPower?: (x: number, y: number, z: number, on: boolean) => void
 }
 
 /** Two inspectable props in the start room: a portable radio and a CRT. */
-export function buildLevel0Interactables(scene: T.Scene) {
+export function buildLevel0Interactables(scene: T.Scene, options: InteractOptions = {}) {
   const wood = new T.MeshStandardMaterial({ color: '#7b6240', roughness: 0.86, metalness: 0.02 })
   const woodDark = new T.MeshStandardMaterial({ color: '#5f4a30', roughness: 0.9, metalness: 0.02 })
   const plastic = new T.MeshStandardMaterial({ color: '#302e27', roughness: 0.72, metalness: 0.06 })
@@ -36,13 +92,17 @@ export function buildLevel0Interactables(scene: T.Scene) {
     roughness: 0.5,
   })
   const antenna = new T.MeshStandardMaterial({ color: '#b5af9c', roughness: 0.35, metalness: 0.65 })
-  const screen = new T.MeshStandardMaterial({
-    color: '#0b100d',
+  const screenMap = crtScreenTexture()
+  const screenMaterial = (emit: number) => new T.MeshStandardMaterial({
+    ...(screenMap ? { map: screenMap, emissiveMap: screenMap } : {}),
+    color: screenMap ? '#8fb79b' : '#0b100d',
     emissive: '#7fa68a',
-    emissiveIntensity: 0,
+    emissiveIntensity: emit,
     roughness: 0.25,
     metalness: 0.08,
+    dithering: true,
   })
+  const screen = screenMaterial(0)
 
   function shadow<T extends T.Object3D>(group: T) {
     group.traverse(obj => {
@@ -145,6 +205,8 @@ export function buildLevel0Interactables(scene: T.Scene) {
   const spots: Spot[] = [
     {
       id: 'radio',
+      kind: 'radio',
+      label: 'useRadio',
       x: radioCrate.x,
       y: radioCrate.h + 0.14,
       z: radioCrate.z,
@@ -152,17 +214,49 @@ export function buildLevel0Interactables(scene: T.Scene) {
     },
     {
       id: 'crt',
+      kind: 'crt',
+      label: 'useCrt',
       x: crtCrate.x,
       y: crtCrate.h + 0.22,
       z: crtCrate.z,
       radius: 2.4,
     },
+    ...level0Switches.map((item): Spot => {
+      const point = wallPlatePoint(item.x, item.y, item.z, item.axis)
+      return {
+        id: item.id,
+        kind: item.faulty ? 'device' : 'switch',
+        label: 'useSwitch',
+        x: point.x,
+        y: point.y,
+        z: point.z,
+        radius: 2.1,
+        cell: item.cell,
+        faulty: item.faulty,
+      }
+    }),
   ]
-  const state: Record<InteractId, boolean> = { radio: false, crt: false }
+  const state: Record<string, boolean> = { radio: false, crt: false }
+  const circuits = new Map<string, boolean>()
 
-  function target(eye: T.Vector3, look: T.Vector3): InteractId | undefined {
+  function circuitOn(cell: [number, number]) {
+    return circuits.get(`${cell[0]},${cell[1]}`) !== false
+  }
+  type DynamicCrt = {
+    spot: Spot
+    group: T.Group
+    light: T.PointLight
+    base: { x: number; y: number; z: number }
+  }
+  const dynamicCrts = new Map<InteractId, DynamicCrt>()
+
+  function target(
+    eye: T.Vector3,
+    look: T.Vector3,
+    canSee?: (x: number, z: number) => boolean,
+  ): InteractId | undefined {
     let best: { id: InteractId; score: number } | undefined
-    for (const spot of spots) {
+    for (const spot of [...spots, ...[...dynamicCrts.values()].map(item => item.spot)]) {
       const dx = spot.x - eye.x
       const dy = spot.y - eye.y
       const dz = spot.z - eye.z
@@ -170,6 +264,7 @@ export function buildLevel0Interactables(scene: T.Scene) {
       if (distance > spot.radius || distance < 0.05) continue
       const dot = (dx * look.x + dy * look.y + dz * look.z) / distance
       if (dot < 0.55) continue
+      if (canSee && !canSee(spot.x, spot.z)) continue
       const score = dot - distance * 0.06
       if (!best || score > best.score) best = { id: spot.id, score }
     }
@@ -177,13 +272,46 @@ export function buildLevel0Interactables(scene: T.Scene) {
   }
 
   function use(id: InteractId): InteractResult {
+    const spot = spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
+    if (!spot) throw new Error(`Unknown interactable: ${id}`)
+    if (spot.kind === 'device') {
+      state[id] = false
+      return {
+        id,
+        kind: 'device',
+        on: false,
+        cue: 'fault',
+        message: 'deviceFault',
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
+      }
+    }
+    if (spot.kind === 'switch') {
+      const cell = spot.cell!
+      const key = `${cell[0]},${cell[1]}`
+      const on = !(circuits.get(key) !== false)
+      circuits.set(key, on)
+      state[id] = on
+      return {
+        id,
+        kind: 'switch',
+        on,
+        cue: 'click',
+        message: on ? 'lightOn' : 'lightOff',
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
+        cell,
+      }
+    }
     const on = !state[id]
     state[id] = on
-    const spot = spots.find(item => item.id === id)!
-    if (id === 'radio') {
+    if (spot.kind === 'radio') {
       led.emissiveIntensity = on ? 1.2 : 0.08
       return {
         id,
+        kind: 'radio',
         on,
         cue: on ? 'tune' : 'click',
         message: on ? 'radioOn' : 'radioOff',
@@ -192,10 +320,17 @@ export function buildLevel0Interactables(scene: T.Scene) {
         z: spot.z,
       }
     }
-    crtLight.intensity = on ? 0.6 : 0
-    screen.emissiveIntensity = on ? 0.9 : 0
+    const dynamic = dynamicCrts.get(id)
+    if (dynamic) {
+      dynamic.light.intensity = on ? 0.55 : 0
+      options.setCrtPower?.(dynamic.base.x, dynamic.base.y, dynamic.base.z, on)
+    } else {
+      crtLight.intensity = on ? 0.6 : 0
+      screen.emissiveIntensity = on ? 0.9 : 0
+    }
     return {
       id,
+      kind: 'crt',
       on,
       cue: on ? 'signal' : 'click',
       message: on ? 'crtOn' : 'crtOff',
@@ -205,15 +340,78 @@ export function buildLevel0Interactables(scene: T.Scene) {
     }
   }
 
-  function reset() {
+  function activateFarCrt(request: FarCrtRequest) {
+    deactivateFarCrt(request.id)
+    const group = new T.Group()
+    group.position.set(request.x, request.y, request.z)
+    group.rotation.set(request.tiltX ?? 0, request.yaw, request.tiltZ ?? 0, 'YXZ')
+    const light = new T.PointLight(0x9fc8ad, 0.55, 3.6, 1.8)
+    light.position.set(0, 0.9, 0.5)
+    group.add(light)
+    scene.add(group)
+    const spot: Spot = {
+      id: request.id,
+      kind: 'crt',
+      label: 'useCrt',
+      x: request.x,
+      y: request.y + 0.78,
+      z: request.z,
+      radius: 2.4,
+    }
+    const base = { x: request.x, y: request.y, z: request.z }
+    dynamicCrts.set(request.id, { spot, group, light, base })
+    options.setCrtPower?.(request.x, request.y, request.z, true)
+    state[request.id] = true
+  }
+
+  function deactivateFarCrt(id?: InteractId) {
+    for (const [key, item] of [...dynamicCrts]) {
+      if (id !== undefined && key !== id) continue
+      scene.remove(item.group)
+      options.setCrtPower?.(item.base.x, item.base.y, item.base.z, false)
+      delete state[key]
+      dynamicCrts.delete(key)
+    }
+  }
+
+  function hint(id: InteractId): CopyKey | undefined {
+    return (spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot)?.label
+  }
+
+  function position(id: InteractId) {
+    const spot = spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
+    return spot ? { x: spot.x, y: spot.y, z: spot.z } : undefined
+  }
+
+  function isOn(id: InteractId) {
+    const spot = spots.find(item => item.id === id)
+    if (spot?.kind === 'switch' && spot.cell) return circuitOn(spot.cell)
+    return state[id] === true
+  }
+
+  function reset(): Array<[number, number]> {
+    const dark = new Map<string, [number, number]>()
+    for (const spot of spots) {
+      if (spot.kind === 'device') continue
+      if (spot.kind !== 'switch' || !spot.cell) continue
+      if (!circuitOn(spot.cell)) dark.set(`${spot.cell[0]},${spot.cell[1]}`, [...spot.cell])
+      state[spot.id] = true
+    }
+    circuits.clear()
+    deactivateFarCrt()
     state.radio = false
     state.crt = false
     led.emissiveIntensity = 0.08
     crtLight.intensity = 0
     screen.emissiveIntensity = 0
+    return [...dark.values()]
   }
 
   function update(time: number) {
+    if (screenMap) {
+      screenMap.offset.y = (time * 0.37) % 1
+      screenMap.offset.x = Math.sin(time * 1.9) * 0.025
+    }
     if (state.radio) {
       led.emissiveIntensity = 0.9 + Math.sin(time * 7.3) * 0.25
     }
@@ -221,9 +419,26 @@ export function buildLevel0Interactables(scene: T.Scene) {
       crtLight.intensity = 0.52 + Math.sin(time * 19.7) * 0.08
       screen.emissiveIntensity = 0.82 + Math.sin(time * 23.1) * 0.16 + Math.sin(time * 5.3) * 0.08
     }
+    for (const item of dynamicCrts.values()) {
+      if (state[item.spot.id]) {
+        item.light.intensity = 0.48 + Math.sin(time * 19.7) * 0.08
+      } else {
+        item.light.intensity = 0
+      }
+    }
   }
 
-  return { target, use, reset, update }
+  return {
+    target,
+    hint,
+    position,
+    use,
+    reset,
+    update,
+    activateFarCrt,
+    deactivateFarCrt,
+    isOn,
+  }
 }
 
 export type Level0Interactables = ReturnType<typeof buildLevel0Interactables>

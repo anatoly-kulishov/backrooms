@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { CELL, DOOR, GATE_WIDTH, WALL } from './plan'
+import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 
 /** Sparse wall markings - tally, arrows, scribbled words. Canvas so no new assets. */
 export function buildLevel0Graffiti(scene: T.Scene) {
@@ -69,10 +70,16 @@ export function buildLevel0Graffiti(scene: T.Scene) {
 
   for (const mark of marks) {
     const tex = graffitiTexture(mark.paint, 512, Math.round(512 * (mark.h / mark.w)))
-    const mat = new T.MeshBasicMaterial({
+    const mat = new T.MeshStandardMaterial({
       map: tex,
       transparent: true,
       depthWrite: false,
+      roughness: 1,
+      metalness: 0,
+      dithering: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
       side: T.DoubleSide,
     })
     const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), mat)
@@ -98,9 +105,7 @@ function graffitiTexture(
   ctx.clearRect(0, 0, w, h)
   paint(ctx, w, h)
   const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  return tex
+  return tuneTexture(tex, { srgb: true, anisotropy: MODEL_ANISOTROPY })
 }
 
 function ink(c: CanvasRenderingContext2D, alpha = 0.82) {

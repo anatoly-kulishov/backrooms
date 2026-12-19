@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -20,7 +20,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --import tsx --test tests/*.test.ts",
+    "icons": "node scripts/build-icons.mjs",
     "splash": "node scripts/capture-splash.mjs",
+    "voices": "node --import tsx tools/voice-bank.mjs",
+    "splash:loop": "node scripts/capture-splash.mjs --loop",
     "furniture": "sh blender/furniture.sh",
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs"
   },

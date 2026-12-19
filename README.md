@@ -37,7 +37,7 @@ Open the address Vite prints and click **Enter**. Walk into the blue tape door o
 
 Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu.
 
-To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus).
+To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus). Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uv` for `uvx edge-tts` and FFmpeg with libopus).
 
 `npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally.
 

@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { BEING_RADIUS, fitCreature } from '../src/level0/being'
+import { createFurnitureLayer, type FurnitureAssets } from '../src/level0/furniture'
+import { buildLevel0Interactables } from '../src/level0/interact'
+import { crtInteractId } from '../src/level0/encounters'
+import { CELL } from '../src/level0/plan'
+import { FURNITURE_HALF, furnitureTypes } from '../src/level0/procedural'
+import { litByLocalLamps } from '../src/level0/scene'
+import { level0Switches, wallPlatePoint } from '../src/level0/props'
+import { MODEL_ANISOTROPY, prepareLevel0Model, tuneMaterial, tuneTexture } from '../src/level0/quality'
+
+test('surface textures share color space, filtering and anisotropy rules', () => {
+  const map = tuneTexture(new Texture(), { srgb: true, anisotropy: 16, repeat: true })
+  assert.equal(map.colorSpace, 'srgb')
+  assert.equal(map.anisotropy, 16)
+  assert.equal(map.wrapS, 1000)
+  assert.equal(map.wrapT, 1000)
+  assert.ok(map.generateMipmaps)
+  const normal = tuneTexture(new Texture(), { srgb: false, anisotropy: 8 })
+  assert.equal(normal.colorSpace, '')
+  assert.equal(normal.anisotropy, 8)
+})
+
+test('material and imported model preparation normalizes PBR settings and shadows', () => {
+  const color = new Texture()
+  const normal = new Texture()
+  const rough = new Texture()
+  const emissive = new Texture()
+  const material = new MeshStandardMaterial({
+    map: color,
+    normalMap: normal,
+    roughnessMap: rough,
+    emissiveMap: emissive,
+    roughness: 0.02,
+    metalness: 0.98,
+  })
+  tuneMaterial(material, 8)
+  assert.equal(color.colorSpace, 'srgb')
+  assert.equal(emissive.colorSpace, 'srgb')
+  assert.equal(normal.colorSpace, '')
+  assert.equal(rough.colorSpace, '')
+  assert.equal(color.anisotropy, 8)
+  assert.equal(material.roughness, 0.08)
+  assert.equal(material.metalness, 0.85)
+  assert.equal(material.dithering, true)
+
+  const shared = new MeshStandardMaterial({ map: new Texture() })
+  const root = new Group()
+  const inner = new Mesh(new BoxGeometry(1, 1, 1), shared)
+  inner.castShadow = false
+  inner.receiveShadow = false
+  root.add(inner)
+  prepareLevel0Model(root)
+  assert.equal(inner.castShadow, true)
+  assert.equal(inner.receiveShadow, true)
+  const sharedMap = shared.map!
+  assert.equal(sharedMap.anisotropy, MODEL_ANISOTROPY)
+  assert.equal(sharedMap.colorSpace, 'srgb')
+})
+
+test('wall switches toggle shared light circuits and reset reports dark cells', () => {
+  const interact = buildLevel0Interactables(new Scene())
+  const [south, east, north] = level0Switches
+  assert.ok(south && east && north)
+  assert.equal(south.cell[0], 0)
+  assert.equal(north.cell[1], 1)
+
+  const southPoint = wallPlatePoint(south.x, south.y, south.z, south.axis)
+  assert.ok(southPoint.z > south.z, 'south plate sits in front of the wall')
+  const eye = new Vector3(southPoint.x, southPoint.y, southPoint.z + 1.2)
+  const look = new Vector3(0, 0, -1)
+  assert.equal(interact.target(eye, look), south.id)
+  assert.equal(interact.hint(south.id), 'useSwitch')
+  assert.equal(interact.hint('radio'), 'useRadio')
+  assert.equal(interact.isOn(south.id), true)
+
+  const off = interact.use(south.id)
+  assert.equal(off.kind, 'switch')
+  assert.equal(off.on, false)
+  assert.equal(off.message, 'lightOff')
+  assert.deepEqual(off.cell, [0, 0])
+  assert.equal(interact.isOn(south.id), false)
+  // The second start-room switch shares the same circuit.
+  const on = interact.use(east.id)
+  assert.equal(on.on, true)
+  assert.equal(on.message, 'lightOn')
+  assert.equal(interact.isOn(east.id), true)
+  // Toggle both rooms dark, then verify reset restores them once each.
+  interact.use(east.id)
+  const northOff = interact.use(north.id)
+  assert.deepEqual(northOff.cell, [0, 1])
+  const dark = interact.reset()
+  assert.deepEqual(
+    dark.map(cell => cell.join(',')).sort(),
+    ['0,0', '0,1'],
+  )
+  assert.equal(interact.isOn(south.id), true)
+  assert.equal(interact.isOn(north.id), true)
+})
+
+test('Being GLB fits its height, floor contact and navigation radius', async () => {
+  const file = readFileSync('public/artwork/level0/bacteria_lifeform.glb')
+  const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
+  const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
+    new GLTFLoader().parse(data as ArrayBuffer, '', resolve, reject)
+  })
+  const model = prepareLevel0Model(gltf.scene)
+  const holder = new Group()
+  holder.add(model)
+  fitCreature(model)
+  holder.updateMatrixWorld(true)
+  const box = new Box3().setFromObject(holder)
+  const size = box.getSize(new Vector3())
+  assert.ok(Math.abs(box.min.y) < 0.08, `Being floor contact ${box.min.y.toFixed(3)}`)
+  assert.ok(Math.abs(size.y - 2.46) < 0.12, `Being height ${size.y.toFixed(3)}`)
+  const maxXZ = Math.max(
+    Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z),
+  )
+  assert.ok(maxXZ < BEING_RADIUS, `Being horizontal extent ${maxXZ.toFixed(3)} exceeds radius ${BEING_RADIUS}`)
+  let triangles = 0
+  const materials = new Set<unknown>()
+  model.traverse(obj => {
+    if (!(obj instanceof Mesh)) return
+    const geometry = obj.geometry
+    triangles += Math.floor(
+      (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
+    )
+    for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+      materials.add(material)
+    }
+  })
+  assert.ok(triangles > 1000 && triangles < 20_000, `unexpected Being triangles ${triangles}`)
+  assert.ok(materials.size >= 1)
+})
+
+test('furniture GLB bounds match their physical footprints', async () => {
+  for (const type of furnitureTypes) {
+    const file = readFileSync(`public/artwork/level0/furniture/${type}.glb`)
+    const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
+    const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
+      new GLTFLoader().parse(data as ArrayBuffer, '', resolve, reject)
+    })
+    const box = new Box3().setFromObject(gltf.scene)
+    const size = box.getSize(new Vector3())
+    const [halfX, halfZ] = FURNITURE_HALF[type]
+    assert.ok(
+      Math.abs(size.x - halfX * 2) < 0.12,
+      `${type} width ${size.x.toFixed(2)} vs collider ${(halfX * 2).toFixed(2)}`,
+    )
+    assert.ok(
+      Math.abs(size.z - halfZ * 2) < 0.12,
+      `${type} depth ${size.z.toFixed(2)} vs collider ${(halfZ * 2).toFixed(2)}`,
+    )
+    assert.ok(size.y > 0.4 && size.y < 1.8, `${type} height ${size.y.toFixed(2)}`)
+  }
+})
+
+test('faulty switch refuses to change the light circuit', () => {
+  const interact = buildLevel0Interactables(new Scene())
+  const faulty = level0Switches.find(item => item.faulty)
+  assert.ok(faulty)
+  const result = interact.use(faulty.id)
+  assert.equal(result.kind, 'device')
+  assert.equal(result.on, false)
+  assert.equal(result.cue, 'fault')
+  assert.equal(result.message, 'deviceFault')
+  assert.equal(interact.isOn(faulty.cell[0] === 0 && faulty.cell[1] === 0 ? 'switch-start-south' : ''), true)
+})
+
+test('interactive props report specific prompts for feedback', () => {
+  const interact = buildLevel0Interactables(new Scene())
+  assert.equal(interact.hint('radio'), 'useRadio')
+  assert.equal(interact.hint('crt'), 'useCrt')
+  assert.ok(interact.position('radio'))
+  const radioEye = new Vector3(-0.6, 1.65, -0.5)
+  const radioLook = new Vector3(-1.3, -1.03, -1.05).normalize()
+  assert.equal(interact.target(radioEye, radioLook, () => false), undefined)
+  assert.equal(interact.target(radioEye, radioLook, () => true), 'radio')
+  const result = interact.use('radio')
+  assert.equal(result.kind, 'radio')
+  assert.equal(result.message, 'radioOn')
+  interact.reset()
+})
+
+
+test('inactive CRT screen emission is gated per instance and survives chunk reload', () => {
+  const assets = {} as FurnitureAssets
+  for (const type of furnitureTypes) {
+    assets[type] = {
+      full: new BoxGeometry(1, 1, 1),
+      lod: new BoxGeometry(1, 1, 1),
+      fullTriangles: 12,
+      lodTriangles: 4,
+    }
+  }
+  const scene = new Scene()
+  const layer = createFurnitureLayer(scene, assets)
+  layer.setView(0, 0)
+  const crt = { type: 'crt' as const, x: 2, y: 0, z: 0, yaw: 0, tiltX: 0, tiltZ: 0 }
+  layer.setChunk('a', [crt])
+  const mesh = scene.children.find(
+    (obj): obj is InstancedMesh => obj instanceof InstancedMesh && obj.count > 0,
+  )
+  assert.ok(mesh)
+  const attribute = mesh.geometry.getAttribute('aPowered')
+  assert.ok(attribute, 'furniture geometry carries aPowered')
+  assert.equal(attribute.getX(0), 1)
+  assert.equal(layer.setCrtPower(2, 0, false), true)
+  assert.equal(layer.crtPower(2, 0), false)
+  assert.equal(attribute.getX(0), 0)
+  layer.removeChunk('a')
+  layer.setChunk('a', [crt])
+  const rebuilt = scene.children.find(
+    (obj): obj is InstancedMesh => obj instanceof InstancedMesh && obj.count > 0,
+  )
+  assert.ok(rebuilt)
+  assert.equal(
+    rebuilt.geometry.getAttribute('aPowered').getX(0),
+    0,
+    'power override must survive chunk unload and return',
+  )
+  layer.resetCrtPower()
+  assert.equal(layer.crtPower(2, 0), true)
+  assert.equal(rebuilt.geometry.getAttribute('aPowered').getX(0), 1)
+
+  const material = mesh.material as MeshStandardMaterial & {
+    onBeforeCompile: (shader: Record<string, unknown>) => void
+  }
+  const shader: Record<string, unknown> = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>',
+    fragmentShader: '#include <common>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <emissivemap_fragment>',
+  }
+  material.onBeforeCompile(shader)
+  assert.match(String(shader.fragmentShader), /vGlow \* vPowered \* uFurnitureGlow/)
+})
+
+test('far CRT power callback follows activation, toggles and cleanup', () => {
+  const events: Array<[number, boolean]> = []
+  const interact = buildLevel0Interactables(new Scene(), {
+    setCrtPower: (x, _y, _z, on) => events.push([x, on]),
+  })
+  const id = crtInteractId(9)
+  interact.activateFarCrt({ id, x: 30, y: 0, z: 30, yaw: 0 })
+  assert.deepEqual(events.at(-1), [30, true])
+  interact.use(id)
+  assert.deepEqual(events.at(-1), [30, false])
+  interact.use(id)
+  assert.deepEqual(events.at(-1), [30, true])
+  interact.deactivateFarCrt(id)
+  assert.deepEqual(events.at(-1), [30, false])
+})
+
+test('dark room ignores lamps hidden behind closed walls', () => {
+  const dark = { x: 10 * CELL, z: 10 * CELL }
+  const neighborLamp = {
+    x: 11 * CELL + 1.05,
+    y: 2.8,
+    z: 10 * CELL - 0.85,
+    state: 'lit' as const,
+  }
+  assert.equal(litByLocalLamps([neighborLamp], dark.x, dark.z, () => false), false)
+  assert.equal(litByLocalLamps([neighborLamp], dark.x, dark.z, () => true), true)
+  assert.equal(
+    litByLocalLamps(
+      [{ ...neighborLamp, x: dark.x + 1.05, z: dark.z - 0.85 }],
+      dark.x,
+      dark.z,
+      () => false,
+    ),
+    true,
+    'a working lamp in the current cell still lights the room',
+  )
+  assert.equal(
+    litByLocalLamps([{ ...neighborLamp, state: 'dead' }], dark.x, dark.z, () => true),
+    false,
+  )
+})

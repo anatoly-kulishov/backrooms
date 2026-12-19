@@ -9,6 +9,35 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.1',
+    highlights: {
+      ru: [
+        'Исправлены прыжки, лестницы, приседание и слух Being',
+        'Мебель получила LOD, потоковые обновления и телеметрию в F3',
+        'Добавлены редкие события: дальние шумы, CRT, отключение света и изменившиеся комнаты',
+        'Влажный ковёр, пространственный гул ламп с приглушением за стенами и отдельные шаги Being',
+        'Материалы, свет и импортированные модели приведены к единому качеству; CRT получил текстуру и свечение экрана',
+        'Выключатели света в комнатах, неисправный прибор, подсказки у прицела и звук щелчка',
+        'Процедурные районы получили длинные залы, перепады потолка и стены с зазором у потолка',
+        'PWA работает офлайн после первого запуска; обновлён экран загрузки, иконки и локализация звука',
+        'Голоса манекенов записаны нейросетевым синтезом через старый динамик вместо роботизированной системной речи',
+        'События не блокируют кадр, changed не трогает видимые лампы, CRT управляет свечением экрана, а свет и звук учитывают стены',
+      ],
+      en: [
+        'Fixed jumping, ladders, crouching and Being hearing',
+        'Furniture gained LOD, streamed updates and F3 telemetry',
+        'Added rare encounters: distant noises, CRT, light blackouts and changed rooms',
+        'Wet carpet, spatial lamp hum muffled behind walls and distinct Being footsteps',
+        'Materials, lighting and imported models share one quality bar; CRT gained a screen texture and glow',
+        'Room light switches, a faulty device, crosshair hints and a click cue',
+        'Procedural districts gained long halls, ceiling drops and walls stopping just short of the ceiling',
+        'PWA works offline after the first launch; updated loading screen, icons and sound localization',
+        'Greeter voices are pre-recorded with neural TTS through an old speaker instead of robotic system speech',
+        'Encounters no longer stall frames, changed avoids visible lamps, CRT screen power is per instance, and light and sound respect walls',
+      ],
+    },
+  },
+  {
     version: '0.5.0',
     highlights: {
       ru: [

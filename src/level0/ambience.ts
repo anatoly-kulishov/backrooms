@@ -1,9 +1,24 @@
 import type { Mixer, Cue, DistantSound } from '../app/audio'
 import { spatial } from '../shared/audio'
+import type { MotionEvents } from '../shared/motion'
 import type { Point } from '../shared/types'
+import { SURFACE_PROFILES, surfaceAt, type SurfaceKind } from './surface'
 
 const soft = ['soft0', 'soft1', 'soft2', 'soft3'] as const satisfies readonly Cue[]
 const farCues: readonly DistantSound[] = ['scrape', 'knock', 'door', 'buzz', 'whisper']
+
+export type AmbienceLamp = {
+  x: number
+  y: number
+  z: number
+  state: 'lit' | 'dim' | 'dead'
+  occluded?: boolean
+}
+export type AmbienceEnvironment = {
+  lamps?: readonly AmbienceLamp[]
+  wet?: boolean
+  dark?: boolean
+}
 
 /** Carpet footsteps and fluorescent room tone for Level 0. */
 export class Level0Ambience {
@@ -71,33 +86,50 @@ export class Level0Ambience {
     this.nextDistant = time + 6 + random() * 7
   }
 
-  /** Call once per physics step with previous and current feet positions. */
-  travel(from: Point, to: Point, grounded: boolean, jumped: boolean) {
+  /** Call once per physics step with the actions that actually happened. */
+  travel(
+    from: Point,
+    to: Point,
+    grounded: boolean,
+    events: Pick<MotionEvents, 'moved' | 'jumped' | 'sprinting'>,
+  ) {
     if (!grounded) {
       this.fall += Math.max(0, from.y - to.y)
-      if (jumped) this.mix.cue('leap', 0.26, 0.94 + Math.random() * 0.08)
+      if (events.jumped) this.mix.cue('leap', 0.26, 0.94 + Math.random() * 0.08)
       return
     }
-    const distance = Math.hypot(to.x - from.x, to.z - from.z)
+    const distance = events.moved
+    const surface = surfaceAt(to.x, to.z)
     if (this.fall > 0.12) {
       this.mix.cue('land', Math.min(0.55, 0.16 + this.fall * 0.28), 0.92 + Math.random() * 0.08)
-      this.footstep(0.28, 0.9)
+      this.footstep(0.28, 0.9, surface)
       this.stride = 0
     } else if (distance > 0.003) {
-      const sprint = distance > 0.09
+      const sprint = events.sprinting
       this.stride += distance / (sprint ? 2.02 : 1.68)
       if (this.stride >= 1) {
         this.stride %= 1
-        this.footstep(sprint ? 0.22 : 0.15, sprint ? 1.02 : 0.94)
+        this.footstep(sprint ? 0.22 : 0.15, sprint ? 1.02 : 0.94, surface)
       }
     } else this.stride = 0.72
     this.fall = 0
   }
 
-  private footstep(amount: number, rate: number) {
+  private footstep(amount: number, rate: number, surface: SurfaceKind) {
+    const profile = SURFACE_PROFILES[surface]
     this.variant = (this.variant + 1 + Math.floor(Math.random() * 3)) % soft.length
     this.foot *= -1
-    this.mix.cue(soft[this.variant], amount, rate * (0.96 + Math.random() * 0.08), undefined, 0.1 * this.foot)
+    const pan = 0.1 * this.foot
+    this.mix.cue(
+      soft[this.variant],
+      amount * profile.volume,
+      rate * profile.rate * (0.96 + Math.random() * 0.08),
+      undefined,
+      pan,
+    )
+    if (profile.squelch > 0) {
+      this.mix.squelch(amount * profile.squelch, pan)
+    }
   }
 
   /**
@@ -109,17 +141,40 @@ export class Level0Ambience {
     if (this.stress < 0.08 || time < this.muteUntil) return
     const bpm = 62 + this.stress * 58
     if (time < this.nextBeat) return
-    // Louder base: old 0.035–0.145 vanished under the hum on laptop speakers.
+    // Louder base: old 0.035-0.145 vanished under the hum on laptop speakers.
     this.mix.thump(0.14 + this.stress * 0.28)
     this.nextBeat = time + 60 / bpm
   }
 
-  /** Claim ambient loops for this frame, then finishFrame on the mixer. */
-  hum(listener: Point, yaw: number, time: number) {
+  /**
+   * Claim ambient loops for this frame, then finishFrame on the mixer.
+   * Room tone reacts to darkness and wet carpet; up to four nearest live
+   * fixtures add their own spatial buzz.
+   */
+  hum(listener: Point, yaw: number, time: number, environment: AmbienceEnvironment = {}) {
     this.mix.listen(listener, yaw)
     const live = time >= this.muteUntil
-    this.mix.loop('hum', 'interior', live ? 0.058 : 0, 0.91)
-    this.mix.loop('buzz', 'motor', live ? 0.016 : 0, 1.82)
+    const lamps = (environment.lamps ?? [])
+      .filter(lamp => lamp.state !== 'dead')
+      .slice(0, 4)
+    const dark = environment.dark ?? lamps.length === 0
+    const wet = environment.wet ?? false
+    this.mix.loop(
+      'hum',
+      'interior',
+      live ? (dark ? 0.018 : 0.04) * (wet ? 1.15 : 1) : 0,
+      wet ? 0.86 : 0.91,
+    )
+    this.mix.loop('buzz', 'motor', live ? (dark ? 0.004 : 0.007) : 0, 1.82)
+    if (live) {
+      lamps.forEach((lamp, index) => {
+        const dim = lamp.state === 'dim'
+        const position = { x: lamp.x, y: lamp.y, z: lamp.z }
+        const wall = lamp.occluded === true
+        this.mix.loop(`lamp-buzz-${index}`, 'motor', dim ? 0.016 : 0.032, dim ? 1.55 : 1.82, position, 0, wall)
+        this.mix.loop(`lamp-hum-${index}`, 'interior', dim ? 0.008 : 0.018, dim ? 0.72 : 0.9, position, 0, wall)
+      })
+    }
     this.mix.finishFrame()
   }
 }

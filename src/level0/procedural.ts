@@ -41,18 +41,43 @@ export function edgeHash(ax: number, az: number, bx: number, bz: number, salt = 
 export type GeneratedCellKind = 'room' | 'hall' | 'corridor'
 export type CorridorAxis = 'h' | 'v' | 'j'
 export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition'
+export type GeneratedCeilingProfile = 'flat' | 'beam' | 'soffit'
 
 function cellRandom(ix: number, iz: number, salt: number) {
   return edgeHash(ix, iz, ix, iz, salt)
 }
 
-/** Ordinary yellow rooms, open pillar halls and narrow corridor networks. */
+function zoneHash(ix: number, iz: number, salt: number, size = 5) {
+  const dx = Math.floor(ix / size)
+  const dz = Math.floor(iz / size)
+  return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791))
+}
+
+/** Ordinary yellow rooms, long room rows, open hall blocks and corridor networks. */
 export function generatedCellKind(ix: number, iz: number): GeneratedCellKind {
   if (coreCell(ix, iz)) return 'room'
+  // Keep the authored approach random; large structured districts begin further out.
+  const nearCore = ix >= -4 && ix <= 8 && iz >= -4 && iz <= 6
+  if (!nearCore) {
+    const zone = zoneHash(ix, iz, 301)
+    if (zone < 0.16) return 'room'
+    if (zone < 0.28) return 'hall'
+  }
   const h = cellRandom(ix, iz, 17)
   if (h < 0.24) return 'corridor'
   if (h < 0.47) return 'hall'
   return 'room'
+}
+
+/** Dropped beams and perimeter soffits break the flat ceiling over long walks. */
+export function generatedCeilingProfile(ix: number, iz: number): GeneratedCeilingProfile {
+  if (coreCell(ix, iz)) return 'flat'
+  const kind = generatedCellKind(ix, iz)
+  if (kind === 'corridor') return 'flat'
+  const h = cellRandom(ix, iz, 311)
+  if (kind === 'hall' && h < 0.32) return 'soffit'
+  if (kind === 'room' && h >= 0.38 && h < 0.54) return 'beam'
+  return 'flat'
 }
 
 /** Interior architecture layered on room/hall cells. */
@@ -117,13 +142,24 @@ function rawEdgeOpen(ax: number, az: number, bx: number, bz: number) {
   return edgeHash(ax, az, bx, bz) < OPEN_RATE
 }
 
+export const FORCED_EDGE_CACHE_LIMIT = 2048
 const forcedCache = new Map<string, Set<string>>()
+
+/** Current number of cached per-cell edge overrides (for tests and telemetry). */
+export function forcedEdgeCacheSize() {
+  return forcedCache.size
+}
 
 /** Cells with fewer than two open exits force-open the lowest-hash walls. */
 function forcedEdges(x: number, z: number) {
   const cacheKey = `${x},${z}`
   const cached = forcedCache.get(cacheKey)
-  if (cached) return cached
+  if (cached) {
+    // Touch on read so the oldest untouched cells are evicted first.
+    forcedCache.delete(cacheKey)
+    forcedCache.set(cacheKey, cached)
+    return cached
+  }
   const edges = DIRS
     .map(([dx, dz]) => ({ ax: x, az: z, bx: x + dx, bz: z + dz }))
   const rawOpen = edges.filter(({ ax, az, bx, bz }) => rawEdgeOpen(ax, az, bx, bz))
@@ -153,6 +189,10 @@ function forcedEdges(x: number, z: number) {
     for (const edge of closed.slice(0, 2 - rawOpen.length)) forced.add(edge.key)
   }
   forcedCache.set(cacheKey, forced)
+  if (forcedCache.size > FORCED_EDGE_CACHE_LIMIT) {
+    const oldest = forcedCache.keys().next().value
+    if (oldest !== undefined) forcedCache.delete(oldest)
+  }
   return forced
 }
 
@@ -279,8 +319,16 @@ function landmarkWall(ix: number, iz: number, pick: number) {
 export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | undefined {
   if (coreCell(ix, iz)) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
+  let feature: 'dark' | 'hall' | undefined
+  for (const [dx, dz] of DIRS) {
+    const nx = ix + dx
+    const nz = iz + dz
+    if (coreCell(nx, nz)) continue
+    if (generatedCellKind(nx, nz) === 'hall') feature = feature ?? 'hall'
+    if (generatedDarkCell(nx, nz)) feature = 'dark'
+  }
   const h = cellRandom(ix, iz, 271)
-  if (h >= 0.08) return undefined
+  if (h >= (feature ? 0.14 : 0.08)) return undefined
   if (h < 0.03) {
     const dx = (cellRandom(ix, iz, 272) - 0.5) * 1.2
     const dz = (cellRandom(ix, iz, 273) - 0.5) * 1.2
@@ -295,7 +343,7 @@ export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | u
       h: size,
     }
   }
-  const message = h >= 0.064
+  const message = feature === 'dark' ? h >= 0.03 : h >= 0.064
   const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 276))
   if (!wall) return undefined
   const along = (cellRandom(ix, iz, 277) - 0.5) * (message ? 1.1 : 1.7)
@@ -427,7 +475,7 @@ const FURNITURE_COLLIDERS: Record<GeneratedFurnitureType, LocalFurnitureBox[]> =
 }
 
 /** Local half-footprint used to push corrupted pieces into corner walls. */
-const FURNITURE_HALF: Record<GeneratedFurnitureType, [number, number]> = {
+export const FURNITURE_HALF: Record<GeneratedFurnitureType, [number, number]> = {
   chair: [0.3, 0.3],
   carton: [0.35, 0.28],
   boxes: [0.35, 0.3],
@@ -489,21 +537,61 @@ function cornerYaw(sx: number, sz: number, random: number) {
   return sz > 0 ? Math.PI : 0
 }
 
-/** Turn a local axis-aligned collider by a quarter-turn yaw. */
+/** Turn a local collider by yaw and tilt, then bound the rotated box. */
 function placedSolid(
   item: GeneratedFurnitureItem,
   [lx, ly, lz, w, h, d, finish]: LocalFurnitureBox,
 ): Solid {
   const c = Math.cos(item.yaw)
   const s = Math.sin(item.yaw)
-  const swap = Math.abs(s) > 0.5
+  if (item.tiltX === 0 && item.tiltZ === 0) {
+    const swap = Math.abs(s) > 0.5
+    return [
+      item.x + lx * c + lz * s,
+      ly + item.y,
+      item.z - lx * s + lz * c,
+      swap ? d : w,
+      h,
+      swap ? w : d,
+      finish,
+    ]
+  }
+  // Euler YXZ matches the instanced mesh rotation: R_y * R_x * R_z.
+  const ax = item.tiltX
+  const ay = item.yaw
+  const az = item.tiltZ
+  const cz = Math.cos(az), sz = Math.sin(az)
+  const cx = Math.cos(ax), sx = Math.sin(ax)
+  const cy = Math.cos(ay), sy = Math.sin(ay)
+  const hw = w / 2, hh = h / 2, hd = d / 2
+  let minX = Infinity, minY = Infinity, minZ = Infinity
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+  for (const ox of [-hw, hw]) {
+    for (const oy of [-hh, hh]) {
+      for (const oz of [-hd, hd]) {
+        const px = lx + ox
+        const py = ly + oy
+        const pz = lz + oz
+        const x1 = px * cz - py * sz
+        const y1 = px * sz + py * cz
+        const y2 = y1 * cx - pz * sx
+        const z2 = y1 * sx + pz * cx
+        const x = item.x + x1 * cy + z2 * sy
+        const y = item.y + y2
+        const z = item.z - x1 * sy + z2 * cy
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z)
+      }
+    }
+  }
   return [
-    item.x + lx * c + lz * s,
-    ly + item.y,
-    item.z - lx * s + lz * c,
-    swap ? d : w,
-    h,
-    swap ? w : d,
+    (minX + maxX) / 2,
+    (minY + maxY) / 2,
+    (minZ + maxZ) / 2,
+    maxX - minX,
+    maxY - minY,
+    maxZ - minZ,
     finish,
   ]
 }
@@ -517,21 +605,31 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
   const office = generatedOfficeCell(ix, iz)
-  const rawCount = kind === 'hall'
-    ? 2 + Math.floor(cellRandom(ix, iz, 32) * 2)
-    : 1 + Math.floor(cellRandom(ix, iz, 32) * 2)
+  const density = cellRandom(ix, iz, 32)
+  let rawCount: number
+  if (kind === 'hall') {
+    rawCount = density < 0.62 ? 0 : density < 0.86 ? 1 : density < 0.97 ? 2 : 3
+  } else if (density < 0.65) rawCount = 0
+  else if (density < 0.88) rawCount = 1
+  else if (density < 0.97) rawCount = 2
+  else rawCount = 1
+  const grouped = kind !== 'hall' && density >= 0.88 && density < 0.97
+  const anomaly = kind !== 'hall' && density >= 0.97
   const blocked = partitionQuadrant(ix, iz)
   const corners = CORNERS.filter(([sx, sz]) => !(blocked && sx === blocked[0] && sz === blocked[1]))
   const count = Math.min(rawCount, corners.length)
   const start = Math.floor(cellRandom(ix, iz, 40) * corners.length)
   const severity = generatedCorruption(ix, iz)
   const items: GeneratedFurnitureItem[] = []
+  let groupType: GeneratedFurnitureType | undefined
   for (let i = 0; i < count; i++) {
     const [sx, sz] = corners[(start + i) % corners.length]
     const cx = ix * CELL
     const cz = iz * CELL
     const pool = office ? OFFICE_TYPES : furnitureTypes
-    const type = pool[Math.floor(cellRandom(ix, iz, 61 + i) * pool.length)]
+    const picked = pool[Math.floor(cellRandom(ix, iz, 61 + i) * pool.length)]
+    const type = grouped && groupType ? groupType : picked
+    if (grouped && !groupType) groupType = type
     const yaw = cornerYaw(sx, sz, cellRandom(ix, iz, 71 + i))
     const [halfX, halfZ] = FURNITURE_HALF[type]
     const swap = Math.abs(Math.sin(yaw)) > 0.5
@@ -550,8 +648,8 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
     let y = 0
     let tiltX = 0
     let tiltZ = 0
-    if (cellRandom(ix, iz, 141 + i) < 0.025 + 0.975 * severity) {
-      const strength = 0.12 + 0.88 * severity
+    if (anomaly || cellRandom(ix, iz, 141 + i) < 0.025 + 0.975 * severity) {
+      const strength = anomaly ? 0.7 + 0.3 * severity : 0.12 + 0.88 * severity
       y = -cellRandom(ix, iz, 151 + i) * 0.3 * strength
       tiltX = (cellRandom(ix, iz, 161 + i) - 0.5) * 0.32 * strength
       tiltZ = (cellRandom(ix, iz, 171 + i) - 0.5) * 0.32 * strength
@@ -588,10 +686,21 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
   const kind = generatedCellKind(ix, iz)
   const solids: Solid[] = [
     [cx, -0.08, cz, CELL, 0.16, CELL, 'floor'],
-    [cx, CEILING - 0.02, cz, CELL + 0.2, 0.08, CELL + 0.2, 'ceiling'],
+    [cx, CEILING - 0.02, cz, CELL, 0.08, CELL, 'ceiling'],
   ]
   if (corridorLow(ix, iz)) {
     solids.push([cx, CRAWL_HEIGHT + 0.06, cz, CELL, 0.12, CELL, 'low-ceiling'])
+  }
+  const ceiling = generatedCeilingProfile(ix, iz)
+  if (ceiling === 'beam') {
+    const span = (cellRandom(ix, iz, 312) - 0.5) * 0.8
+    solids.push([cx, CEILING - 0.09, cz + span, CELL, 0.18, 0.34, 'ceiling'])
+  } else if (ceiling === 'soffit') {
+    const depth = 0.95
+    solids.push(
+      [cx, CEILING - 0.1, cz - half + depth / 2, CELL, 0.2, depth, 'ceiling'],
+      [cx, CEILING - 0.1, cz + half - depth / 2, CELL, 0.2, depth, 'ceiling'],
+    )
   }
   if (kind === 'corridor' && corridorIsStraight(ix, iz)) {
     const axis = corridorAxis(ix, iz)
@@ -627,10 +736,17 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
         opening.offset,
         lowEdge ? CRAWL_HEIGHT : undefined,
       ))
-    } else if (dx !== 0) {
-      solids.push([cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'])
     } else {
-      solids.push([cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'])
+      const neighborKind = generatedCellKind(nx, nz)
+      const gap = kind !== 'corridor' && neighborKind !== 'corridor' &&
+        edgeHash(ix, iz, nx, nz, 401) < 0.11
+      const wallH = gap ? CEILING - 0.14 : WALL_H
+      const wallY = wallH / 2
+      if (dx !== 0) {
+        solids.push([cx + half - WALL / 2, wallY, cz, WALL, wallH, CELL, 'wall'])
+      } else {
+        solids.push([cx, wallY, cz + half - WALL / 2, CELL, wallH, WALL, 'wall'])
+      }
     }
   }
   solids.push(...generatedInteriorObstacles(ix, iz))

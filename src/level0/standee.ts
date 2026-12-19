@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getLang } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
@@ -8,6 +9,7 @@ import {
   generatedCellStyle,
   generatedFurnitureLayout,
 } from './procedural'
+import { MODEL_ANISOTROPY, prepareLevel0Model, tuneTexture } from './quality'
 
 export type Greeting = {
   code: string
@@ -39,9 +41,14 @@ export type StandeeSpot = {
   yaw: number
   language: number
   variant: number
+  /** Some units lost their speaker or recording and only stand there. */
+  silent?: boolean
 }
 
 const FIXED_STANDEE = new Set(['2,-1'])
+const STANDEE_MODEL_URL = '/artwork/level0/caveman_cutout.glb'
+const STANDEE_HEIGHT = 2.15
+let standeePrototype: T.Object3D | undefined
 const CORNERS: ReadonlyArray<readonly [number, number]> = [
   [-1, -1],
   [1, -1],
@@ -76,10 +83,11 @@ export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
     yaw: Math.atan2(-sx, -sz),
     language: Math.floor(languageSeed * greetings.length) % greetings.length,
     variant: Math.floor(variantSeed * 3) % 3,
+    silent: !fixed && edgeHash(ix, iz, ix, iz, 109) < 0.22,
   }
 }
 
-/** Rotated footprint box for the boxy standee base, speaker and cardboard body. */
+/** Rotated footprint box for the standee base and cutout body. */
 export function standeeSolid(spot: StandeeSpot): Solid {
   const c = Math.abs(Math.cos(spot.yaw))
   const s = Math.abs(Math.sin(spot.yaw))
@@ -89,7 +97,7 @@ export function standeeSolid(spot: StandeeSpot): Solid {
   const centerZ = spot.z - localX * Math.sin(spot.yaw) + localZ * Math.cos(spot.yaw)
   const halfWidth = 0.58 * c + 0.3 * s
   const halfDepth = 0.58 * s + 0.3 * c
-  return [centerX, 1.08, centerZ, halfWidth * 2, 2.16, halfDepth * 2, 'prop']
+  return [centerX, STANDEE_HEIGHT / 2, centerZ, halfWidth * 2, STANDEE_HEIGHT, halfDepth * 2, 'prop']
 }
 
 const PRINT_W = 1.05
@@ -302,13 +310,43 @@ function makePrintTexture() {
   }
 
   const texture = new T.CanvasTexture(canvas)
-  texture.colorSpace = T.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
+  return tuneTexture(texture, { srgb: true, anisotropy: MODEL_ANISOTROPY })
 }
 
-/** Tall printed cardboard man with a speaker box at his feet. */
+/** Load the caveman cutout GLB once and normalize its scale, origin and facing. */
+export async function loadStandeeModel() {
+  const gltf = await new GLTFLoader().loadAsync(STANDEE_MODEL_URL)
+  const model = prepareLevel0Model(gltf.scene)
+  model.updateMatrixWorld(true)
+  const box = new T.Box3().setFromObject(model)
+  const size = box.getSize(new T.Vector3())
+  const center = box.getCenter(new T.Vector3())
+  model.position.x -= center.x
+  model.position.z -= center.z
+  model.position.y -= box.min.y
+  const holder = new T.Group()
+  holder.name = 'caveman-cutout'
+  holder.add(model)
+  holder.scale.setScalar(STANDEE_HEIGHT / Math.max(0.001, size.y))
+  holder.updateMatrixWorld(true)
+  standeePrototype = holder
+}
+
 export function buildStandeeMesh(spot: StandeeSpot) {
+  if (!standeePrototype) return buildCardboardStandee(spot)
+  const group = standeePrototype.clone(true)
+  group.traverse(obj => {
+    if (obj instanceof T.Mesh) obj.userData.sharedGeometry = true
+  })
+  group.name = 'caveman-greeter'
+  group.position.set(spot.x, 0, spot.z)
+  group.rotation.y = spot.yaw
+  group.rotation.z = (spot.variant - 1) * 0.006
+  return group
+}
+
+/** Fallback printed cardboard man with a speaker box at his feet. */
+function buildCardboardStandee(spot: StandeeSpot) {
   const group = new T.Group()
   group.name = 'cardboard-greeter'
   group.position.set(spot.x, 0, spot.z)
@@ -327,7 +365,7 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   })
   const printMap = makePrintTexture()
   const print = new T.MeshStandardMaterial({
-    map: printMap,
+    ...(printMap ? { map: printMap } : {}),
     color: '#ffffff',
     transparent: Boolean(printMap),
     alphaTest: printMap ? 0.04 : 0,
@@ -385,6 +423,20 @@ export function buildStandeeMesh(spot: StandeeSpot) {
 }
 
 export type StandeeUpdate = { spot?: StandeeSpot; caption: string }
+export type StandeeSettings = {
+  /** 0..1 overall speech volume derived from the shared volume slider. */
+  volume?: number
+  /** Wall-aware visibility check for the active greeter. */
+  visible?: (spot: StandeeSpot) => boolean
+}
+
+const STOP_DISTANCE = 8.5
+
+export type StandeeSpeaker = {
+  /** Plays a recorded greeting line; may return its length in seconds. */
+  play: (greeting: Greeting, volume: number, spot: StandeeSpot) => number | void
+  stop?: () => void
+}
 
 /** Proximity trigger and multilingual speech scheduler for all standees. */
 export class StandeeVoice {
@@ -394,6 +446,10 @@ export class StandeeVoice {
   private cursor = 0
   private caption = ''
   private captionUntil = 0
+  private activeSpot?: StandeeSpot
+  private speaking = false
+
+  constructor(private speaker: StandeeSpeaker = { play: () => {} }) {}
 
   reset() {
     this.queue = []
@@ -402,6 +458,7 @@ export class StandeeVoice {
     this.cursor = 0
     this.caption = ''
     this.captionUntil = 0
+    this.activeSpot = undefined
     this.stopSpeech()
   }
 
@@ -409,32 +466,27 @@ export class StandeeVoice {
     this.queue = []
     this.caption = ''
     this.captionUntil = 0
+    this.activeSpot = undefined
     this.stopSpeech()
   }
 
   private stopSpeech() {
+    this.speaking = false
     try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
-    } catch { /* speech synthesis is optional */ }
+      this.speaker.stop?.()
+    } catch { /* audio output is optional */ }
   }
 
-  private speak(greeting: Greeting, audible: boolean) {
-    if (!audible) return
+  private speak(greeting: Greeting, spot: StandeeSpot, audible: boolean, volume: number) {
+    if (!audible || volume <= 0) return 0
     try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
-      if (typeof SpeechSynthesisUtterance === 'undefined') return
-      const utterance = new SpeechSynthesisUtterance(greeting.text)
-      utterance.lang = greeting.code
-      utterance.rate = 0.72
-      utterance.pitch = 0.32
-      utterance.volume = 0.85
-      const voices = window.speechSynthesis.getVoices()
-      const prefix = greeting.code.split('-')[0].toLowerCase()
-      const voice = voices.find(item => item.lang.toLowerCase() === greeting.code.toLowerCase())
-        ?? voices.find(item => item.lang.toLowerCase().startsWith(prefix))
-      if (voice) utterance.voice = voice
-      window.speechSynthesis.speak(utterance)
-    } catch { /* keep captions when speech is unavailable */ }
+      const duration = this.speaker.play(greeting, Math.max(0, Math.min(1, volume)), spot)
+      if (typeof duration === 'number' && duration > 0) {
+        this.speaking = true
+        return duration
+      }
+    } catch { /* keep captions when audio is unavailable */ }
+    return 0
   }
 
   update(
@@ -442,12 +494,23 @@ export class StandeeVoice {
     spots: readonly StandeeSpot[],
     time: number,
     audible: boolean,
+    settings: StandeeSettings = {},
   ): StandeeUpdate {
+    const volume = Math.max(0, Math.min(1, settings.volume ?? 0.85))
+    const audibleNow = audible && volume > 0
+    if (!audibleNow && this.speaking) this.stopSpeech()
+    if (this.activeSpot) {
+      const distance = Math.hypot(this.activeSpot.x - listener.x, this.activeSpot.z - listener.z)
+      const hidden = settings.visible ? !settings.visible(this.activeSpot) : false
+      if (distance > STOP_DISTANCE || hidden) this.silence()
+    }
     let started: StandeeSpot | undefined
     if (!this.queue.length && time >= this.nextTriggerAt) {
       let nearest: StandeeSpot | undefined
       let distance = 5.4
       for (const spot of spots) {
+        if (spot.silent) continue
+        if (settings.visible && !settings.visible(spot)) continue
         const d = Math.hypot(spot.x - listener.x, spot.z - listener.z)
         if (d < distance) {
           distance = d
@@ -457,26 +520,29 @@ export class StandeeVoice {
       if (nearest) {
         started = nearest
         this.stopSpeech()
+        this.activeSpot = nearest
         const total = greetings.length
         const start = (this.cursor + nearest.language) % total
         this.queue = Array.from({ length: 4 }, (_, i) => greetings[(start + i) % total])
         this.cursor = (this.cursor + 4) % total
         this.nextSpeakAt = time + 0.75
-        this.nextTriggerAt = time + 26
+        this.nextTriggerAt = time + 42
       }
     }
     if (this.queue.length && time >= this.nextSpeakAt) {
       const greeting = this.queue.shift()!
-      this.speak(greeting, audible)
+      const spot = this.activeSpot
+      const duration = spot ? this.speak(greeting, spot, audibleNow, volume) : 0
       const lang = getLang()
       const translation = greeting.translation[lang]
       this.caption = translation && translation !== greeting.text
         ? `${greeting.text} · ${translation}`
         : greeting.text
-      this.captionUntil = time + 2.05
-      this.nextSpeakAt = time + 2.35
+      this.captionUntil = time + Math.max(2.05, duration)
+      this.nextSpeakAt = time + Math.max(2.35, duration + 0.35)
     }
     if (time > this.captionUntil) this.caption = ''
+    if (!this.queue.length && time > this.captionUntil) this.activeSpot = undefined
     return { spot: started, caption: time <= this.captionUntil ? this.caption : '' }
   }
 }

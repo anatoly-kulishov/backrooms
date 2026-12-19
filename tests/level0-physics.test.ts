@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Motion, dt } from '../src/shared/motion'
+import { Box3, MeshStandardMaterial, Scene, Texture } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { Motion, PLAYER_RADIUS, dt } from '../src/shared/motion'
 import { level0World } from '../src/level0/layout'
 import { level0Ladder } from '../src/level0/models'
-import { level0PropSolids, parlorChair } from '../src/level0/props'
+import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/props'
+import { createLampLayer, lampFixtureBox } from '../src/level0/lamps'
 import { standeeInCell, standeeSolid } from '../src/level0/standee'
-import { CELL, coreCell, level0Spawn } from '../src/level0/plan'
+import { CELL, GATE_WIDTH, WALL, coreCell, level0Spawn } from '../src/level0/plan'
+import { Level0Ambience } from '../src/level0/ambience'
+import type { Mixer } from '../src/app/audio'
 import {
   corridorAxis,
   corridorLow,
@@ -33,6 +39,58 @@ test('parlor chair solid blocks the capsule instead of being walked through', ()
   assert.ok(z < parlorChair.z - 0.7, `capsule stopped at ${z}`)
   assert.ok(z > parlorChair.z - 1.7, `capsule reached chair area at ${z}`)
   assert.ok(level0PropSolids().some(solid => solid[6] === 'prop'))
+})
+
+test('movie chair and fallback intersect the solid wall beside the south opening', async () => {
+  const file = readFileSync('public/artwork/level0/movie_chair.glb')
+  // Keep the actual mesh and node transforms without decoding embedded images in Node.
+  const loader = new GLTFLoader().register(() => ({
+    name: 'geometry-only',
+    loadTexture: async () => new Texture(),
+  }))
+  const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '')
+  placeSunkChair(scene)
+  const wall = level0World.solids.find(([x, y, z, w, h, , finish]) =>
+    finish === 'wall' && y - h / 2 < 0.01 && Math.abs(z + CELL / 2 - WALL / 2) < 0.001 &&
+    Math.abs(x - w / 2 - CELL - GATE_WIDTH / 2) < 0.001,
+  )
+  assert.ok(wall)
+  const [x, , z, width, , depth] = wall
+  for (const chair of [scene, buildSunkChairFallback(new MeshStandardMaterial())]) {
+    const box = new Box3().setFromObject(chair, true)
+    assert.ok(box.min.x > x - width / 2 && box.max.x < x + width / 2 - WALL)
+    assert.ok(box.min.z >= z - depth / 2 && box.min.z < z + depth / 2)
+    assert.ok(box.max.z > z + depth / 2 && box.min.y < 0 && box.max.y > 0.6)
+  }
+})
+
+test('south gateway stays walkable up to the jamb while the exposed chair blocks the capsule', () => {
+  const sim = level0()
+  for (const solid of generatedCellSolids(1, -1)) sim.addSolid(solid)
+  function walkSouth(x: number) {
+    sim.warp({ x, y: 0, z: 0 })
+    for (let i = 0; i < 60; i++) {
+      sim.step({ right: 0, forward: 1, yaw: 0, sprint: false, jump: false })
+    }
+    return sim.position.z
+  }
+  assert.ok(walkSouth(CELL + GATE_WIDTH / 2 - PLAYER_RADIUS - 0.05) < -CELL / 2 - 1)
+  assert.ok(walkSouth(sunkChair.x) > -CELL / 2 + WALL + PLAYER_RADIUS + 0.5)
+})
+
+test('lamp visibility bounds match the instanced housing and tubes at both scales', () => {
+  for (const scale of [1, 0.72]) {
+    const scene = new Scene()
+    const lamps = createLampLayer(scene)
+    lamps.setChunk('fixture', [{ x: 2, y: 3, z: 4, scale, state: 'lit' }])
+    const actual = new Box3()
+    for (const mesh of scene.children) {
+      if (mesh.visible) actual.expandByObject(mesh)
+    }
+    const expected = lampFixtureBox(2, 3, 4, scale)
+    assert.ok(actual.min.distanceTo(expected.min) < 1e-6)
+    assert.ok(actual.max.distanceTo(expected.max) < 1e-6)
+  }
 })
 
 test('walking into the service ladder mounts it, climbs and descends', () => {
@@ -112,13 +170,19 @@ test('cardboard standee collider blocks the player capsule', () => {
   const startZ = spot.z - dirZ * 1.7
   sim.warp({ x: startX, y: 0, z: startZ })
   const yaw = Math.atan2(-dirX, -dirZ)
+  let minClearance = Infinity
   for (let i = 0; i < 120; i++) {
     sim.step({ right: 0, forward: 1, yaw, sprint: false, jump: false })
+    const dx = Math.max(0, Math.abs(sim.position.x - solid[0]) - solid[3] / 2)
+    const dz = Math.max(0, Math.abs(sim.position.z - solid[2]) - solid[5] / 2)
+    minClearance = Math.min(minClearance, Math.hypot(dx, dz))
   }
-  const relX = sim.position.x - solid[0]
-  const relZ = sim.position.z - solid[2]
-  const ahead = relX * dirX + relZ * dirZ
-  assert.ok(ahead < -0.2, `capsule walked through standee to ${ahead}`)
+  assert.ok(
+    minClearance >= PLAYER_RADIUS - 0.02,
+    `capsule penetrated standee to clearance ${minClearance.toFixed(3)}`,
+  )
+  const forward = (sim.position.x - spot.x) * dirX + (sim.position.z - spot.z) * dirZ
+  assert.ok(forward < -0.15, `capsule crossed the standee to ${forward.toFixed(3)}`)
 })
 
 test('low crawl corridors block standing and let a crouched player through', () => {
@@ -169,4 +233,95 @@ test('sprint step and gravity remain stable on flat carpet', () => {
   assert.ok(Math.abs(sim.position.y - before) < 0.05)
   assert.ok(sim.grounded)
   assert.ok(dt > 0)
+})
+
+test('warp clears ladder state', () => {
+  const sim = level0()
+  sim.warp({ x: level0Ladder.x, y: 0, z: 1.0 })
+  for (let i = 0; i < 90; i++) {
+    sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
+  }
+  assert.equal(sim.onLadder, true)
+  sim.warp(level0World.start)
+  sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false })
+  assert.equal(sim.onLadder, false)
+  assert.ok(Math.abs(sim.position.x - level0World.start.x) < 0.05)
+  assert.ok(Math.abs(sim.position.z - level0World.start.z) < 0.05)
+  assert.ok(sim.position.y < 1.1, `body stayed on ladder at y ${sim.position.y}`)
+})
+
+test('blocked jump emits no jump event', () => {
+  const sim = new Motion({
+    solids: [
+      [0, 0, 0, 4, 0.1, 4, 'floor'],
+      [0, 1.88, 0, 4, 0.1, 4, 'ceiling'],
+    ],
+    start: { x: 0, y: 0, z: 0 },
+  })
+  for (let i = 0; i < 3; i++) {
+    sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false })
+  }
+  const before = sim.position.y
+  const events = sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: true })
+  assert.equal(events.jumped, false)
+  assert.ok(sim.position.y - before < 0.025, `blocked jump rose ${sim.position.y - before}`)
+})
+
+test('simultaneous crouch and jump emits no false leap', () => {
+  const sim = level0()
+  sim.warp(level0Spawn)
+  const events = sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: true, crouch: true })
+  assert.equal(events.crouched, true)
+  assert.equal(events.jumped, false)
+  assert.equal(sim.crouched, true)
+  assert.ok(sim.position.y < 0.7)
+})
+
+test('motion reports actual sprint and crouch-stance events', () => {
+  const sim = level0()
+  sim.warp(level0Spawn)
+  const sprint = sim.step({ right: 0, forward: 1, yaw: 0, sprint: true, jump: false })
+  assert.equal(sprint.sprinting, true)
+  assert.ok(sprint.moved > 0.09)
+  const crouch = sim.step({ right: 0, forward: 1, yaw: 0, sprint: true, jump: false, crouch: true })
+  assert.equal(crouch.crouched, true)
+  assert.equal(crouch.sprinting, false)
+  assert.ok(crouch.moved < 0.06)
+})
+
+
+test('crouching in place produces no landing or footstep', () => {
+  const sim = level0()
+  sim.warp(level0Spawn)
+  sim.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false })
+  const cues: string[] = []
+  const mix = {
+    cue(name: string) {
+      cues.push(name)
+    },
+    squelch() {},
+    listen() {},
+    loop() {},
+    finishFrame() {},
+    thump() {},
+  } as unknown as Mixer
+  const ambience = new Level0Ambience(mix)
+  for (let i = 0; i < 20; i++) {
+    const prev = { x: sim.position.x, y: sim.feetY, z: sim.position.z }
+    const events = sim.step({
+      right: 0,
+      forward: 0,
+      yaw: 0,
+      sprint: false,
+      jump: i === 4,
+      crouch: i >= 2 && i < 14,
+    })
+    const curr = { x: sim.position.x, y: sim.feetY, z: sim.position.z }
+    ambience.travel(prev, curr, sim.grounded, events)
+  }
+  assert.equal(
+    cues.some(name => name === 'leap' || name === 'land' || name.startsWith('soft')),
+    false,
+    `unexpected crouch cues: ${cues.join(',')}`,
+  )
 })
