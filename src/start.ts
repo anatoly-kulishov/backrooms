@@ -5,7 +5,7 @@ import { enterImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome } from './app/menu'
 import { mark } from './app/ready'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
-import { initialQuality, qualityPreference, parseQuality } from './app/view'
+import { initialQuality, isSoftwareRenderer, qualityPreference, parseQuality } from './app/view'
 import type { Mixer } from './app/audio'
 import type { Level0Controller } from './level0/main'
 import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
@@ -220,7 +220,7 @@ function startTelegram() {
 
   async function prepare(mode: 'mouse' | 'touch') {
     preparing = true
-    const profile = initialQuality(true, mode === 'touch', parseQuality(quality.value) ?? 'auto')
+    let profile = initialQuality(true, mode === 'touch', parseQuality(quality.value) ?? 'auto')
     try {
       await afterPaint()
       if (!queued) return
@@ -230,6 +230,10 @@ function startTelegram() {
         error.textContent = t(startupError)
         mark('webgl-unavailable')
         return
+      }
+      if (quality.value === 'auto' && profile !== 'low' && isSoftwareRenderer(graphics)) {
+        profile = 'low'
+        mark('quality-low')
       }
       mark('webgl-ready')
       setMobileAssets(profile !== 'high')

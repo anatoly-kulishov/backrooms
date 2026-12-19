@@ -28,6 +28,15 @@ export function initialQuality(telegram: boolean, touch: boolean, preference = q
   return telegram || touch ? 'balanced' : 'high'
 }
 
+/** Software WebGL (SwiftShader, llvmpipe) cannot hold the normal profiles. */
+export function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+  const extension = gl.getExtension('WEBGL_debug_renderer_info')
+  const raw = extension
+    ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER)
+  return typeof raw === 'string' && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(raw)
+}
+
 /** Ignore isolated stalls and require two consecutive slow windows before stepping down. */
 export class FrameBudget {
   private samples = 0
@@ -36,9 +45,9 @@ export class FrameBudget {
 
   sample(ms: number, current: Quality): Quality {
     if (current === 'low' || ms <= 0) return current
-    if (ms > 36) this.slow++
-    if (++this.samples < 90) return current
-    this.slowWindows = this.slow >= 45 ? this.slowWindows + 1 : 0
+    if (ms > 26) this.slow++
+    if (++this.samples < 60) return current
+    this.slowWindows = this.slow >= 30 ? this.slowWindows + 1 : 0
     this.samples = this.slow = 0
     if (this.slowWindows < 2) return current
     this.slowWindows = 0

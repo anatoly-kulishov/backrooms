@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
-import { FrameBudget, initialQuality, parseQuality, pixelRatio, profiles, type Quality } from '../src/app/view'
+import { FrameBudget, initialQuality, isSoftwareRenderer, parseQuality, pixelRatio, profiles, type Quality } from '../src/app/view'
 import { CELL } from '../src/level0/plan'
 import { setTextureAnisotropyLimit, tuneTexture, WORLD_ANISOTROPY } from '../src/level0/quality'
 import { reachableLightCells, sampleLamps } from '../src/level0/scene'
@@ -33,6 +33,17 @@ test('render and sampler budgets apply in portrait, landscape and on high DPI mo
   assert.equal(profiles.low.shadowSize, 0)
 })
 
+test('software WebGL renderers are detected from the debug renderer string', () => {
+  const fake = (renderer: string) => ({
+    RENDERER: 0x1f01,
+    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+    getParameter: () => renderer,
+  }) as unknown as WebGL2RenderingContext
+  assert.equal(isSoftwareRenderer(fake('Google SwiftShader')), true)
+  assert.equal(isSoftwareRenderer(fake('llvmpipe (LLVM 15.0)')), true)
+  assert.equal(isSoftwareRenderer(fake('ANGLE (Apple, Apple M3 Pro, OpenGL 4.1)')), false)
+})
+
 test('automatic quality only steps down after consecutive slow windows and stops at low', () => {
   const budget = new FrameBudget()
   let current: Quality = 'high'
@@ -40,13 +51,13 @@ test('automatic quality only steps down after consecutive slow windows and stops
     for (let i = 0; i < frames; i++) current = budget.sample(ms, current)
     return current
   }
-  assert.equal(run(90, 50), 'high')
-  assert.equal(run(90, 16), 'high')
-  assert.equal(run(179, 40), 'high')
-  assert.equal(run(1, 40), 'balanced')
-  assert.equal(run(180, 33.4), 'balanced')
-  assert.equal(run(180, 50), 'low')
-  assert.equal(run(360, 50), 'low')
+  assert.equal(run(60, 50), 'high')
+  assert.equal(run(60, 16), 'high')
+  assert.equal(run(119, 32), 'high')
+  assert.equal(run(1, 32), 'balanced')
+  assert.equal(run(120, 32), 'low')
+  assert.equal(run(120, 50), 'low')
+  assert.equal(run(240, 50), 'low')
 })
 
 test('sealed gate blocks light even with a route around the wall', () => {
