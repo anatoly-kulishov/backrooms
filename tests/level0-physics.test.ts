@@ -4,7 +4,8 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Motion, dt } from '../src/motion'
 import { level0Ladder } from '../src/level0-models'
 import { level0PropSolids, parlorChair } from '../src/level0-props'
-import { level0Spawn } from '../src/level0-plan'
+import { CELL, coreCell, level0Spawn } from '../src/level0-plan'
+import { generatedCellKind, generatedCellSolids, generatedFurniture } from '../src/level0-procedural'
 
 await RAPIER.init()
 
@@ -56,6 +57,33 @@ test('jumping off mid-ladder detaches away from the wall', () => {
     sim.step({ right: 0, forward: 0, yaw: Math.PI, sprint: false, jump: false })
   }
   assert.ok(sim.position.z < z - 0.15, `pushed off to z ${sim.position.z}`)
+})
+
+test('generated furniture collider blocks the player in a streamed room', () => {
+  let cell: [number, number] | undefined
+  let pieces: ReturnType<typeof generatedFurniture> = []
+  for (let x = -8; x <= 8 && !cell; x++) {
+    for (let z = -8; z <= 8 && !cell; z++) {
+      if (coreCell(x, z) || generatedCellKind(x, z) !== 'room') continue
+      const furniture = generatedFurniture(x, z)
+      if (!furniture.length) continue
+      cell = [x, z]
+      pieces = furniture
+    }
+  }
+  assert.ok(cell && pieces.length)
+  const sim = level0()
+  for (const solid of generatedCellSolids(cell[0], cell[1])) {
+    if (solid[6] !== 'ceiling') sim.addSolid(solid)
+  }
+  const obstacle = pieces.reduce((a, b) => (b[3] * b[5] > a[3] * a[5] ? b : a))
+  sim.warp({ x: obstacle[0] - 1.2, y: 0, z: obstacle[2] })
+  for (let i = 0; i < 90; i++) {
+    sim.step({ right: 0, forward: 1, yaw: -Math.PI / 2, sprint: false, jump: false })
+  }
+  assert.ok(sim.position.x < obstacle[0] - 0.5, `capsule reached x ${sim.position.x}`)
+  assert.ok(sim.position.y > 0.5, `capsule stayed on the streamed floor at y ${sim.position.y}`)
+  assert.ok(Math.abs(sim.position.x - (cell[0] * CELL)) < CELL)
 })
 
 test('sprint step and gravity remain stable on flat carpet', () => {

@@ -1,5 +1,12 @@
 import { CELL, DOOR, GATE_WIDTH, cells as mainCells, level0Links } from './level0-plan'
-import { isLevel0EdgeOpen } from './level0-procedural'
+import {
+  generatedCellKind,
+  isFullyOpenEdge,
+  isLevel0EdgeOpen,
+  level0EdgeClearWidth,
+  tunnelIsStraight,
+  tunnelWidth,
+} from './level0-procedural'
 
 export type NavPoint = { x: number; z: number }
 export type NavCell = readonly [number, number]
@@ -61,7 +68,36 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
   function openingHalf(a: NavCell, b: NavCell) {
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
-    return aCore && bCore ? DOOR / 2 : GATE_WIDTH / 2
+    if (aCore && bCore) return DOOR / 2
+    if (isFullyOpenEdge(a[0], a[1], b[0], b[1])) return CELL / 2
+    const narrow = level0EdgeClearWidth(a[0], a[1], b[0], b[1])
+    return (narrow ?? GATE_WIDTH) / 2
+  }
+
+  const TUNNEL_MARGIN = 0.28
+
+  function tunnelLimit(cell: NavCell) {
+    return tunnelWidth(cell[0], cell[1]) / 2 - TUNNEL_MARGIN
+  }
+
+  function insideTunnelBounds(x: number, z: number) {
+    const cell = cellAt(x, z)
+    if (generatedCellKind(cell[0], cell[1]) !== 'tunnel') return true
+    if (!tunnelIsStraight(cell[0], cell[1])) return true
+    return Math.abs(z - cell[1] * CELL) <= tunnelLimit(cell)
+  }
+
+  /** Keep generated points inside a narrow tunnel's clear corridor. */
+  function clampPoint(point: NavPoint): NavPoint {
+    const cell = cellAt(point.x, point.z)
+    if (generatedCellKind(cell[0], cell[1]) !== 'tunnel') return point
+    if (!tunnelIsStraight(cell[0], cell[1])) return point
+    const cz = cell[1] * CELL
+    const limit = tunnelLimit(cell)
+    return {
+      x: point.x,
+      z: Math.min(cz + limit, Math.max(cz - limit, point.z)),
+    }
   }
 
   function findPath(from: NavCell, to: NavCell, sealed = false): NavCell[] | undefined {
@@ -116,30 +152,31 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     return route[0] ?? to
   }
 
-  /** True when a straight segment between two points only crosses open doorways. */
+  /** True when a straight segment only crosses open doorways and stays out of walls. */
   function clearSegment(a: NavPoint, b: NavPoint, sealed = false) {
     const start = cellAt(a.x, a.z)
-    const end = cellAt(b.x, b.z)
-    if (start[0] === end[0] && start[1] === end[1]) return true
     const dx = b.x - a.x
     const dz = b.z - a.z
     const length = Math.hypot(dx, dz)
-    if (length < 1e-4) return true
+    if (length < 1e-4) return insideTunnelBounds(a.x, a.z)
     const steps = Math.max(2, Math.ceil(length / 0.12))
     let previous = start
-    for (let i = 1; i <= steps; i++) {
+    for (let i = 0; i <= steps; i++) {
       const t = i / steps
-      const cell = cellAt(a.x + dx * t, a.z + dz * t)
+      const px = a.x + dx * t
+      const pz = a.z + dz * t
+      if (!insideTunnelBounds(px, pz)) return false
+      const cell = cellAt(px, pz)
       if (cell[0] === previous[0] && cell[1] === previous[1]) continue
       if (!linked(previous, cell, sealed)) return false
       // Crossing the shared edge outside the opening passes through the wall.
       const half = openingHalf(previous, cell) - 0.08
       if (cell[0] !== previous[0]) {
         const centerZ = ((previous[1] + cell[1]) / 2) * CELL
-        if (Math.abs((a.z + dz * t) - centerZ) > half) return false
+        if (Math.abs(pz - centerZ) > half) return false
       } else {
         const centerX = ((previous[0] + cell[0]) / 2) * CELL
-        if (Math.abs((a.x + dx * t) - centerX) > half) return false
+        if (Math.abs(px - centerX) > half) return false
       }
       previous = cell
     }
@@ -156,7 +193,18 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     return clearSegment(a, b, sealed)
   }
 
-  return { cells, cellAt, linked, findPath, waypoints, nextWaypoint, hasSight, isWalkable, doorMid }
+  return {
+    cells,
+    cellAt,
+    linked,
+    findPath,
+    waypoints,
+    nextWaypoint,
+    hasSight,
+    isWalkable,
+    clampPoint,
+    doorMid,
+  }
 }
 
 export type Level0Nav = ReturnType<typeof createLevel0Nav>

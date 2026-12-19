@@ -25,7 +25,11 @@
   color: #f6faf3;
   background: #132329;
   font-family: 'IBM Plex Mono', monospace;
-  --accent: #8dffcf;
+  --accent: #e4e6a8;
+  --accent-lit: #f8f1a8;
+  --accent-deep: #ecd485;
+  --ink: #1c1a10;
+  --mute: #c6c58b;
 }
 html.level0 .classic-only { display: none !important; }
 html:not(.level0) .level0-only { display: none !important; }
@@ -117,7 +121,7 @@ main[inert] .volume, .volume[hidden] {
   display: flex;
   gap: 2px;
   margin-right: 10px;
-  border: 1px solid #d5efea55;
+  border: 1px solid #e4e6a855;
   border-radius: 4px;
   overflow: hidden;
   background: #0e1618aa;
@@ -135,7 +139,7 @@ main[inert] .volume, .volume[hidden] {
 }
 .lang button[aria-pressed='true'] {
   background: var(--accent);
-  color: #0a2521;
+  color: var(--ink);
 }
 .lang button:hover,
 .lang button:focus-visible {
@@ -143,7 +147,24 @@ main[inert] .volume, .volume[hidden] {
 }
 .lang button[aria-pressed='true']:hover,
 .lang button[aria-pressed='true']:focus-visible {
-  color: #0a2521;
+  color: var(--ink);
+}
+main .lang button {
+  background: transparent;
+  color: inherit;
+  gap: 0;
+  padding: 5px 9px;
+  letter-spacing: 0.08em;
+  font: inherit;
+}
+main .lang button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--ink);
+}
+.touch .lang button {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 8px 14px;
 }
 .volume label {
   cursor: pointer;
@@ -202,7 +223,7 @@ h1 {
 .tagline {
   margin: -18px 0 22px;
   max-width: 36ch;
-  color: #e8d9a8;
+  color: var(--accent-lit);
   font: 600 clamp(13px, 1.5vw, 16px)/1.45 'IBM Plex Mono', monospace;
   letter-spacing: 0.02em;
   text-shadow: 0 2px 8px #000c;
@@ -228,8 +249,11 @@ h1 {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.credit-mark {
+  display: none;
+}
 main button {
-  color: #0a2521;
+  color: var(--ink);
   background: var(--accent);
   border: 0;
   gap: 45px;
@@ -244,7 +268,7 @@ main button {
 }
 main button:hover,
 main button:focus-visible {
-  background: white;
+  background: var(--accent-lit);
 }
 main button:disabled {
   opacity: 0.6;
@@ -271,7 +295,7 @@ kbd {
   background: #1122288f;
   padding: 4px 6px;
   min-width: 24px;
-  border: 1px solid #d5efea88;
+  border: 1px solid #e4e6a888;
   text-align: center;
   border-radius: 4px;
   margin-right: 3px;
@@ -493,6 +517,18 @@ html.fonts-ready .wordmark {
 #rotate, .touch-help {
   display: none;
 }
+#rotate-back {
+  margin-top: 28px;
+  min-height: 48px;
+  padding: 12px 22px;
+  border: 1px solid #e4e6a888;
+  background: transparent;
+  color: var(--accent);
+  font: 600 14px 'IBM Plex Mono', monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
 .touch {
   --left: max(16px, env(safe-area-inset-left));
   --right: max(16px, env(safe-area-inset-right));
@@ -536,8 +572,11 @@ html.fonts-ready .wordmark {
   text-shadow: 0 1px 3px #000;
 }
 .touch h1 {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
   font-size: clamp(42px, 15dvh, 96px);
+}
+.touch .tagline {
+  margin-top: 0;
 }
 .touch main button {
   padding: 12px 20px;
@@ -547,46 +586,173 @@ html.fonts-ready .wordmark {
 }
 @media (max-height: 340px) {
   .touch .touch-help { margin-bottom: 8px; line-height: 1.35; }
-  .touch .tagline { margin: -8px 0 10px; }
-  .touch h1 { margin-bottom: 5px; font-size: clamp(36px, 14dvh, 54px); }
+  .touch .tagline { margin: 0 0 10px; }
+  .touch h1 { margin-bottom: 12px; font-size: clamp(36px, 14dvh, 54px); }
 }
 @media (max-height: 310px) {
   .touch .tagline { display: none; }
 }
-@media (max-width: 555px) {
-  .touch .build { font-size: 0; gap: 0; }
+.touch main[data-mode='pause'] .tagline,
+.touch main[data-mode='pause'] .touch-help,
+.touch main[data-mode='over'] .tagline,
+.touch main[data-mode='over'] .touch-help,
+html.played.touch .touch-help {
+  display: none;
+}
+.touch main[data-mode='pause'] h1,
+.touch main[data-mode='over'] h1 {
+  font-size: clamp(40px, 12dvh, 72px);
+}
+.touch .actions a {
+  opacity: 0.82;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  justify-content: center;
+  align-self: center;
+  text-decoration: none;
+}
+.touch .credit-name,
+.touch .credit-out {
+  display: none;
+}
+.touch .credit-mark {
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 @media (orientation: portrait) {
   .touch main {
-    visibility: hidden;
-  }
-  .touch #rotate {
-    position: fixed;
-    inset: 0;
-    z-index: 3;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
+  }
+  .touch .volume {
+    position: static;
+    order: -1;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 10px 12px;
+  }
+  .touch #volume {
+    width: min(100%, 220px);
+    flex: 1 1 140px;
+    margin-block: 0;
+  }
+  .touch .volume label {
+    margin-block: 0;
+  }
+  .touch h1 {
+    font-size: clamp(48px, 14vw, 84px);
+  }
+  .touch .panel,
+  .touch section,
+  .touch .actions {
+    width: 100%;
+  }
+  .touch .panel {
+    margin-top: auto;
+  }
+  .touch .actions {
+    flex-direction: row;
     align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-      max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
-    background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), url('/loading/room.webp') 48% 42% / cover;
+    gap: 10px;
   }
-  #rotate svg {
-    width: clamp(72px, 22vw, 112px);
-    color: var(--accent);
+  .touch .actions a {
+    align-self: center;
+    flex: 0 0 48px;
   }
-  #rotate h2 {
-    margin: 28px 0 10px;
-    font: 800 clamp(32px, 10vw, 64px)/1 'Barlow Condensed', sans-serif;
-    text-transform: uppercase;
+  .touch main button {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 54px;
+    justify-content: space-between;
   }
-  #rotate p {
-    margin: 0;
-    font-size: clamp(13px, 3.6vw, 17px);
-    line-height: 1.6;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .touch main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 34vw);
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+    column-gap: 18px;
   }
+  .touch .build {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .touch .volume {
+    position: static;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    align-content: end;
+    gap: 10px 8px;
+    max-width: none;
+  }
+  .touch .volume .lang,
+  .touch .volume label {
+    grid-column: 1 / -1;
+  }
+  .touch .lang {
+    margin-right: 0;
+    align-self: stretch;
+  }
+  .touch .lang button {
+    flex: 1;
+    min-height: 44px;
+  }
+  .touch #volume {
+    width: 100%;
+    margin-block: 0;
+  }
+  .touch .volume label {
+    margin-block: 0;
+  }
+  .touch .panel {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+  }
+  .touch main button {
+    min-width: 196px;
+    min-height: 52px;
+  }
+}
+html.need-rotate #rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), url('/loading/room.webp') 48% 42% / cover;
+}
+html.need-rotate main {
+  visibility: hidden;
+}
+#rotate svg {
+  width: clamp(72px, 22vw, 112px);
+  color: var(--accent);
+}
+#rotate h2 {
+  margin: 28px 0 10px;
+  font: 800 clamp(32px, 10vw, 64px)/1 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+#rotate p {
+  margin: 0;
+  font-size: clamp(13px, 3.6vw, 17px);
+  line-height: 1.6;
 }
 
 #touch-controls {
@@ -608,9 +774,9 @@ html.fonts-ready .wordmark {
   pointer-events: none;
 }
 #touch-controls button, #stick {
-  border: 1px solid #e3fff983;
+  border: 1px solid #e4e6a883;
   color: #fff;
-  background: #0719209e;
+  background: #1a18109e;
   box-shadow: 0 2px 6px #0003;
 }
 #touch-controls button {
@@ -656,7 +822,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
 #stick div {
   width: 39%;
   aspect-ratio: 1;
-  background: #e3fff994;
+  background: #e4e6a894;
   border: 2px solid #fff;
   border-radius: 50%;
   will-change: transform;
@@ -667,7 +833,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
 }
 #stick.sprinting, #stick.sprinting div {
   border-color: var(--accent);
-  background: #35c88466;
+  background: #ecd48566;
 }
 .abilities {
   position: absolute;
@@ -688,14 +854,14 @@ body:has(#sound-toggle:not(:checked)) .waves {
 #touch-controls [data-action="primary"] {
   grid-column: 2;
   color: var(--accent);
-  background: #073631dd;
+  background: #2a2614dd;
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 3px #081e2180, inset 0 0 12px #63f4bc4d;
+  box-shadow: 0 0 0 3px #1a181080, inset 0 0 12px #e4e6a84d;
 }
 #touch-controls button.held,
 #touch-controls button[aria-pressed="true"] {
   background: var(--accent);
-  color: #07241e;
+  color: var(--ink);
 }
 html.level0 #touch-controls .abilities {
   grid-template-columns: var(--size);

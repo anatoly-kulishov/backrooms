@@ -259,10 +259,10 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   }
 
   function cellPoint(cell: NavCell, spread = 1.25): NavPoint {
-    return {
+    return nav.clampPoint({
       x: cell[0] * CELL + (Math.random() - 0.5) * spread * 2,
       z: cell[1] * CELL + (Math.random() - 0.5) * spread * 2,
-    }
+    })
   }
 
   /** Approximate noise source inside the player's cell, not a wallhack exact fix. */
@@ -274,7 +274,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     const limit = CELL / 2 - 0.55
     const nx = Math.min(cx + limit, Math.max(cx - limit, x + (Math.random() - 0.5) * 2 * error))
     const nz = Math.min(cz + limit, Math.max(cz - limit, z + (Math.random() - 0.5) * 2 * error))
-    return { x: nx, z: nz }
+    return nav.clampPoint({ x: nx, z: nz })
   }
 
   function nextPatrolPoint() {

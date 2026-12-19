@@ -15,6 +15,7 @@ import { garage } from './garage'
 import { Motion, dt, eyeOffset } from './motion'
 import type { Mixer } from './audio'
 import { enterImmersive } from './immersive'
+import { askLandscape, bindLandscapeResume, isPortraitTouch, markPlayed, setMenuMode } from './menu'
 import { touchControls } from './touch'
 import { Soundscape } from './soundscape'
 import { level0Spawn } from './level0-plan'
@@ -148,6 +149,7 @@ export async function main(audio: Mixer) {
     jump = false
     menu.hidden = false
     aim.hidden = true
+    setMenuMode('pause')
     menu.querySelector('h1')!.textContent = 'PAUSED'
     play.querySelector('span')!.textContent = 'Resume'
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -156,16 +158,27 @@ export async function main(audio: Mixer) {
     audio.play(false)
     status.textContent = 'Mouse capture failed. Click again or open in a desktop browser.'
   }
+  const beginTouchPlay = () => {
+    enterImmersive()
+    touch.select(art.equipment.selected)
+    touch.show()
+    startPlaying()
+  }
+  bindLandscapeResume(() => {
+    if (!menu.hidden) beginTouchPlay()
+  })
+
   play.onclick = async () => {
     const touchMode = document.documentElement.classList.contains('touch')
-    if (touchMode && portrait.matches) return
     status.textContent = ''
     audio.unlock()
     if (touchMode) {
       enterImmersive()
-      touch.select(art.equipment.selected)
-      touch.show()
-      startPlaying()
+      if (isPortraitTouch()) {
+        askLandscape()
+        return
+      }
+      beginTouchPlay()
       return
     }
     try {
@@ -190,6 +203,7 @@ export async function main(audio: Mixer) {
         : 'Left click a clear wall to visit the lab  ·  Right click to link  ·  R to clear', 3)
     }
     previousTime = performance.now()
+    markPlayed()
     menu.hidden = true
     aim.hidden = false
     status.textContent = ''

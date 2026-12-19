@@ -6,9 +6,11 @@ import { CELL, dampSpot, level0Spawn, noclip, northCell, shiftGate, shiftWalls }
 import { level0Ladder } from './level0-models'
 import { level0Wing } from './layout'
 import { buildLevel0 } from './level0'
+import { loadLevel0Furniture } from './level0-furniture'
 import { Level0Ambience } from './level0-ambience'
 import { t } from './i18n'
 import { enterImmersive } from './immersive'
+import { askLandscape, bindLandscapeResume, isPortraitTouch, markPlayed, setMenuMode } from './menu'
 import { touchControls } from './touch'
 
 document.documentElement.classList.add('level0')
@@ -45,13 +47,18 @@ function nearNoclip(feet: T.Vector3, pitch: number, yaw: number) {
 
 /** Level 0 playable slice. Classic house/lab: ?classic=1. */
 export async function level0Main(audio: Mixer) {
+  const furniturePromise = loadLevel0Furniture().catch(err => {
+    console.warn('Level 0 furniture models unavailable', err)
+    return undefined
+  })
   await RAPIER.init()
   const sim = new Motion(level0Spawn, 'level0')
   sim.addLadder(level0Ladder)
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
-  const { shiftMeshes, pulse, entity, stream } = buildLevel0(scene, sim)
+  const furniture = await furniturePromise
+  const { shiftMeshes, pulse, entity, stream } = buildLevel0(scene, sim, furniture)
   const ambience = new Level0Ambience(audio)
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
@@ -194,6 +201,25 @@ export async function level0Main(audio: Mixer) {
     })
   }
 
+  if (params.has('explore')) {
+    Object.assign(window, {
+      __exploreGo(x: number, z: number, viewYaw: number, viewPitch = -0.05) {
+        sim.warp({ x, y: 0, z })
+        prev.copy(sim.position)
+        curr.copy(sim.position)
+        yaw = viewYaw
+        pitch = viewPitch
+        entity.body.visible = false
+        playing = true
+        started = true
+        menu.hidden = true
+        aim.hidden = true
+        redraw = true
+        return true
+      },
+    })
+  }
+
   if (beingShot) {
     Object.assign(window, {
       __beingReady: () => entity.body.userData.dressed === true,
@@ -260,6 +286,7 @@ export async function level0Main(audio: Mixer) {
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
+    setMenuMode('pause')
     menu.querySelector('h1')!.textContent = t('paused')
     play.querySelector('span')!.textContent = t('resume')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -279,6 +306,7 @@ export async function level0Main(audio: Mixer) {
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
+    setMenuMode('over')
     menu.querySelector('h1')!.textContent = t('found')
     play.querySelector('span')!.textContent = t('tryAgain')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -304,6 +332,7 @@ export async function level0Main(audio: Mixer) {
     curr.copy(sim.position)
     yaw = 0
     pitch = -0.05
+    setMenuMode('title')
     menu.querySelector('h1')!.textContent = 'THE BACKROOMS'
   }
 
@@ -334,15 +363,26 @@ export async function level0Main(audio: Mixer) {
     status.textContent = t('lockError')
   }
 
+  const beginTouchPlay = () => {
+    enterImmersive()
+    touch.show()
+    startPlaying()
+  }
+  bindLandscapeResume(() => {
+    if (!menu.hidden) beginTouchPlay()
+  })
+
   play.onclick = async () => {
     const touchMode = document.documentElement.classList.contains('touch')
-    if (touchMode && portrait.matches) return
     status.textContent = ''
     audio.unlock()
     if (touchMode) {
       enterImmersive()
-      touch.show()
-      startPlaying()
+      if (isPortraitTouch()) {
+        askLandscape()
+        return
+      }
+      beginTouchPlay()
       return
     }
     try {
@@ -379,6 +419,7 @@ export async function level0Main(audio: Mixer) {
       tell(t('intro'), 2.4)
     }
     previousTime = performance.now()
+    markPlayed()
     menu.hidden = true
     aim.hidden = false
     status.textContent = ''

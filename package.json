@@ -23,6 +23,7 @@
     "test:browser": "npm run build && node tests/browser.mjs",
     "test:residence": "npm run build && node tests/residence.mjs",
     "splash": "node scripts/capture-splash.mjs",
+    "furniture": "sh blender/furniture.sh",
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs"
   },
   "dependencies": {

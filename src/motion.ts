@@ -101,6 +101,12 @@ export class Motion {
     // Keep individual risers for aiming. A continuous incline under the
     // tread noses prevents the first-person camera bouncing on each step.
     if (finish === 'tread' || finish === 'tank tread') return
+    // Level 0 uses local floor slabs so lower modules and stairs can exist.
+    if (finish === 'floor' && this.room === 'level0') {
+      const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z))
+      this.colliders.set(solid, collider.handle)
+      return
+    }
     // A continuous floor avoids tiny lateral stalls on long box faces.
     if (finish === 'floor') {
       this.world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })))

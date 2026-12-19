@@ -2,7 +2,15 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './level0-plan'
 import type { Motion } from './motion'
-import { generatedCellSolids, generatedLampPattern } from './level0-procedural'
+import {
+  generatedCellSolids,
+  generatedFurnitureLayout,
+  generatedLampPattern,
+  type GeneratedFurnitureItem,
+  type LampState,
+} from './level0-procedural'
+import { createFurnitureLayer, type FurnitureAssets } from './level0-furniture'
+import { createLampLayer, type LampPlacement } from './level0-lamps'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './level0-props'
 import { loadLevel0Models } from './level0-models'
@@ -57,7 +65,7 @@ function boxUvMeters(geo: T.BoxGeometry, sx: number, sy: number, sz: number, til
 }
 
 /** Build Level 0 visuals with CC0 Backrooms textures + Carpet011 floor. */
-export function buildLevel0(scene: T.Scene, sim?: Motion) {
+export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureAssets) {
   const wallMap = loadMap('/artwork/level0/backrooms-wall-diffuse.png', true)
   const wallNorm = loadMap('/artwork/level0/backrooms-wall-normal.png', false)
   // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
@@ -89,21 +97,20 @@ export function buildLevel0(scene: T.Scene, sim?: Motion) {
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
-  const lampMat = new T.MeshStandardMaterial({
-    color: '#f4ffe8',
-    emissive: '#f4ffe8',
-    emissiveIntensity: 0.85,
-    roughness: 1,
-    metalness: 0,
-  })
-  const mountMat = new T.MeshStandardMaterial({ color: '#9aa090', roughness: 0.7, metalness: 0.1 })
-  const darkPanelMat = new T.MeshStandardMaterial({
-    color: '#9a9688',
-    emissive: '#2a2818',
-    emissiveIntensity: 0.08,
-    roughness: 0.9,
-    metalness: 0,
-  })
+  const furnitureMats: Record<string, T.MeshStandardMaterial> = {
+    'furn-wood': new T.MeshStandardMaterial({ color: '#8f7544', roughness: 0.72, metalness: 0.04 }),
+    'furn-fabric': new T.MeshStandardMaterial({ color: '#6f6a55', roughness: 0.95, metalness: 0 }),
+    'furn-velvet': new T.MeshStandardMaterial({ color: '#4a2a5a', roughness: 0.85, metalness: 0 }),
+    'furn-cardboard': new T.MeshStandardMaterial({ color: '#8a7348', roughness: 0.95, metalness: 0 }),
+    'furn-dark': new T.MeshStandardMaterial({ color: '#2b2a23', roughness: 0.82, metalness: 0.08 }),
+    'furn-screen': new T.MeshStandardMaterial({
+      color: '#0b100d',
+      emissive: '#1b2a22',
+      emissiveIntensity: 0.18,
+      roughness: 0.35,
+      metalness: 0.12,
+    }),
+  }
 
   // Landmark damp patch floating just above the carpet in the start room.
   const stain = new T.Mesh(
@@ -154,27 +161,27 @@ export function buildLevel0(scene: T.Scene, sim?: Motion) {
   const entity = buildEntity(scene, level0Wing)
 
   const litCells = [...cells, ...level0Wing.cells]
-  const panelGeo = new T.BoxGeometry(1.05, 0.025, 0.42)
+  function coreLampOffsets(ix: number, iz: number): Array<[number, number, LampState]> {
+    const dimCell = (ix === 0 && iz === 2) || ix >= 4
+    if (dimCell) {
+      return [
+        [-1.05, -0.85, 'dim'],
+        [1.05, -0.85, 'dead'],
+        [-1.05, 0.85, 'dead'],
+        [1.05, 0.85, 'dead'],
+      ]
+    }
+    return [
+      [-1.05, -0.85, 'lit'],
+      [1.05, -0.85, 'lit'],
+      [-1.05, 0.85, 'lit'],
+      [1.05, 0.85, (ix + iz) % 2 === 0 ? 'lit' : 'dim'],
+    ]
+  }
   for (const [ix, iz] of litCells) {
     const cx = ix * CELL
     const cz = iz * CELL
     const dimCell = (ix === 0 && iz === 2) || ix >= 4
-    const offsets: Array<[number, number, boolean]> = [
-      [-1.05, -0.85, true],
-      [1.05, -0.85, !dimCell],
-      [-1.05, 0.85, !dimCell],
-      [1.05, 0.85, dimCell ? false : (ix + iz) % 2 === 0],
-    ]
-    for (const [ox, oz, lit] of offsets) {
-      const panel = new T.Mesh(panelGeo, lit ? lampMat : darkPanelMat)
-      panel.position.set(cx + ox, CEILING - 0.12, cz + oz)
-      scene.add(panel)
-      for (const side of [-0.48, 0.48] as const) {
-        const mount = new T.Mesh(new T.BoxGeometry(0.06, 0.03, 0.12), mountMat)
-        mount.position.set(cx + ox + side, CEILING - 0.12, cz + oz)
-        scene.add(mount)
-      }
-    }
     const lamp = new T.PointLight(dimCell ? 0xc4b48a : 0xfff3d0, dimCell ? 0.38 : 1.05, dimCell ? 7 : 9.5, 1.55)
     lamp.position.set(cx, CEILING - 0.35, cz)
     scene.add(lamp)
@@ -184,23 +191,60 @@ export function buildLevel0(scene: T.Scene, sim?: Motion) {
   const CHUNK = 2
   const LOAD_RADIUS = 4
   const UNLOAD_RADIUS = 5
+  const LIGHT_POOL = 4
   type Chunk = {
     group: T.Group
     handles: number[]
-    lights: Array<{ light: T.PointLight; ix: number; iz: number }>
     cells: Array<[number, number]>
   }
   const chunks = new Map<string, Chunk>()
+  const builtEmpty = new Set<string>()
+  let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
+  const pendingDispose: Chunk[] = []
   let lastStream = ''
+  const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
+  const lampLayer = createLampLayer(scene)
+
+  function refreshFurniture() {
+    if (!furnitureLayer) return
+    const items: GeneratedFurnitureItem[] = []
+    for (const chunk of chunks.values()) {
+      for (const [ix, iz] of chunk.cells) items.push(...generatedFurnitureLayout(ix, iz))
+    }
+    furnitureLayer.update(items)
+  }
+
+  function refreshLamps() {
+    const items: LampPlacement[] = []
+    const y = CEILING - 0.05
+    for (const [ix, iz] of litCells) {
+      for (const [ox, oz, state] of coreLampOffsets(ix, iz)) {
+        items.push({ x: ix * CELL + ox, y, z: iz * CELL + oz, state })
+      }
+    }
+    for (const chunk of chunks.values()) {
+      for (const [ix, iz] of chunk.cells) {
+        const { offsets } = generatedLampPattern(ix, iz)
+        for (const [ox, oz, state] of offsets) {
+          items.push({ x: ix * CELL + ox, y, z: iz * CELL + oz, state })
+        }
+      }
+    }
+    lampLayer.update(items)
+  }
+  refreshLamps()
+
+  // Constant light pool: Three.js recompiles materials whenever the visible light count changes.
+  const lightPool = Array.from({ length: LIGHT_POOL }, () => {
+    const light = new T.PointLight(0xfff3d0, 0, 9.5, 1.55)
+    light.position.set(0, CEILING - 0.35, 0)
+    scene.add(light)
+    return light
+  })
 
   function buildChunk(chx: number, chz: number): Chunk | null {
-    const buckets: Record<'floor' | 'ceiling' | 'wall', T.BufferGeometry[]> = {
-      floor: [], ceiling: [], wall: [],
-    }
-    const lampGeos: T.BufferGeometry[] = []
-    const darkGeos: T.BufferGeometry[] = []
+    const buckets: Record<string, T.BufferGeometry[]> = {}
     const handles: number[] = []
-    const lights: Chunk['lights'] = []
     const chunkCells: Array<[number, number]> = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
@@ -211,51 +255,41 @@ export function buildLevel0(scene: T.Scene, sim?: Motion) {
         for (const solid of generatedCellSolids(ix, iz)) {
           const [x, y, z, w, h, d, finish] = solid
           if (finish === 'prop') continue
+          if (sim && finish !== 'ceiling') handles.push(sim.addSolid(solid))
+          if (finish.startsWith('furn-') && furnitureLayer) continue
           const geo = new T.BoxGeometry(w, h, d)
-          const key = finish === 'floor' ? 'floor' : finish === 'ceiling' ? 'ceiling' : 'wall'
+          const key = finish === 'floor'
+            ? 'floor'
+            : finish === 'ceiling'
+              ? 'ceiling'
+              : finish.startsWith('furn-')
+                ? finish
+                : 'wall'
           if (key === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
           else if (key === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
-          else boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
+          else if (key === 'wall') boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
           geo.translate(x, y, z)
-          buckets[key].push(geo)
-          if (finish === 'wall' && sim) handles.push(sim.addSolid(solid))
+          ;(buckets[key] ??= []).push(geo)
         }
-        const { dim, offsets } = generatedLampPattern(ix, iz)
-        for (const [ox, oz, lit] of offsets) {
-          const geo = new T.BoxGeometry(1.05, 0.025, 0.42)
-          geo.translate(ix * CELL + ox, CEILING - 0.12, iz * CELL + oz)
-          ;(lit ? lampGeos : darkGeos).push(geo)
-        }
-        const light = new T.PointLight(
-          dim ? 0xc4b48a : 0xfff3d0,
-          dim ? 0.38 : 1.05,
-          dim ? 7 : 9.5,
-          1.55,
-        )
-        light.position.set(ix * CELL, CEILING - 0.35, iz * CELL)
-        light.visible = false
-        lights.push({ light, ix, iz })
       }
     }
     if (!chunkCells.length) return null
     const group = new T.Group()
-    const materials = { floor: floorMat, ceiling: ceilMat, wall: wallMat }
-    for (const key of ['floor', 'ceiling', 'wall'] as const) {
-      const list = buckets[key]
+    for (const [key, list] of Object.entries(buckets)) {
       if (!list.length) continue
-      const merged = mergeGeometries(list, false)
-      list.forEach(geo => geo.dispose())
-      if (merged) group.add(new T.Mesh(merged, materials[key]))
-    }
-    for (const [list, material] of [[lampGeos, lampMat], [darkGeos, darkPanelMat]] as const) {
-      if (!list.length) continue
+      const material = key === 'floor'
+        ? floorMat
+        : key === 'ceiling'
+          ? ceilMat
+          : key === 'wall'
+            ? wallMat
+            : furnitureMats[key] ?? wallMat
       const merged = mergeGeometries(list, false)
       list.forEach(geo => geo.dispose())
       if (merged) group.add(new T.Mesh(merged, material))
     }
-    for (const entry of lights) group.add(entry.light)
     scene.add(group)
-    const chunk: Chunk = { group, handles, lights, cells: chunkCells }
+    const chunk: Chunk = { group, handles, cells: chunkCells }
     chunks.set(`${chx},${chz}`, chunk)
     return chunk
   }
@@ -268,42 +302,94 @@ export function buildLevel0(scene: T.Scene, sim?: Motion) {
     if (sim) chunk.handles.forEach(handle => sim.removeSolid(handle))
   }
 
-  /** Keep generated halls around the player cell loaded. */
+  function updateLightPool(cx: number, cz: number) {
+    const nearest: Array<{ ix: number; iz: number; dist: number }> = []
+    for (const chunk of chunks.values()) {
+      for (const [ix, iz] of chunk.cells) {
+        const dist = Math.max(Math.abs(ix - cx), Math.abs(iz - cz))
+        if (dist <= 2) nearest.push({ ix, iz, dist })
+      }
+    }
+    nearest.sort((a, b) => a.dist - b.dist)
+    for (let i = 0; i < lightPool.length; i++) {
+      const light = lightPool[i]
+      const cell = nearest[i]
+      if (!cell) {
+        light.intensity = 0
+        continue
+      }
+      const dim = generatedLampPattern(cell.ix, cell.iz).dim
+      light.position.set(cell.ix * CELL, CEILING - 0.35, cell.iz * CELL)
+      light.color.set(dim ? 0xc4b48a : 0xfff3d0)
+      light.distance = dim ? 7 : 9.5
+      light.intensity = dim ? 0.38 : 1.05
+    }
+  }
+
+  /** Keep generated halls around the player cell loaded, one chunk per frame. */
   function stream(px: number, pz: number) {
     const cx = Math.round(px / CELL)
     const cz = Math.round(pz / CELL)
     const centerKey = `${cx},${cz}`
-    if (centerKey === lastStream) return
-    lastStream = centerKey
-    const minX = Math.floor((cx - LOAD_RADIUS) / CHUNK)
-    const maxX = Math.floor((cx + LOAD_RADIUS) / CHUNK)
-    const minZ = Math.floor((cz - LOAD_RADIUS) / CHUNK)
-    const maxZ = Math.floor((cz + LOAD_RADIUS) / CHUNK)
-    for (let chx = minX; chx <= maxX; chx++) {
-      for (let chz = minZ; chz <= maxZ; chz++) {
-        const key = `${chx},${chz}`
-        if (!chunks.has(key)) buildChunk(chx, chz)
+    let furnitureDirty = false
+    if (centerKey !== lastStream) {
+      lastStream = centerKey
+      const curChx = Math.floor(cx / CHUNK)
+      const curChz = Math.floor(cz / CHUNK)
+      const curKey = `${curChx},${curChz}`
+      if (!chunks.has(curKey) && !builtEmpty.has(curKey)) {
+        if (!buildChunk(curChx, curChz)) builtEmpty.add(curKey)
+        else furnitureDirty = true
+      }
+      const minX = Math.floor((cx - LOAD_RADIUS) / CHUNK)
+      const maxX = Math.floor((cx + LOAD_RADIUS) / CHUNK)
+      const minZ = Math.floor((cz - LOAD_RADIUS) / CHUNK)
+      const maxZ = Math.floor((cz + LOAD_RADIUS) / CHUNK)
+      pendingBuild = []
+      for (let chx = minX; chx <= maxX; chx++) {
+        for (let chz = minZ; chz <= maxZ; chz++) {
+          const key = `${chx},${chz}`
+          if (chunks.has(key) || builtEmpty.has(key)) continue
+          const mx = chx * CHUNK + (CHUNK - 1) / 2
+          const mz = chz * CHUNK + (CHUNK - 1) / 2
+          pendingBuild.push({ key, chx, chz, dist: Math.max(Math.abs(mx - cx), Math.abs(mz - cz)) })
+        }
+      }
+      pendingBuild.sort((a, b) => a.dist - b.dist)
+      for (const [key, chunk] of [...chunks]) {
+        let nearest = Infinity
+        for (const [ix, iz] of chunk.cells) {
+          nearest = Math.min(nearest, Math.max(Math.abs(ix - cx), Math.abs(iz - cz)))
+        }
+        if (nearest > UNLOAD_RADIUS) {
+          chunks.delete(key)
+          pendingDispose.push(chunk)
+          furnitureDirty = true
+        }
+      }
+      updateLightPool(cx, cz)
+    }
+    const next = pendingBuild.shift()
+    if (next && !chunks.has(next.key) && !builtEmpty.has(next.key)) {
+      if (!buildChunk(next.chx, next.chz)) builtEmpty.add(next.key)
+      else {
+        furnitureDirty = true
+        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
       }
     }
-    for (const [key, chunk] of [...chunks]) {
-      let nearest = Infinity
-      for (const [ix, iz] of chunk.cells) {
-        nearest = Math.min(nearest, Math.max(Math.abs(ix - cx), Math.abs(iz - cz)))
-      }
-      if (nearest > UNLOAD_RADIUS) {
-        disposeChunk(chunk)
-        chunks.delete(key)
-      }
+    if (pendingDispose.length) {
+      disposeChunk(pendingDispose.shift()!)
+      furnitureDirty = true
     }
-    for (const chunk of chunks.values()) {
-      for (const { light, ix, iz } of chunk.lights) {
-        light.visible = Math.max(Math.abs(ix - cx), Math.abs(iz - cz)) <= 1
-      }
+    if (furnitureDirty) {
+      refreshFurniture()
+      refreshLamps()
     }
   }
 
   function pulse(time: number) {
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(time * 1.4))
+    lampLayer.pulse(time)
   }
 
   return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream }

@@ -81,11 +81,11 @@ export function isLevel0Gateway(ax: number, az: number, bx: number, bz: number) 
 }
 
 /** Wide bay opening: two wall returns, with a lintel across the top. */
-export function wideOpeningSolids(ix: number, iz: number, dx: number, dz: number): Solid[] {
+export function wideOpeningSolids(ix: number, iz: number, dx: number, dz: number, width = GATE_WIDTH): Solid[] {
   const cx = ix * CELL
   const cz = iz * CELL
   const half = CELL / 2
-  const stub = (CELL - GATE_WIDTH) / 2
+  const stub = (CELL - width) / 2
   const y = WALL_H / 2
   const lintelY = CEILING - 0.28
   if (dx !== 0) {
@@ -93,14 +93,14 @@ export function wideOpeningSolids(ix: number, iz: number, dx: number, dz: number
     return [
       [x, y, cz - half + stub / 2, WALL, WALL_H, stub, 'wall'],
       [x, y, cz + half - stub / 2, WALL, WALL_H, stub, 'wall'],
-      [x, lintelY, cz, WALL, 0.56, GATE_WIDTH, 'wall'],
+      [x, lintelY, cz, WALL, 0.56, width, 'wall'],
     ]
   }
   const z = cz + dz * (half - WALL / 2)
   return [
     [cx - half + stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
     [cx + half - stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
-    [cx, lintelY, z, GATE_WIDTH, 0.56, WALL, 'wall'],
+    [cx, lintelY, z, width, 0.56, WALL, 'wall'],
   ]
 }
 

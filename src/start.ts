@@ -6,11 +6,15 @@ bindLanguageControls()
 const playLabel = document.querySelector('[data-play-label]')!
 playLabel.textContent = t('enter')
 document.addEventListener('backrooms:lang', () => {
-  const title = document.querySelector('main h1')
-  const paused = title && (title.textContent === 'PAUSED' || title.textContent === 'ПАУЗА')
-  if (paused) {
+  const menu = document.querySelector('main')
+  const title = menu?.querySelector('h1')
+  const mode = menu?.dataset.mode
+  if (mode === 'pause' && title) {
     title.textContent = t('paused')
     playLabel.textContent = t('resume')
+  } else if (mode === 'over' && title) {
+    title.textContent = t('found')
+    playLabel.textContent = t('tryAgain')
   } else {
     playLabel.textContent = t('enter')
   }
