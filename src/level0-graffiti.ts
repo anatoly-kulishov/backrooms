@@ -1,8 +1,12 @@
 import * as T from 'three'
-import { CELL, WALL } from './level0-plan'
+import { CELL, DOOR, GATE_WIDTH, WALL } from './level0-plan'
 
 /** Sparse wall markings - tally, arrows, scribbled words. Canvas so no new assets. */
 export function buildLevel0Graffiti(scene: T.Scene) {
+  const HALF = CELL / 2
+  const EPS = 0.01
+  const stubCenter = (CELL + GATE_WIDTH) / 4
+  const doorSegmentCenter = (HALF + DOOR / 2) / 2
   const marks: Array<{
     paint: (c: CanvasRenderingContext2D, w: number, h: number) => void
     x: number
@@ -15,7 +19,7 @@ export function buildLevel0Graffiti(scene: T.Scene) {
   }> = [
     {
       paint: tally,
-      x: -CELL / 2 + WALL / 2 + 0.02,
+      x: -HALF + WALL + EPS,
       y: 1.55,
       z: 0.85,
       w: 0.7,
@@ -26,7 +30,7 @@ export function buildLevel0Graffiti(scene: T.Scene) {
       paint: noExit,
       x: CELL * 0.55,
       y: 1.7,
-      z: CELL / 2 - WALL / 2 - 0.02,
+      z: HALF - WALL - EPS,
       w: 1.1,
       h: 0.45,
       axis: 'z',
@@ -34,7 +38,7 @@ export function buildLevel0Graffiti(scene: T.Scene) {
     },
     {
       paint: arrowDown,
-      x: CELL * 1.5 - WALL / 2 - 0.02,
+      x: CELL * 1.5 - WALL - EPS,
       y: 1.35,
       z: CELL * 0.4,
       w: 0.45,
@@ -44,21 +48,22 @@ export function buildLevel0Graffiti(scene: T.Scene) {
     },
     {
       paint: scribble,
-      x: CELL * 2.2,
+      x: CELL * 2 + stubCenter,
       y: 1.85,
-      z: -CELL / 2 + WALL / 2 + 0.02,
+      z: -HALF + WALL + EPS,
       w: 0.9,
       h: 0.5,
       axis: 'z',
     },
     {
       paint: dontLook,
-      x: CELL * 4 + WALL / 2 + 0.02,
+      x: CELL * 4 + doorSegmentCenter,
       y: 1.6,
-      z: CELL,
+      z: CELL * 1.5 - WALL - EPS,
       w: 1.2,
       h: 0.4,
-      axis: 'x',
+      axis: 'z',
+      flip: true,
     },
   ]
 

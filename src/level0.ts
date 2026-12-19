@@ -3,10 +3,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './level0-plan'
 import type { Motion } from './motion'
 import {
+  CRAWL_HEIGHT,
+  corridorLow,
   generatedCellSolids,
   generatedFurnitureLayout,
+  generatedLadders,
   generatedLampPattern,
   type GeneratedFurnitureItem,
+  type GeneratedLadder,
   type LampState,
 } from './level0-procedural'
 import { createFurnitureLayer, type FurnitureAssets } from './level0-furniture'
@@ -64,20 +68,22 @@ function boxUvMeters(geo: T.BoxGeometry, sx: number, sy: number, sz: number, til
   uv.needsUpdate = true
 }
 
-/** Build Level 0 visuals with CC0 Backrooms textures + Carpet011 floor. */
+/** Build Level 0 visuals with Yasu wallpaper, amini ceiling and Carpet011 floor. */
 export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureAssets) {
-  const wallMap = loadMap('/artwork/level0/backrooms-wall-diffuse.png', true)
-  const wallNorm = loadMap('/artwork/level0/backrooms-wall-normal.png', false)
+  const wallMap = loadMap('/artwork/level0/backrooms-wall-diffuse.webp', true)
+  const wallNorm = loadMap('/artwork/level0/backrooms-wall-normal.webp', false)
+  const wallRough = loadMap('/artwork/level0/backrooms-wall-roughness.webp', false)
   // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
-  const floorMap = loadMap('/artwork/level0/carpet011-color.jpg', true)
-  const floorNorm = loadMap('/artwork/level0/carpet011-normal.jpg', false)
-  const ceilMap = loadMap('/artwork/level0/backrooms-ceiling-tile-diffuse.png', true)
+  const floorMap = loadMap('/artwork/level0/carpet011-color.webp', true)
+  const floorNorm = loadMap('/artwork/level0/carpet011-normal.webp', false)
+  const ceilMap = loadMap('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
     normalMap: wallNorm,
-    normalScale: new T.Vector2(0.45, 0.45),
-    roughness: 0.88,
+    normalScale: new T.Vector2(0.85, 0.85),
+    roughnessMap: wallRough,
+    roughness: 0.95,
     metalness: 0,
   })
   const floorMat = new T.MeshStandardMaterial({
@@ -96,6 +102,11 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
+  })
+  const metalMat = new T.MeshStandardMaterial({
+    color: '#9a927a',
+    roughness: 0.72,
+    metalness: 0.12,
   })
   const furnitureMats: Record<string, T.MeshStandardMaterial> = {
     'furn-wood': new T.MeshStandardMaterial({ color: '#8f7544', roughness: 0.72, metalness: 0.04 }),
@@ -196,6 +207,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     group: T.Group
     handles: number[]
     cells: Array<[number, number]>
+    ladders: GeneratedLadder[]
   }
   const chunks = new Map<string, Chunk>()
   const builtEmpty = new Set<string>()
@@ -224,9 +236,16 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     }
     for (const chunk of chunks.values()) {
       for (const [ix, iz] of chunk.cells) {
+        const low = corridorLow(ix, iz)
         const { offsets } = generatedLampPattern(ix, iz)
         for (const [ox, oz, state] of offsets) {
-          items.push({ x: ix * CELL + ox, y, z: iz * CELL + oz, state })
+          items.push({
+            x: ix * CELL + ox,
+            y: low ? CRAWL_HEIGHT : y,
+            z: iz * CELL + oz,
+            state,
+            scale: low ? 0.72 : 1,
+          })
         }
       }
     }
@@ -246,6 +265,7 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     const buckets: Record<string, T.BufferGeometry[]> = {}
     const handles: number[] = []
     const chunkCells: Array<[number, number]> = []
+    const chunkLadders: GeneratedLadder[] = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
         const ix = chx * CHUNK + dx
@@ -260,16 +280,23 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
           const geo = new T.BoxGeometry(w, h, d)
           const key = finish === 'floor'
             ? 'floor'
-            : finish === 'ceiling'
+            : finish === 'ceiling' || finish === 'low-ceiling'
               ? 'ceiling'
-              : finish.startsWith('furn-')
-                ? finish
-                : 'wall'
+              : finish === 'metal'
+                ? 'metal'
+                : finish.startsWith('furn-')
+                  ? finish
+                  : 'wall'
           if (key === 'floor') boxUvMeters(geo, w, h, d, FLOOR_TILE, FLOOR_TILE)
           else if (key === 'ceiling') boxUvMeters(geo, w, h, d, CEIL_TILE, CEIL_TILE)
           else if (key === 'wall') boxUvMeters(geo, w, h, d, WALL_TILE.u, WALL_TILE.v)
           geo.translate(x, y, z)
           ;(buckets[key] ??= []).push(geo)
+        }
+        for (const ladder of generatedLadders(ix, iz)) {
+          if (sim) sim.addLadder(ladder)
+          chunkLadders.push(ladder)
+          addLadderGeometry(buckets, ladder)
         }
       }
     }
@@ -283,13 +310,15 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
           ? ceilMat
           : key === 'wall'
             ? wallMat
-            : furnitureMats[key] ?? wallMat
+            : key === 'metal'
+              ? metalMat
+              : furnitureMats[key] ?? wallMat
       const merged = mergeGeometries(list, false)
       list.forEach(geo => geo.dispose())
       if (merged) group.add(new T.Mesh(merged, material))
     }
     scene.add(group)
-    const chunk: Chunk = { group, handles, cells: chunkCells }
+    const chunk: Chunk = { group, handles, cells: chunkCells, ladders: chunkLadders }
     chunks.set(`${chx},${chz}`, chunk)
     return chunk
   }
@@ -299,7 +328,10 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
     chunk.group.traverse(obj => {
       if (obj instanceof T.Mesh) obj.geometry.dispose()
     })
-    if (sim) chunk.handles.forEach(handle => sim.removeSolid(handle))
+    if (sim) {
+      chunk.handles.forEach(handle => sim.removeSolid(handle))
+      chunk.ladders.forEach(ladder => sim.removeLadder(ladder))
+    }
   }
 
   function updateLightPool(cx: number, cz: number) {
@@ -319,7 +351,8 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         continue
       }
       const dim = generatedLampPattern(cell.ix, cell.iz).dim
-      light.position.set(cell.ix * CELL, CEILING - 0.35, cell.iz * CELL)
+      const lightY = corridorLow(cell.ix, cell.iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35
+      light.position.set(cell.ix * CELL, lightY, cell.iz * CELL)
       light.color.set(dim ? 0xc4b48a : 0xfff3d0)
       light.distance = dim ? 7 : 9.5
       light.intensity = dim ? 0.38 : 1.05
@@ -393,6 +426,27 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   }
 
   return { rooms: cells.length + level0Wing.cells.length, shiftMeshes, pulse, entity, stream }
+}
+
+/** Procedural metal ladder geometry merged into the chunk's metal bucket. */
+function addLadderGeometry(buckets: Record<string, T.BufferGeometry[]>, ladder: GeneratedLadder) {
+  const lx = ladder.x - ladder.nx * 0.45
+  const lz = ladder.z - ladder.nz * 0.45
+  const tx = -ladder.nz
+  const tz = ladder.nx
+  const alongX = Math.abs(tx) > 0.5
+  const top = ladder.height + 0.95
+  const list = (buckets.metal ??= [])
+  for (const side of [-1, 1]) {
+    const geo = new T.BoxGeometry(alongX ? 0.05 : 0.055, top, alongX ? 0.055 : 0.05)
+    geo.translate(lx + tx * side * 0.24, top / 2 + 0.02, lz + tz * side * 0.24)
+    list.push(geo)
+  }
+  for (let y = 0.24; y < ladder.height + 0.45; y += 0.27) {
+    const geo = new T.BoxGeometry(alongX ? 0.48 : 0.035, 0.035, alongX ? 0.035 : 0.48)
+    geo.translate(lx, y, lz)
+    list.push(geo)
+  }
 }
 
 /**

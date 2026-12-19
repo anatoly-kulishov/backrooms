@@ -80,6 +80,9 @@ html.level0 main {
 [hidden] {
   display: none;
 }
+main[hidden], .volume[hidden] {
+  display: none !important;
+}
 .build,
 .panel,
 .actions,
@@ -274,6 +277,30 @@ main button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
+main #leave {
+  display: block;
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  gap: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 600 13px 'IBM Plex Mono', monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px #000;
+  cursor: pointer;
+  justify-content: flex-start;
+}
+main #leave[hidden] {
+  display: none;
+}
+main #leave:hover,
+main #leave:focus-visible {
+  background: transparent;
+  color: var(--accent-lit);
+}
 #error:not(:empty) {
   margin-top: 12px;
   max-width: 38ch;
@@ -370,6 +397,15 @@ pre {
   border: 1.5px solid var(--accent);
   border-radius: 50%;
   box-shadow: 0 0 4px #001c1a8c;
+}
+body:has(main:not([hidden])) #notice {
+  display: none;
+}
+main[data-mode='pause'] .tagline,
+main[data-mode='over'] .tagline,
+main[data-mode='pause'] .level0-only,
+main[data-mode='over'] .level0-only {
+  display: none;
 }
 #notice {
   width: max-content;
@@ -584,6 +620,11 @@ html.fonts-ready .wordmark {
   min-height: 48px;
   font-size: 14px;
 }
+.touch #leave {
+  width: 100%;
+  flex: none;
+  text-align: left;
+}
 @media (max-height: 340px) {
   .touch .touch-help { margin-bottom: 8px; line-height: 1.35; }
   .touch .tagline { margin: 0 0 10px; }
@@ -713,6 +754,9 @@ html.played.touch .touch-help {
   }
   .touch .volume label {
     margin-block: 0;
+  }
+  .touch #volume-label {
+    display: none;
   }
   .touch .panel {
     grid-column: 1;

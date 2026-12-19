@@ -71,6 +71,7 @@
               </svg>
             </a>
           </div>
+          <button type="button" id="leave" hidden data-i18n="leave">Back to menu</button>
           <div id="error" role="alert"></div>
         </section>
         <aside>
@@ -78,6 +79,7 @@
           <div><kbd>Mouse</kbd> <span data-i18n="look">Look</span></div>
           <div><kbd>Shift</kbd> <span data-i18n="sprint">Sprint</span></div>
           <div><kbd>Space</kbd> <span data-i18n="jump">Jump</span></div>
+          <div class="level0-only"><kbd>C</kbd> / <kbd>Ctrl</kbd> <span data-i18n="crouch">Crouch</span></div>
           <div class="classic-only"><kbd>Wheel</kbd> Switch item</div>
           <div class="classic-only"><kbd>LMB</kbd> Portal / box button</div>
           <div class="classic-only"><kbd>RMB</kbd> Local link</div>
@@ -121,6 +123,9 @@
         <button class="classic-only" data-action="use">Use</button>
         <button data-action="jump">
           <svg viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg><span data-i18n="jump">Jump</span>
+        </button>
+        <button class="level0-only" data-action="crouch" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M9 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 11l-2 5h5l2 3M12 12h4l2 5"/></svg><span data-i18n="crouch">Crouch</span>
         </button>
       </div>
     </div>

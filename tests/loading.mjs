@@ -37,7 +37,7 @@ try {
     await paused
     await route.continue()
   })
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry', { waitUntil: 'domcontentloaded' })
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42&telemetry', { waitUntil: 'domcontentloaded' })
   await loading.waitFor()
   await page.waitForFunction(() => performance.now() > 6500 &&
     performance.getEntriesByType('resource').filter(r => r.name.endsWith('.glb')).length >= 5)
@@ -89,9 +89,9 @@ try {
   assert.notEqual(await loading.locator('img').first().getAttribute('src'), first)
   assert.equal(await loading.evaluate(el => el.getAnimations({ subtree: true }).length), 0)
   await enter.waitFor()
-  assert.ok(await page.evaluate(() => performance.now() >= 6000))
+  assert.equal(await loading.count(), 0)
   assert.deepEqual(errors, [])
-  console.log('Passed slow texture, opening frames, reduced motion and minimum refresh duration.')
+  console.log('Passed slow texture, opening frames, reduced motion and readiness-based splash.')
 } finally {
   await browser?.close()
   await server.close()

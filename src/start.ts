@@ -1,24 +1,10 @@
 import { Mixer } from './audio'
 import { bindLanguageControls, t } from './i18n'
+import { mark } from './ready'
 import barlowUrl from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url'
 
 bindLanguageControls()
-const playLabel = document.querySelector('[data-play-label]')!
-playLabel.textContent = t('enter')
-document.addEventListener('backrooms:lang', () => {
-  const menu = document.querySelector('main')
-  const title = menu?.querySelector('h1')
-  const mode = menu?.dataset.mode
-  if (mode === 'pause' && title) {
-    title.textContent = t('paused')
-    playLabel.textContent = t('resume')
-  } else if (mode === 'over' && title) {
-    title.textContent = t('found')
-    playLabel.textContent = t('tryAgain')
-  } else {
-    playLabel.textContent = t('enter')
-  }
-})
+document.querySelector('[data-play-label]')!.textContent = t('enter')
 
 const loading = document.querySelector<HTMLElement>('#loading')!
 const menu = document.querySelector('main')!
@@ -33,8 +19,8 @@ coarse.addEventListener('change', () => {
 play.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || coarse.matches))
 
 const query = new URLSearchParams(location.search)
-const splashShot = query.has('splashShot')
-const fastBoot = splashShot || query.has('being') || query.has('shot')
+const classic = query.has('classic')
+if (!classic) document.documentElement.classList.add('level0')
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -71,22 +57,24 @@ function preloadSplashFont() {
 
 const fontsReady = preloadSplashFont()
 
-async function minimumDisplay() {
-  // Count from the first painted illustration, including on cached refreshes.
+async function splashPainted() {
   // Optional splash art should never prevent the game from starting.
   await Promise.all([
     loading.querySelector('img')!.decode().catch(() => {}),
     fontsReady,
   ])
   await new Promise(requestAnimationFrame)
-  // Capture mode skips the hold so scripts can shoot Level 0 immediately.
-  await new Promise(resolve => setTimeout(resolve, fastBoot ? 200 : 2800))
 }
 
 async function start() {
+  mark('boot')
   const audio = new Mixer()
-  const game = import('./main').then(({ main }) => main(audio))
-  await Promise.all([minimumDisplay(), game, audio.load(), document.fonts.ready])
+  mark('mode-import')
+  const game = classic
+    ? import('./main').then(({ main }) => main(audio))
+    : import('./level0-main').then(({ level0Main }) => level0Main(audio))
+  await Promise.all([splashPainted(), game, audio.load(), document.fonts.ready])
+  mark('menu-ready')
 
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     await loading.animate({ opacity: [1, 0] }, { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished

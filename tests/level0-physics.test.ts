@@ -5,7 +5,14 @@ import { Motion, dt } from '../src/motion'
 import { level0Ladder } from '../src/level0-models'
 import { level0PropSolids, parlorChair } from '../src/level0-props'
 import { CELL, coreCell, level0Spawn } from '../src/level0-plan'
-import { generatedCellKind, generatedCellSolids, generatedFurniture } from '../src/level0-procedural'
+import {
+  corridorAxis,
+  corridorLow,
+  generatedCellKind,
+  generatedCellSolids,
+  generatedFurniture,
+  generatedLoftLayout,
+} from '../src/level0-procedural'
 
 await RAPIER.init()
 
@@ -84,6 +91,81 @@ test('generated furniture collider blocks the player in a streamed room', () => 
   assert.ok(sim.position.x < obstacle[0] - 0.5, `capsule reached x ${sim.position.x}`)
   assert.ok(sim.position.y > 0.5, `capsule stayed on the streamed floor at y ${sim.position.y}`)
   assert.ok(Math.abs(sim.position.x - (cell[0] * CELL)) < CELL)
+})
+
+test('low crawl corridors block standing and let a crouched player through', () => {
+  let low: [number, number] | undefined
+  for (let x = -6; x <= 6 && !low; x++) {
+    for (let z = -6; z <= 6 && !low; z++) {
+      if (!coreCell(x, z) && corridorLow(x, z) && corridorAxis(x, z) === 'h') low = [x, z]
+    }
+  }
+  assert.ok(low)
+  const [lx, lz] = low
+  const cx = lx * CELL
+  const cz = lz * CELL
+  const build = () => {
+    const sim = level0()
+    for (const solid of generatedCellSolids(lx, lz)) sim.addSolid(solid)
+    sim.addSolid([cx - CELL, -0.08, cz, CELL, 0.16, CELL, 'floor'])
+    sim.warp({ x: cx - CELL / 2 - 0.9, y: 0, z: cz })
+    return sim
+  }
+  const standing = build()
+  for (let i = 0; i < 120; i++) {
+    standing.step({ forward: 1, right: 0, yaw: -Math.PI / 2, sprint: false, jump: false })
+  }
+  assert.ok(standing.position.x < cx - CELL / 2 - 0.1, `standing passed at ${standing.position.x}`)
+  assert.ok(standing.position.y > 0.5)
+
+  const crouched = build()
+  for (let i = 0; i < 120; i++) {
+    crouched.step({ forward: 1, right: 0, yaw: -Math.PI / 2, sprint: false, jump: false, crouch: true })
+  }
+  assert.equal(crouched.crouched, true)
+  assert.ok(Math.abs(crouched.position.x - cx) < 2.6, `crouched reached ${crouched.position.x}`)
+  assert.ok(crouched.position.y > 0.5)
+  crouched.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false, crouch: false })
+  assert.equal(crouched.crouched, true, 'cannot stand under crawl ceiling')
+  crouched.warp(level0Spawn)
+  crouched.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false, crouch: false })
+  assert.equal(crouched.crouched, false, 'stands up in a normal room')
+})
+
+test('generated loft ladder climbs and steps onto the raised platform', () => {
+  let loft: NonNullable<ReturnType<typeof generatedLoftLayout>> | undefined
+  let cell: [number, number] | undefined
+  for (let x = -6; x <= 6 && !loft; x++) {
+    for (let z = -6; z <= 6 && !loft; z++) {
+      if (coreCell(x, z)) continue
+      const found = generatedLoftLayout(x, z)
+      if (found) {
+        loft = found
+        cell = [x, z]
+      }
+    }
+  }
+  assert.ok(loft && cell)
+  const sim = level0()
+  for (const solid of generatedCellSolids(cell[0], cell[1])) {
+    if (solid[6] !== 'ceiling') sim.addSolid(solid)
+  }
+  sim.addLadder(loft.ladder)
+  const ladder = loft.ladder
+  sim.warp({ x: ladder.x + ladder.nx * 0.9, y: 0, z: ladder.z + ladder.nz * 0.9 })
+  const yaw = Math.atan2(ladder.nx, ladder.nz)
+  let mounted = false
+  for (let i = 0; i < 400; i++) {
+    sim.step({ forward: 1, right: 0, yaw, sprint: false, jump: false })
+    if (sim.onLadder) mounted = true
+    if (mounted && !sim.onLadder) break
+  }
+  assert.equal(mounted, true)
+  assert.equal(sim.onLadder, false)
+  const spot = ladder.topSpot!
+  assert.ok(Math.abs(sim.position.x - spot.x) < 0.1)
+  assert.ok(Math.abs(sim.position.z - spot.z) < 0.1)
+  assert.ok(sim.position.y > spot.y + 0.8, `loft height ${sim.position.y}`)
 })
 
 test('sprint step and gravity remain stable on flat carpet', () => {

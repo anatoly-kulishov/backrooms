@@ -8,17 +8,25 @@ import { level0PropSolids } from '../src/level0-props'
 import { CATCH_RADIUS, CHASE_SPEED } from '../src/level0-wing'
 import { createLevel0Nav } from '../src/level0-nav'
 import {
+  CRAWL_HEIGHT,
+  corridorAxis,
+  corridorIsStraight,
+  corridorLow,
+  corridorWidth,
   furnitureTypes,
   generatedCellKind,
   generatedCellSolids,
+  generatedCellStyle,
   generatedCorruption,
   generatedFurniture,
   generatedFurnitureLayout,
+  generatedInteriorObstacles,
+  generatedLadders,
   generatedLampPattern,
+  generatedLoftLayout,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
-  tunnelIsStraight,
-  tunnelWidth,
+  level0EdgeOpening,
 } from '../src/level0-procedural'
 import { coreCell } from '../src/level0-plan'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0-archetypes'
@@ -153,37 +161,122 @@ test('infinite generated halls open from core gateways and stay connected', () =
   }
 })
 
-test('generated space mixes ordinary rooms, merged halls and narrow tunnels', () => {
+test('generated space mixes ordinary rooms, pillar halls, partitions and corridors', () => {
   const kinds = new Set<string>()
+  const styles = new Set<string>()
+  const axes = new Set<string>()
   let hallsMerged = 0
-  let straightTunnels = 0
+  let straightCorridors = 0
   for (let x = -10; x <= 10; x++) {
     for (let z = -10; z <= 10; z++) {
       if (coreCell(x, z)) continue
       const kind = generatedCellKind(x, z)
       kinds.add(kind)
+      styles.add(generatedCellStyle(x, z))
       if (isFullyOpenEdge(x, z, x + 1, z)) {
         assert.equal(isLevel0EdgeOpen(x, z, x + 1, z), true)
         hallsMerged++
       }
-      if (kind === 'tunnel' && tunnelIsStraight(x, z)) {
-        straightTunnels++
-        const width = tunnelWidth(x, z)
-        assert.ok(width >= 1.8 && width <= 2.3)
+      if (kind === 'corridor') {
+        const axis = corridorAxis(x, z)!
+        axes.add(axis)
+        if (!corridorIsStraight(x, z)) continue
+        straightCorridors++
+        const width = corridorWidth(x, z)
+        if (corridorLow(x, z)) assert.ok(width >= 1.15 && width <= 1.47)
+        else assert.ok(width >= 1.7 && width <= 2.85)
         const offset = width / 2 + WALL / 2
         const sideWalls = generatedCellSolids(x, z).filter(
           solid =>
             solid[6] === 'wall' &&
-            solid[3] === CELL &&
-            Math.abs(Math.abs(solid[2] - z * CELL) - offset) < 0.02,
+            (axis === 'h'
+              ? solid[3] === CELL && Math.abs(Math.abs(solid[2] - z * CELL) - offset) < 0.02
+              : solid[5] === CELL && Math.abs(Math.abs(solid[0] - x * CELL) - offset) < 0.02),
         )
         assert.equal(sideWalls.length, 2)
       }
     }
   }
-  assert.ok(kinds.has('room') && kinds.has('hall') && kinds.has('tunnel'))
+  assert.ok(kinds.has('room') && kinds.has('hall') && kinds.has('corridor'))
+  assert.ok(styles.has('plain') && styles.has('pillars') && styles.has('partition'))
+  assert.ok(axes.has('h') && axes.has('v') && axes.has('j'))
   assert.ok(hallsMerged > 0, 'expected at least one merged hall pair')
-  assert.ok(straightTunnels > 0, 'expected at least one straight tunnel')
+  assert.ok(straightCorridors > 0, 'expected at least one straight corridor')
+})
+
+test('generated doorways vary in width and sideways offset while keeping wall returns solid', () => {
+  const widths = new Set<string>()
+  let offsetDoors = 0
+  for (let x = -10; x <= 10; x++) {
+    for (let z = -10; z <= 10; z++) {
+      if (coreCell(x, z)) continue
+      const solids = generatedCellSolids(x, z)
+      for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
+        const nx = x + dx
+        const nz = z + dz
+        if (coreCell(nx, nz) || !isLevel0EdgeOpen(x, z, nx, nz) || isFullyOpenEdge(x, z, nx, nz)) continue
+        const { width, offset } = level0EdgeOpening(x, z, nx, nz)
+        widths.add(width.toFixed(1))
+        assert.ok(width >= 1.1 && width <= CELL - 0.9)
+        assert.ok(Math.abs(offset) < (CELL - width) / 2)
+        if (Math.abs(offset) > 0.05) offsetDoors++
+        const midX = ((x + nx) / 2) * CELL - (dx * WALL) / 2 + (dx ? 0 : offset)
+        const midZ = ((z + nz) / 2) * CELL - (dz * WALL) / 2 + (dx ? offset : 0)
+        const lintels = solids.filter(solid =>
+          solid[6] === 'wall' &&
+          solid[4] >= 0.56 - 1e-6 &&
+          Math.abs(solid[0] - midX) < 0.02 &&
+          Math.abs(solid[2] - midZ) < 0.02,
+        )
+        assert.equal(lintels.length, 1, `cell ${x},${z} edge ${dx},${dz} lintel`)
+        const lintel = lintels[0]
+        assert.ok(dx ? Math.abs(lintel[5] - width) < 1e-6 : Math.abs(lintel[3] - width) < 1e-6)
+        if (corridorLow(x, z) !== corridorLow(nx, nz)) {
+          assert.ok(Math.abs(lintel[1] - lintel[4] / 2 - CRAWL_HEIGHT) < 1e-6, 'crawl header bottom')
+        }
+      }
+    }
+  }
+  assert.ok(widths.size >= 3, `only widths ${[...widths]}`)
+  assert.ok(offsetDoors > 0, 'expected offset generated doors')
+})
+
+test('generated pillars and partition stubs leave the cell center route clear', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  const pillars = new Map<string, [number, number]>()
+  const partitions = new Map<string, [number, number]>()
+  for (let x = -8; x <= 8; x++) {
+    for (let z = -8; z <= 8; z++) {
+      if (coreCell(x, z)) continue
+      const style = generatedCellStyle(x, z)
+      if (style === 'pillars' && pillars.size < 3) pillars.set(`${x},${z}`, [x, z])
+      if (style === 'partition' && partitions.size < 3) partitions.set(`${x},${z}`, [x, z])
+    }
+  }
+  assert.ok(pillars.size && partitions.size)
+  for (const [x, z] of pillars.values()) {
+    const obstacles = generatedInteriorObstacles(x, z)
+    assert.equal(obstacles.length, 4)
+    const cx = x * CELL
+    const cz = z * CELL
+    assert.equal(nav.isWalkable({ x: cx, z: cz }, { x: cx + 1.2, z: cz + 1.2 }, false), false)
+    const clamped = nav.clampPoint({ x: cx + 1.35, z: cz + 1.35 })
+    assert.ok(Math.abs(clamped.x - cx) < 1e-6 && Math.abs(clamped.z - cz) < 1e-6)
+  }
+  for (const [x, z] of partitions.values()) {
+    const obstacles = generatedInteriorObstacles(x, z)
+    assert.equal(obstacles.length, 2)
+    const cx = x * CELL
+    const cz = z * CELL
+    const wall = obstacles[0]
+    const point = {
+      x: cx + Math.sign(wall[0] - cx) * 1.8,
+      z: cz + Math.sign(wall[2] - cz) * 1.8,
+    }
+    assert.equal(nav.isWalkable({ x: cx, z: cz }, point, false), false)
+    const clamped = nav.clampPoint(point)
+    assert.ok(Math.abs(clamped.x - cx) < 1e-6 && Math.abs(clamped.z - cz) < 1e-6)
+  }
 })
 
 test('every generated room and hall gets random furniture while tunnels stay clear', () => {
@@ -193,7 +286,7 @@ test('every generated room and hall gets random furniture while tunnels stay cle
       if (coreCell(x, z)) continue
       const kind = generatedCellKind(x, z)
       const furniture = generatedFurniture(x, z)
-      if (kind === 'tunnel') {
+      if (kind === 'corridor') {
         assert.equal(furniture.length, 0)
         continue
       }
@@ -217,7 +310,7 @@ test('furniture layout uses only exported Blender models and quarter-turn yaws',
   }
   for (let x = -10; x <= 10; x++) {
     for (let z = -10; z <= 10; z++) {
-      if (coreCell(x, z) || generatedCellKind(x, z) === 'tunnel') continue
+      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
       const items = generatedFurnitureLayout(x, z)
       assert.ok(items.length >= 1 && items.length <= 3, `cell ${x},${z} has ${items.length} items`)
       for (const item of items) {
@@ -240,7 +333,7 @@ test('furniture corruption grows gradually away from the authored core', () => {
   let nearAll = 0, nearGlitched = 0, farAll = 0, farGlitched = 0
   for (let x = -16; x <= 16; x++) {
     for (let z = -16; z <= 16; z++) {
-      if (coreCell(x, z) || generatedCellKind(x, z) === 'tunnel') continue
+      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
       const severity = generatedCorruption(x, z)
       const items = generatedFurnitureLayout(x, z)
       const glitched = items.filter(item =>
@@ -274,27 +367,70 @@ test('generated lamps mix working, dim and dead fixtures', () => {
   assert.deepEqual([...states].sort(), ['dead', 'dim', 'lit'])
 })
 
-test('Being navigation respects tunnel width and merged hall openings', () => {
-  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
-  let tunnel: [number, number] | undefined
-  let hallEdge: [[number, number], [number, number]] | undefined
-  for (let x = -8; x <= 8 && (!tunnel || !hallEdge); x++) {
-    for (let z = -8; z <= 8 && (!tunnel || !hallEdge); z++) {
+test('low crawl corridors and ladder lofts exist in generated space', () => {
+  let low: [number, number] | undefined
+  let lofts: Array<[number, number]> = []
+  for (let x = -10; x <= 10; x++) {
+    for (let z = -10; z <= 10; z++) {
       if (coreCell(x, z)) continue
-      if (!tunnel && generatedCellKind(x, z) === 'tunnel' && tunnelIsStraight(x, z)) {
-        tunnel = [x, z]
+      if (!low && corridorLow(x, z)) low = [x, z]
+      const loft = generatedLoftLayout(x, z)
+      if (loft && lofts.length < 5) {
+        lofts.push([x, z])
+        const solids = generatedCellSolids(x, z)
+        const platform = solids.find(solid => solid[6] === 'metal')
+        assert.ok(platform, 'loft platform solid')
+        assert.ok(generatedInteriorObstacles(x, z).some(solid =>
+          solid[0] === platform[0] && solid[1] === platform[1] && solid[2] === platform[2] &&
+          solid[3] === platform[3] && solid[4] === platform[4] && solid[5] === platform[5] &&
+          solid[6] === platform[6],
+        ))
+        const ladders = generatedLadders(x, z)
+        assert.equal(ladders.length, 1)
+        const ladder = ladders[0]
+        assert.equal(ladder.topSpot?.x, platform[0])
+        assert.equal(ladder.topSpot?.y, platform[1] + platform[4] / 2)
+        assert.equal(ladder.topSpot?.z, platform[2])
+        for (const piece of generatedFurniture(x, z)) {
+          const overlapX: boolean = Math.abs(piece[0] - platform[0]) < (piece[3] + platform[3]) / 2 - 1e-3
+          const overlapZ: boolean = Math.abs(piece[2] - platform[2]) < (piece[5] + platform[5]) / 2 - 1e-3
+          assert.equal(overlapX && overlapZ, false, 'furniture overlaps loft platform')
+        }
+      }
+    }
+  }
+  assert.ok(low && lofts.length)
+  const lowCeiling = generatedCellSolids(low[0], low[1]).find(solid => solid[6] === 'low-ceiling')
+  assert.ok(lowCeiling)
+  assert.ok(Math.abs(lowCeiling[1] - lowCeiling[4] / 2 - CRAWL_HEIGHT) < 1e-6)
+})
+
+test('Being navigation respects corridor width and merged hall openings', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  let corridor: [number, number] | undefined
+  let hallEdge: [[number, number], [number, number]] | undefined
+  for (let x = -8; x <= 8 && (!corridor || !hallEdge); x++) {
+    for (let z = -8; z <= 8 && (!corridor || !hallEdge); z++) {
+      if (coreCell(x, z)) continue
+      if (
+        !corridor &&
+        generatedCellKind(x, z) === 'corridor' &&
+        corridorIsStraight(x, z) &&
+        corridorAxis(x, z) === 'h'
+      ) {
+        corridor = [x, z]
       }
       if (!hallEdge && isFullyOpenEdge(x, z, x + 1, z)) {
         hallEdge = [[x, z], [x + 1, z]]
       }
     }
   }
-  assert.ok(tunnel && hallEdge)
-  const [tx, tz] = tunnel
+  assert.ok(corridor && hallEdge)
+  const [tx, tz] = corridor
   const cx = tx * CELL
   const cz = tz * CELL
   assert.equal(nav.isWalkable({ x: cx - 1.5, z: cz }, { x: cx + 1.5, z: cz }, false), true)
-  const outside = tunnelWidth(tx, tz) / 2 + 0.1
+  const outside = corridorWidth(tx, tz) / 2 + 0.1
   assert.equal(nav.isWalkable({ x: cx, z: cz }, { x: cx, z: cz + outside }, false), false)
   const [[ax, az], [bx, bz]] = hallEdge
   assert.equal(

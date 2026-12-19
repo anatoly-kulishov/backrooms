@@ -7,6 +7,7 @@ export type LampPlacement = {
   y: number
   z: number
   state: LampState
+  scale?: number
 }
 export type LampLayer = {
   update(items: readonly LampPlacement[]): void
@@ -156,7 +157,9 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     let total = 0
     for (const item of items) {
       if (total >= CAPACITY) break
-      matrix.makeTranslation(item.x, item.y, item.z)
+      const scale = item.scale ?? 1
+      matrix.makeScale(scale, scale, scale)
+      matrix.setPosition(item.x, item.y, item.z)
       bodies.setMatrixAt(total, matrix)
       const index = counts[item.state]
       if (index < CAPACITY) tubes[item.state].setMatrixAt(index, matrix)

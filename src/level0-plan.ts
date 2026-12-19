@@ -81,26 +81,42 @@ export function isLevel0Gateway(ax: number, az: number, bx: number, bz: number) 
 }
 
 /** Wide bay opening: two wall returns, with a lintel across the top. */
-export function wideOpeningSolids(ix: number, iz: number, dx: number, dz: number, width = GATE_WIDTH): Solid[] {
+export function wideOpeningSolids(
+  ix: number,
+  iz: number,
+  dx: number,
+  dz: number,
+  width = GATE_WIDTH,
+  offset = 0,
+  clearHeight?: number,
+): Solid[] {
   const cx = ix * CELL
   const cz = iz * CELL
   const half = CELL / 2
-  const stub = (CELL - width) / 2
   const y = WALL_H / 2
   const lintelY = CEILING - 0.28
+  const header = clearHeight === undefined
+    ? { y: lintelY, h: 0.56 }
+    : { y: (WALL_H + clearHeight) / 2, h: WALL_H - clearHeight }
   if (dx !== 0) {
     const x = cx + dx * (half - WALL / 2)
+    const center = cz + offset
+    const near = half + offset - width / 2
+    const far = half - offset - width / 2
     return [
-      [x, y, cz - half + stub / 2, WALL, WALL_H, stub, 'wall'],
-      [x, y, cz + half - stub / 2, WALL, WALL_H, stub, 'wall'],
-      [x, lintelY, cz, WALL, 0.56, width, 'wall'],
+      [x, y, cz - half + near / 2, WALL, WALL_H, near, 'wall'],
+      [x, y, cz + half - far / 2, WALL, WALL_H, far, 'wall'],
+      [x, header.y, center, WALL, header.h, width, 'wall'],
     ]
   }
   const z = cz + dz * (half - WALL / 2)
+  const center = cx + offset
+  const near = half + offset - width / 2
+  const far = half - offset - width / 2
   return [
-    [cx - half + stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
-    [cx + half - stub / 2, y, z, stub, WALL_H, WALL, 'wall'],
-    [cx, lintelY, z, width, 0.56, WALL, 'wall'],
+    [cx - half + near / 2, y, z, near, WALL_H, WALL, 'wall'],
+    [cx + half - far / 2, y, z, far, WALL_H, WALL, 'wall'],
+    [center, header.y, z, width, header.h, WALL, 'wall'],
   ]
 }
 

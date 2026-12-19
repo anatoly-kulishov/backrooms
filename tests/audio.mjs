@@ -52,7 +52,7 @@ try {
     }
   })
   await mkdir('test-results', { recursive: true })
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry', { waitUntil: 'domcontentloaded' })
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42&telemetry', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => window.soundState && performance.now() > 750)
   const volume = page.locator('#volume')
   assert.ok(await volume.isHidden(), 'No volume bar over loading artwork')

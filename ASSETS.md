@@ -6,8 +6,11 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 
 | Local file | Source | License |
 |---|---|---|
-| `public/artwork/level0/backrooms-wall-diffuse.png` | [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) | CC0 1.0 |
-| `public/artwork/level0/backrooms-wall-normal.png` | same | CC0 1.0 |
+| `public/artwork/level0/backrooms-wall-diffuse.webp` | [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) Wallpaper 04 by @mvyasu, resized to 2048 and converted to WebP | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-normal.webp` | same (NormalGL) | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-roughness.webp` | same (Roughness) | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-diffuse.png` | [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (legacy spare) | CC0 1.0 |
+| `public/artwork/level0/backrooms-wall-normal.png` | same (legacy spare) | CC0 1.0 |
 | `public/artwork/level0/backrooms-carpet-diffuse.png` | same (spare) | CC0 1.0 |
 | `public/artwork/level0/backrooms-carpet-normal.png` | same (spare) | CC0 1.0 |
 | `public/artwork/level0/carpet011-color.jpg` | [ambientCG Carpet011](https://ambientcg.com/view?id=Carpet011) 1K | CC0 1.0 |
@@ -22,6 +25,8 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 | `public/media/chair-shot.mp4` | Rendered in-engine via `npm run shot:chair` | project footage |
 
 Full waiver text for amini pack: `public/artwork/level0/LICENSE-textures.txt`.
+
+Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt` and `public/artwork/level0/LICENSE-yasu-wallpaper.txt`.
 
 Mannequiny is the Being base mesh, posed in code with extra growths (no pack animations). Attribution required for CC BY.
 
@@ -58,4 +63,5 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 - Props: procedural boxes in `level0-props.ts` (chair, crate, outlet, stains).
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `level0-furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `level0-lamps.ts`.
+- Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms and ladder lofts with procedural metal platforms.
 - Wing + silhouette: `level0-wing.ts` seed 42, east of noclip exit.

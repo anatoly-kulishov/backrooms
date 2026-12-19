@@ -24,7 +24,7 @@ try {
   const read = async line => (await page.locator('pre').textContent()).split('\n')[line]
   const shot = name => page.screenshot({ path: 'test-results/mobile-' + name + '.png', scale: 'css' })
   await mkdir('test-results', { recursive: true })
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42&telemetry')
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 35000 })
   page.setDefaultTimeout(6000)
   await page.locator('main button').waitFor()

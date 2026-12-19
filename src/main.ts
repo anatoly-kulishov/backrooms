@@ -15,7 +15,9 @@ import { garage } from './garage'
 import { Motion, dt, eyeOffset } from './motion'
 import type { Mixer } from './audio'
 import { enterImmersive } from './immersive'
-import { askLandscape, bindLandscapeResume, isPortraitTouch, markPlayed, setMenuMode } from './menu'
+import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlayed, setMenuMode } from './menu'
+import { fitRenderer } from './view'
+import { mark } from './ready'
 import { touchControls } from './touch'
 import { Soundscape } from './soundscape'
 import { level0Spawn } from './level0-plan'
@@ -28,12 +30,8 @@ const aim = document.querySelector<HTMLElement>('#aim')!
 const debug = document.querySelector('pre')!
 
 export async function main(audio: Mixer) {
-  // Default: Level 0 slice. Classic Smith house/lab: ?classic=1
-  if (!new URLSearchParams(location.search).has('classic')) {
-    const { level0Main } = await import('./level0-main')
-    return level0Main(audio)
-  }
   await RAPIER.init()
+  mark('physics')
   const worlds = {
     garage: new Motion(),
     lab: new Motion({ x: 1.08, y: 0, z: -3.5 }, 'lab'),
@@ -77,15 +75,7 @@ export async function main(audio: Mixer) {
   let redraw = true
   function resize() {
     redraw = true
-    const width = window.visualViewport?.width ?? innerWidth
-    const height = window.visualViewport?.height ?? innerHeight
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
-    // Limit the cost of the multisampled scene and portal views on high-DPI screens.
-    const pixels = document.documentElement.classList.contains('touch') ? 1280 * 720 : 1920 * 1080
-    const budget = Math.sqrt(pixels / (width * height))
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, budget))
-    renderer.setSize(width, height, false)
+    fitRenderer(renderer, camera)
   }
   resize()
   window.addEventListener('resize', resize)
@@ -124,6 +114,7 @@ export async function main(audio: Mixer) {
     clear,
     use,
     jump: () => { jump = true },
+    crouch: () => {},
     item: () => switchItem(1, performance.now()),
     inspect: () => {
       if (touch.inspecting) {
@@ -150,8 +141,6 @@ export async function main(audio: Mixer) {
     menu.hidden = false
     aim.hidden = true
     setMenuMode('pause')
-    menu.querySelector('h1')!.textContent = 'PAUSED'
-    play.querySelector('span')!.textContent = 'Resume'
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
   function lockError() {
@@ -167,6 +156,7 @@ export async function main(audio: Mixer) {
   bindLandscapeResume(() => {
     if (!menu.hidden) beginTouchPlay()
   })
+  bindLeave(() => location.reload())
 
   play.onclick = async () => {
     const touchMode = document.documentElement.classList.contains('touch')
@@ -175,7 +165,7 @@ export async function main(audio: Mixer) {
     if (touchMode) {
       enterImmersive()
       if (isPortraitTouch()) {
-        askLandscape()
+        askLandscape(menu.dataset.mode !== 'pause')
         return
       }
       beginTouchPlay()

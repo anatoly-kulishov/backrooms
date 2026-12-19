@@ -19,7 +19,7 @@ try {
       console.error(msg.text())
     }
   })
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42&telemetry')
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42&telemetry')
   page.setDefaultTimeout(12000)
   const button = page.getByRole('button')
   await page.getByRole('button', { name: 'Enter' }).waitFor()

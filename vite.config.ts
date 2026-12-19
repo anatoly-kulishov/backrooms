@@ -35,8 +35,12 @@ export default defineConfig({
       name: 'pwa-service-worker',
       apply: 'build',
       generateBundle(_, bundle) {
+        const classic = Object.values(bundle).find(item =>
+          item.type === 'chunk' && item.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/main.ts'),
+        )
         const assets = Object.keys(bundle)
           .filter(name => !/\.(?:map|txt|md)$/.test(name) && name !== 'sw.js')
+          .filter(name => name !== classic?.fileName)
           .map(name => '/' + name)
         const precache = [...new Set([
           '/',

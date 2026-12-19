@@ -20,7 +20,7 @@ try {
       console.error(msg.text())
     }
   })
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42&delay=650')
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42&delay=650')
   page.setDefaultTimeout(7000)
   const button = page.getByRole('button')
   // The six-second splash and shader warmup can outlast an in-game action.
@@ -34,7 +34,8 @@ try {
   const loaded = await page.evaluate(() =>
     performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname),
   )
-  assert.deepEqual(assets.filter(path => !loaded.includes(path)), [], 'Unused public assets')
+  const classicAssets = assets.filter(path => !path.startsWith('/artwork/level0/') && !path.startsWith('/media/'))
+  assert.deepEqual(classicAssets.filter(path => !loaded.includes(path)), [], 'Unused classic public assets')
   await page.evaluate(() => document.fonts.ready)
   await mkdir('test-results', { recursive: true })
   await page.screenshot({ path: 'test-results/garage.png' })
@@ -307,7 +308,7 @@ try {
   await page.waitForFunction(() => document.querySelector('pre').innerText.includes('active / ground'))
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await page.waitForFunction(() => !document.pointerLockElement && !document.querySelector('main').hidden)
-  await page.goto(server.resolvedUrls.local[0] + '?seed=42')
+  await page.goto(server.resolvedUrls.local[0] + '?classic=1&seed=42')
   await enter.click(startup)
   await page.waitForFunction(() => document.pointerLockElement !== null)
   await page.keyboard.press('F3')

@@ -38,34 +38,56 @@ export function edgeHash(ax: number, az: number, bx: number, bz: number, salt = 
   )
 }
 
-export type GeneratedCellKind = 'room' | 'hall' | 'tunnel'
+export type GeneratedCellKind = 'room' | 'hall' | 'corridor'
+export type CorridorAxis = 'h' | 'v' | 'j'
+export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition'
 
 function cellRandom(ix: number, iz: number, salt: number) {
   return edgeHash(ix, iz, ix, iz, salt)
 }
 
-/** Ordinary rooms, larger merged halls and narrow east-west tunnels. */
+/** Ordinary yellow rooms, open pillar halls and narrow corridor networks. */
 export function generatedCellKind(ix: number, iz: number): GeneratedCellKind {
   if (coreCell(ix, iz)) return 'room'
   const h = cellRandom(ix, iz, 17)
-  if (h < 0.19) return 'tunnel'
-  if (h < 0.43) return 'hall'
+  if (h < 0.24) return 'corridor'
+  if (h < 0.47) return 'hall'
   return 'room'
 }
 
-export function tunnelWidth(ix: number, iz: number) {
-  return 1.8 + cellRandom(ix, iz, 21) * 0.5
+/** Interior architecture layered on room/hall cells. */
+export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
+  if (coreCell(ix, iz)) return 'plain'
+  const kind = generatedCellKind(ix, iz)
+  if (kind === 'corridor') return 'plain'
+  const h = cellRandom(ix, iz, 29)
+  if (kind === 'hall') return h < 0.48 ? 'pillars' : 'plain'
+  return h < 0.36 ? 'partition' : 'plain'
 }
 
-/** Clear width for tunnel edges; other generated edges use the standard bay. */
-export function level0EdgeClearWidth(ax: number, az: number, bx: number, bz: number) {
-  const at = generatedCellKind(ax, az) === 'tunnel'
-  const bt = generatedCellKind(bx, bz) === 'tunnel'
-  if (!at && !bt) return undefined
-  const widths: number[] = []
-  if (at) widths.push(tunnelWidth(ax, az))
-  if (bt) widths.push(tunnelWidth(bx, bz))
-  return Math.min(...widths)
+export function corridorAxis(ix: number, iz: number): CorridorAxis | undefined {
+  if (generatedCellKind(ix, iz) !== 'corridor') return undefined
+  const h = cellRandom(ix, iz, 33)
+  if (h < 0.18) return 'j'
+  return h < 0.59 ? 'h' : 'v'
+}
+
+export const CRAWL_HEIGHT = 1.32
+
+export function corridorWidth(ix: number, iz: number) {
+  if (corridorLow(ix, iz)) return 1.15 + cellRandom(ix, iz, 22) * 0.32
+  return 1.7 + cellRandom(ix, iz, 21) * 1.15
+}
+
+function corridorAccepts(ix: number, iz: number, horizontal: boolean) {
+  const axis = corridorAxis(ix, iz)
+  if (!axis) return false
+  if (axis === 'j') return true
+  return axis === 'h' ? horizontal : !horizontal
+}
+
+function isCorridorEdge(ax: number, az: number, bx: number, bz: number) {
+  return generatedCellKind(ax, az) === 'corridor' || generatedCellKind(bx, bz) === 'corridor'
 }
 
 /** Hall-to-hall edges have no wall or lintel: cells merge into a bigger room. */
@@ -74,16 +96,23 @@ export function isFullyOpenEdge(ax: number, az: number, bx: number, bz: number) 
   return generatedCellKind(ax, az) === 'hall' && generatedCellKind(bx, bz) === 'hall'
 }
 
-function isTunnelEdge(ax: number, az: number, bx: number, bz: number) {
-  return generatedCellKind(ax, az) === 'tunnel' || generatedCellKind(bx, bz) === 'tunnel'
-}
-
-/** Edge state before per-cell exit forcing. Tunnels only run east-west. */
+/** Edge state before per-cell exit forcing. Corridors only open along their axis. */
 function rawEdgeOpen(ax: number, az: number, bx: number, bz: number) {
   const aCore = coreCell(ax, az)
   const bCore = coreCell(bx, bz)
   if (aCore || bCore) return isLevel0Gateway(ax, az, bx, bz)
-  if (isTunnelEdge(ax, az, bx, bz)) return az === bz
+  const horizontal = az === bz
+  const aCor = generatedCellKind(ax, az) === 'corridor'
+  const bCor = generatedCellKind(bx, bz) === 'corridor'
+  if (aCor || bCor) {
+    if (aCor && bCor) {
+      if (!corridorAccepts(ax, az, horizontal) || !corridorAccepts(bx, bz, horizontal)) return false
+      return edgeHash(ax, az, bx, bz, 9) < 0.94
+    }
+    const [cx, cz] = aCor ? [ax, az] : [bx, bz]
+    if (!corridorAccepts(cx, cz, horizontal)) return false
+    return edgeHash(ax, az, bx, bz, 3) < 0.82
+  }
   if (isFullyOpenEdge(ax, az, bx, bz)) return true
   return edgeHash(ax, az, bx, bz) < OPEN_RATE
 }
@@ -103,13 +132,24 @@ function forcedEdges(x: number, z: number) {
     const closed = edges
       .filter(edge => !coreCell(edge.bx, edge.bz))
       .filter(edge => !rawEdgeOpen(edge.ax, edge.az, edge.bx, edge.bz))
-      .map(edge => ({
-        ...edge,
-        key: edgeKey(edge.ax, edge.az, edge.bx, edge.bz),
-        hash: edgeHash(edge.ax, edge.az, edge.bx, edge.bz),
-        tunnel: isTunnelEdge(edge.ax, edge.az, edge.bx, edge.bz) ? 1 : 0,
-      }))
-      .sort((a, b) => a.tunnel - b.tunnel || a.hash - b.hash)
+      .map(edge => {
+        const horizontal = edge.az === edge.bz
+        const bothCor =
+          generatedCellKind(edge.ax, edge.az) === 'corridor' &&
+          generatedCellKind(edge.bx, edge.bz) === 'corridor'
+        const incompatible = bothCor && (
+          !corridorAccepts(edge.ax, edge.az, horizontal) ||
+          !corridorAccepts(edge.bx, edge.bz, horizontal)
+        )
+        const axisFit = corridorAccepts(x, z, horizontal) ? 0 : 2
+        return {
+          ...edge,
+          key: edgeKey(edge.ax, edge.az, edge.bx, edge.bz),
+          hash: edgeHash(edge.ax, edge.az, edge.bx, edge.bz),
+          priority: incompatible ? 4 : axisFit + (isCorridorEdge(edge.ax, edge.az, edge.bx, edge.bz) ? 1 : 0),
+        }
+      })
+      .sort((a, b) => a.priority - b.priority || a.hash - b.hash)
     for (const edge of closed.slice(0, 2 - rawOpen.length)) forced.add(edge.key)
   }
   forcedCache.set(cacheKey, forced)
@@ -126,10 +166,57 @@ export function isLevel0EdgeOpen(ax: number, az: number, bx: number, bz: number)
   return forcedEdges(ax, az).has(key) || forcedEdges(bx, bz).has(key)
 }
 
-/** A tunnel keeps its narrow side walls only when it runs straight east-west. */
-export function tunnelIsStraight(ix: number, iz: number) {
-  if (generatedCellKind(ix, iz) !== 'tunnel') return false
-  return !isLevel0EdgeOpen(ix, iz, ix, iz + 1) && !isLevel0EdgeOpen(ix, iz, ix, iz - 1)
+/** A corridor keeps its narrow side walls only when no side exit breaks it. */
+export function corridorIsStraight(ix: number, iz: number) {
+  if (generatedCellKind(ix, iz) !== 'corridor') return false
+  const axis = corridorAxis(ix, iz)
+  if (axis === 'h') {
+    return !isLevel0EdgeOpen(ix, iz, ix, iz + 1) && !isLevel0EdgeOpen(ix, iz, ix, iz - 1)
+  }
+  if (axis === 'v') {
+    return !isLevel0EdgeOpen(ix, iz, ix + 1, iz) && !isLevel0EdgeOpen(ix, iz, ix - 1, iz)
+  }
+  return false
+}
+
+/** Low maintenance corridors that force the player to crouch. */
+export function corridorLow(ix: number, iz: number) {
+  if (coreCell(ix, iz)) return false
+  if (generatedCellKind(ix, iz) !== 'corridor') return false
+  if (!corridorIsStraight(ix, iz)) return false
+  for (const [dx, dz] of DIRS) {
+    if (coreCell(ix + dx, iz + dz)) return false
+  }
+  return cellRandom(ix, iz, 45) < 0.42
+}
+
+/** Door size and sideways offset for a generated cell edge. */
+export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number) {
+  if (coreCell(ax, az) || coreCell(bx, bz)) return { width: GATE_WIDTH, offset: 0 }
+  if (isFullyOpenEdge(ax, az, bx, bz)) return { width: CELL, offset: 0 }
+  const aCor = generatedCellKind(ax, az) === 'corridor'
+  const bCor = generatedCellKind(bx, bz) === 'corridor'
+  let width: number
+  if (aCor || bCor) {
+    if (aCor && bCor) width = Math.min(corridorWidth(ax, az), corridorWidth(bx, bz))
+    else width = aCor ? corridorWidth(ax, az) : corridorWidth(bx, bz)
+  } else {
+    const hallEdge = generatedCellKind(ax, az) === 'hall' || generatedCellKind(bx, bz) === 'hall'
+    width = hallEdge
+      ? 2.1 + edgeHash(ax, az, bx, bz, 31) * 0.9
+      : 1.45 + edgeHash(ax, az, bx, bz, 31) * 0.95
+  }
+  width = Math.min(width, CELL - 0.9)
+  if (aCor || bCor) return { width, offset: 0 }
+  const maxOffset = Math.min(0.55, (CELL - width) * 0.24)
+  const offset = (edgeHash(ax, az, bx, bz, 37) * 2 - 1) * maxOffset
+  return { width, offset }
+}
+
+/** Clear width for any generated edge; core gateways are authored separately. */
+export function level0EdgeClearWidth(ax: number, az: number, bx: number, bz: number) {
+  if (coreCell(ax, az) || coreCell(bx, bz)) return undefined
+  return level0EdgeOpening(ax, az, bx, bz).width
 }
 
 const FURN = {
@@ -203,6 +290,105 @@ const FURNITURE_HALF: Record<GeneratedFurnitureType, [number, number]> = {
 }
 
 const CORE_CELLS = [...cells, ...wingCells]
+const CORNERS: Array<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+
+function partitionQuadrant(ix: number, iz: number): [number, number] | undefined {
+  if (generatedCellStyle(ix, iz) !== 'partition') return undefined
+  return CORNERS[Math.floor(cellRandom(ix, iz, 201) * 4) % 4]
+}
+
+export type GeneratedLadder = {
+  x: number
+  z: number
+  nx: number
+  nz: number
+  width: number
+  bottomY: number
+  topY: number
+  topSpot?: { x: number; y: number; z: number }
+  height: number
+}
+
+export type GeneratedLoft = {
+  side: [number, number]
+  platform: Solid
+  ladder: GeneratedLadder
+}
+
+/** Some plain rooms and halls get a raised metal platform with a climbable ladder. */
+export function generatedLoftLayout(ix: number, iz: number): GeneratedLoft | undefined {
+  if (coreCell(ix, iz)) return undefined
+  const kind = generatedCellKind(ix, iz)
+  if (kind === 'corridor') return undefined
+  if (generatedCellStyle(ix, iz) !== 'plain') return undefined
+  if (cellRandom(ix, iz, 211) > 0.34) return undefined
+  const closed = DIRS.filter(([dx, dz]) => !isLevel0EdgeOpen(ix, iz, ix + dx, iz + dz))
+  if (!closed.length) return undefined
+  const chosen = closed[Math.floor(cellRandom(ix, iz, 213) * closed.length) % closed.length]
+  const side: [number, number] = [chosen[0], chosen[1]]
+  const [sx, sz] = side
+  const cx = ix * CELL
+  const cz = iz * CELL
+  const height = 1.05
+  const depth = 1.05
+  const length = 2.1
+  const wallFace = CELL / 2 - WALL
+  const platformOffset = wallFace - depth / 2
+  const px = cx + sx * platformOffset
+  const pz = cz + sz * platformOffset
+  const platform: Solid = sx !== 0
+    ? [px, height / 2, pz, depth, height, length, 'metal']
+    : [px, height / 2, pz, length, height, depth, 'metal']
+  const frontOffset = wallFace - depth
+  const ladderOffset = frontOffset - 0.48
+  const ladder: GeneratedLadder = {
+    x: cx + sx * ladderOffset,
+    z: cz + sz * ladderOffset,
+    nx: -sx,
+    nz: -sz,
+    width: 0.56,
+    bottomY: 0.915,
+    topY: height + 0.9,
+    topSpot: { x: px, y: height, z: pz },
+    height,
+  }
+  return { side, platform, ladder }
+}
+
+/** Pillars, partition stubs and loft platforms that sit inside a room or hall. */
+export function generatedInteriorObstacles(ix: number, iz: number): Solid[] {
+  if (coreCell(ix, iz)) return []
+  const style = generatedCellStyle(ix, iz)
+  const cx = ix * CELL
+  const cz = iz * CELL
+  const yWall = WALL_H / 2
+  if (style === 'pillars') {
+    return CORNERS.map(([sx, sz]): Solid => [
+      cx + sx * 1.35,
+      yWall,
+      cz + sz * 1.35,
+      0.38,
+      WALL_H,
+      0.38,
+      'wall',
+    ])
+  }
+  if (style === 'partition') {
+    const [sx, sz] = partitionQuadrant(ix, iz)!
+    return [
+      [cx + sx * 1.625, yWall, cz + sz * 1.1, 1.45, WALL_H, WALL, 'wall'],
+      [cx + sx * 1.65, yWall, cz + sz * 1.75, WALL, WALL_H, 1.3, 'wall'],
+    ]
+  }
+  const loft = generatedLoftLayout(ix, iz)
+  return loft ? [loft.platform] : []
+}
+
+/** Ladders streamed with their chunks for lofts. */
+export function generatedLadders(ix: number, iz: number): GeneratedLadder[] {
+  const loft = generatedLoftLayout(ix, iz)
+  return loft ? [loft.ladder] : []
+}
 
 /** 0 near authored rooms, rising to 1 far from the core: reality decays slowly. */
 export function generatedCorruption(ix: number, iz: number) {
@@ -242,22 +428,42 @@ function placedSolid(
 export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurnitureItem[] {
   if (coreCell(ix, iz)) return []
   const kind = generatedCellKind(ix, iz)
-  if (kind === 'tunnel') return []
-  const count = kind === 'hall'
+  if (kind === 'corridor') return []
+  const style = generatedCellStyle(ix, iz)
+  const loft = generatedLoftLayout(ix, iz)
+  const rawCount = kind === 'hall'
     ? 2 + Math.floor(cellRandom(ix, iz, 32) * 2)
     : 1 + Math.floor(cellRandom(ix, iz, 32) * 2)
-  const corners: Array<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
-  const start = Math.floor(cellRandom(ix, iz, 40) * 4)
+  const blocked = partitionQuadrant(ix, iz)
+  const corners = CORNERS.filter(([sx, sz]) => {
+    if (blocked && sx === blocked[0] && sz === blocked[1]) return false
+    if (loft && sx * loft.side[0] + sz * loft.side[1] > 0) return false
+    return true
+  })
+  const count = Math.min(rawCount, corners.length)
+  const start = Math.floor(cellRandom(ix, iz, 40) * corners.length)
   const severity = generatedCorruption(ix, iz)
   const items: GeneratedFurnitureItem[] = []
   for (let i = 0; i < count; i++) {
-    const [sx, sz] = corners[(start + i) % 4]
+    const [sx, sz] = corners[(start + i) % corners.length]
     const cx = ix * CELL
     const cz = iz * CELL
-    let x = cx + sx * (1.46 + cellRandom(ix, iz, 41 + i) * 0.08)
-    let z = cz + sz * (1.46 + cellRandom(ix, iz, 51 + i) * 0.08)
     const type = furnitureTypes[Math.floor(cellRandom(ix, iz, 61 + i) * furnitureTypes.length)]
     const yaw = cornerYaw(sx, sz, cellRandom(ix, iz, 71 + i))
+    const [halfX, halfZ] = FURNITURE_HALF[type]
+    const swap = Math.abs(Math.sin(yaw)) > 0.5
+    const hx = swap ? halfZ : halfX
+    const hz = swap ? halfX : halfZ
+    let x: number
+    let z: number
+    if (style === 'pillars') {
+      const face = CELL / 2 - WALL - 0.03
+      x = cx + sx * Math.max(0.8, face - hx)
+      z = cz + sz * Math.max(0.8, face - hz)
+    } else {
+      x = cx + sx * (1.46 + cellRandom(ix, iz, 41 + i) * 0.08)
+      z = cz + sz * (1.46 + cellRandom(ix, iz, 51 + i) * 0.08)
+    }
     let y = 0
     let tiltX = 0
     let tiltZ = 0
@@ -266,10 +472,6 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
       y = -cellRandom(ix, iz, 151 + i) * 0.3 * strength
       tiltX = (cellRandom(ix, iz, 161 + i) - 0.5) * 0.32 * strength
       tiltZ = (cellRandom(ix, iz, 171 + i) - 0.5) * 0.32 * strength
-      const [halfX, halfZ] = FURNITURE_HALF[type]
-      const swap = Math.abs(Math.sin(yaw)) > 0.5
-      const hx = swap ? halfZ : halfX
-      const hz = swap ? halfX : halfZ
       const wallFace = CELL / 2 - WALL / 2
       const penetration = (0.08 + cellRandom(ix, iz, 181 + i) * 0.22) * strength
       if (!isFullyOpenEdge(ix, iz, ix + sx, iz)) {
@@ -293,7 +495,7 @@ export function generatedFurniture(ix: number, iz: number): Solid[] {
   )
 }
 
-/** Solids for one generated cell: floor, ceiling, edges, tunnel walls and props. */
+/** Solids for one generated cell: floor, ceiling, walls, corridors, columns and props. */
 export function generatedCellSolids(ix: number, iz: number): Solid[] {
   if (coreCell(ix, iz)) return []
   const cx = ix * CELL
@@ -305,12 +507,24 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
     [cx, -0.08, cz, CELL, 0.16, CELL, 'floor'],
     [cx, CEILING - 0.02, cz, CELL + 0.2, 0.08, CELL + 0.2, 'ceiling'],
   ]
-  if (kind === 'tunnel' && tunnelIsStraight(ix, iz)) {
-    const offset = tunnelWidth(ix, iz) / 2 + WALL / 2
-    solids.push(
-      [cx, yWall, cz - offset, CELL, WALL_H, WALL, 'wall'],
-      [cx, yWall, cz + offset, CELL, WALL_H, WALL, 'wall'],
-    )
+  if (corridorLow(ix, iz)) {
+    solids.push([cx, CRAWL_HEIGHT + 0.06, cz, CELL, 0.12, CELL, 'low-ceiling'])
+  }
+  if (kind === 'corridor' && corridorIsStraight(ix, iz)) {
+    const axis = corridorAxis(ix, iz)
+    const width = corridorWidth(ix, iz)
+    const offset = width / 2 + WALL / 2
+    if (axis === 'h') {
+      solids.push(
+        [cx, yWall, cz - offset, CELL, WALL_H, WALL, 'wall'],
+        [cx, yWall, cz + offset, CELL, WALL_H, WALL, 'wall'],
+      )
+    } else if (axis === 'v') {
+      solids.push(
+        [cx - offset, yWall, cz, WALL, WALL_H, CELL, 'wall'],
+        [cx + offset, yWall, cz, WALL, WALL_H, CELL, 'wall'],
+      )
+    }
   }
   for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
     const nx = ix + dx
@@ -319,14 +533,24 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
     if (coreCell(nx, nz)) continue
     if (isFullyOpenEdge(ix, iz, nx, nz)) continue
     if (isLevel0EdgeOpen(ix, iz, nx, nz)) {
-      const width = level0EdgeClearWidth(ix, iz, nx, nz) ?? GATE_WIDTH
-      solids.push(...wideOpeningSolids(ix, iz, dx, dz, width))
+      const opening = level0EdgeOpening(ix, iz, nx, nz)
+      const lowEdge = corridorLow(ix, iz) !== corridorLow(nx, nz)
+      solids.push(...wideOpeningSolids(
+        ix,
+        iz,
+        dx,
+        dz,
+        opening.width,
+        opening.offset,
+        lowEdge ? CRAWL_HEIGHT : undefined,
+      ))
     } else if (dx !== 0) {
       solids.push([cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'])
     } else {
       solids.push([cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'])
     }
   }
+  solids.push(...generatedInteriorObstacles(ix, iz))
   solids.push(...generatedFurniture(ix, iz))
   return solids
 }
@@ -335,22 +559,27 @@ export type LampState = 'lit' | 'dim' | 'dead'
 
 export function generatedLampPattern(ix: number, iz: number) {
   const kind = generatedCellKind(ix, iz)
-  const dim = kind === 'tunnel' ? cellRandom(ix, iz, 7) < 0.45 : cellRandom(ix, iz, 7) < 0.18
+  const low = corridorLow(ix, iz)
+  const dim = kind === 'corridor'
+    ? (low ? cellRandom(ix, iz, 7) < 0.5 : cellRandom(ix, iz, 7) < 0.36)
+    : cellRandom(ix, iz, 7) < 0.18
   const dying = (salt: number): LampState => (cellRandom(ix, iz, salt) < 0.32 ? 'dim' : 'dead')
-  if (kind === 'tunnel') {
+  if (kind === 'corridor') {
+    if (low) {
+      const state: LampState = dim ? 'dim' : 'lit'
+      return { dim, offsets: [[0, 0, state]] as Array<[number, number, LampState]> }
+    }
     const first: LampState = dim
       ? (cellRandom(ix, iz, 14) < 0.3 ? 'lit' : 'dim')
       : 'lit'
     const second: LampState = dim
       ? dying(15)
       : (cellRandom(ix, iz, 11) > 0.55 ? 'lit' : dying(16))
-    return {
-      dim,
-      offsets: [
-        [-1.25, 0, first],
-        [1.25, 0, second],
-      ] as Array<[number, number, LampState]>,
-    }
+    const axis = corridorAxis(ix, iz)
+    const offsets: Array<[number, number, LampState]> = axis === 'v'
+      ? [[0, -1.25, first], [0, 1.25, second]]
+      : [[-1.25, 0, first], [1.25, 0, second]]
+    return { dim, offsets }
   }
   const first: LampState = dim
     ? (cellRandom(ix, iz, 14) < 0.28 ? 'lit' : 'dim')

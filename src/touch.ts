@@ -9,6 +9,7 @@ type Actions = {
   clear: () => void
   use: () => void
   jump: () => void
+  crouch: () => void
   item: () => void
   inspect: () => void
   light: () => void
@@ -23,7 +24,8 @@ export function touchControls(actions: Actions) {
   const primary = panel.querySelector<HTMLButtonElement>('[data-action="primary"]')!
   const link = panel.querySelector<HTMLButtonElement>('[data-action="link"]')!
   const inspect = panel.querySelector<HTMLButtonElement>('[data-action="inspect"]')!
-  const motion = { forward: 0, right: 0, sprint: false }
+  const crouch = panel.querySelector<HTMLButtonElement>('[data-action="crouch"]')
+  const motion = { forward: 0, right: 0, sprint: false, crouch: false }
   const held = new Map<number, HTMLButtonElement>()
   let moving: number | undefined
   let looking: number | undefined
@@ -62,6 +64,11 @@ export function touchControls(actions: Actions) {
       panel.setPointerCapture(e.pointerId)
       button.classList.add('held')
       const action = button.dataset.action as keyof Omit<Actions, 'look' | 'turnItem' | 'release'>
+      if (action === 'crouch') {
+        motion.crouch = !motion.crouch
+        crouch?.setAttribute('aria-pressed', String(motion.crouch))
+        return
+      }
       if (action === 'inspect') setInspect(!inspecting)
       if (action === 'item' || action === 'primary' || action === 'link') setInspect(false)
       actions[action]()
@@ -124,6 +131,8 @@ export function touchControls(actions: Actions) {
       moving = looking = undefined
       move(centerX, centerY)
       setInspect(false)
+      motion.crouch = false
+      crouch?.setAttribute('aria-pressed', 'false')
       held.forEach(button => button.classList.remove('held'))
       held.clear()
     },

@@ -47,6 +47,6 @@ To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (
 
 [Three.js](https://threejs.org/), [Rapier](https://rapier.rs/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Barlow Condensed](https://github.com/jpt/barlow), [IBM Plex Mono](https://github.com/IBM/plex) via [Fontsource](https://fontsource.org/).
 
-Level 0 wall/carpet/ceiling textures: [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (CC0). See `public/artwork/level0/LICENSE-textures.txt`.
+Level 0 wallpaper: [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) by @mvyasu (CC BY 4.0), resized to 2048 and converted to WebP. See `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt`. Ceiling: [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (CC0). Carpet: ambientCG Carpet011 (CC0).
 
 Repo: [github.com/anatoly-kulishov/backrooms](https://github.com/anatoly-kulishov/backrooms) (private).

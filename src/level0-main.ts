@@ -1,7 +1,7 @@
 import * as T from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import type { Mixer } from './audio'
-import { Motion, dt, eyeOffset } from './motion'
+import { Motion, dt } from './motion'
 import { CELL, dampSpot, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './level0-plan'
 import { level0Ladder } from './level0-models'
 import { level0Wing } from './layout'
@@ -10,7 +10,9 @@ import { loadLevel0Furniture } from './level0-furniture'
 import { Level0Ambience } from './level0-ambience'
 import { t } from './i18n'
 import { enterImmersive } from './immersive'
-import { askLandscape, bindLandscapeResume, isPortraitTouch, markPlayed, setMenuMode } from './menu'
+import { askLandscape, bindLandscapeResume, bindLeave, isPortraitTouch, markPlayed, setMenuMode } from './menu'
+import { mark } from './ready'
+import { fitRenderer } from './view'
 import { touchControls } from './touch'
 
 document.documentElement.classList.add('level0')
@@ -52,6 +54,7 @@ export async function level0Main(audio: Mixer) {
     return undefined
   })
   await RAPIER.init()
+  mark('physics')
   const sim = new Motion(level0Spawn, 'level0')
   sim.addLadder(level0Ladder)
   for (const solid of shiftWalls) sim.setSolid(solid, false)
@@ -89,6 +92,7 @@ export async function level0Main(audio: Mixer) {
   const prev = new T.Vector3().copy(sim.position)
   const curr = prev.clone()
   stream(curr.x, curr.z)
+  let markedFrame = false
   let playerSpeed = 0
   let playerVx = 0
   let playerVz = 0
@@ -97,14 +101,10 @@ export async function level0Main(audio: Mixer) {
 
   function resize() {
     redraw = true
-    const width = window.visualViewport?.width ?? innerWidth
-    const height = window.visualViewport?.height ?? innerHeight
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
-    const pixels = document.documentElement.classList.contains('touch') ? 1280 * 720 : 1920 * 1080
-    const budget = Math.sqrt(pixels / (width * height))
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, budget))
-    renderer.setSize(width, height, false)
+    const fit = fitRenderer(renderer, camera)
+    if (new URLSearchParams(location.search).has('telemetry')) {
+      console.info('[backrooms] drawing-buffer', fit.buffer.x, fit.buffer.y)
+    }
   }
   resize()
   window.addEventListener('resize', resize)
@@ -287,8 +287,6 @@ export async function level0Main(audio: Mixer) {
     menu.hidden = false
     aim.hidden = true
     setMenuMode('pause')
-    menu.querySelector('h1')!.textContent = t('paused')
-    play.querySelector('span')!.textContent = t('resume')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
@@ -307,8 +305,6 @@ export async function level0Main(audio: Mixer) {
     menu.hidden = false
     aim.hidden = true
     setMenuMode('over')
-    menu.querySelector('h1')!.textContent = t('found')
-    play.querySelector('span')!.textContent = t('tryAgain')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
 
@@ -333,7 +329,15 @@ export async function level0Main(audio: Mixer) {
     yaw = 0
     pitch = -0.05
     setMenuMode('title')
-    menu.querySelector('h1')!.textContent = 'THE BACKROOMS'
+  }
+
+  function returnToTitle() {
+    playing = false
+    started = false
+    restartRun()
+    menu.hidden = false
+    aim.hidden = true
+    if (touch.active) touch.hide()
   }
 
   const touch = touchControls({
@@ -347,6 +351,7 @@ export async function level0Main(audio: Mixer) {
     jump: () => {
       jump = true
     },
+    crouch: () => {},
     item: () => {},
     inspect: () => {},
     light: () => {},
@@ -371,6 +376,7 @@ export async function level0Main(audio: Mixer) {
   bindLandscapeResume(() => {
     if (!menu.hidden) beginTouchPlay()
   })
+  bindLeave(() => returnToTitle())
 
   play.onclick = async () => {
     const touchMode = document.documentElement.classList.contains('touch')
@@ -379,7 +385,7 @@ export async function level0Main(audio: Mixer) {
     if (touchMode) {
       enterImmersive()
       if (isPortraitTouch()) {
-        askLandscape()
+        askLandscape(menu.dataset.mode !== 'pause')
         return
       }
       beginTouchPlay()
@@ -477,6 +483,7 @@ export async function level0Main(audio: Mixer) {
     const forward = down('KeyW') - down('KeyS') + touch.motion.forward
     const right = down('KeyD') - down('KeyA') + touch.motion.right
     const sprint = touch.motion.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight') || touch.motion.crouch
     playerJumped = false
     if (!playing && !started) time += Math.min(0.05, elapsed / 1000)
     if (playing) {
@@ -484,7 +491,7 @@ export async function level0Main(audio: Mixer) {
       while (lag >= dt) {
         prev.copy(curr)
         const jumped = jump && sim.grounded
-        sim.step({ forward, right, yaw, jump, sprint })
+        sim.step({ forward, right, yaw, jump, sprint, crouch })
         jump = false
         curr.copy(sim.position)
         playerVx = (curr.x - prev.x) / dt
@@ -498,7 +505,7 @@ export async function level0Main(audio: Mixer) {
 
         if (!sealed && seenLandmark && visitedNorth) {
           const eye = curr.clone()
-          eye.y += eyeOffset
+          eye.y += sim.eyeOffset
           if (lookingAtGate(eye, pitch, yaw)) away = 0
           else {
             away += dt
@@ -534,12 +541,12 @@ export async function level0Main(audio: Mixer) {
         time += dt
       }
       const eye = prev.clone().lerp(curr, lag / dt)
-      eye.y += eyeOffset
+      eye.y += sim.eyeOffset
       ambience.hum(eye, yaw, time)
     }
     const alpha = playing ? lag / dt : 1
     const eye = prev.clone().lerp(curr, alpha)
-    eye.y += eyeOffset
+    eye.y += sim.eyeOffset
     camera.position.copy(eye)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     if (playing) {
@@ -585,7 +592,7 @@ export async function level0Main(audio: Mixer) {
           'WORLD   Level 0',
           `POS     ${curr.x.toFixed(2)}  ${curr.y.toFixed(2)}  ${curr.z.toFixed(2)}`,
           `LOOP    ${seenLandmark ? 'stain' : '-'} ${visitedNorth ? 'north' : '-'} ${sealed ? 'sealed' : 'open'}`,
-          `CLIP    cool ${noclipCool.toFixed(2)}  ladder ${sim.onLadder ? 'climb' : 'off'}`,
+          `CLIP    cool ${noclipCool.toFixed(2)}  ladder ${sim.onLadder ? 'climb' : 'off'}  crouch ${sim.crouched ? 'on' : 'off'}`,
           `BEING   ${entityState.state} ${entity.body.position.x.toFixed(1)} ${entity.body.position.z.toFixed(1)} dist ${entityDist.toFixed(2)}`,
           `YAW     ${yaw.toFixed(2)}`,
         ].join('\n')
@@ -594,6 +601,10 @@ export async function level0Main(audio: Mixer) {
     pulse(time)
     notice.hidden = time >= until
     renderer.render(scene, camera)
+    if (!markedFrame) {
+      markedFrame = true
+      mark('first-frame')
+    }
   }
   requestAnimationFrame(frame)
 }

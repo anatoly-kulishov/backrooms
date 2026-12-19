@@ -1,12 +1,45 @@
 import { CELL, DOOR, GATE_WIDTH, cells as mainCells, level0Links } from './level0-plan'
 import {
+  corridorAxis,
+  corridorIsStraight,
+  corridorWidth,
   generatedCellKind,
+  generatedInteriorObstacles,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
-  level0EdgeClearWidth,
-  tunnelIsStraight,
-  tunnelWidth,
+  level0EdgeOpening,
 } from './level0-procedural'
+
+import type { Solid } from './layout'
+
+function hitsObstacle(obstacles: readonly Solid[], x: number, z: number, margin: number) {
+  for (const solid of obstacles) {
+    if (Math.abs(x - solid[0]) < solid[3] / 2 + margin && Math.abs(z - solid[2]) < solid[5] / 2 + margin) {
+      return true
+    }
+  }
+  return false
+}
+
+function segmentHitsObstacle(
+  obstacles: readonly Solid[],
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  margin: number,
+) {
+  if (!obstacles.length) return false
+  const dx = bx - ax
+  const dz = bz - az
+  const length = Math.hypot(dx, dz)
+  const steps = Math.max(2, Math.ceil(length / 0.12))
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    if (hitsObstacle(obstacles, ax + dx * t, az + dz * t, margin)) return true
+  }
+  return false
+}
 
 export type NavPoint = { x: number; z: number }
 export type NavCell = readonly [number, number]
@@ -27,9 +60,9 @@ function edgeKey(ax: number, az: number, bx: number, bz: number) {
 }
 
 /**
- * Cell-graph navigation for Level 0: hand-authored rooms plus the generated wing.
- * Doors sit at the midpoint of shared cell edges, so BFS paths can be walked
- * as door-to-door waypoints without touching walls.
+ * Cell-graph navigation for Level 0: hand-authored rooms plus generated space.
+ * Every shared edge has a door center and clear width, so BFS paths walk
+ * door to door and detour through cell centers around columns and partitions.
  */
 export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readonly NavLink[]) {
   const cells: NavCell[] = [...mainCells, ...wingCells.map(([x, z]) => [x, z] as NavCell)]
@@ -58,46 +91,69 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     return isLevel0EdgeOpen(a[0], a[1], b[0], b[1])
   }
 
-  function doorMid(a: NavCell, b: NavCell): NavPoint {
-    return {
-      x: ((a[0] + b[0]) / 2) * CELL,
-      z: ((a[1] + b[1]) / 2) * CELL,
+  function opening(a: NavCell, b: NavCell) {
+    const midX = ((a[0] + b[0]) / 2) * CELL
+    const midZ = ((a[1] + b[1]) / 2) * CELL
+    const aCore = coreSet.has(cellKey(a[0], a[1]))
+    const bCore = coreSet.has(cellKey(b[0], b[1]))
+    if (aCore && bCore) return { x: midX, z: midZ, half: DOOR / 2 }
+    if (aCore || bCore) {
+      return {
+        x: midX,
+        z: midZ,
+        half: isFullyOpenEdge(a[0], a[1], b[0], b[1]) ? CELL / 2 : GATE_WIDTH / 2,
+      }
     }
+    const { width, offset } = level0EdgeOpening(a[0], a[1], b[0], b[1])
+    const alongX = a[0] !== b[0]
+    return {
+      x: midX + (alongX ? 0 : offset),
+      z: midZ + (alongX ? offset : 0),
+      half: width / 2,
+    }
+  }
+
+  function doorMid(a: NavCell, b: NavCell): NavPoint {
+    const open = opening(a, b)
+    return { x: open.x, z: open.z }
   }
 
   function openingHalf(a: NavCell, b: NavCell) {
-    const aCore = coreSet.has(cellKey(a[0], a[1]))
-    const bCore = coreSet.has(cellKey(b[0], b[1]))
-    if (aCore && bCore) return DOOR / 2
-    if (isFullyOpenEdge(a[0], a[1], b[0], b[1])) return CELL / 2
-    const narrow = level0EdgeClearWidth(a[0], a[1], b[0], b[1])
-    return (narrow ?? GATE_WIDTH) / 2
+    return opening(a, b).half
   }
 
-  const TUNNEL_MARGIN = 0.28
+  const CORRIDOR_MARGIN = 0.28
 
-  function tunnelLimit(cell: NavCell) {
-    return tunnelWidth(cell[0], cell[1]) / 2 - TUNNEL_MARGIN
-  }
-
-  function insideTunnelBounds(x: number, z: number) {
+  function insideCorridorBounds(x: number, z: number) {
     const cell = cellAt(x, z)
-    if (generatedCellKind(cell[0], cell[1]) !== 'tunnel') return true
-    if (!tunnelIsStraight(cell[0], cell[1])) return true
-    return Math.abs(z - cell[1] * CELL) <= tunnelLimit(cell)
+    if (generatedCellKind(cell[0], cell[1]) !== 'corridor') return true
+    if (!corridorIsStraight(cell[0], cell[1])) return true
+    const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
+    if (corridorAxis(cell[0], cell[1]) === 'h') {
+      return Math.abs(z - cell[1] * CELL) <= limit
+    }
+    return Math.abs(x - cell[0] * CELL) <= limit
   }
 
-  /** Keep generated points inside a narrow tunnel's clear corridor. */
+  /** Keep generated points inside narrow corridors and away from interior walls. */
   function clampPoint(point: NavPoint): NavPoint {
     const cell = cellAt(point.x, point.z)
-    if (generatedCellKind(cell[0], cell[1]) !== 'tunnel') return point
-    if (!tunnelIsStraight(cell[0], cell[1])) return point
+    const cx = cell[0] * CELL
     const cz = cell[1] * CELL
-    const limit = tunnelLimit(cell)
-    return {
-      x: point.x,
-      z: Math.min(cz + limit, Math.max(cz - limit, point.z)),
+    let x = point.x
+    let z = point.z
+    if (generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorIsStraight(cell[0], cell[1])) {
+      const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
+      if (corridorAxis(cell[0], cell[1]) === 'h') z = Math.min(cz + limit, Math.max(cz - limit, z))
+      else x = Math.min(cx + limit, Math.max(cx - limit, x))
     }
+    const obstacles = generatedInteriorObstacles(cell[0], cell[1])
+    if (obstacles.length) {
+      if (hitsObstacle(obstacles, x, z, 0.24) || segmentHitsObstacle(obstacles, cx, cz, x, z, 0.2)) {
+        return { x: cx, z: cz }
+      }
+    }
+    return { x, z }
   }
 
   function findPath(from: NavCell, to: NavCell, sealed = false): NavCell[] | undefined {
@@ -138,9 +194,21 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     const b = cellAt(to.x, to.z)
     const path = findPath(a, b, sealed)
     if (!path) return null
-    if (path.length === 1) return [to]
+    if (path.length === 1) {
+      const cell = path[0]
+      if (!coreSet.has(cellKey(cell[0], cell[1])) && generatedInteriorObstacles(cell[0], cell[1]).length) {
+        return [{ x: cell[0] * CELL, z: cell[1] * CELL }, to]
+      }
+      return [to]
+    }
     const points: NavPoint[] = []
-    for (let i = 1; i < path.length; i++) points.push(doorMid(path[i - 1], path[i]))
+    for (let i = 1; i < path.length; i++) {
+      const cell = path[i]
+      points.push(doorMid(path[i - 1], cell))
+      if (!coreSet.has(cellKey(cell[0], cell[1]))) {
+        points.push({ x: cell[0] * CELL, z: cell[1] * CELL })
+      }
+    }
     points.push(to)
     return points
   }
@@ -158,25 +226,25 @@ export function createLevel0Nav(wingCells: readonly NavCell[], wingLinks: readon
     const dx = b.x - a.x
     const dz = b.z - a.z
     const length = Math.hypot(dx, dz)
-    if (length < 1e-4) return insideTunnelBounds(a.x, a.z)
+    if (length < 1e-4) return insideCorridorBounds(a.x, a.z)
     const steps = Math.max(2, Math.ceil(length / 0.12))
     let previous = start
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       const px = a.x + dx * t
       const pz = a.z + dz * t
-      if (!insideTunnelBounds(px, pz)) return false
+      if (!insideCorridorBounds(px, pz)) return false
       const cell = cellAt(px, pz)
+      const obstacles = generatedInteriorObstacles(cell[0], cell[1])
+      if (obstacles.length && hitsObstacle(obstacles, px, pz, 0.14)) return false
       if (cell[0] === previous[0] && cell[1] === previous[1]) continue
       if (!linked(previous, cell, sealed)) return false
       // Crossing the shared edge outside the opening passes through the wall.
-      const half = openingHalf(previous, cell) - 0.08
+      const open = opening(previous, cell)
       if (cell[0] !== previous[0]) {
-        const centerZ = ((previous[1] + cell[1]) / 2) * CELL
-        if (Math.abs(pz - centerZ) > half) return false
-      } else {
-        const centerX = ((previous[0] + cell[0]) / 2) * CELL
-        if (Math.abs(px - centerX) > half) return false
+        if (Math.abs(pz - open.z) > open.half - 0.08) return false
+      } else if (Math.abs(px - open.x) > open.half - 0.08) {
+        return false
       }
       previous = cell
     }
