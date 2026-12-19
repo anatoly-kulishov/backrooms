@@ -29,7 +29,7 @@ type TelegramApp = {
   openLink?: (url: string) => void
 }
 
-const SDK = 'https://telegram.org/js/telegram-web-app.js?65'
+const SDK = '/telegram-web-app.js'
 
 export function isTelegramEntry(url: URL, dedicated = false) {
   return dedicated || url.pathname === '/tg' || url.pathname === '/tg/' ||

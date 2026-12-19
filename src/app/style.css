@@ -1604,6 +1604,9 @@ html.telegram.need-rotate #rotate {
   background: linear-gradient(#1a181066, #14120ce8 52%, #10100af2), var(--telegram-poster) 50% 44% / cover;
   padding: var(--top) var(--right) var(--bottom) var(--left);
 }
+html.telegram .credit {
+  display: none;
+}
 .telegram #loading {
   display: none;
 }
