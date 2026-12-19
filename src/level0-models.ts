@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELL, CEILING, WALL } from './level0-plan'
+import { officeChair, parlorChair } from './level0-props'
 import type { Motion } from './motion'
 
 const loader = new GLTFLoader()
@@ -44,6 +45,58 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   ladder.scene.rotation.y = Math.PI
   scene.add(ladder.scene)
   addHighNiche(scene, level0Ladder.x, northFace)
+
+  await Promise.all([
+    swapChair(scene, '/artwork/level0/armchair.glb', 'parlor-fallback', parlorChair.x, parlorChair.z, parlorChair.yaw),
+    swapChair(scene, '/artwork/level0/ladderback_chair.glb', 'office-fallback', officeChair.x, officeChair.z, officeChair.yaw),
+    swapSunkChair(scene),
+  ])
+}
+
+function plant(object: T.Object3D, x: number, z: number, yaw: number, y = 0) {
+  object.position.set(x, y, z)
+  object.rotation.y = yaw
+  object.updateMatrixWorld(true)
+  const box = new T.Box3().setFromObject(object)
+  object.position.y += y - box.min.y
+  object.updateMatrixWorld(true)
+}
+
+async function swapChair(
+  scene: T.Scene,
+  url: string,
+  fallback: string,
+  x: number,
+  z: number,
+  yaw: number,
+) {
+  try {
+    const gltf = await loader.loadAsync(url)
+    plant(gltf.scene, x, z, yaw)
+    gltf.scene.traverse(obj => {
+      if (obj instanceof T.Mesh) {
+        obj.castShadow = true
+        obj.receiveShadow = true
+      }
+    })
+    scene.add(gltf.scene)
+    scene.getObjectByName(fallback)?.removeFromParent()
+  } catch (err) {
+    console.warn(`Chair model unavailable: ${url}`, err)
+  }
+}
+
+async function swapSunkChair(scene: T.Scene) {
+  try {
+    const gltf = await loader.loadAsync('/artwork/level0/movie_chair.glb')
+    const chair = gltf.scene
+    chair.position.set(CELL * 1.15, -0.12, -CELL / 2 + 0.08)
+    chair.rotation.set(0.38, 0.2, 0.04)
+    scene.add(chair)
+    scene.getObjectByName('sunk-fallback')?.removeFromParent()
+  } catch (err) {
+    console.warn('Sunk chair model unavailable', err)
+  }
 }
 
 /** Solid AABB matching a placed mesh, for chairs, cases and other props. */

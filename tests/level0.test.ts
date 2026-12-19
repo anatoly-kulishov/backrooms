@@ -5,7 +5,8 @@ import test from 'node:test'
 import { CELL, WALL, cells, level0Solids, noclip, noclipWall, shiftWalls } from '../src/level0-plan'
 import { level0Layout, level0Wing } from '../src/layout'
 import { level0PropSolids } from '../src/level0-props'
-import { CATCH_RADIUS, CHASE_SPEED } from '../src/level0-wing'
+import { Scene, Vector3 } from 'three'
+import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0-wing'
 import { createLevel0Nav } from '../src/level0-nav'
 import {
   CRAWL_HEIGHT,
@@ -84,7 +85,13 @@ test('Level 0 navigation routes through doorways across main rooms and wing', ()
   const start = { x: 0, z: 0 }
   const wingTarget = { x: 5 * CELL, z: CELL }
   const route = nav.waypoints(start, wingTarget, false)
-  assert.ok(route && route.length >= 5)
+  assert.ok(route && route.length >= 1)
+  let cursor = start
+  for (const point of route) {
+    assert.equal(nav.isWalkable(cursor, point, false), true)
+    cursor = point
+  }
+  assert.ok(Math.hypot(cursor.x - wingTarget.x, cursor.z - wingTarget.z) < 0.05)
   const path = nav.findPath([0, 0], [5, 1], false)
   assert.ok(path)
   for (let i = 1; i < path.length; i++) assert.ok(nav.linked(path[i - 1], path[i], false))
@@ -433,12 +440,64 @@ test('Being navigation respects corridor width and merged hall openings', () => 
   const outside = corridorWidth(tx, tz) / 2 + 0.1
   assert.equal(nav.isWalkable({ x: cx, z: cz }, { x: cx, z: cz + outside }, false), false)
   const [[ax, az], [bx, bz]] = hallEdge
-  assert.equal(
-    nav.isWalkable(
-      { x: ax * CELL + 1.2, z: az * CELL + 2.3 },
-      { x: bx * CELL - 1.2, z: bz * CELL + 2.3 },
-      false,
-    ),
-    true,
-  )
+  let hallOpen = false
+  for (let dz = -2.2; dz <= 2.2; dz += 0.2) {
+    if (
+      nav.isWalkable(
+        { x: ax * CELL + 1.2, z: az * CELL + dz },
+        { x: bx * CELL - 1.2, z: bz * CELL + dz },
+        false,
+      )
+    ) {
+      hallOpen = true
+      break
+    }
+  }
+  assert.equal(hallOpen, true)
+})
+
+test('Being routes out of the sofa pocket toward the east doorway', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  const from = { x: 1.44, z: -3.71 }
+  const door = { x: 2.7, z: -5.4 }
+  const route = nav.waypoints(from, door, false)
+  assert.ok(route && route.length > 0)
+  assert.equal(nav.isWalkable(from, route[0], false), true)
+  let cursor = from
+  for (const point of route) {
+    assert.equal(nav.isWalkable(cursor, point, false), true)
+    cursor = point
+  }
+})
+
+test('Being walks around the sofa and pillar instead of freezing in front of them', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  // Pillar hall (0,-1): sofa blocks the straight line, the Being still faces the player.
+  const player = { x: -2.2, z: -3.8 }
+  entity.body.position.set(0.95, 0, -3.15)
+  const eye = new Vector3(player.x, 1.65, player.z)
+  // Look away so the stare freeze does not stop the chase.
+  const look = new Vector3(1, 0, 0)
+  const dt = 1 / 60
+  let caught = false
+  let chasing = false
+  let dist = Infinity
+  let moved = 0
+  let prevX = entity.body.position.x
+  let prevZ = entity.body.position.z
+  for (let i = 0; i < 60 * 8; i++) {
+    const result = entity.update(eye, look, dt, i * dt, { player: { ...player, speed: 0 } })
+    dist = result.dist
+    chasing = chasing || result.chasing
+    moved += Math.hypot(entity.body.position.x - prevX, entity.body.position.z - prevZ)
+    prevX = entity.body.position.x
+    prevZ = entity.body.position.z
+    if (result.caught) {
+      caught = true
+      break
+    }
+  }
+  assert.equal(chasing, true, 'Being never started the chase')
+  assert.ok(moved > 1.2, `Being moved only ${moved.toFixed(2)} m`)
+  assert.ok(caught || dist < CATCH_RADIUS + 0.15, `Being stayed ${dist.toFixed(2)} m from the player`)
 })

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Solid } from './layout'
-import { dressBeing } from './level0-being'
+import { fitCreature } from './level0-being'
 import { CELL, CEILING, WALL, WALL_H, isLevel0Gateway, wideOpeningSolids, wingCells } from './level0-plan'
 import { createLevel0Nav, type NavCell, type NavPoint } from './level0-nav'
 
@@ -170,7 +170,7 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   const placeholder = new T.Group()
   body.add(placeholder)
 
-  // Fallback until the posed Mannequiny mesh loads (CC BY - see ASSETS.md).
+  // Fallback until the Bacteria lifeform mesh loads (CC BY - see ASSETS.md).
   const part = (geo: T.BufferGeometry, x: number, y: number, z = 0, sx = 1, sy = 1, sz = 1) => {
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
@@ -191,11 +191,11 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   scene.add(body)
 
   let useGlb = false
-  void new GLTFLoader().loadAsync('/artwork/level0/mannequiny.glb').then(gltf => {
+  void new GLTFLoader().loadAsync('/artwork/level0/bacteria_lifeform.glb').then(gltf => {
     const model = gltf.scene
     placeholder.clear()
     placeholder.add(model)
-    dressBeing(model)
+    fitCreature(model)
     body.userData.dressed = true
     useGlb = true
   }).catch(err => console.warn('Being mesh unavailable, keeping placeholder', err))
@@ -339,8 +339,21 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
   }
 
   function walkToward(goal: NavPoint, speed: number, sealed: boolean, dt: number) {
+    let moved = 0
+    let lastDx = 0
+    let lastDz = 0
+    // A body that starts inside furniture steps out to the nearest free spot first.
+    const free = nav.depenetrate(body.position, sealed)
+    const push = Math.hypot(free.x - body.position.x, free.z - body.position.z)
+    if (push > 0.001) {
+      lastDx = (free.x - body.position.x) / push
+      lastDz = (free.z - body.position.z) / push
+      body.position.x = free.x
+      body.position.z = free.z
+      moved += push
+    }
     const route = nav.waypoints(body.position, goal, sealed)
-    if (!route) return { moved: 0, dx: 0, dz: 0 }
+    if (!route) return { moved, dx: lastDx, dz: lastDz }
     let waypoint = route[route.length - 1] ?? goal
     for (const point of route) {
       if (Math.hypot(point.x - body.position.x, point.z - body.position.z) > 0.18) {
@@ -351,16 +364,40 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     const dx = waypoint.x - body.position.x
     const dz = waypoint.z - body.position.z
     const len = Math.hypot(dx, dz)
-    if (len < 1e-4) return { moved: 0, dx: 0, dz: 0 }
+    if (len < 1e-4) return { moved, dx: lastDx, dz: lastDz }
     const step = Math.min(speed * dt, len)
-    const next = {
-      x: body.position.x + (dx / len) * step,
-      z: body.position.z + (dz / len) * step,
+    const dirX = dx / len
+    const dirZ = dz / len
+    const from = { x: body.position.x, z: body.position.z }
+    const ahead = { x: from.x + dirX * step, z: from.z + dirZ * step }
+    if (nav.canStep(from, ahead, sealed)) {
+      body.position.x = ahead.x
+      body.position.z = ahead.z
+      return { moved: moved + step, dx: dirX, dz: dirZ }
     }
-    if (!nav.isWalkable(body.position, next, sealed)) return { moved: 0, dx: 0, dz: 0 }
-    body.position.x = next.x
-    body.position.z = next.z
-    return { moved: step, dx, dz }
+    // Straight step hit a sofa, pillar or partition: take the free heading closest to the waypoint.
+    const desired = Math.atan2(dirZ, dirX)
+    const pick = (distance: number) => {
+      let best: { x: number; z: number; dx: number; dz: number; score: number } | undefined
+      for (let k = 1; k <= 16; k++) {
+        for (const sign of [1, -1]) {
+          const ang = desired + sign * k * (Math.PI / 16)
+          const rx = Math.cos(ang)
+          const rz = Math.sin(ang)
+          const next = { x: from.x + rx * distance, z: from.z + rz * distance }
+          if (!nav.canStep(from, next, sealed)) continue
+          const score = Math.hypot(waypoint.x - next.x, waypoint.z - next.z) + k * 0.01
+          if (!best || score < best.score) best = { x: next.x, z: next.z, dx: rx, dz: rz, score }
+        }
+      }
+      return best
+    }
+    const best = pick(Math.max(step, 0.08)) ?? pick(0.32)
+    if (!best) return { moved, dx: lastDx, dz: lastDz }
+    const localStep = Math.hypot(best.x - from.x, best.z - from.z)
+    body.position.x = best.x
+    body.position.z = best.z
+    return { moved: moved + localStep, dx: best.dx, dz: best.dz }
   }
 
   function update(eye: T.Vector3, look: T.Vector3, dt: number, time: number, input?: EntityInput) {
@@ -580,7 +617,11 @@ export function buildEntity(scene: T.Scene, wing: Wing) {
     }
 
     if (state === 'roam') {
-      if (watched && stareHold > 0.18) {
+      if (sees) {
+        // Notice the player before resuming the patrol route.
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 8
+      } else if (watched && stareHold > 0.18) {
         desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
         turnRate = 12
       } else if (wait > 0) {

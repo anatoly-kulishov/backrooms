@@ -225,11 +225,11 @@ export async function level0Main(audio: Mixer) {
       __beingReady: () => entity.body.userData.dressed === true,
       __beingGo() {
         const p = entity.body.position
-        sim.warp({ x: p.x - 2.4, y: 0, z: p.z + 0.85 })
+        sim.warp({ x: p.x - 11, y: 0, z: p.z + 0.2 })
         prev.copy(sim.position)
         curr.copy(sim.position)
-        yaw = -1.25
-        pitch = -0.04
+        yaw = -Math.PI / 2
+        pitch = -0.02
         playing = true
         started = true
         menu.hidden = true

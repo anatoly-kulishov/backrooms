@@ -17,7 +17,13 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 | `public/artwork/level0/carpet011-normal.jpg` | same (NormalGL) | CC0 1.0 |
 | `public/artwork/level0/backrooms-ceiling-tile-diffuse.png` | amini-allight | CC0 1.0 |
 | `public/artwork/level0/backrooms-ceiling-light-diffuse.png` | same | CC0 1.0 |
-| `public/artwork/level0/mannequiny.glb` | [Mannequiny](https://opengameart.org/content/mannequiny-the-open-3d-mannequin) 0.4.0 (GDQuest / Luciano Muñoz et al.) | CC BY 4.0 |
+| `public/artwork/level0/bacteria_lifeform.glb` | [Bacteria_lifeform_backrooms](https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4) by timothyOculos | CC BY 4.0 |
+| `public/artwork/level0/armchair.glb` | [Backrooms movie armchair](https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed) by ilovedrywallyumm, textures capped at 1024 | CC BY 4.0 |
+| `public/artwork/level0/ladderback_chair.glb` | [Backrooms Movie Ladderback Restaurant Chair](https://sketchfab.com/3d-models/backrooms-movie-ladderback-restaurant-chair-1ce6e2e3f9914fa49e6b20264b52438f) by fordev3d | CC BY 4.0 |
+| `public/artwork/level0/movie_chair.glb` | [Backrooms Movie - Acurrate Chair Movie](https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb) by estefannih7, textures capped at 1024 | CC BY 4.0 |
+| `public/artwork/level0/outlet.webp` | Outlet plate from [Backrooms Blender Kit](https://sketchfab.com/3d-models/backrooms-blender-kit-89fad66d968e44aabedf65ac5a06f877) by rjh41; checker background masked to alpha | CC BY 4.0 |
+| `public/artwork/level0/switch.webp` | Toggle plate from the same Blender Kit by rjh41 | CC BY 4.0 |
+| `public/artwork/level0/mannequiny.glb` | [Mannequiny](https://opengameart.org/content/mannequiny-the-open-3d-mannequin) 0.4.0 (GDQuest / Luciano Muñoz et al.), spare, no longer loaded | CC BY 4.0 |
 | `public/artwork/level0/mirrored_stop.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/service_ladder.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/field_case.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
@@ -28,7 +34,7 @@ Full waiver text for amini pack: `public/artwork/level0/LICENSE-textures.txt`.
 
 Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt` and `public/artwork/level0/LICENSE-yasu-wallpaper.txt`.
 
-Mannequiny is the Being base mesh, posed in code with extra growths (no pack animations). Attribution required for CC BY.
+The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribution assets need author credit. Mannequiny stays in the tree as a spare and is not loaded.
 
 ## Splash
 
@@ -60,7 +66,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: procedural boxes in `level0-props.ts` (chair, crate, outlet, stains).
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates and stains in `level0-props.ts`.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `level0-furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `level0-lamps.ts`.
 - Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms and ladder lofts with procedural metal platforms.

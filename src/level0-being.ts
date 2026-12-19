@@ -233,6 +233,27 @@ function mount(root: T.Object3D, part: Part, mat: T.Material) {
  * Pose Mannequiny into the Level 0 being and add the growths.
  * Call after the glTF root is parented in the scene.
  */
+/** Scale a static creature mesh to the Being height and plant its feet on the floor. */
+export function fitCreature(root: T.Object3D) {
+  root.scale.setScalar(1)
+  root.position.set(0, 0, 0)
+  root.updateMatrixWorld(true)
+  const box = new T.Box3().setFromObject(root)
+  const height = Math.max(0.001, box.max.y - box.min.y)
+  root.scale.setScalar(HEIGHT / height)
+  root.updateMatrixWorld(true)
+  const fitted = new T.Box3().setFromObject(root)
+  const floor = root.parent?.getWorldPosition(new T.Vector3()).y ?? 0
+  root.position.y += floor - fitted.min.y
+  root.traverse(obj => {
+    if (obj instanceof T.Mesh) {
+      obj.castShadow = false
+      obj.receiveShadow = false
+    }
+  })
+  root.updateMatrixWorld(true)
+}
+
 export function dressBeing(root: T.Object3D) {
   const bodyMat = material(BODY)
   const wetMat = material(WET, true)

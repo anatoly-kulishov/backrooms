@@ -24,13 +24,13 @@ function level0() {
 
 test('parlor chair solid blocks the capsule instead of being walked through', () => {
   const sim = level0()
-  sim.warp({ x: parlorChair.x, y: 0, z: parlorChair.z - 2.2 })
-  for (let i = 0; i < 100; i++) {
+  sim.warp({ x: parlorChair.x, y: 0, z: parlorChair.z - 2.6 })
+  for (let i = 0; i < 120; i++) {
     sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
   }
   const z = sim.position.z
-  assert.ok(z < parlorChair.z - 0.45, `capsule stopped at ${z}`)
-  assert.ok(z > parlorChair.z - 1.1, `capsule reached chair area at ${z}`)
+  assert.ok(z < parlorChair.z - 0.7, `capsule stopped at ${z}`)
+  assert.ok(z > parlorChair.z - 1.7, `capsule reached chair area at ${z}`)
   assert.ok(level0PropSolids().some(solid => solid[6] === 'prop'))
 })
 

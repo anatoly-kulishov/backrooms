@@ -171,6 +171,21 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   void loadLevel0Models(scene, sim).catch(err => console.warn('Level 0 prop models unavailable', err))
   const entity = buildEntity(scene, level0Wing)
 
+  /** Put a cell's practical light on a real working fixture, never in empty air. */
+  function fixtureLight(
+    offsets: Array<[number, number, LampState]>,
+    baseX: number,
+    baseZ: number,
+    seed: number,
+  ) {
+    const lit = offsets.filter(item => item[2] === 'lit')
+    const dim = offsets.filter(item => item[2] === 'dim')
+    const pool = lit.length ? lit : dim
+    if (!pool.length) return undefined
+    const [ox, oz, state] = pool[Math.abs(seed) % pool.length]
+    return { x: baseX + ox, z: baseZ + oz, dim: state === 'dim' }
+  }
+
   const litCells = [...cells, ...level0Wing.cells]
   function coreLampOffsets(ix: number, iz: number): Array<[number, number, LampState]> {
     const dimCell = (ix === 0 && iz === 2) || ix >= 4
@@ -192,9 +207,15 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   for (const [ix, iz] of litCells) {
     const cx = ix * CELL
     const cz = iz * CELL
-    const dimCell = (ix === 0 && iz === 2) || ix >= 4
-    const lamp = new T.PointLight(dimCell ? 0xc4b48a : 0xfff3d0, dimCell ? 0.38 : 1.05, dimCell ? 7 : 9.5, 1.55)
-    lamp.position.set(cx, CEILING - 0.35, cz)
+    const anchor = fixtureLight(coreLampOffsets(ix, iz), cx, cz, ix * 7 + iz * 13)
+    const dim = anchor?.dim ?? true
+    const lamp = new T.PointLight(
+      dim ? 0xc4b48a : 0xfff3d0,
+      anchor ? (dim ? 0.38 : 1.05) : 0,
+      dim ? 7 : 9.5,
+      1.55,
+    )
+    lamp.position.set(anchor?.x ?? cx, CEILING - 0.35, anchor?.z ?? cz)
     scene.add(lamp)
   }
 
@@ -335,11 +356,21 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
   }
 
   function updateLightPool(cx: number, cz: number) {
-    const nearest: Array<{ ix: number; iz: number; dist: number }> = []
+    const nearest: Array<{
+      ix: number
+      iz: number
+      dist: number
+      anchor: { x: number; z: number; dim: boolean }
+      low: boolean
+    }> = []
     for (const chunk of chunks.values()) {
       for (const [ix, iz] of chunk.cells) {
         const dist = Math.max(Math.abs(ix - cx), Math.abs(iz - cz))
-        if (dist <= 2) nearest.push({ ix, iz, dist })
+        if (dist > 2) continue
+        const { offsets } = generatedLampPattern(ix, iz)
+        const anchor = fixtureLight(offsets, ix * CELL, iz * CELL, ix * 11 + iz * 17)
+        if (!anchor) continue
+        nearest.push({ ix, iz, dist, anchor, low: corridorLow(ix, iz) })
       }
     }
     nearest.sort((a, b) => a.dist - b.dist)
@@ -350,9 +381,9 @@ export function buildLevel0(scene: T.Scene, sim?: Motion, furniture?: FurnitureA
         light.intensity = 0
         continue
       }
-      const dim = generatedLampPattern(cell.ix, cell.iz).dim
-      const lightY = corridorLow(cell.ix, cell.iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35
-      light.position.set(cell.ix * CELL, lightY, cell.iz * CELL)
+      const dim = cell.anchor.dim
+      const lightY = cell.low ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35
+      light.position.set(cell.anchor.x, lightY, cell.anchor.z)
       light.color.set(dim ? 0xc4b48a : 0xfff3d0)
       light.distance = dim ? 7 : 9.5
       light.intensity = dim ? 0.38 : 1.05

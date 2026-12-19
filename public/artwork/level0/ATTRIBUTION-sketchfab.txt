@@ -1,0 +1,30 @@
+Sketchfab models used in Level 0. License: Creative Commons Attribution (CC BY).
+
+Bacteria_lifeform_backrooms
+Author: timothyOculos
+Source: https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4
+Local: bacteria_lifeform.glb
+Modifications: scaled in engine to 2.46 m standing height.
+
+Backrooms movie armchair
+Author: ilovedrywallyumm
+Source: https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed
+Local: armchair.glb
+Modifications: embedded textures resized to a 1024 px maximum.
+
+Backrooms Movie Ladderback Restaurant Chair
+Author: fordev3d
+Source: https://sketchfab.com/3d-models/backrooms-movie-ladderback-restaurant-chair-1ce6e2e3f9914fa49e6b20264b52438f
+Local: ladderback_chair.glb
+
+Backrooms Movie - Acurrate Chair Movie
+Author: estefannih7
+Source: https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb
+Local: movie_chair.glb
+Modifications: embedded textures resized to a 1024 px maximum.
+
+Backrooms Blender Kit
+Author: rjh41
+Source: https://sketchfab.com/3d-models/backrooms-blender-kit-89fad66d968e44aabedf65ac5a06f877
+Local: outlet.webp, switch.webp
+Modifications: outlet checker background masked to alpha; both plates converted to WebP.
