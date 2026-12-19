@@ -305,7 +305,7 @@ main[inert] .volume, .volume[hidden] {
   width: 40px;
   height: 22px;
 }
-#sound-toggle {
+.switch input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -332,14 +332,14 @@ main[inert] .volume, .volume[hidden] {
   background: #c6c58b;
   transition: transform 0.15s, background 0.15s;
 }
-#sound-toggle:checked + .switch-track {
+.switch input:checked + .switch-track {
   border-color: var(--accent);
 }
-#sound-toggle:checked + .switch-track::after {
+.switch input:checked + .switch-track::after {
   transform: translateX(18px);
   background: var(--accent);
 }
-#sound-toggle:focus-visible + .switch-track {
+.switch input:focus-visible + .switch-track {
   box-shadow: 0 0 0 1px var(--accent);
 }
 .setting-volume > span:first-child {
@@ -1216,7 +1216,7 @@ html.reduce-flashes #touch-controls .abilities [data-action='use'].ready {
   width: 18px;
   height: 18px;
 }
-.touch #sound-toggle:checked + .switch-track::after {
+.touch .switch input:checked + .switch-track::after {
   transform: translateX(18px);
 }
 .touch .range-row {

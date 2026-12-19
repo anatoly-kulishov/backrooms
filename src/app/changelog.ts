@@ -9,6 +9,27 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.4',
+    highlights: {
+      ru: [
+        'Чеклист цели с галочками, причина отказа у двери из скотча и подсказка отвернуться от двери',
+        'Обучение управлению при первом запуске и подсказки на экране загрузки',
+        'Чувствительность взгляда, режим «Меньше мерцания» и звуковые подсказки направления',
+        'Динамический джойстик, подсветка кнопки «Использовать» и haptics в Telegram',
+        'Совет на экране поражения, тост при снижении графики и лучший рекорд забега',
+        'Исправлены переключатели в настройках и добавлено оформление профиля Telegram-бота',
+      ],
+      en: [
+        'Objective checklist with checkmarks, tape door refusal reasons and a turn-away hint',
+        'First-run controls guide and tips on the loading screen',
+        'Look sensitivity, Reduce flashing mode and directional sound captions',
+        'Dynamic joystick, highlighted Use button and Telegram haptics',
+        'Defeat advice, graphics downgrade toast and a best-run record',
+        'Fixed settings switches and added Telegram bot profile branding',
+      ],
+    },
+  },
+  {
     version: '0.5.3',
     highlights: {
       ru: [
