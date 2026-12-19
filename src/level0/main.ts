@@ -34,6 +34,7 @@ const aim = document.querySelector<HTMLElement>('#aim')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
+const objective = document.querySelector<HTMLElement>('#objective')!
 const debug = document.querySelector('pre')!
 const statTime = document.querySelector<HTMLElement>('#stat-time')!
 const statRooms = document.querySelector<HTMLElement>('#stat-rooms')!
@@ -956,6 +957,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const down = (key: string) => Number(keys.has(key))
 
   let renderedPlay = false
+  let objectiveShown = ''
   function frame(now: number) {
     frameId = undefined
     if (!active()) return
@@ -1089,6 +1091,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         audio.distant('buzz', 0.65, 0)
         entity.investigate(noclip.trigger.x, noclip.trigger.z, time, sealed)
         tell(t('exitReady'), 4.2)
+      }
+      const objectiveKey = run.exitReady ? 'objectiveExit' : sealed ? 'objectiveSeal' : 'objectiveStart'
+      if (objectiveShown !== objectiveKey) {
+        objectiveShown = objectiveKey
+        objective.textContent = t(objectiveKey)
+        objective.hidden = false
       }
       const eye = prev.clone().lerp(curr, lag / dt)
       eye.y += sim.eyeOffset
