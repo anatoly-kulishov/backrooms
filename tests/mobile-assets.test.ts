@@ -10,32 +10,87 @@ function glb(path: string) {
   assert.equal(bytes.readUInt32LE(8), bytes.length)
   const end = 20 + bytes.readUInt32LE(12)
   const doc = JSON.parse(bytes.toString('utf8', 20, end))
-  const buffer = bytes.subarray(end + 8)
-  const views = doc.bufferViews.map((v: { byteOffset?: number; byteLength: number }) => {
-    const start = v.byteOffset ?? 0
-    assert.ok(start + v.byteLength <= buffer.length)
-    return buffer.subarray(start, start + v.byteLength)
-  })
-  return { doc, views }
+  const binStart = end + 8
+  const binEnd = binStart + bytes.readUInt32LE(end)
+  assert.equal(binEnd, bytes.length)
+  const body = bytes.subarray(binStart, binEnd)
+  return { doc, body, bytes }
 }
 
-test('mobile GLBs preserve mesh buffers, materials and author metadata', () => {
-  for (const name of ['armchair', 'movie_chair', 'ladderback_chair', 'caveman_cutout']) {
+function imageBytes(model: ReturnType<typeof glb>, viewIndex: number) {
+  const view = model.doc.bufferViews[viewIndex]
+  assert.equal(view.buffer ?? 0, 0, 'embedded image must live in the JSON binary buffer')
+  const start = view.byteOffset ?? 0
+  assert.ok(start + view.byteLength <= model.body.length)
+  return model.body.subarray(start, start + view.byteLength)
+}
+
+function webpSize(bytes: Buffer) {
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return undefined
+  const kind = bytes.toString('ascii', 12, 16)
+  if (kind === 'VP8X') return [1 + bytes.readUIntLE(24, 3), 1 + bytes.readUIntLE(27, 3)]
+  if (kind === 'VP8L') {
+    return [
+      1 + (((bytes[22] & 0x3f) << 8) | bytes[21]),
+      1 + (((bytes[24] & 0x0f) << 10) | (bytes[23] << 2) | (bytes[22] >> 6)),
+    ]
+  }
+  if (kind === 'VP8 ') return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff]
+  return undefined
+}
+
+test('optimized GLBs keep desktop and mobile structure, metadata and size', () => {
+  const limits = {
+    armchair: [700, 220],
+    ladderback_chair: [1220, 100],
+    movie_chair: [820, 190],
+    caveman_cutout: [1020, 230],
+  } as const
+  for (const name of ['armchair', 'movie_chair', 'ladderback_chair', 'caveman_cutout'] as const) {
     const url = '/artwork/level0/' + name + '.glb'
-    const mobile = 'public' + level0Asset(url, true)
-    const source = 'public' + url
-    assert.ok(statSync(mobile).size < statSync(source).size / 2)
-    const original = glb(source)
-    const variant = glb(mobile)
-    for (const key of ['asset', 'meshes', 'accessors', 'materials', 'textures', 'nodes']) {
-      assert.deepEqual(variant.doc[key], original.doc[key])
+    const sourcePath = 'public' + url
+    const mobilePath = 'public' + level0Asset(url, true)
+    assert.ok(readFileSync('artwork-src/level0/' + name + '.glb').length > 0, `${name} source original missing`)
+    const desktop = glb(sourcePath)
+    const mobile = glb(mobilePath)
+    assert.ok(statSync(sourcePath).size < limits[name][0] * 1024, `${name} desktop regressed in size`)
+    assert.ok(statSync(mobilePath).size < limits[name][1] * 1024, `${name} mobile regressed in size`)
+    assert.ok(statSync(mobilePath).size * 2 < statSync(sourcePath).size, `${name} mobile must stay under half of desktop`)
+    for (const model of [desktop, mobile]) {
+      for (const extension of ['EXT_meshopt_compression', 'KHR_mesh_quantization']) {
+        assert.ok(model.doc.extensionsUsed.includes(extension), `${name} missing ${extension}`)
+      }
+      assert.ok(model.doc.textures.some((texture: { extensions?: { EXT_texture_webp?: unknown } }) =>
+        texture.extensions?.EXT_texture_webp), `${name} has no WebP texture`)
+      for (const view of model.doc.bufferViews) {
+        if (view.extensions?.EXT_meshopt_compression) {
+          const ext = view.extensions.EXT_meshopt_compression
+          assert.ok(ext.byteLength > 0 && ext.count > 0)
+        }
+      }
     }
-    const images = new Set(original.doc.images.map((image: { bufferView: number }) => image.bufferView))
-    assert.equal(variant.views.length, original.views.length)
-    for (let i = 0; i < original.views.length; i++) {
-      if (!images.has(i)) assert.deepEqual(variant.views[i], original.views[i])
+    for (const key of ['asset', 'scenes', 'nodes', 'meshes', 'materials', 'accessors']) {
+      assert.deepEqual(mobile.doc[key], desktop.doc[key], `${name} mobile changed ${key}`)
+    }
+    assert.equal(mobile.doc.images.length, desktop.doc.images.length, `${name} image count`)
+    assert.equal(mobile.doc.textures.length, desktop.doc.textures.length, `${name} texture count`)
+    for (const [label, model, limit] of [['desktop', desktop, 1024], ['mobile', mobile, 512]] as const) {
+      for (const [index, image] of model.doc.images.entries()) {
+        assert.ok(['image/jpeg', 'image/webp'].includes(image.mimeType), `${name} ${label} image ${index} format`)
+        const raw = imageBytes(model, image.bufferView)
+        if (image.mimeType === 'image/webp') {
+          const size = webpSize(raw)
+          assert.ok(size, `${name} ${label} image ${index} is not a WebP`)
+          assert.ok(size[0] <= limit && size[1] <= limit, `${name} ${label} image ${index} is ${size[0]}x${size[1]}`)
+        }
+      }
     }
   }
+  const source = glb('artwork-src/level0/caveman_cutout.glb').doc.asset.extras
+  assert.deepEqual(glb('public/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'desktop author metadata')
+  assert.deepEqual(glb('public/mobile/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'mobile author metadata')
+  assert.equal(source.title, 'Backrooms Movie Caveman Cutout')
+  assert.match(source.license, /CC-BY-NC-4\.0/)
 })
 
 test('asset profile only redirects generated variants', () => {

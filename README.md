@@ -101,7 +101,7 @@ To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (
 
 `npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching.
 
-To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`.
+To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`. Optimized chairs and the caveman cutout are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry.
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 

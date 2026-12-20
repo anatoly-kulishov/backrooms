@@ -42,11 +42,33 @@ test('parlor chair solid blocks the capsule instead of being walked through', ()
 test('movie chair and fallback intersect the solid wall beside the south opening', async () => {
   const file = readFileSync('public/artwork/level0/movie_chair.glb')
   // Keep the actual mesh and node transforms without decoding embedded images in Node.
+  const jsonLength = file.readUInt32LE(12)
+  const doc = JSON.parse(file.toString('utf8', 20, 20 + jsonLength))
+  doc.extensionsUsed = doc.extensionsUsed.filter((name: string) => name !== 'EXT_texture_webp')
+  doc.extensionsRequired = doc.extensionsRequired.filter((name: string) => name !== 'EXT_texture_webp')
+  for (const texture of doc.textures) {
+    if (texture.extensions?.EXT_texture_webp) {
+      texture.source = texture.extensions.EXT_texture_webp.source
+      delete texture.extensions
+    }
+  }
+  let json = Buffer.from(JSON.stringify(doc))
+  const jsonPad = (4 - (json.length % 4)) % 4
+  json = Buffer.concat([json, Buffer.alloc(jsonPad, 0x20)])
+  const rest = file.subarray(20 + jsonLength)
+  const header = Buffer.alloc(20)
+  header.write('glTF', 0, 'ascii')
+  header.writeUInt32LE(2, 4)
+  header.writeUInt32LE(20 + json.length + rest.length, 8)
+  header.writeUInt32LE(json.length, 12)
+  header.write('JSON', 16, 'ascii')
+  const geometry = Buffer.concat([header, json, rest])
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({
     name: 'geometry-only',
     loadTexture: async () => new Texture(),
   }))
-  const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '')
+  const { scene } = await loader.parseAsync(
+    geometry.buffer.slice(geometry.byteOffset, geometry.byteOffset + geometry.byteLength), '')
   placeSunkChair(scene)
   const wall = level0World.solids.find(([x, y, z, w, h, , finish]) =>
     finish === 'wall' && y - h / 2 < 0.01 && Math.abs(z + CELL / 2 - WALL / 2) < 0.001 &&

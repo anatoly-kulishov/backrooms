@@ -1,10 +1,8 @@
-"""Generate mobile variants without modifying source assets. Requires Pillow and FFmpeg."""
-from io import BytesIO
-import json
+"""Generate mobile variants without modifying source assets. Requires Pillow, FFmpeg and gltf-transform."""
 from math import sqrt
 from pathlib import Path
-import struct
 import subprocess
+import sys
 
 from PIL import Image
 
@@ -38,53 +36,6 @@ def texture(name, limit, quality):
         result.save(OUT / name, quality=quality, method=6)
 
 
-def chunk(tag, data, padding):
-    data += padding * (-len(data) % 4)
-    return struct.pack('<I4s', len(data), tag) + data
-
-
-def model(name):
-    data = (PUBLIC / LEVEL / name).read_bytes()
-    magic, version, size, length, tag = struct.unpack_from('<4sIII4s', data)
-    assert (magic, version, size, tag) == (b'glTF', 2, len(data), b'JSON')
-    gltf = json.loads(data[20:20+length])
-    body = data[28+length:]
-    normals = {gltf['textures'][mat['normalTexture']['index']]['source']
-               for mat in gltf['materials'] if 'normalTexture' in mat}
-    images = {item['bufferView']: index for index, item in enumerate(gltf['images'])}
-    # These four exports contain a single embedded buffer. Keep the view indices
-    # and copy mesh data verbatim, aligning each repacked view to four bytes.
-    assert len(gltf['buffers']) == 1
-    packed = bytearray()
-    for index, view in enumerate(gltf['bufferViews']):
-        start = view.get('byteOffset', 0)
-        raw = body[start:start+view['byteLength']]
-        if index in images:
-            image_idx = images[index]
-            with Image.open(BytesIO(raw)) as image:
-                normal = image_idx in normals
-                alpha = 'A' in image.getbands() or 'transparency' in image.info
-                limit = 512 if image.width != image.height or normal else 384
-                result = thumbnail(image, limit, normal)
-                encoded = BytesIO()
-                if alpha:
-                    result.save(encoded, 'PNG', optimize=True)
-                    mime = 'image/png'
-                else:
-                    result.save(encoded, 'JPEG', quality=86 if normal else 76,
-                                subsampling=0 if normal else 2, optimize=True)
-                    mime = 'image/jpeg'
-                raw = encoded.getvalue()
-                gltf['images'][image_idx]['mimeType'] = mime
-        packed.extend(bytes(-len(packed) % 4))
-        view.update(byteOffset=len(packed), byteLength=len(raw))
-        packed.extend(raw)
-    gltf['buffers'][0]['byteLength'] = len(packed)
-    chunks = chunk(b'JSON', json.dumps(gltf, separators=(',', ':')).encode(), b' ')
-    chunks += chunk(b'BIN\0', bytes(packed), b'\0')
-    (OUT / LEVEL / name).write_bytes(struct.pack('<4sII', magic, version, 12+len(chunks)) + chunks)
-
-
 def audio(name):
     source = ROOT / 'src/app' / (name + '.ogg')
     # Preserve the timeline of both cue banks. Only the title is trimmed.
@@ -108,7 +59,6 @@ if __name__ == '__main__':
                      'backrooms-ceiling-tile-diffuse', 'carpet011-color', 'carpet011-normal']:
         texture(LEVEL / (material + '.webp'), 768 if material.startswith('backrooms-wall') else 512,
                 86 if material.endswith('-normal') else 75)
-    for glb in ['armchair.glb', 'ladderback_chair.glb', 'movie_chair.glb', 'caveman_cutout.glb']:
-        model(glb)
+    subprocess.run([sys.executable, str(ROOT / 'scripts' / 'optimize-models.py'), '--mobile'], check=True)
     for bank in ['sounds', 'greeter', 'title']:
         audio(bank)
