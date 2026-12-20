@@ -117,7 +117,6 @@ export function buildLevel0Props(scene: T.Scene) {
   const voidMat = new T.MeshStandardMaterial({ color: '#1a1814', roughness: 0.9, metalness: 0 })
   const wood = new T.MeshStandardMaterial({ color: '#c4a86a', roughness: 0.55, metalness: 0.08 })
   const velvet = new T.MeshStandardMaterial({ color: '#4a2a5a', roughness: 0.85, metalness: 0 })
-  const base = new T.MeshStandardMaterial({ color: '#9a8f6e', roughness: 0.9, metalness: 0 })
   // Collision boxes for chairs are physics-only; crates keep matching visuals.
   for (const solid of level0PropSolids()) {
     const [x, y, z, w, h, d] = solid
@@ -138,7 +137,6 @@ export function buildLevel0Props(scene: T.Scene) {
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
-  buildBaseboards(scene, base)
   scene.add(buildSunkChairFallback(plastic))
   buildLooseTile(scene)
   buildWallVent(scene, plastic, voidMat)
@@ -251,25 +249,6 @@ function buildSwitches(scene: T.Scene, onSettled?: () => void) {
   // Toggle plates beside a few doorways, above outlet height.
   for (const item of level0Switches) {
     placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
-  }
-}
-
-/** Thin skirting along a few walls - sells "room" without new floorplan. */
-function buildBaseboards(scene: T.Scene, mat: T.MeshStandardMaterial) {
-  const h = 0.1
-  const t = 0.03
-  const boards: Array<[number, number, number, number, number, number]> = [
-    [0, h / 2, -CELL / 2 + WALL / 2 + t / 2 + 0.01, CELL - 0.2, h, t],
-    [CELL * 0.75 - GATE_WIDTH / 4, h / 2, -CELL / 2 + WALL + t / 2, returnWidth + WALL, h, t],
-    [rightReturnX, h / 2, -CELL / 2 + WALL + t / 2, returnWidth, h, t],
-    [CELL * 1.5, h / 2, CELL * 1.5, CELL - 0.4, h, t],
-    [-CELL / 2 + WALL / 2 + t / 2 + 0.01, h / 2, CELL, t, h, CELL - 0.3],
-    [CELL * 2.5 - WALL / 2 - t / 2 - 0.01, h / 2, 0, t, h, CELL - 0.3],
-  ]
-  for (const [x, y, z, w, hh, d] of boards) {
-    const mesh = new T.Mesh(new T.BoxGeometry(w, hh, d), mat)
-    mesh.position.set(x, y, z)
-    scene.add(mesh)
   }
 }
 

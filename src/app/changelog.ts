@@ -9,6 +9,19 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.15',
+    highlights: {
+      ru: [
+        'Подпись «Уровень» в рекордах больше не переносится на две строки',
+        'Убрана лишняя доска на полу Уровня 0: остались только мебель и предметы для прохождения',
+      ],
+      en: [
+        'The Level label in Records no longer wraps onto two lines',
+        'Removed the stray board on the Level 0 floor; only furniture and gameplay props remain',
+      ],
+    },
+  },
+  {
     version: '0.5.14',
     highlights: {
       ru: [
