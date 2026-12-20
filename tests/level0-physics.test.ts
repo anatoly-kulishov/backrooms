@@ -142,7 +142,7 @@ test('generated furniture collider blocks the player in a streamed room', () => 
 
 
 
-test('greeter standee collider blocks the player capsule', () => {
+test('cardboard standee collider blocks the player capsule', () => {
   const spot = standeeInCell(2, -1)
   assert.ok(spot)
   const sim = level0()

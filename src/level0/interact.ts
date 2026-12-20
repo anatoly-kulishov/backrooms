@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { CopyKey } from '../app/i18n'
 import { reducedFlashes } from '../app/comfort'
 import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from './props'
@@ -10,6 +11,7 @@ import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreInteractId } from './lore'
 import { stageNpc } from './visitors'
 import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
+import { createModelBuilder } from './model-builder'
 
 export const STORY_CRT = 'story-crt'
 export const VOICE = 'story-voice'
@@ -106,6 +108,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     roughness: 0.5,
   })
   const antenna = new T.MeshStandardMaterial({ color: '#b5af9c', roughness: 0.35, metalness: 0.65 })
+  const woodLight = new T.MeshStandardMaterial({ color: '#8c7046', roughness: 0.82, metalness: 0.02 })
+  const metalDark = new T.MeshStandardMaterial({ color: '#35342e', roughness: 0.52, metalness: 0.4 })
+  const panel = new T.MeshStandardMaterial({ color: '#4d473b', roughness: 0.66, metalness: 0.06 })
+  const plasticLight = new T.MeshStandardMaterial({ color: '#454137', roughness: 0.64, metalness: 0.05 })
+  const paperLabel = new T.MeshStandardMaterial({ color: '#c9c0a4', roughness: 0.9, metalness: 0 })
   const screenMap = crtScreenTexture()
   const screenMaterial = (emit: number) => new T.MeshStandardMaterial({
     ...(screenMap ? { map: screenMap, emissiveMap: screenMap } : {}),
@@ -128,25 +135,40 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   }
 
   function crate(w: number, h: number, d: number) {
-    const group = new T.Group()
-    const body = new T.Mesh(new T.BoxGeometry(w, h, d), wood)
-    body.position.y = h / 2
-    group.add(body)
-    for (const y of [0.09, h - 0.09]) {
+    const b = createModelBuilder()
+    b.add(wood, new RoundedBoxGeometry(w - 0.02, h - 0.02, d - 0.02, 2, 0.024), {
+      position: [0, h / 2, 0],
+    })
+    for (const y of [0.06, h - 0.06]) {
       for (const side of [-1, 1]) {
-        const strip = new T.Mesh(new T.BoxGeometry(w + 0.015, 0.055, 0.025), woodDark)
-        strip.position.set(0, y, side * (d / 2 + 0.006))
-        group.add(strip)
+        b.box(woodDark, [w + 0.012, 0.072, 0.036], [0, y, side * (d / 2 + 0.004)])
+        b.box(woodDark, [0.036, 0.072, d + 0.012], [side * (w / 2 + 0.004), y, 0])
       }
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      b.box(woodLight, [0.054, h - 0.085, 0.054], [sx * (w / 2 - 0.004), h / 2, sz * (d / 2 - 0.004)])
+    }
+    for (const sz of [-1, 1]) {
+      const length = Math.hypot(w - 0.17, h - 0.21)
+      const angle = Math.atan2(h - 0.21, w - 0.17) * sz
+      b.add(woodLight, new T.BoxGeometry(length, 0.055, 0.022), {
+        position: [0, h / 2, sz * (d / 2 + 0.012)],
+        rotation: [0, 0, angle],
+      })
     }
     for (const side of [-1, 1]) {
-      for (const z of [-d / 2 + 0.06, d / 2 - 0.06]) {
-        const slat = new T.Mesh(new T.BoxGeometry(0.025, h, 0.05), woodDark)
-        slat.position.set(side * (w / 2 + 0.006), h / 2, z)
-        group.add(slat)
+      for (const y of [h * 0.3, h * 0.7]) {
+        b.box(woodDark, [w - 0.03, 0.012, 0.01], [0, y, side * (d / 2 + 0.006)])
       }
+      b.torus(metalDark, 0.052, 0.011, [side * (w / 2 + 0.015), h * 0.62, 0], [0, Math.PI / 2, 0], 6, 12, Math.PI)
     }
-    return shadow(group)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0.06, h - 0.06]) {
+      b.sphere(metalDark, [0.024, 0.024, 0.014], [sx * (w / 2 - 0.09), y, sz * (d / 2 + 0.028)], undefined, 6, 4)
+    }
+    b.box(paperLabel, [0.16, 0.11, 0.008], [w * 0.18, h * 0.58, d / 2 + 0.014])
+    b.box(metalDark, [0.105, 0.012, 0.006], [w * 0.18, h * 0.58 + 0.018, d / 2 + 0.02])
+    b.box(metalDark, [0.08, 0.012, 0.006], [w * 0.18, h * 0.58 - 0.008, d / 2 + 0.02])
+    return shadow(b.build({ castShadow: true, receiveShadow: true }))
   }
 
   function place(group: T.Group, x: number, z: number, y: number) {
@@ -157,31 +179,56 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   // Radio on the south-west crate.
   const radio = new T.Group()
-  const radioBody = new T.Mesh(new T.BoxGeometry(0.42, 0.21, 0.2), plastic)
-  radioBody.position.y = 0.105
-  radio.add(radioBody)
-  const radioGrille = new T.Mesh(new T.CircleGeometry(0.065, 18), grille)
-  radioGrille.position.set(-0.09, 0.11, 0.102)
+  const rb = createModelBuilder()
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    rb.cylinder(metalDark, 0.018, 0.022, 0.024, [sx * 0.16, 0.012, sz * 0.065], undefined, 10)
+  }
+  rb.add(plastic, new RoundedBoxGeometry(0.42, 0.21, 0.2, 3, 0.028), { position: [0, 0.125, 0] })
+  rb.add(panel, new RoundedBoxGeometry(0.39, 0.17, 0.02, 2, 0.015), { position: [0, 0.125, 0.104] })
+  for (const sx of [-1, 1]) rb.box(metalDark, [0.024, 0.04, 0.032], [sx * 0.11, 0.245, -0.02])
+  rb.box(metalDark, [0.26, 0.026, 0.038], [0, 0.27, -0.02])
+  rb.sphere(metal, [0.032, 0.032, 0.012], [-0.105, 0.13, 0.12], undefined, 10, 6)
+  rb.torus(metalDark, 0.031, 0.006, [0.1, 0.1, 0.125], undefined, 6, 16)
+  for (const x of [0.06, 0.095, 0.13]) rb.box(panel, [0.026, 0.014, 0.012], [x, 0.054, 0.119])
+  rb.box(metalDark, [0.022, 0.006, 0.012], [0.155, 0.193, 0.12])
+  radio.add(rb.build({ castShadow: true, receiveShadow: true }))
+
+  const radioGrille = new T.Mesh(new T.CircleGeometry(0.064, 20), grille)
+  radioGrille.position.set(-0.105, 0.13, 0.117)
   radio.add(radioGrille)
-  const radioGrilleRing = new T.Mesh(new T.TorusGeometry(0.066, 0.007, 6, 20), metal)
-  radioGrilleRing.position.set(-0.09, 0.11, 0.104)
-  radio.add(radioGrilleRing)
   for (let i = -3; i <= 3; i++) {
-    const bar = new T.Mesh(new T.BoxGeometry(0.1, 0.006, 0.004), metal)
-    bar.position.set(-0.09, 0.11 + i * 0.014, 0.106)
+    const bar = new T.Mesh(new T.BoxGeometry(0.012, 0.105, 0.006), metal)
+    bar.position.set(-0.105 + i * 0.016, 0.13, 0.121)
     radio.add(bar)
   }
-  const dial = new T.Mesh(new T.CylinderGeometry(0.028, 0.028, 0.02, 14), metal)
+  const dial = new T.Mesh(new T.CylinderGeometry(0.028, 0.03, 0.024, 16), metal)
   dial.rotation.x = Math.PI / 2
-  dial.position.set(0.11, 0.135, 0.105)
+  dial.position.set(0.1, 0.1, 0.122)
   radio.add(dial)
-  const radioLed = new T.Mesh(new T.SphereGeometry(0.012, 8, 6), led)
-  radioLed.position.set(0.175, 0.055, 0.105)
+  const dialCap = new T.Mesh(new T.CylinderGeometry(0.017, 0.017, 0.006, 12), metalDark)
+  dialCap.rotation.x = Math.PI / 2
+  dialCap.position.set(0.1, 0.1, 0.136)
+  radio.add(dialCap)
+  const smallKnob = new T.Mesh(new T.CylinderGeometry(0.015, 0.017, 0.02, 12), metalDark)
+  smallKnob.rotation.x = Math.PI / 2
+  smallKnob.position.set(0.17, 0.1, 0.12)
+  radio.add(smallKnob)
+  const radioLed = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), led)
+  radioLed.position.set(0.175, 0.16, 0.12)
   radio.add(radioLed)
-  const radioAerial = new T.Mesh(new T.CylinderGeometry(0.006, 0.008, 0.52, 6), antenna)
-  radioAerial.position.set(0.18, 0.42, -0.04)
+  const radioAerial = new T.Group()
+  radioAerial.position.set(0.18, 0.235, -0.06)
   radioAerial.rotation.z = -0.22
   radioAerial.rotation.x = -0.12
+  const aerialBase = new T.Mesh(new T.CylinderGeometry(0.014, 0.016, 0.03, 10), metalDark)
+  aerialBase.position.y = 0.015
+  const aerialLower = new T.Mesh(new T.CylinderGeometry(0.007, 0.008, 0.22, 8), antenna)
+  aerialLower.position.y = 0.14
+  const aerialUpper = new T.Mesh(new T.CylinderGeometry(0.0045, 0.006, 0.22, 8), antenna)
+  aerialUpper.position.y = 0.36
+  const aerialTip = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), metal)
+  aerialTip.position.y = 0.475
+  radioAerial.add(aerialBase, aerialLower, aerialUpper, aerialTip)
   radio.add(radioAerial)
   const radioCrateGroup = crate(radioCrate.w, radioCrate.h, radioCrate.d)
   place(radioCrateGroup, radioCrate.x, radioCrate.z, 0)
@@ -190,34 +237,58 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   // CRT on the south-east crate.
   const crt = new T.Group()
-  const crtBody = new T.Mesh(new T.BoxGeometry(0.62, 0.44, 0.44), plastic)
-  crtBody.position.y = 0.22
-  crt.add(crtBody)
-  const crtBack = new T.Mesh(new T.BoxGeometry(0.42, 0.3, 0.22), plastic)
-  crtBack.position.set(0, 0.24, -0.3)
-  crt.add(crtBack)
-  const crtBezel = new T.Mesh(new T.BoxGeometry(0.5, 0.34, 0.025), grille)
-  crtBezel.position.set(-0.02, 0.24, 0.226)
-  crt.add(crtBezel)
-  const crtScreen = new T.Mesh(new T.PlaneGeometry(0.4, 0.27), screen)
-  crtScreen.position.set(-0.02, 0.245, 0.241)
+  const cb = createModelBuilder()
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cb.box(metalDark, [0.085, 0.036, 0.085], [sx * 0.21, 0.018, sz * 0.13])
+  }
+  cb.add(plastic, new RoundedBoxGeometry(0.62, 0.44, 0.44, 3, 0.045), { position: [0, 0.24, 0] })
+  cb.add(plastic, new RoundedBoxGeometry(0.46, 0.33, 0.28, 3, 0.05), { position: [0, 0.26, -0.3] })
+  for (let i = -2; i <= 2; i++) cb.box(grille, [0.22, 0.008, 0.012], [0, 0.463, -0.13 + i * 0.038])
+  for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+    cb.box(grille, [0.012, 0.012, 0.11], [side * 0.312, 0.15 + i * 0.035, -0.04])
+  }
+  cb.add(plasticLight, new RoundedBoxGeometry(0.54, 0.38, 0.05, 3, 0.045), { position: [-0.015, 0.25, 0.218] })
+  cb.add(grille, new RoundedBoxGeometry(0.47, 0.31, 0.02, 2, 0.035), { position: [-0.04, 0.25, 0.242] })
+  cb.box(panel, [0.068, 0.31, 0.018], [0.255, 0.25, 0.226])
+  cb.box(paperLabel, [0.09, 0.026, 0.006], [0.095, 0.074, 0.246])
+  for (const y of [0.27, 0.225]) cb.box(panel, [0.036, 0.014, 0.012], [0.255, y, 0.239])
+  crt.add(cb.build({ castShadow: true, receiveShadow: true }))
+  const crtScreen = new T.Mesh(new T.PlaneGeometry(0.42, 0.275), screen)
+  crtScreen.position.set(-0.035, 0.252, 0.255)
   crt.add(crtScreen)
   for (const y of [0.32, 0.18]) {
-    const knob = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.018, 12), metal)
+    const knob = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.022, 14), metal)
     knob.rotation.x = Math.PI / 2
-    knob.position.set(0.255, y, 0.232)
+    knob.position.set(0.255, y, 0.242)
     crt.add(knob)
+    const cap = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.006, 10), metalDark)
+    cap.rotation.x = Math.PI / 2
+    cap.position.set(0.255, y, 0.255)
+    crt.add(cap)
   }
+  const crtAerial = new T.Group()
+  crtAerial.position.set(-0.14, 0.46, -0.22)
+  const leftRod = new T.Mesh(new T.CylinderGeometry(0.004, 0.006, 0.42, 6), antenna)
+  leftRod.position.set(-0.07, 0.19, 0)
+  leftRod.rotation.z = 0.38
+  leftRod.rotation.x = -0.18
+  const rightRod = new T.Mesh(new T.CylinderGeometry(0.004, 0.006, 0.36, 6), antenna)
+  rightRod.position.set(0.075, 0.16, 0)
+  rightRod.rotation.z = -0.34
+  rightRod.rotation.x = -0.12
+  const aerialFoot = new T.Mesh(new T.SphereGeometry(0.04, 10, 6), metalDark)
+  crtAerial.add(leftRod, rightRod, aerialFoot)
+  crt.add(crtAerial)
   const crtLight = new T.PointLight(0x9fc8ad, 0, 3.6, 1.8)
-  crtLight.position.set(-0.02, 0.3, 0.46)
+  crtLight.position.set(-0.035, 0.3, 0.46)
   crt.add(crtLight)
   const crtCrateGroup = crate(crtCrate.w, crtCrate.h, crtCrate.d)
   place(crtCrateGroup, crtCrate.x, crtCrate.z, 0)
   place(crt, crtCrate.x, crtCrate.z, crtCrate.h)
   shadow(crt)
   const tuner = new Tuner()
-  const showDial = !options.stage ? dialDisplay(radio, 0.16, 0.048, 0.067, 0.055, 0.102) : undefined
-  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, -0.02, 0.245, 0.243) : undefined
+  const showDial = !options.stage ? dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122) : undefined
+  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, -0.035, 0.252, 0.257) : undefined
 
   const stageVisitor = options.stage ? stageNpc(options.stage.id) : undefined
   const spots: Spot[] = options.stage ? [

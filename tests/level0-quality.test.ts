@@ -7,6 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BEING_RADIUS, fitCreature } from '../src/level0/being'
 import { createFurnitureLayer, type FurnitureAssets } from '../src/level0/furniture'
 import { buildLevel0Interactables } from '../src/level0/interact'
+import { buildPresenceMesh } from '../src/level0/presences'
+import { buildStageVisitor } from '../src/level0/visitors'
 import { crtInteractId } from '../src/level0/encounters'
 import { CELL } from '../src/level0/plan'
 import { FURNITURE_HALF, furnitureTypes } from '../src/level0/procedural'
@@ -101,6 +103,68 @@ test('wall switches toggle shared light circuits and reset reports dark cells', 
   )
   assert.equal(interact.isOn(south.id), true)
   assert.equal(interact.isOn(north.id), true)
+})
+
+
+test('procedural watchers and stage survivors keep readable proportions and detail budgets', () => {
+  const watchers = [
+    { kind: 'faceling', height: [1.6, 1.85], triangles: [1800, 8000] },
+    { kind: 'smiler', height: [0.3, 0.6], triangles: [400, 2000] },
+    { kind: 'hound', height: [1.0, 1.4], triangles: [2500, 9000] },
+    { kind: 'skin-stealer', height: [1.75, 2.05], triangles: [2500, 8000] },
+  ] as const
+  for (const spec of watchers) {
+    const group = buildPresenceMesh({ kind: spec.kind, x: 0, z: 0, yaw: 0, key: spec.kind })
+    group.updateMatrixWorld(true)
+    const box = new Box3().setFromObject(group)
+    let triangles = 0
+    group.traverse(obj => {
+      if (!(obj instanceof Mesh)) return
+      const geometry = obj.geometry
+      triangles += Math.floor(
+        (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
+      )
+      assert.equal(obj.userData.ownedMaterial, true, `${spec.kind} materials are chunk-owned`)
+    })
+    assert.ok(group.children.length >= 3, `${spec.kind} keeps its material batches`)
+    if (spec.kind === 'smiler') {
+      assert.ok(box.min.y > 1.3 && box.min.y < 1.65, `smiler floats at face height ${box.min.y.toFixed(3)}`)
+    } else {
+      assert.ok(Math.abs(box.min.y) < 0.08, `${spec.kind} floor contact ${box.min.y.toFixed(3)}`)
+    }
+    const height = box.max.y - box.min.y
+    assert.ok(
+      height >= spec.height[0] && height <= spec.height[1],
+      `${spec.kind} height ${height.toFixed(2)} outside ${spec.height.join('..')}`,
+    )
+    assert.ok(
+      triangles >= spec.triangles[0] && triangles <= spec.triangles[1],
+      `${spec.kind} triangles ${triangles} outside budget`,
+    )
+  }
+  for (const level of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
+    const scene = new Scene()
+    const handle = buildStageVisitor(scene, level)
+    assert.ok(handle, `missing survivor for ${level}`)
+    handle.update(1.3)
+    handle.group.updateMatrixWorld(true)
+    const box = new Box3().setFromObject(handle.group)
+    let triangles = 0
+    let meshes = 0
+    handle.group.traverse(obj => {
+      if (!(obj instanceof Mesh)) return
+      meshes++
+      const geometry = obj.geometry
+      triangles += Math.floor(
+        (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
+      )
+    })
+    assert.ok(Math.abs(box.min.y) < 0.06, `${level} survivor floor contact ${box.min.y.toFixed(3)}`)
+    const height = box.max.y - box.min.y
+    assert.ok(height > 1.65 && height < 2.05, `${level} survivor height ${height.toFixed(2)}`)
+    assert.ok(meshes >= 6 && meshes <= 24, `${level} survivor draw batches ${meshes}`)
+    assert.ok(triangles > 2000 && triangles < 12_000, `${level} survivor triangles ${triangles}`)
+  }
 })
 
 test('Being GLB fits its height, floor contact and navigation radius', async () => {

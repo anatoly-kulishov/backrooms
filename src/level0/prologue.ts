@@ -1004,21 +1004,61 @@ export function createPrologue(audio: Mixer) {
     x: 2.72, y: 0, z: 2.95, ry: 0, scale: 1.25,
   })
 
-  // Articulated desk lamp with a warm bulb.
-  addCylinder(0.11, 0.12, 0.025, 16, darkMetal, 1.98, 0.89, 2.78)
-  addCylinder(0.014, 0.014, 0.34, 8, metal, 1.98, 1.06, 2.78).rotation.z = 0.32
-  addCylinder(0.014, 0.014, 0.3, 8, metal, 2.14, 1.28, 2.78).rotation.z = -0.72
-  const lampShadeMat = darkMetal.clone()
-  lampShadeMat.side = T.DoubleSide
-  const shade = new T.Mesh(new T.ConeGeometry(0.12, 0.18, 16, 1, true), lampShadeMat)
-  shade.position.set(2.27, 1.36, 2.78)
-  shade.rotation.z = -0.55
-  scene.add(shade)
-  const bulb = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffcb7a', emissiveIntensity: 1.7, roughness: 0.4 }))
-  bulb.position.set(2.29, 1.32, 2.78)
-  scene.add(bulb)
-  const lampLight = new T.PointLight(0xffd08a, 0.75, 2.5, 2.0)
-  lampLight.position.set(2.28, 1.24, 2.78)
+  // Articulated desk lamp with a warm bulb and a proper double-sided shade.
+  const lampBase = new T.Vector3(1.86, 0.89, 3.18)
+  const lampPivot = new T.Vector3(1.86, 0.905, 3.18)
+  const lampElbow = new T.Vector3(1.79, 1.27, 3.14)
+  const lampMount = new T.Vector3(2.0, 1.42, 3.22)
+  addCylinder(0.086, 0.105, 0.03, 20, darkMetal, lampBase.x, lampBase.y, lampBase.z)
+  addCylinder(0.06, 0.072, 0.012, 16, metal, lampBase.x, lampBase.y + 0.022, lampBase.z)
+  const addLampArm = (from: T.Vector3, to: T.Vector3, radius: number) => {
+    const delta = to.clone().sub(from)
+    const arm = new T.Mesh(new T.CylinderGeometry(radius, radius, delta.length(), 10), metal)
+    arm.position.copy(from).add(to).multiplyScalar(0.5)
+    arm.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), delta.normalize())
+    scene.add(arm)
+    return arm
+  }
+  addLampArm(lampPivot, lampElbow, 0.013)
+  addLampArm(lampElbow, lampMount, 0.011)
+  for (const point of [lampPivot, lampElbow, lampMount]) {
+    const joint = new T.Mesh(new T.SphereGeometry(point === lampMount ? 0.022 : 0.026, 12, 8), darkMetal)
+    joint.position.copy(point)
+    scene.add(joint)
+  }
+  const shadeGroup = new T.Group()
+  shadeGroup.position.copy(lampMount)
+  shadeGroup.rotation.set(0.18, 0, 0.28)
+  scene.add(shadeGroup)
+  const shadeGeometry = new T.CylinderGeometry(0.062, 0.14, 0.15, 28, 2, true)
+  shadeGeometry.translate(0, -0.075, 0)
+  const shadeOuterMat = new T.MeshStandardMaterial({ color: '#343b3e', roughness: 0.48, metalness: 0.52 })
+  const shadeInnerMat = new T.MeshStandardMaterial({
+    color: '#e8d4a8', roughness: 0.52, metalness: 0.04,
+    emissive: '#6b4f23', emissiveIntensity: 0.3, side: T.BackSide,
+  })
+  shadeGroup.add(new T.Mesh(shadeGeometry, shadeOuterMat))
+  shadeGroup.add(new T.Mesh(shadeGeometry, shadeInnerMat))
+  const shadeCap = new T.Mesh(new T.CircleGeometry(0.062, 28), darkMetal)
+  shadeCap.rotation.x = -Math.PI / 2
+  shadeCap.position.y = 0.001
+  shadeGroup.add(shadeCap)
+  const shadeRim = new T.Mesh(new T.TorusGeometry(0.14, 0.007, 8, 28), darkMetal)
+  shadeRim.rotation.x = Math.PI / 2
+  shadeRim.position.y = -0.15
+  shadeGroup.add(shadeRim)
+  const socket = new T.Mesh(new T.CylinderGeometry(0.025, 0.03, 0.055, 12), darkMetal)
+  socket.position.y = -0.03
+  shadeGroup.add(socket)
+  const bulb = new T.Mesh(
+    new T.SphereGeometry(0.036, 14, 10),
+    new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffcb7a', emissiveIntensity: 1.8, roughness: 0.4 }),
+  )
+  bulb.position.y = -0.095
+  shadeGroup.add(bulb)
+  const lampLightPos = new T.Vector3(0, -0.12, 0).applyEuler(shadeGroup.rotation).add(shadeGroup.position)
+  const lampLight = new T.PointLight(0xffd08a, 0.8, 2.6, 2.0)
+  lampLight.position.copy(lampLightPos)
   scene.add(lampLight)
 
   // Textured office chair in front of the desk.

@@ -51,7 +51,7 @@ export class Level0Ambience {
 
   /**
    * Occasional distant sounds: random room settling, plus a chime or whisper
-   * from nearby landmarks (the greeter mannequins) to pull the player onward.
+   * from nearby landmarks (the cardboard greeters) to pull the player onward.
    */
   distant(
     listener: Point,

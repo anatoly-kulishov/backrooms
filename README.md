@@ -31,7 +31,7 @@ Turn the device sideways and tap **Start game**. Drag the left stick to walk and
 | Signal | Where to look | What to do |
 | --- | --- | --- |
 | Electricity | Follow the damp carpet stain north to the mirrored STOP sign. | Use the switch by the sign to change the light in the next room. |
-| Voice | In the starting room, face the doorway beyond the damp stain. Turn left, go through two doorways and turn left again. | Face the store mannequin greeter and record its message. |
+| Voice | In the starting room, face the doorway beyond the damp stain. Turn left, go through two doorways and turn left again. | Face the cardboard greeter and record its message. |
 | Screen | Follow the marks south past the greeter. | Clear the interference on the distant TV. |
 
 Once you have two signals, look away from the looping passage and leave it clear. When it seals, return to the starting room. Turn on the radio and TV, face the blue tape door and walk forward. The radio can draw the Being to the exit. The door opens into the Freight Depot, and the Being follows you through the campaign.
@@ -101,7 +101,7 @@ To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (
 
 `npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching.
 
-To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Optimized chairs and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
+To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Optimized chairs, the caveman cutout and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 
@@ -113,6 +113,6 @@ Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_
 
 Level 0 wallpaper: [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) by @mvyasu (CC BY 4.0), resized to 2048 and converted to WebP. See `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt`. Ceiling: [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (CC0). Carpet: ambientCG Carpet011 (CC0).
 
-Textured pack props and the greeter mannequin: [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) by Oxygen3D, [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) by NightmareBunny and [Kiosk Machine - Retro Horror Vending Automat](https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f) by ZwiebelGames, all CC BY 4.0. See `public/artwork/level0/ATTRIBUTION-pack-props.txt` and `ASSETS.md`.
+Textured pack props: [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) by Oxygen3D, [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) by NightmareBunny and [Kiosk Machine - Retro Horror Vending Automat](https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f) by ZwiebelGames, all CC BY 4.0. See `public/artwork/level0/ATTRIBUTION-pack-props.txt` and `ASSETS.md`.
 
 Repo: [github.com/anatoly-kulishov/backrooms](https://github.com/anatoly-kulishov/backrooms) (private).

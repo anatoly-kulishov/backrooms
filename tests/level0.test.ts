@@ -951,7 +951,7 @@ test('Being refuses to enter low crawl corridors even when the player is noisy i
   }
 })
 
-test('greeter standee stands in a free corner near the core and rarely in generated rooms', () => {
+test('cardboard greeter stands in a free corner near the core and rarely in generated rooms', () => {
   const fixed = standeeInCell(2, -1)
   assert.ok(fixed, 'expected the fixed greeter north of the core')
   assert.deepEqual(standeeInCell(2, -1), fixed)

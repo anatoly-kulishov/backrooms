@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'artwork-src' / 'level0'
 DESKTOP = ROOT / 'public' / 'artwork' / 'level0'
 MOBILE = ROOT / 'public' / 'mobile' / 'artwork' / 'level0'
-MODELS = ['armchair.glb', 'ladderback_chair.glb', 'movie_chair.glb']
+MODELS = ['armchair.glb', 'ladderback_chair.glb', 'movie_chair.glb', 'caveman_cutout.glb']
 PROPS = SRC / 'props'
 
 

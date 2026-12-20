@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { level0Asset, setMobileAssets } from '../src/app/assets'
 import { decodeBank } from '../src/app/audio-bank'
@@ -44,8 +44,9 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
     armchair: [700, 220],
     ladderback_chair: [1220, 100],
     movie_chair: [820, 190],
+    caveman_cutout: [1020, 230],
   } as const
-  for (const name of ['armchair', 'movie_chair', 'ladderback_chair'] as const) {
+  for (const name of ['armchair', 'movie_chair', 'ladderback_chair', 'caveman_cutout'] as const) {
     const url = '/artwork/level0/' + name + '.glb'
     const sourcePath = 'public' + url
     const mobilePath = 'public' + level0Asset(url, true)
@@ -85,11 +86,11 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
       }
     }
   }
-  // The non-commercial cutout stays only as an unshipped source spare.
-  assert.equal(existsSync('public/artwork/level0/caveman_cutout.glb'), false)
-  assert.equal(existsSync('public/mobile/artwork/level0/caveman_cutout.glb'), false)
-  assert.equal(existsSync('public/artwork/level0/ATTRIBUTION-caveman-cutout.txt'), false)
-  assert.ok(existsSync('artwork-src/level0/caveman_cutout.glb'))
+  const source = glb('artwork-src/level0/caveman_cutout.glb').doc.asset.extras
+  assert.deepEqual(glb('public/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'desktop author metadata')
+  assert.deepEqual(glb('public/mobile/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'mobile author metadata')
+  assert.equal(source.title, 'Backrooms Movie Caveman Cutout')
+  assert.match(source.license, /CC-BY-NC-4\.0/)
 })
 
 test('asset profile only redirects generated variants', () => {

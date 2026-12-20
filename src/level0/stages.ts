@@ -17,7 +17,7 @@ import { STAGE_RETURN } from './stage-return'
 import { placeProp } from './prop-models'
 
 type FinishKind = 'concrete' | 'steel' | 'pool'
-const finishCache = new Map<FinishKind, { map: T.DataTexture; normal: T.DataTexture }>()
+const finishCache = new Map<FinishKind, { map: T.DataTexture; normal: T.DataTexture; roughness: T.DataTexture }>()
 
 const FINISH_SIZE = 512
 
@@ -51,11 +51,13 @@ function finishTextures(kind: FinishKind) {
   const pixels = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
   const normalPixels = new Uint8Array(size * size * 4)
+  const roughPixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x % cell, v = y % cell
     const edgeDist = Math.min(u, cell - 1 - u, v, cell - 1 - v)
     const panelX = Math.floor(x / cell), panelY = Math.floor(y / cell)
     let h = 0.55
+    let rough = 0.8
     let r = 0, g = 0, b = 0
     if (kind === 'pool') {
       const joint = edgeDist <= 1
@@ -69,6 +71,7 @@ function finishTextures(kind: FinishKind) {
       r = l * 0.96 + tileTone * 8
       g = l * 0.99
       b = l * 1.01
+      rough = joint ? 0.88 : 0.2 + grime * 0.0025 + (1 - glaze) * 0.08
     } else if (kind === 'steel') {
       const joint = edgeDist <= 1
       const chamfer = edgeDist <= 4 ? 1 - edgeDist / 4 : 0
@@ -84,6 +87,7 @@ function finishTextures(kind: FinishKind) {
       r = l + rust * 0.55
       g = l - rust * 0.22
       b = l - rust * 0.72
+      rough = joint ? 0.82 : 0.42 + rust * 0.0018 + (mottle - 0.5) * 0.16 - bolt * 0.12
     } else {
       const joint = edgeDist <= 1
       const chamfer = edgeDist <= 3 ? 1 - edgeDist / 3 : 0
@@ -101,12 +105,18 @@ function finishTextures(kind: FinishKind) {
       r = l + stain * 0.42
       g = l + stain * 0.16
       b = l - stain * 0.35
+      rough = joint ? 0.92 : 0.78 + (grain - 0.5) * 0.18 + (streak - 0.5) * 0.1 + stain * 0.004
     }
     const index = y * size + x
     pixels[index * 4] = Math.max(0, Math.min(255, Math.round(r)))
     pixels[index * 4 + 1] = Math.max(0, Math.min(255, Math.round(g)))
     pixels[index * 4 + 2] = Math.max(0, Math.min(255, Math.round(b)))
     pixels[index * 4 + 3] = 255
+    const roughByte = Math.max(50, Math.min(250, Math.round(rough * 255)))
+    roughPixels[index * 4] = roughByte
+    roughPixels[index * 4 + 1] = roughByte
+    roughPixels[index * 4 + 2] = roughByte
+    roughPixels[index * 4 + 3] = 255
     height[index] = h
   }
   const strength = kind === 'pool' ? 6.5 : kind === 'steel' ? 4.6 : 3.6
@@ -124,17 +134,14 @@ function finishTextures(kind: FinishKind) {
   const result = {
     map: tuneTexture(new T.DataTexture(pixels, size, size), { srgb: true, repeat: true }),
     normal: tuneTexture(new T.DataTexture(normalPixels, size, size), { srgb: false, repeat: true }),
+    roughness: tuneTexture(new T.DataTexture(roughPixels, size, size), { srgb: false, repeat: true }),
   }
   finishCache.set(kind, result)
   return result
 }
 
-function finishMap(kind: FinishKind) {
-  return finishTextures(kind).map
-}
-
-function finishNormal(kind: FinishKind) {
-  return finishTextures(kind).normal
+function finishMaps(kind: FinishKind) {
+  return finishTextures(kind)
 }
 
 /** Single surface with two crossing wave directions. Dry tiled islands occlude it. */
@@ -330,16 +337,20 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   scene.fog = new T.FogExp2(scene.background,
     pool ? 0.082 : warehouse ? 0.072 : pipes ? 0.078 : steel ? 0.085 : office ? 0.068 : 0.064)
   const finishKind: FinishKind = pool ? 'pool' : steel || pipes || office ? 'steel' : 'concrete'
-  const map = finishMap(finishKind)
-  const normalMap = finishNormal(finishKind)
-  const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
+  const finish = finishMaps(finishKind)
+  const map = finish.map
+  const normalMap = finish.normal
+  const roughnessMap = finish.roughness
+  const paint = (color: number, metalness = 0, roughness = 0.68) => new T.MeshStandardMaterial({ color, metalness, roughness })
   const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : pipes ? 0x687c78 : office ? 0x8f9a92 : 0x4d4a4a)
   const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : pipes ? 0x3d4b4b : office ? 0x3c423d : 0x303235)
   wall.map = floor.map = map
   wall.normalMap = floor.normalMap = normalMap
+  wall.roughnessMap = floor.roughnessMap = roughnessMap
   wall.normalScale.set(0.45, 0.45)
   floor.normalScale.set(0.35, 0.35)
-  wall.roughness = pool ? 0.25 : office ? 0.82 : 0.9
+  wall.roughness = pool ? 0.72 : office ? 0.95 : 1
+  floor.roughness = pool ? 0.9 : office ? 0.98 : 1
   const metal = paint(0x6f787a, 0.28)
   const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : pipes ? 0xc76a2e : office ? 0x9c7a3a : 0x9c3f20, 0.16)
   const dark = paint(0x212529)
@@ -371,6 +382,190 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     const geo = new T.BoxGeometry(w, h, d)
     if (m === floor || m === wall) worldUvMeters(geo, 2.4, 2.4, x, y, z)
     part(m, geo, x, y, z)
+  }
+  const dirtMat = new T.MeshBasicMaterial({
+    color: 0x0b0a07,
+    opacity: pool ? 0.07 : 0.14,
+    transparent: true,
+    depthWrite: false,
+  })
+  const paperMat = paint(0xdfd9c2, 0, 0.88)
+  const dangerMat = paint(0xa33a2c, 0.2, 0.36)
+  const ringMat = paint(0xd8d3c2, 0.04, 0.58)
+  type WallFace = { x: number; z: number; yaw: number }
+
+  function facePart(m: T.Material, g: T.BufferGeometry, face: WallFace, x: number, y: number, z: number) {
+    g.translate(x, y, z)
+    g.rotateY(face.yaw)
+    g.translate(face.x, 0, face.z)
+    if (!batches.has(m)) batches.set(m, [])
+    batches.get(m)!.push(g)
+  }
+
+  function faceBox(
+    m: T.Material, face: WallFace, x: number, y: number, z: number,
+    w: number, h: number, d: number, rx = 0, ry = 0, rz = 0,
+  ) {
+    const g = new T.BoxGeometry(w, h, d)
+    if (rx) g.rotateX(rx)
+    if (ry) g.rotateY(ry)
+    if (rz) g.rotateZ(rz)
+    facePart(m, g, face, x, y, z)
+  }
+
+  function wallVent(face: WallFace, x: number, y: number, width: number, depth: number, frame: T.Material) {
+    faceBox(dark, face, x, y, 0.008, width - 0.08, depth - 0.08, 0.016)
+    faceBox(frame, face, x, y + depth / 2 - 0.025, 0.03, width, 0.05, 0.055)
+    faceBox(frame, face, x, y - depth / 2 + 0.025, 0.03, width, 0.05, 0.055)
+    faceBox(frame, face, x - width / 2 + 0.025, y, 0.03, 0.05, depth, 0.055)
+    faceBox(frame, face, x + width / 2 - 0.025, y, 0.03, 0.05, depth, 0.055)
+    for (let i = 0; i < 6; i++) {
+      const sy = y - depth / 2 + 0.075 + i * (depth - 0.15) / 5
+      const slat = new T.BoxGeometry(width - 0.12, 0.024, 0.036).rotateX(-0.42)
+      facePart(frame, slat, face, x, sy, 0.032)
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      facePart(metal, new T.CylinderGeometry(0.012, 0.012, 0.014, 8).rotateX(Math.PI / 2),
+        face, x + sx * (width / 2 - 0.025), y + sy * (depth / 2 - 0.025), 0.058)
+    }
+  }
+
+  function breakerBox(face: WallFace, x: number, y: number) {
+    faceBox(metal, face, x, y, 0.036, 0.44, 0.58, 0.072)
+    faceBox(dark, face, x, y, 0.078, 0.35, 0.47, 0.016)
+    faceBox(metal, face, x, y + 0.17, 0.088, 0.26, 0.13, 0.018)
+    faceBox(safety, face, x, y - 0.24, 0.088, 0.27, 0.04, 0.014)
+    for (let i = -1; i <= 1; i++) faceBox(dark, face, x + i * 0.08, y + 0.02, 0.091, 0.045, 0.085, 0.018)
+    faceBox(metal, face, x + 0.13, y - 0.03, 0.091, 0.025, 0.18, 0.018)
+  }
+
+  function conduitRun(face: WallFace, x: number, yBottom: number, yTop: number, radius: number, pipe: T.Material) {
+    const height = yTop - yBottom
+    const middle = (yBottom + yTop) / 2
+    facePart(pipe, new T.CylinderGeometry(radius, radius, height, 10), face, x, middle, 0.056)
+    for (const y of [yBottom + 0.28, yTop - 0.28]) {
+      faceBox(dark, face, x, y, 0.048, radius * 4.2, 0.036, 0.06)
+    }
+    faceBox(metal, face, x, yBottom + 0.2, 0.04, 0.17, 0.21, 0.08)
+    faceBox(dark, face, x, yBottom + 0.2, 0.085, 0.12, 0.15, 0.014)
+    faceBox(safety, face, x, yBottom + 0.115, 0.086, 0.1, 0.024, 0.01)
+  }
+
+  function fireExtinguisher(face: WallFace, x: number) {
+    faceBox(dark, face, x, 1.22, 0.035, 0.16, 0.065, 0.07)
+    facePart(dangerMat, new T.CylinderGeometry(0.06, 0.065, 0.36, 12), face, x, 1.2, 0.125)
+    facePart(metal, new T.SphereGeometry(0.06, 10, 6), face, x, 1.385, 0.125)
+    facePart(dark, new T.CylinderGeometry(0.02, 0.02, 0.09, 8), face, x, 1.44, 0.125)
+    faceBox(metal, face, x - 0.085, 1.44, 0.13, 0.15, 0.024, 0.024)
+    facePart(dark, new T.CylinderGeometry(0.014, 0.014, 0.25, 6).rotateZ(0.42), face, x - 0.075, 1.28, 0.155)
+    facePart(safety, new T.CylinderGeometry(0.018, 0.018, 0.006, 10).rotateX(Math.PI / 2), face, x, 1.42, 0.127)
+  }
+
+  function pressureGauge(face: WallFace, x: number, y: number, tilt: number) {
+    faceBox(metal, face, x, y, 0.028, 0.24, 0.24, 0.055)
+    facePart(dark, new T.TorusGeometry(0.082, 0.014, 6, 18), face, x, y, 0.065)
+    facePart(enamel, new T.CircleGeometry(0.07, 16), face, x, y, 0.067)
+    faceBox(dark, face, x - Math.sin(tilt) * 0.03, y + Math.cos(tilt) * 0.03, 0.074,
+      0.012, 0.105, 0.008, 0, 0, tilt)
+    facePart(metal, new T.SphereGeometry(0.02, 8, 6), face, x, y, 0.08)
+    facePart(metal, new T.CylinderGeometry(0.02, 0.02, 0.17, 8), face, x, y - 0.17, 0.058)
+  }
+
+  function noticeBoard(face: WallFace, x: number, y: number) {
+    faceBox(dark, face, x, y, 0.03, 1.06, 0.72, 0.06)
+    faceBox(wood, face, x, y, 0.063, 0.94, 0.6, 0.03)
+    const sheets: ReadonlyArray<readonly [number, number, number, number, number]> = [
+      [-0.29, 0.14, 0.24, 0.29, -0.05],
+      [0.02, 0.17, 0.27, 0.24, 0.035],
+      [0.31, 0.1, 0.22, 0.3, -0.025],
+      [-0.21, -0.15, 0.3, 0.22, 0.02],
+      [0.18, -0.14, 0.26, 0.28, -0.04],
+    ]
+    for (const [dx, dy, w, h, rz] of sheets) {
+      faceBox(paperMat, face, x + dx, y + dy, 0.084, w, h, 0.01, 0, 0, rz)
+      facePart(dangerMat, new T.SphereGeometry(0.018, 6, 4), face, x + dx, y + dy + h / 2 - 0.025, 0.094)
+      faceBox(dark, face, x + dx, y + dy + 0.01, 0.09, w * 0.6, 0.012, 0.006, 0, 0, rz)
+      faceBox(dark, face, x + dx, y + dy - 0.025, 0.09, w * 0.45, 0.01, 0.006, 0, 0, rz)
+    }
+  }
+
+  function poolRing(face: WallFace, x: number, y: number) {
+    faceBox(metal, face, x, y, 0.03, 0.64, 0.64, 0.06)
+    facePart(ringMat, new T.TorusGeometry(0.24, 0.06, 10, 24), face, x, y, 0.09)
+    for (let i = 0; i < 4; i++) {
+      const arc = new T.TorusGeometry(0.24, 0.061, 10, 5, Math.PI / 4).rotateZ(i * Math.PI / 2 + Math.PI / 8)
+      facePart(dangerMat, arc, face, x, y, 0.091)
+    }
+  }
+
+  function wallClock(face: WallFace, x: number, y: number, tilt: number) {
+    facePart(dark, new T.TorusGeometry(0.22, 0.032, 8, 22), face, x, y, 0.036)
+    facePart(enamel, new T.CircleGeometry(0.195, 22), face, x, y, 0.044)
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2
+      faceBox(dark, face, x + Math.sin(angle) * 0.17, y + Math.cos(angle) * 0.17, 0.05,
+        0.014, 0.055, 0.01, 0, 0, -angle)
+    }
+    faceBox(dark, face, x + Math.sin(tilt) * 0.055, y + Math.cos(tilt) * 0.055, 0.052,
+      0.018, 0.15, 0.012, 0, 0, -tilt)
+    faceBox(dark, face, x + Math.sin(-1.2) * 0.04, y + Math.cos(-1.2) * 0.04, 0.053,
+      0.014, 0.11, 0.012, 0, 0, 1.2)
+    facePart(dangerMat, new T.CylinderGeometry(0.02, 0.02, 0.014, 10).rotateX(Math.PI / 2), face, x, y, 0.06)
+  }
+
+  function poolPilaster(face: WallFace, x: number) {
+    faceBox(enamel, face, x, CEILING / 2, 0.035, 0.26, CEILING, 0.07)
+    faceBox(metal, face, x, CEILING - 0.04, 0.045, 0.34, 0.08, 0.09)
+    faceBox(metal, face, x, 0.06, 0.045, 0.34, 0.12, 0.09)
+    faceBox(metal, face, x, 1.02, 0.075, 0.28, 0.08, 0.02)
+  }
+
+  function addStageDetails() {
+    const cells = stage?.wing.cells ?? []
+    const links = stage?.wing.links ?? []
+    for (const [ix, iz] of cells) {
+      for (const side of closedSides(links, ix, iz)) {
+        const key = `${ix},${iz},${side[0]},${side[1]}`
+        if (warehouse && usedSides.has(key)) continue
+        const face = wallPoint(ix, iz, side[0], side[1], 0.004)
+        const seed = Math.floor(ix * 131 + iz * 17 + side[0] * 7 + side[1] * 13 + activeWorld().seed * 3)
+        const roll = hashInt(seed)
+        const roll2 = hashInt(seed + 911)
+        const detailX = (roll2 - 0.5) * 1.25
+        faceBox(pool ? enamel : dark, face, 0, 2.86, 0.03, CELL - 0.18, 0.07, 0.06)
+        if (pool) faceBox(metal, face, 0, 2.79, 0.025, CELL - 0.18, 0.026, 0.05)
+        if (roll < 0.16) {
+          wallVent(face, detailX, pool ? 1.98 : 2.05, pool ? 0.52 : 0.68, pool ? 0.44 : 0.48, pool ? enamel : metal)
+        } else if (roll < 0.3) {
+          breakerBox(face, detailX, 1.65)
+        } else if (roll < 0.44) {
+          conduitRun(face, detailX, 0.24, 2.76, pool ? 0.022 : 0.028, pool ? metal : steel ? edge : metal)
+        } else if (roll < 0.56 && !pool) {
+          fireExtinguisher(face, detailX)
+        } else if (roll < 0.66 && (pipes || steel)) {
+          pressureGauge(face, detailX, 1.54, (roll2 - 0.5) * 2.4)
+        } else if (roll < 0.78 && office) {
+          noticeBoard(face, detailX * 0.5, 1.68)
+        } else if (roll < 0.89 && pool) {
+          poolRing(face, detailX * 0.5, 1.64)
+        } else if (roll < 0.94 && office) {
+          wallClock(face, detailX, 1.95, (roll2 - 0.5) * 1.5)
+        }
+        if (roll >= 0.44 && roll2 > 0.66) {
+          conduitRun(face, -detailX, 0.48, 2.58, 0.018, steel ? edge : metal)
+        }
+        if (pool && roll > 0.86) poolPilaster(face, (roll2 > 0.5 ? 1 : -1) * (CELL / 2 - 0.38))
+      }
+      for (let k = 0; k < 2; k++) {
+        const seed = Math.floor(ix * 257 + iz * 71 + k * 193 + activeWorld().seed * 5)
+        const sx = hashInt(seed) > 0.5 ? 1 : -1
+        const sz = hashInt(seed + 31) > 0.5 ? 1 : -1
+        const px = ix * CELL + sx * (CELL / 2 - 0.45 - hashInt(seed + 47) * 0.35)
+        const pz = iz * CELL + sz * (CELL / 2 - 0.45 - hashInt(seed + 59) * 0.35)
+        const radius = 0.16 + hashInt(seed + 73) * 0.24
+        part(dirtMat, new T.CircleGeometry(radius, 12).rotateX(-Math.PI / 2), px, 0.018, pz)
+      }
+    }
   }
   const shiftMeshes: T.Mesh[] = []
   const steamClouds: Array<{ mesh: T.Mesh; baseY: number; phase: number; speed: number }> = []
@@ -677,6 +872,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       }
     }
   }
+  addStageDetails()
   const water = pool ? shallowWater() : undefined
   if (water) {
     scene.add(water)
@@ -836,7 +1032,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     shiftCabinet.lastShift = time
     return { x: shiftCabinet.group.position.x, y: shiftCabinet.group.position.y, z: shiftCabinet.group.position.z }
   }
-  buildStageVisitor(scene, stage.id)
+  const visitor = buildStageVisitor(scene, stage.id)
   const entity = buildEntity(scene, stage.wing, metrics)
   const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots)
     : office ? loadOfficeProps(scene, stage.props)
@@ -847,6 +1043,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   let doorsReady = false
   const doorOpen = stage.gates.map(() => 0)
   const pulse = (time: number, urgent = false) => {
+    visitor?.update(time)
     const target = (warehouse || office) && !stage.isOn('light') ? 0.2 : 1
     const delta = Math.min(0.1, Math.max(time - lastTime, 0))
     lastTime = time
