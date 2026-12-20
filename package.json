@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -20,6 +20,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:precache": "VITE_TELEGRAM=0 npm run build && node --import tsx --test tests/integration/precache.test.ts",
     "icons": "node scripts/build-icons.mjs",
     "splash": "node scripts/capture-splash.mjs",
     "voices": "node --import tsx tools/voice-bank.mjs",

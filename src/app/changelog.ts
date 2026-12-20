@@ -9,6 +9,23 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.8',
+    highlights: {
+      ru: [
+        'Уровень 0 очищен от случайного декора: убраны лежащие лампа, труба, лишний ящик и шкаф в стене, а стартовое мокрое пятно получило текстуру с рваным краем',
+        'Новые чёткие текстуры розеток и выключателей, объёмная вентиляционная решётка и Blender-паллеты с коробками на Уровне 1',
+        'Профиль и таблица рекордов: статистика забегов, подсветка топ-3, открытие рекордов из паузы и ежедневный забег по UTC-дате',
+        'Интеграционный тест сборки PWA проверяет установку service worker, precache оболочки, ассетов и резервных MP3-файлов',
+      ],
+      en: [
+        'Level 0 is free of random clutter: the loose lamp, pipe, extra crate and wall-embedded cabinet are gone, and the starting damp stain uses a torn-edge decal texture',
+        'Crisp new outlet and switch textures, a layered wall vent and Blender pallet stacks with cartons on Level 1',
+        'Profile and records UX: personal run stats, top-3 highlighting, records opened from pause and a UTC-date daily run',
+        'A built PWA integration test checks service worker installation, shell and asset precache, and MP3 fallback caching',
+      ],
+    },
+  },
+  {
     version: '0.5.7',
     highlights: {
       ru: [

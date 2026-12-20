@@ -16,6 +16,7 @@ import { parseFlag } from '../src/app/comfort'
 import { isBetterRun, parseRunRecord } from '../src/app/record'
 import { soundArrow } from '../src/app/sound-captions'
 import { createSoundCaptionView } from '../src/app/sound-caption-view'
+import { OPTIONAL_LOADING_LOOP, readCorePublic } from './helpers/precache'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 
@@ -47,10 +48,7 @@ test('every changelog release has Russian and English highlights', () => {
 })
 
 test('offline precache covers every startup asset and all listed files exist', () => {
-  const config = readFileSync('vite.config.ts', 'utf8')
-  const block = config.match(/const CORE_PUBLIC = \[([\s\S]*?)\n\]/)
-  assert.ok(block, 'CORE_PUBLIC list missing')
-  const entries = [...block[1].matchAll(/'([^']+)'/g)].map(match => match[1])
+  const entries = readCorePublic()
   const listed = new Set(entries)
   assert.equal(listed.size, entries.length, 'duplicate precache URL')
   for (const path of listed) {
@@ -70,7 +68,7 @@ test('offline precache covers every startup asset and all listed files exist', (
     }
   }
   for (const path of referenced) {
-    if (/^\/loading\/loop\.(?:mp4|webm)$/.test(path)) {
+    if (OPTIONAL_LOADING_LOOP.test(path)) {
       assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)
       assert.ok(!listed.has(path), 'optional splash video must not block worker installation')
       continue
