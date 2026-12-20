@@ -9,6 +9,21 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.7',
+    highlights: {
+      ru: [
+        'Рекорды и синхронизация прогресса через Supabase: анонимный профиль, облачные чекпоинты, коллекция и таблица лучших результатов по уровням',
+        'На Уровне 1 Существо скрыто до запуска ворот, а после подачи питания внезапно появляется в невидимой точке с миганием света и резким звуком',
+        'Атмосфера Poolrooms и Engine Room стала темнее: густой туман, приглушённый свет, пульсирующие светильники и красная аварийная подсветка во время таймера',
+      ],
+      en: [
+        'Supabase records and progress sync: anonymous profile, cloud checkpoints, collection and a best-times board for every level',
+        'On Level 1 the Being hides until the gate is powered, then appears unexpectedly out of sight with a light flicker and a sharp sound',
+        'Poolrooms and Engine Room are darker: thicker fog, dimmer lights, pulsing fixtures and a red emergency pulse while the timer runs',
+      ],
+    },
+  },
+  {
     version: '0.5.6',
     highlights: {
       ru: [
