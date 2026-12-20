@@ -12,16 +12,14 @@ export const CHANGELOG: readonly ChangelogRelease[] = [
     version: '0.5.8',
     highlights: {
       ru: [
-        'Уровень 0 очищен от случайного декора: убраны лежащие лампа, труба, лишний ящик и шкаф в стене, а стартовое мокрое пятно получило текстуру с рваным краем',
-        'Новые чёткие текстуры розеток и выключателей, объёмная вентиляционная решётка и Blender-паллеты с коробками на Уровне 1',
-        'Профиль и таблица рекордов: статистика забегов, подсветка топ-3, открытие рекордов из паузы и ежедневный забег по UTC-дате',
-        'Интеграционный тест сборки PWA проверяет установку service worker, precache оболочки, ассетов и резервных MP3-файлов',
+        'Уровень 0 стал чище: убраны случайные предметы на полу, а мокрое пятно на ковре теперь выглядит естественнее',
+        'Обновлены детали интерьера: розетки, выключатели, вентиляция и аккуратные паллеты с коробками на складе',
+        'Профиль и рекорды: личная статистика, выделение лучших результатов, таблица рекордов из паузы и ежедневный забег с одинаковым лабиринтом для всех игроков',
       ],
       en: [
-        'Level 0 is free of random clutter: the loose lamp, pipe, extra crate and wall-embedded cabinet are gone, and the starting damp stain uses a torn-edge decal texture',
-        'Crisp new outlet and switch textures, a layered wall vent and Blender pallet stacks with cartons on Level 1',
-        'Profile and records UX: personal run stats, top-3 highlighting, records opened from pause and a UTC-date daily run',
-        'A built PWA integration test checks service worker installation, shell and asset precache, and MP3 fallback caching',
+        'Level 0 is cleaner: random floor clutter is gone, and the damp carpet stain looks more natural',
+        'Refreshed interior details: outlets, switches, ventilation and tidy pallet stacks on the warehouse level',
+        'Profile and records: personal stats, highlighted top results, records from pause and a daily run with the same layout for every player',
       ],
     },
   },
