@@ -296,10 +296,11 @@ async function prepare(mode: 'mouse' | 'touch') {
     })
     loaded = true
     preparedQuality = requestedQuality
-    const autoStart = !capture && queued === 'touch' && hostActive && !document.hidden &&
+    const autoStart = !capture && queued !== undefined && hostActive && !document.hidden &&
       !document.querySelector('dialog[open], #settings-panel:not([hidden])')
+    const requestedMode = queued
     cancelLaunch(autoStart)
-    if (autoStart) controller.requestStart('touch', true)
+    if (autoStart && requestedMode) controller.requestStart(requestedMode, true)
     mark('game-ready')
   } catch (reason) {
     console.error(reason)

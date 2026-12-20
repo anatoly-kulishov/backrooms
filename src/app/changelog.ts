@@ -9,6 +9,17 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.11',
+    highlights: {
+      ru: [
+        'Запуск уровня теперь начинается с первого нажатия: заставка загрузки больше не возвращает в меню',
+      ],
+      en: [
+        'Starting a level now works on the first click: the loading splash no longer returns to the menu',
+      ],
+    },
+  },
+  {
     version: '0.5.10',
     highlights: {
       ru: [

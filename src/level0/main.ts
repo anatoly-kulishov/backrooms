@@ -1252,13 +1252,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function lockError() {
     if (!pendingLock || !active()) return
     pendingLock = false
-    if (telegram) {
-      dragMode = true
-      startPlaying()
-    } else {
-      audio.play(false)
-      status.textContent = t('lockError')
-    }
+    // A cold load or blocked pointer lock must still start on the first click.
+    dragMode = true
+    startPlaying()
   }
 
   function beginTouchPlay() {
