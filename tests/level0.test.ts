@@ -39,7 +39,6 @@ import {
   generatedLampPattern,
   generatedLandmark,
   generatedOfficeCell,
-  generatedOutlet,
   generatedRegion,
   generatedRegions,
   generatedStructureSolids,
@@ -625,20 +624,6 @@ test('generated landmarks include damp carpet, arrows and stay still warnings', 
   assert.ok(stains > 0 && arrows > 0 && messages > 0, `stains=${stains} arrows=${arrows} messages=${messages}`)
 })
 
-test('generated rooms scatter electrical outlets on closed walls', () => {
-  let outlets = 0
-  for (let x = -12; x <= 12; x++) {
-    for (let z = -12; z <= 12; z++) {
-      const outlet = generatedOutlet(x, z)
-      if (!outlet) continue
-      outlets++
-      assert.ok(outlet.y > 0.2 && outlet.y < 0.5)
-      assert.ok(Math.abs(outlet.x - x * CELL) <= CELL / 2)
-      assert.ok(Math.abs(outlet.z - z * CELL) <= CELL / 2)
-    }
-  }
-  assert.ok(outlets > 20, `only ${outlets} outlets observed`)
-})
 
 test('low crawl corridors exist without loft clutter in generated space', () => {
   let low: [number, number] | undefined

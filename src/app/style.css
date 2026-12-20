@@ -243,10 +243,83 @@ main[inert] .volume, .volume[hidden] {
 .icon-button:focus-visible {
   box-shadow: 0 0 0 1px var(--accent);
 }
+.icon-button {
+  position: relative;
+}
+.network-badge {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #ff9d8a88;
+  border-radius: 3px;
+  background: #2a1510cc;
+  color: #ffd7cc;
+  font: 600 10px 'IBM Plex Mono', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.network-badge[hidden] {
+  display: none;
+}
+.network-badge i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+.network-badge[data-state='offline'] {
+  border-color: #e6c17a88;
+  background: #29210fcc;
+  color: #f1d59c;
+}
+.network-badge:hover,
+.network-badge:focus-visible {
+  border-color: currentColor;
+  background: #2a1510f2;
+  outline: none;
+}
+.network-badge:focus-visible {
+  box-shadow: 0 0 0 1px currentColor;
+}
+.icon-button.has-network-issue {
+  border-color: #ff9d8a;
+  color: #ffd7cc;
+}
+.icon-button.has-network-issue::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff9d8a;
+  box-shadow: 0 0 0 2px #0e1618, 0 0 8px #ff9d8a;
+}
+html[data-cloud='offline'] .icon-button.has-network-issue {
+  border-color: #e6c17a;
+  color: #f1d59c;
+}
+html[data-cloud='offline'] .icon-button.has-network-issue::after {
+  background: #e6c17a;
+  box-shadow: 0 0 0 2px #0e1618, 0 0 8px #e6c17a;
+}
 .icon-button[aria-expanded='true'] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--ink);
+}
+.icon-button[aria-expanded='true'].has-network-issue::after {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 8px #ff9d8a;
 }
 .icon-button svg {
   width: 19px;
@@ -1183,6 +1256,10 @@ html.reduce-flashes #loading video.loading-loop {
 .touch .icon-button {
   width: 44px;
   height: 44px;
+}
+.touch .network-badge {
+  min-height: 44px;
+  padding: 0 12px;
 }
 .touch .settings-panel {
   width: min(280px, calc(100vw - 24px));
@@ -2815,4 +2892,19 @@ main:is([data-mode='complete'], [data-mode='over']) .record-note::before {
 #objective[data-urgent='true'] {
   color: #ffe0ad;
   box-shadow: inset 0 0 0 1px #ff9d4d;
+}
+
+@media (max-width: 640px) {
+  .network-badge {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .network-badge span {
+    display: none;
+  }
+  .touch .network-badge {
+    width: 44px;
+    padding: 0;
+  }
 }

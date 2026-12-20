@@ -1,7 +1,7 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import type { Solid } from '../shared/types'
-import { CELL, CEILING, dampSpot, GATE_WIDTH, WALL } from './plan'
+import { CELL, CEILING, GATE_WIDTH, WALL } from './plan'
 import { tuneTexture } from './quality'
 
 /** Movie armchair in cell (1,1), clear of the north doorway. */
@@ -118,7 +118,6 @@ export function buildLevel0Props(scene: T.Scene) {
   const wood = new T.MeshStandardMaterial({ color: '#c4a86a', roughness: 0.55, metalness: 0.08 })
   const velvet = new T.MeshStandardMaterial({ color: '#4a2a5a', roughness: 0.85, metalness: 0 })
   const base = new T.MeshStandardMaterial({ color: '#9a8f6e', roughness: 0.9, metalness: 0 })
-  const settleStain = trackLoad()
   // Collision boxes for chairs are physics-only; crates keep matching visuals.
   for (const solid of level0PropSolids()) {
     const [x, y, z, w, h, d] = solid
@@ -239,13 +238,10 @@ function placeWallPlate(
 
 function buildOutlets(scene: T.Scene, onSettled?: () => void) {
   const mat = wallPlate('/artwork/level0/outlet-detail.webp', onSettled)
+  // Only beside powered devices in the start room; bare walls stay bare.
   const plates: Array<[number, number, number, 0 | 1]> = [
-    // [x, y, z, axis] axis 0 = face ±Z, 1 = face ±X. Each sits on a solid wall return, never in an opening.
-    [dampSpot.x - 0.85, 0.42, CELL / 2 - WALL / 2 - 0.02, 0],
-    [CELL * 0.6, 0.4, -CELL / 2 + WALL / 2 + 0.02, 0],
-    [CELL * 1.5 - WALL / 2 - 0.02, 0.4, CELL * 1.2, 1],
-    [CELL * 2 + CELL / 2 - WALL / 2 - 0.02, 0.38, CELL * 0.4, 1],
-    [-CELL / 2 + WALL / 2 + 0.02, 0.4, CELL * 1.6, 1],
+    [radioCrate.x - 0.48, 0.42, -CELL / 2 + WALL / 2 + 0.02, 0],
+    [crtCrate.x + 0.48, 0.42, -CELL / 2 + WALL / 2 + 0.02, 0],
   ]
   for (const [x, y, z, axis] of plates) placeWallPlate(scene, mat, x, y, z, axis, 0.12, 0.17)
 }

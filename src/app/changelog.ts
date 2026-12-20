@@ -9,6 +9,21 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.10',
+    highlights: {
+      ru: [
+        'При проблемах с сетью в меню появляется подсказка «Локальный режим», а настройки подсвечиваются: игра и сохранение прогресса продолжают работать',
+        'Исправлено зависание загрузки Уровня 0',
+        'Убраны розетки на пустых стенах: они остались только рядом с техникой в стартовой комнате',
+      ],
+      en: [
+        'When the network has problems, the menu shows a Local mode notice and Settings are highlighted, while the game and progress saving keep working',
+        'Fixed Level 0 loading getting stuck',
+        'Removed outlets from empty walls: they now stay only next to the devices in the starting room',
+      ],
+    },
+  },
+  {
     version: '0.5.9',
     highlights: {
       ru: [

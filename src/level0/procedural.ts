@@ -398,35 +398,6 @@ export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | u
   }
 }
 
-export type GeneratedOutlet = {
-  x: number
-  y: number
-  z: number
-  yaw: number
-  nx: number
-  nz: number
-}
-
-/** Scattered wall outlets, a canonical Level 0 detail from the original creepypasta. */
-export function generatedOutlet(ix: number, iz: number): GeneratedOutlet | undefined {
-  if (coreCell(ix, iz)) return undefined
-  if (generatedCellKind(ix, iz) === 'corridor') return undefined
-  if (cellRandom(ix, iz, 291) >= 0.38) return undefined
-  const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 292))
-  if (!wall) return undefined
-  const along = (cellRandom(ix, iz, 293) - 0.5) * 1.9
-  const nx = -wall.dx
-  const nz = -wall.dz
-  return {
-    x: wall.x + (wall.dx !== 0 ? 0 : along),
-    y: 0.34,
-    z: wall.z + (wall.dx !== 0 ? along : 0),
-    yaw: wall.yaw,
-    nx,
-    nz,
-  }
-}
-
 /** Door size and sideways offset for a generated cell edge. */
 export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number) {
   if (coreCell(ax, az) || coreCell(bx, bz)) return { width: GATE_WIDTH, offset: 0 }

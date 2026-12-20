@@ -13,7 +13,6 @@ import {
   generatedFurnitureLayout,
   generatedLampPattern,
   generatedLandmark,
-  generatedOutlet,
   generatedRegion,
   generatedRegions,
   generatedWetCell,
@@ -388,19 +387,9 @@ export function buildLevel0(
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
-  const outletMap = loadTexture('/artwork/level0/outlet-detail.webp', true)
-  const outletMat = new T.MeshStandardMaterial({
-    map: outletMap,
-    alphaTest: 0.35,
-    roughness: 0.62,
-    metalness: 0.04,
-    dithering: true,
-    side: T.DoubleSide,
-  })
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
     if (key === 'puddle') return puddleMat
-    if (key === 'outlet') return outletMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
     const split = key.indexOf(':')
     if (split < 0) return wallMat
@@ -755,17 +744,6 @@ export function buildLevel0(
             )
             ;(buckets.puddle ??= []).push(geo)
           }
-        }
-        const outlet = generatedOutlet(ix, iz)
-        if (outlet) {
-          const plate = new T.PlaneGeometry(0.12, 0.17)
-          plate.rotateY(outlet.yaw)
-          plate.translate(
-            outlet.x + outlet.nx * 0.006,
-            outlet.y,
-            outlet.z + outlet.nz * 0.006,
-          )
-          ;(buckets.outlet ??= []).push(plate)
         }
       }
     }

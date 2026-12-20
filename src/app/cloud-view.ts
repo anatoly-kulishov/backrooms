@@ -34,6 +34,9 @@ export function bindCloudSettings() {
   const input = document.querySelector<HTMLInputElement>('#player-name')!
   const statusNode = document.querySelector<HTMLElement>('#cloud-status')!
   const button = document.querySelector<HTMLButtonElement>('#cloud-sync')!
+  const badge = document.querySelector<HTMLButtonElement>('#network-badge')!
+  const badgeLabel = document.querySelector<HTMLElement>('#network-badge-label')!
+  const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!
   const enabled = cloudEnabled()
   input.value = playerName()
   input.disabled = !enabled
@@ -45,9 +48,22 @@ export function bindCloudSettings() {
   const render = (state: CloudStatus = cloudStatus()) => {
     statusNode.dataset.state = state
     statusNode.textContent = t(cloudKeys[state])
+    const networkIssue = enabled && (state === 'offline' || state === 'error')
+    badge.hidden = !networkIssue
+    settingsToggle.classList.toggle('has-network-issue', networkIssue)
+    if (networkIssue) {
+      badge.dataset.state = state
+      badgeLabel.textContent = t(state === 'offline' ? 'networkOffline' : 'networkIssue')
+      const hint = t('networkHint')
+      badge.title = hint
+      badge.setAttribute('aria-label', hint)
+    }
   }
   onCloudStatus(render)
   document.addEventListener('backrooms:lang', () => render())
+  badge.addEventListener('click', () => {
+    if (settingsToggle.getAttribute('aria-expanded') !== 'true') settingsToggle.click()
+  })
   button.addEventListener('click', async () => {
     button.disabled = true
     await syncCloud(true)
