@@ -25,6 +25,10 @@ const NAME_KEY = 'backrooms.playerName.v1'
 
 const QUEUE_KEY = 'backrooms.cloud.runs.v1'
 const STATUS_LABEL = 'cloud'
+/** Abort stalled Supabase requests so blocked or slow networks never hold the game. */
+export const CLOUD_REQUEST_TIMEOUT_MS = 6000
+const RETRY_BASE_MS = 15_000
+const RETRY_MAX_MS = 120_000
 let client: SupabaseClient | undefined
 let clientPromise: Promise<{ client: SupabaseClient; userId: string }> | undefined
 let status: CloudStatus = 'disabled'
@@ -34,8 +38,36 @@ let pullStarted = false
 let syncing = false
 let syncAgain = false
 let syncTimer: ReturnType<typeof setTimeout> | undefined
+let retryDelay = 0
+let retryAt = 0
 let applyingRemote = false
 let bound = false
+
+export function createTimedFetch(baseFetch: typeof fetch, timeoutMs = CLOUD_REQUEST_TIMEOUT_MS): typeof fetch {
+  return (input, init) => {
+    const controller = new AbortController()
+    const external = init?.signal
+    let timedOut = false
+    const abortFromCaller = () => controller.abort(external?.reason)
+    if (external) {
+      if (external.aborted) controller.abort(external.reason)
+      else external.addEventListener('abort', abortFromCaller, { once: true })
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+    return baseFetch(input, { ...init, signal: controller.signal })
+      .catch(error => {
+        if (timedOut) throw new Error('Cloud request timed out')
+        throw error
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        external?.removeEventListener('abort', abortFromCaller)
+      })
+  }
+}
 
 export function parseSupabaseConfig(url?: string, key?: string) {
   const trimmedUrl = (url ?? '').trim().replace(/\/+$/, '')
@@ -152,6 +184,7 @@ async function ensureClient() {
     const { createClient } = await import('@supabase/supabase-js')
     const supabase = createClient(config.url, config.key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      global: { fetch: createTimedFetch((input, init) => fetch(input, init)) },
     })
     let { data: { session } } = await supabase.auth.getSession()
     if (session) {
@@ -296,8 +329,9 @@ async function flushQueue(ready: { client: SupabaseClient; userId: string }) {
   if (remaining.length !== queue.length) writeQueue(remaining)
 }
 
-export async function syncCloud() {
+export async function syncCloud(force = false) {
   if (!cloudEnabled()) return false
+  if (!force && Date.now() < retryAt) return false
   if (syncing) {
     syncAgain = true
     return false
@@ -314,10 +348,15 @@ export async function syncCloud() {
     await pushCloud(ready)
     await flushQueue(ready)
     setStatus('ready')
+    retryDelay = 0
+    retryAt = 0
     ok = true
   } catch (error) {
     console.warn('Cloud sync unavailable', error)
     setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error')
+    retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX_MS) : RETRY_BASE_MS
+    retryAt = Date.now() + retryDelay
+    scheduleSync(retryDelay)
   } finally {
     syncing = false
     if (syncAgain) {
@@ -330,6 +369,7 @@ export async function syncCloud() {
 
 export function scheduleSync(delay = 900) {
   if (!cloudEnabled()) return
+  if (retryAt > Date.now()) delay = Math.max(delay, retryAt - Date.now() + 25)
   if (syncTimer !== undefined) clearTimeout(syncTimer)
   syncTimer = setTimeout(() => {
     syncTimer = undefined
@@ -344,7 +384,11 @@ export function initCloud() {
   window.addEventListener('backrooms:campaign', () => {
     if (!applyingRemote) scheduleSync()
   })
-  window.addEventListener('online', () => scheduleSync(400))
+  window.addEventListener('online', () => {
+    retryDelay = 0
+    retryAt = 0
+    scheduleSync(400)
+  })
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     setStatus('offline')
     return
@@ -360,7 +404,6 @@ export async function fetchLeaderboard(levelId: CampaignLevel): Promise<Leaderbo
   if (!cloudEnabled()) throw new Error('Cloud is not configured')
   const ready = await ensureClient()
   if (!ready) throw new Error('Cloud is not configured')
-  if (!pullStarted) await syncCloud()
   const { data, error } = await ready.client
     .from('backrooms_leaderboard_entries')
     .select('player_id, display_name, elapsed, seed, created_at, badges')
@@ -386,7 +429,6 @@ export async function fetchPlayerStats(): Promise<PlayerStats> {
   if (!cloudEnabled()) return { runs: 0, wins: 0, best: {} }
   const ready = await ensureClient()
   if (!ready) return { runs: 0, wins: 0, best: {} }
-  if (!pullStarted) await syncCloud()
   const { data, error } = await ready.client
     .from('backrooms_runs')
     .select('level_id, outcome, elapsed')

@@ -75,7 +75,7 @@ To rebuild streamed furniture models, run `npm run furniture` with Blender insta
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 
-Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed.
+Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs back off from 15 seconds up to 2 minutes, and the local save keeps working when Supabase is unreachable.
 
 ## Stack
 

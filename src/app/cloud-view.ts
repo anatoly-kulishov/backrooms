@@ -50,7 +50,7 @@ export function bindCloudSettings() {
   document.addEventListener('backrooms:lang', () => render())
   button.addEventListener('click', async () => {
     button.disabled = true
-    await syncCloud()
+    await syncCloud(true)
     button.disabled = false
   })
   render()

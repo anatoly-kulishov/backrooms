@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { dailySeed, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
-import { parseSupabaseConfig } from '../src/app/cloud'
+import { createTimedFetch, parseSupabaseConfig } from '../src/app/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'
@@ -51,6 +51,42 @@ test('Supabase config requires a project URL and publishes no key when absent', 
   assert.equal(parseSupabaseConfig('http://abc.supabase.co', 'key'), undefined)
   assert.equal(parseSupabaseConfig('https://abc.supabase.co', ''), undefined)
   assert.equal(parseSupabaseConfig(undefined, undefined), undefined)
+})
+
+test('cloud fetch aborts a stalled request after the timeout', async () => {
+  let aborted = false
+  const stalled: typeof fetch = (_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init?.signal
+    const stop = () => {
+      aborted = true
+      reject(new Error('request aborted'))
+    }
+    if (signal?.aborted) stop()
+    else signal?.addEventListener('abort', stop, { once: true })
+  })
+  const timed = createTimedFetch(stalled, 20)
+  await assert.rejects(timed('https://example.supabase.co/rest/v1', { method: 'GET' }), /Cloud request timed out/)
+  assert.equal(aborted, true)
+})
+
+test('cloud fetch keeps caller aborts and returns normal responses', async () => {
+  let aborted = false
+  const stalled: typeof fetch = (_input, init) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => {
+      aborted = true
+      reject(new Error('caller aborted'))
+    }, { once: true })
+  })
+  const timed = createTimedFetch(stalled, 1000)
+  const controller = new AbortController()
+  const pending = timed('https://example.supabase.co/auth/v1/user', { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(pending, /caller aborted/)
+  assert.equal(aborted, true)
+
+  const okFetch: typeof fetch = async () => new Response('{}', { status: 200 })
+  const response = await createTimedFetch(okFetch, 50)('https://example.supabase.co/rest/v1')
+  assert.equal(response.status, 200)
 })
 
 test('cloud merge keeps newer progress, best records and unioned collection', t => {

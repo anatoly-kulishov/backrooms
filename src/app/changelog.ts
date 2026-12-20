@@ -9,6 +9,17 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.9',
+    highlights: {
+      ru: [
+        'Игра больше не зависит от доступности облака: если онлайн-рекорды не загружаются, запуск и игровой процесс идут как обычно, а прогресс сохраняется локально',
+      ],
+      en: [
+        'The game no longer depends on cloud availability: if online records cannot load, startup and gameplay continue as usual, and progress is saved locally',
+      ],
+    },
+  },
+  {
     version: '0.5.8',
     highlights: {
       ru: [
