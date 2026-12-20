@@ -44,6 +44,7 @@ const qualityReload = document.querySelector<HTMLButtonElement>('#quality-reload
 const loading = document.querySelector<HTMLElement>('#loading')!
 const pictures = loading.querySelectorAll<HTMLImageElement>('.loading-frame')
 const loop = loading.querySelector<HTMLVideoElement>('video.loading-loop')!
+const LOADING_FADE_MS = 420
 const coarse = matchMedia('(pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const setTouch = (enabled: boolean) => root.classList.toggle('touch', enabled)
@@ -170,12 +171,13 @@ function renderSplash() {
     void loop.play().catch(() => {})
     return
   }
-  loop.pause()
   if (loading.hidden) {
+    loop.pause()
     root.classList.remove('run-loading')
     return
   }
   if (reducedMotion.matches) {
+    loop.pause()
     loading.hidden = true
     loading.classList.remove('leaving')
     root.classList.remove('run-loading')
@@ -183,10 +185,11 @@ function renderSplash() {
   }
   loading.classList.add('leaving')
   loadingHideTimer = window.setTimeout(() => {
+    loop.pause()
     loading.hidden = true
     loading.classList.remove('leaving')
     root.classList.remove('run-loading')
-  }, 260)
+  }, LOADING_FADE_MS)
 }
 loop.addEventListener('playing', () => loop.classList.add('ready'))
 reducedMotion.addEventListener('change', renderSplash)

@@ -62,6 +62,7 @@
   --gutter: clamp(16px, 6vw, 128px);
   --size: clamp(58px, 16.5dvh, 78px);
   --menu-poster: url('/loading/doorway.webp');
+  --loading-poster: url('/loading/stockroom.webp');
   color: var(--text);
   background: #12100a;
   font: 400 16px/1.5 var(--mono);
@@ -70,9 +71,15 @@
   scrollbar-color: var(--edge) transparent;
   scrollbar-width: thin;
 }
-html:is(.telegram, .touch) { --menu-poster: url('/mobile/loading/doorway.webp'); }
+html:is(.telegram, .touch) {
+  --menu-poster: url('/mobile/loading/doorway.webp');
+  --loading-poster: url('/mobile/loading/stockroom.webp');
+}
 @media (pointer: coarse) {
-  html { --menu-poster: url('/mobile/loading/doorway.webp'); }
+  html {
+    --menu-poster: url('/mobile/loading/doorway.webp');
+    --loading-poster: url('/mobile/loading/stockroom.webp');
+  }
 }
 html[data-level='level1'] {
   --menu-poster: url('/loading/freight.webp');
@@ -849,7 +856,7 @@ select:hover, input[type='text']:enabled:hover { border-color: var(--accent); }
   grid-template-columns: minmax(0, 1fr) min(42%, 400px);
   padding: max(4dvh, var(--top)) max(var(--gutter), var(--right)) max(6dvh, var(--bottom)) max(var(--gutter), var(--left));
   background: #12100a var(--loading-poster, var(--menu-poster)) 50% 45% / cover;
-  transition: opacity 0.26s;
+  transition: opacity 0.42s ease;
 }
 .telegram:not(.run-loading) #loading,
 #loading img:not([src]) { display: none; }
@@ -870,14 +877,15 @@ select:hover, input[type='text']:enabled:hover { border-color: var(--accent); }
 #loading img.loading-frame {
   opacity: 0;
 }
-#loading img.loading-frame.doorway {
+#loading img.loading-frame.stockroom {
   opacity: 1;
 }
+#loading .stockroom { object-position: 50% 54%; }
 #loading .doorway { object-position: 50% 44%; }
 #loading .armchair { object-position: 50% 56%; }
 #loading .depth { object-position: 50% 48%; }
 /* 6s cycle: each still holds ~2s and crossfades into the next. */
-#loading img.doorway {
+#loading img.stockroom {
   animation: slide-one 6s linear infinite;
 }
 #loading img.armchair {

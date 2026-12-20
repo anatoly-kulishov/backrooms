@@ -47,7 +47,7 @@ for (const prop of [
   'water_cooler',
   'worm_dossier',
 ]) mobileVariants.add('/artwork/level0/props/' + prop + '.glb')
-for (const still of ['doorway', 'armchair', 'depth']) mobileVariants.add('/loading/' + still + '.webp')
+for (const still of ['doorway', 'stockroom', 'armchair', 'depth']) mobileVariants.add('/loading/' + still + '.webp')
 
 let useMobileAssets = false
 

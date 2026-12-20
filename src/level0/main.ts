@@ -734,6 +734,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
   const splashExtras: T.Object3D[] = []
   let splashFlicker: { light: T.PointLight; base: number } | undefined
+  let prologueShot = false
+  let shotPrologue: ReturnType<typeof createPrologue> | undefined
   function clearSplashExtras() {
     for (const extra of splashExtras.splice(0)) extra.removeFromParent()
     splashFlicker = undefined
@@ -939,11 +941,43 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
   }
 
+  function applyPrologueSplashLoop(t: number) {
+    if (!shotPrologue) return
+    const phase = (t / 5) * Math.PI * 2
+    shotPrologue.update(camera, {
+      dt: 0,
+      forward: 0,
+      right: 0,
+      sprint: false,
+      yaw: 0,
+      pitch: -0.03 + Math.sin(phase) * 0.0018,
+      time: 0,
+      sway: {
+        yaw: Math.sin(phase) * 0.0038,
+        pitch: Math.sin(phase * 2) * 0.0012,
+        roll: Math.sin(phase) * 0.0042,
+      },
+    })
+    camera.position.z += Math.sin(phase) * 0.045
+  }
+
   if (splashShot) {
     entity.body.visible = false
     Object.assign(window, {
       __splashReady: false,
-      __splashGo(indexOrName: number | string) {
+      async __splashGo(indexOrName: number | string) {
+        if (indexOrName === 'stockroom') {
+          shotPrologue ??= createPrologue(audio)
+          shotPrologue.reset()
+          await shotPrologue.ready
+          prologueShot = true
+          playing = true
+          started = true
+          menu.hidden = true
+          aim.hidden = true
+          return true
+        }
+        prologueShot = false
         const shot = findSplashShot(indexOrName)
         if (!shot) return false
         poseAt(shot)
@@ -959,6 +993,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         return canvas.toDataURL('image/png')
       },
       __splashSeek(t: number, type = 'image/png', quality = 0.94) {
+        if (prologueShot && shotPrologue) {
+          applyPrologueSplashLoop(t)
+          renderer.render(shotPrologue.scene, camera)
+          return canvas.toDataURL(type, quality)
+        }
         applySplashLoop(t)
         pulse(0)
         renderer.render(scene, camera)
@@ -1424,6 +1463,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     aim.hidden = true
     hint.hidden = true
     objectiveWaypoint.hidden = true
+    // Paint the first stockroom frame synchronously so the loading fade reveals
+    // the real scene from frame one instead of a stale title image.
+    prologue.update(camera, {
+      dt: 0, forward: 0, right: 0, sprint: false, yaw, pitch, time: 0,
+      sway: { yaw: 0, pitch: 0, roll: 0 },
+    })
+    renderer.render(prologue.scene, camera)
     tell(t('prologueIntro'), 6)
     trace('prologue')
   }
@@ -1933,6 +1979,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         audio.cue('soft2', 0.2, 0.9)
       }
       renderer.render(scene, camera)
+      return
+    }
+    if (prologueShot && shotPrologue) {
+      applyPrologueSplashLoop(0)
+      renderer.render(shotPrologue.scene, camera)
       return
     }
     redraw = false
@@ -2457,7 +2508,22 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   runtime?.onController?.(controller)
   scheduleFrame()
   await Promise.all([firstFrame, assetsReady])
-  if (!stage && !introDone()) void preloadPrologueModels()
+  if (shouldPlayPrologue()) {
+    try {
+      prologue ??= createPrologue(audio)
+      prologue.reset()
+      prologue.update(camera, {
+        dt: 0, forward: 0, right: 0, sprint: false, yaw: 0, pitch: -0.03, time: 0,
+        sway: { yaw: 0, pitch: 0, roll: 0 },
+      })
+      // Load the stockroom props and compile its shaders under the loading
+      // overlay, so the first playable frame has no pop-in or shader stall.
+      await prologue.ready
+      await renderer.compileAsync(prologue.scene, camera)
+    } catch (err) {
+      console.warn('Prologue warm-up failed', err)
+    }
+  } else if (!stage && !introDone()) void preloadPrologueModels()
   runtime?.onLoadStage?.('ready')
   return controller
 }

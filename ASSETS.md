@@ -97,18 +97,19 @@ The desktop and mobile copies of `caveman_cutout.glb` use CC BY-NC 4.0. Replace 
 
 | Local file | Role | Notes |
 |---|---|---|
-| `public/loading/doorway.webp` | Loading still / loop poster | Mirrored STOP sign through the north doorway, lit ceiling |
+| `public/loading/doorway.webp` | Menu poster | Mirrored STOP sign through the north doorway, lit ceiling |
+| `public/loading/stockroom.webp` | Loading still / loop poster | First stockroom view down the aisle toward the service door |
 | `public/loading/armchair.webp` | Loading still | Movie armchair in the parlor cell, three-quarter front |
 | `public/loading/depth.webp` | Loading still | Fluorescent colonnade and CRT in the procedural wing |
 | `public/loading/freight.webp` | Level 1 menu poster and loading backdrop | Freight Depot interior, 1600×1000 |
 | `public/loading/poolrooms.webp` | Level 37 menu poster and loading backdrop | Poolrooms flooded halls, 1600×1000 |
 | `public/loading/engine.webp` | Level 3 menu poster and loading backdrop | Engine Room machinery, 1600×1000 |
-| `public/loading/loop.mp4` | Loading loop (H.264) | 5 s seamless slow push on the doorway shot, 1920×1080, CRF 30, no audio |
+| `public/loading/loop.mp4` | Loading loop (H.264) | 5 s seamless handheld sway on the stockroom first-room shot, 1920×1080, CRF 30, no audio |
 | `public/loading/loop.webm` | Loading loop (VP9) | Same loop, smaller; starts with the loading overlay, skipped for reduced motion, Reduce flashing and Save-Data |
 
-All loader frames and level posters are rendered in-engine. The loading loop is rendered from the `?splashShot=doorway` preset frame by frame, not recorded gameplay. Movie stills used as composition references are not shipped. Mobile copies of the posters live in `public/mobile/loading/` at 720×450.
+All loader frames and level posters are rendered in-engine. The loading loop is rendered from the `?splashShot=1` `stockroom` preset frame by frame, not recorded gameplay. It matches the first playable prologue frame, and the prologue props and shaders are warmed under the loading overlay before the fade. Movie stills used as composition references are not shipped. Mobile copies of the posters live in `public/mobile/loading/` at 720×450.
 
-Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer: `npm run splash` (needs `npm run build` first, or a dev server on :5173). Recapture the loop at 1920×1080: `npm run splash:loop`. Presets live in `src/level0/main.ts` (`?splashShot=<name>`, capture-only `shotScale`).
+Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer: `npm run splash` (needs `npm run build` first, or a dev server on :5173). Recapture the loop at 1920×1080: `npm run splash:loop`. Presets live in `src/level0/main.ts` (`?splashShot=<name>`, capture-only `shotScale`; `stockroom` is the prologue scene).
 
 ## Icons
 

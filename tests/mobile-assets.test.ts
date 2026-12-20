@@ -103,7 +103,7 @@ test('asset profile only redirects generated variants', () => {
     const unchanged = '/artwork/level0/bacteria_lifeform.glb'
     assert.equal(level0Asset(unchanged), unchanged)
     assert.ok(statSync('public' + level0Asset(normal)).size < 160000)
-    for (const still of ['doorway', 'armchair', 'depth']) {
+    for (const still of ['doorway', 'stockroom', 'armchair', 'depth']) {
       const loading = '/loading/' + still + '.webp'
       assert.equal(level0Asset(loading, true), '/mobile' + loading)
       assert.ok(statSync('public' + level0Asset(loading)).size < 80000)

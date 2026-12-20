@@ -1,9 +1,9 @@
 /**
  * Capture loader art into public/loading/.
  *
- * Stills: doorway, armchair, ladder, depth (2560x1440 WebP, supersampled from 4K).
- * Loop:   --loop renders a 5 s seamless doorway shot into loop.mp4 + loop.webm (1920x1080).
- *         --all captures both.
+ * Stills: doorway, armchair, depth, stockroom (2560x1440 WebP, supersampled from 4K).
+ * Loop:   --loop renders a 5 s seamless stockroom first-room shot into loop.mp4 + loop.webm
+ *         (1920x1080). --all captures both.
  *
  * Usage: node scripts/capture-splash.mjs [--loop|--all]
  * Launches a Vite preview server after `npm run build` (or uses dev on :5173).
@@ -14,8 +14,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
-const STILLS = ['doorway', 'armchair', 'ladder', 'depth']
+const STILLS = ['doorway', 'armchair', 'depth', 'stockroom']
 const OUT = 'public/loading'
+const LOOP_PRESET = 'stockroom'
 const LOOP_FPS = 24
 const LOOP_SECONDS = 5
 const args = new Set(process.argv.slice(2))
@@ -78,8 +79,8 @@ async function captureLoop(browser, base) {
   await mkdir(OUT, { recursive: true })
   const page = await openShotPage(browser, base, { width: 1920, height: 1080 }, 1)
   try {
-    const ok = await page.evaluate(() => window.__splashGo('doorway'))
-    if (!ok) throw new Error('doorway preset missing')
+    const ok = await page.evaluate(preset => window.__splashGo(preset), LOOP_PRESET)
+    if (!ok) throw new Error(`${LOOP_PRESET} preset missing`)
     await page.waitForTimeout(350)
 
     const frames = LOOP_FPS * LOOP_SECONDS

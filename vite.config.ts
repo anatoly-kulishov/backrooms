@@ -21,6 +21,7 @@ const CORE_PUBLIC = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/loading/doorway.webp',
+  '/loading/stockroom.webp',
 ]
 
 /** Optional assets warmed in the background after the menu is ready. */
