@@ -10,7 +10,10 @@ export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 const root = document.documentElement
 const portrait = matchMedia('(orientation: portrait)')
 const stageEndings = {
-  level1: 'level1EndingLead', level2: 'level2EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead',
+  level1: 'level1EndingLead', level2: 'level2EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead', level4: 'level4EndingLead',
+} as const
+const stageReturnLeads = {
+  level1: 'level1ReturnLead', level2: 'level2ReturnLead', poolrooms: 'poolroomsReturnLead', level3: 'level3ReturnLead', level4: 'level4ReturnLead',
 } as const
 let resumeOnRotate = false
 
@@ -40,9 +43,9 @@ export function refreshMenuLabels() {
   selectionNote.hidden = mode !== 'title'
   if (!selectionNote.hidden) {
     selectionNote.textContent = continuing && progress
-      ? tFormat('checkpointNote', { time: runTime(progress.elapsed), seed: progress.seed })
-      : selectedSeed !== undefined
-        ? tFormat(day ? 'dailyNote' : 'seedLabel', { seed: selectedSeed })
+      ? tFormat('checkpointNote', { time: runTime(progress.elapsed) })
+      : day && selectedSeed !== undefined
+        ? tFormat('dailyNote', { seed: selectedSeed })
         : t(root.classList.contains('touch') ? 'touchHelp' : 'desktopHelp')
   }
   const result = currentRunResult()
@@ -71,7 +74,7 @@ export function refreshMenuLabels() {
   }
   if (tagline) {
     tagline.textContent = mode === 'complete'
-      ? t(realExit ? 'realityEndingLead' : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
+      ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
       : mode === 'over' ? t('overLead')
         : t(levelLeads[levelId])
   }

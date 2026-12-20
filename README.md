@@ -15,6 +15,8 @@ npm run dev
 
 On the same Wi-Fi, run `npm run dev -- --host 0.0.0.0` and open Vite’s Network URL on the phone.
 
+Open `/?dev=1` for the in-game developer panel: level and seed jump, live state and performance, teleports to records, controls, exits and the Being, stage power switches, Being freeze and god mode. Press `` ` `` or the panel button to expand and collapse it. `window.__dev` exposes the same API in the browser console.
+
 ### Touch controls
 
 Turn the device sideways and tap **Start game**. Drag the left stick to walk and push it to the edge to sprint. Swipe the scene to look around.
@@ -48,9 +50,9 @@ Five optional records sit in the core and the far wing. Press **E** to collect t
 | VHS tape | On the crate in the east room. |
 | ASYNC field log | On the wall shelf in the north part of the far wing. |
 
-Mara waits by the east wall of the east room and explains the Being's habits. The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
+The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Every campaign stage also has a white return door on the west wall of the room left of the start; it opens once the stage equipment is running. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
 
-Every campaign stage has one survivor near the start with advice for its puzzle. Mara stays in Level 0, Sana watches the pipes and Eli, the Diver and Tomas wait on the other stages.
+Every campaign stage has one survivor near the start with advice for its puzzle. Sana watches the pipes; Eli, the Diver, Tomas and Vera wait on the other stages.
 
 | Next level | How to leave |
 | --- | --- |

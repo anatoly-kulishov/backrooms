@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { readFileSync } from 'node:fs'
 import { InstancedMesh, Scene } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS } from '../src/shared/motion'
 import { level0Wing, level0World } from '../src/level0/layout'
 import { createLevel0Nav, NAV_CACHE_LIMIT } from '../src/level0/nav'
@@ -156,7 +157,7 @@ test('an opaque cabinet blocks sight but the STOP control remains reachable', ()
 })
 
 test('campaign capsules reach every control, open the gates and walk to each exit', () => {
-  for (const id of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
+  for (const id of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
     for (const seed of [0, 1, 2, 3]) {
       const stage = configureWorld(id, seed).stage!
       const sim = new Motion(stage)
@@ -197,7 +198,7 @@ test('campaign capsules reach every control, open the gates and walk to each exi
 })
 
 test('real GLB instances fit heavy retained windows and the worst cabinet cluster', async () => {
-  const loader = new GLTFLoader()
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const assets = await loadLevel0Furniture({
     loadAsync: path => loader.parseAsync(Uint8Array.from(readFileSync('public' + path)).buffer, ''),
   })

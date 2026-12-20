@@ -1,7 +1,7 @@
 export type RunSignal = 'stop' | 'voice' | 'screen'
 export type RunPhase = 'intro' | 'explore' | 'hunt' | 'return' | 'rest'
 export type RunBadge = 'unseen' | 'explorer' | 'observer' | 'runner' | 'returned'
-export type CampaignLevel = 'level0' | 'level1' | 'level2' | 'poolrooms' | 'level3'
+export type CampaignLevel = 'level0' | 'level1' | 'level2' | 'poolrooms' | 'level3' | 'level4'
 export const GENERATOR_VERSION = 1
 
 export const runLogEvents = [
@@ -10,7 +10,7 @@ export const runLogEvents = [
   'stainClue', 'voiceReady', 'screenHum', 'chaseLost', 'firstCaught',
   'soundAlert', 'soundAttack', 'loopSeal', 'exitReady', 'roomChanged',
   'stageLight', 'stageGate', 'stageLift', 'stageDrain', 'stagePump', 'stageFan', 'stageValve', 'stageExhaust',
-  'stageLevel1', 'stageLevel2', 'stagePool', 'stageLevel3', 'stageTimeout', 'stageBlocked', 'stageReady',
+  'stageLevel1', 'stageLevel2', 'stagePool', 'stageLevel3', 'stageLevel4', 'stageTimeout', 'stageBlocked', 'stageReady',
   'stageCapacity', 'stageSwitchAway',
   'tuneMatched', 'tuneHint',
   'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BEING_RADIUS, fitCreature } from '../src/level0/being'
 import { createFurnitureLayer, type FurnitureAssets } from '../src/level0/furniture'
 import { buildLevel0Interactables } from '../src/level0/interact'
@@ -106,7 +107,7 @@ test('Being GLB fits its height, floor contact and navigation radius', async () 
   const file = readFileSync('public/artwork/level0/bacteria_lifeform.glb')
   const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
   const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
-    new GLTFLoader().parse(data as ArrayBuffer, '', resolve, reject)
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(data as ArrayBuffer, '', resolve, reject)
   })
   const model = prepareLevel0Model(gltf.scene)
   const holder = new Group()
@@ -142,7 +143,7 @@ test('furniture GLB bounds match their physical footprints', async () => {
     const file = readFileSync(`public/artwork/level0/furniture/${type}.glb`)
     const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
     const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
-      new GLTFLoader().parse(data as ArrayBuffer, '', resolve, reject)
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(data as ArrayBuffer, '', resolve, reject)
     })
     const box = new Box3().setFromObject(gltf.scene)
     const size = box.getSize(new Vector3())

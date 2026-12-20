@@ -43,6 +43,14 @@ export function hasEscaped() {
   return Boolean(readBestRun()) || hasCampaignWin()
 }
 
+export function clearBestRun() {
+  try {
+    localStorage.removeItem(BEST_RUN_KEY)
+  } catch {
+    /* Optional storage. */
+  }
+}
+
 export function saveBestRun(candidate: RunRecord) {
   const previous = readBestRun()
   const isRecord = isBetterRun(candidate, previous)

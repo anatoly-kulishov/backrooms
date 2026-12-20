@@ -1,12 +1,12 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGltfLoader } from './gltf'
 import { CELL, WALL } from './plan'
 import { officeChair, parlorChair, placeSunkChair } from './props'
 import { prepareLevel0Model } from './quality'
 import type { Motion } from '../shared/motion'
 
-const loader = new GLTFLoader()
+const loader = createGltfLoader()
 
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {

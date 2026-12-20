@@ -28,6 +28,7 @@
     "furniture": "sh blender/furniture.sh",
     "stages": "sh blender/stages.sh",
     "props": "python3 scripts/build-prop-textures.py",
+    "mobile:models": "sh scripts/build-mobile-models.sh",
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs"
   },
   "dependencies": {

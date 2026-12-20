@@ -7,8 +7,9 @@ import { stageLabels } from './stage-run'
 import { dialDisplay, Tuner } from './tuning'
 import { CELL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from './quality'
-import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, SURVIVOR, SURVIVOR_ID, TRUTH_LORE_IDS, loreInteractId } from './lore'
+import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreInteractId } from './lore'
 import { stageNpc } from './visitors'
+import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
 
 export const STORY_CRT = 'story-crt'
 export const VOICE = 'story-voice'
@@ -227,6 +228,10 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       id: stageVisitor.id, kind: 'npc' as const, label: 'talkSurvivor' as const,
       x: stageVisitor.x, y: 1.35, z: stageVisitor.z, radius: stageVisitor.radius,
     }] : []),
+    {
+      id: STAGE_RETURN_ID, kind: 'exit' as const, label: 'useRealityExit' as const,
+      x: STAGE_RETURN.x, y: STAGE_RETURN.y, z: STAGE_RETURN.z, radius: STAGE_RETURN.radius,
+    },
   ] : [
     {
       id: 'radio',
@@ -277,15 +282,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       y: REALITY_EXIT.y,
       z: REALITY_EXIT.z,
       radius: REALITY_EXIT.radius,
-    },
-    {
-      id: SURVIVOR_ID,
-      kind: 'npc',
-      label: 'talkSurvivor',
-      x: SURVIVOR.x,
-      y: SURVIVOR.y,
-      z: SURVIVOR.z,
-      radius: SURVIVOR.radius,
     },
   ]
   if (options.voice) spots.push({

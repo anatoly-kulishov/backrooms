@@ -32,6 +32,10 @@ export const STAGE_NPCS: Partial<Record<CampaignLevel, StageNpc>> = {
     id: 'stage-npc-tomas', x: X, z: Z, yaw: Math.atan2(-X, -Z), radius: 2.4,
     lines: ['stageNpcLevel3Line1', 'stageNpcLevel3Line2', 'stageNpcLevel3Line3'],
   },
+  level4: {
+    id: 'stage-npc-vera', x: X, z: Z, yaw: Math.atan2(-X, -Z), radius: 2.4,
+    lines: ['stageNpcLevel4Line1', 'stageNpcLevel4Line2', 'stageNpcLevel4Line3'],
+  },
 }
 
 export function stageNpc(levelId: CampaignLevel) {
@@ -45,7 +49,7 @@ function box(parent: T.Object3D, w: number, h: number, d: number, material: T.Ma
   return mesh
 }
 
-/** A stage survivor with a small work light, distinct from the Level 0 guide. */
+/** A stage survivor with a small work light. */
 export function buildStageVisitor(scene: T.Scene, levelId: CampaignLevel) {
   const npc = stageNpc(levelId)
   if (!npc) return
@@ -54,6 +58,7 @@ export function buildStageVisitor(scene: T.Scene, levelId: CampaignLevel) {
     level2: { coat: '#3d5359', hat: '#cfd4cb', legs: '#252a2b', light: 0x9ff4e2 },
     poolrooms: { coat: '#1f4650', hat: '#8fc6c8', legs: '#1b2427', light: 0x8fe4ec },
     level3: { coat: '#50403a', hat: '#d27f45', legs: '#262424', light: 0xffb06a },
+    level4: { coat: '#3f4a45', hat: '#b8c4a8', legs: '#232725', light: 0xd8e7c8 },
   }
   const palette = palettes[levelId] ?? palettes.level1
   const coat = new T.MeshStandardMaterial({ color: palette.coat, roughness: 0.92, metalness: 0 })

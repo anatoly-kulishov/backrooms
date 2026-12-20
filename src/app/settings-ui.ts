@@ -1,5 +1,9 @@
-import { loadComfortSettings, setFoundFootage, setIntroEnabled, setReducedFlashes, setSoundCaptions } from './comfort'
+import { resetCampaignProgress } from './campaign'
+import { clearCloudQueue } from './cloud'
+import { loadComfortSettings, setFoundFootage, setIntroEnabled, setReducedFlashes, setRouteHints, setSoundCaptions } from './comfort'
+import { showDialog } from './dialogs'
 import { loadLookSensitivity, setLookSensitivity } from './look'
+import { clearBestRun } from './record'
 import { parseQuality, qualityPreference } from './view'
 import { t } from './i18n'
 import { rememberSessionMute, sessionMuted } from './sound-preferences'
@@ -37,6 +41,7 @@ export function bindPreferenceControls() {
   const captionsToggle = document.querySelector<HTMLInputElement>('#captions-toggle')!
   const footageToggle = document.querySelector<HTMLInputElement>('#footage-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
+  const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
   const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
   root.classList.toggle('found-footage', comfort.foundFootage)
@@ -44,6 +49,7 @@ export function bindPreferenceControls() {
   captionsToggle.checked = comfort.soundCaptions
   footageToggle.checked = comfort.foundFootage
   introToggle.checked = comfort.intro
+  routeToggle.checked = comfort.routeHints
   flashesToggle.addEventListener('change', () => {
     root.classList.toggle('reduce-flashes', setReducedFlashes(flashesToggle.checked))
   })
@@ -55,6 +61,78 @@ export function bindPreferenceControls() {
   })
   introToggle.addEventListener('change', () => {
     setIntroEnabled(introToggle.checked)
+  })
+  routeToggle.addEventListener('change', () => {
+    setRouteHints(routeToggle.checked)
+  })
+}
+
+/** Switch settings categories with tabs and arrow keys. */
+export function bindSettingsTabs() {
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]')]
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-settings-panel]')]
+  if (!tabs.length || !panels.length) return
+  const list = tabs[0].closest<HTMLElement>('[role="tablist"]')
+  const vertical = matchMedia('(min-width: 761px)')
+  const syncOrientation = () => {
+    list?.setAttribute('aria-orientation', vertical.matches ? 'vertical' : 'horizontal')
+  }
+  syncOrientation()
+  vertical.addEventListener('change', syncOrientation)
+  const select = (tab: HTMLButtonElement, focus = false) => {
+    const name = tab.dataset.settingsTab
+    for (const item of tabs) {
+      const active = item === tab
+      item.setAttribute('aria-selected', String(active))
+      item.tabIndex = active ? 0 : -1
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.settingsPanel !== name
+    if (focus) tab.focus()
+  }
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => select(tab))
+    tab.addEventListener('keydown', event => {
+      const index = tabs.indexOf(tab)
+      let next = index
+      const nextKey = vertical.matches ? 'ArrowDown' : 'ArrowRight'
+      const prevKey = vertical.matches ? 'ArrowUp' : 'ArrowLeft'
+      if (event.key === nextKey) next = (index + 1) % tabs.length
+      else if (event.key === prevKey) next = (index - 1 + tabs.length) % tabs.length
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = tabs.length - 1
+      else return
+      event.preventDefault()
+      select(tabs[next], true)
+    })
+  }
+}
+
+/** Bind the settings action that wipes campaign progress after explicit confirmation. */
+export function bindProgressReset() {
+  const button = document.querySelector<HTMLButtonElement>('#reset-progress')
+  const dialog = document.querySelector<HTMLDialogElement>('#reset-progress-dialog')
+  if (!button || !dialog) return
+  const cancel = dialog.querySelector<HTMLButtonElement>('#reset-progress-cancel')!
+  const confirm = dialog.querySelector<HTMLButtonElement>('#reset-progress-confirm')!
+  button.addEventListener('click', () => showDialog(dialog, button, cancel))
+  cancel.addEventListener('click', () => dialog.close())
+  confirm.addEventListener('click', () => {
+    resetCampaignProgress()
+    clearBestRun()
+    clearCloudQueue()
+    try {
+      sessionStorage.removeItem('backrooms.introDone')
+      sessionStorage.removeItem('backrooms.devPlay')
+    } catch { /* Optional session storage. */ }
+    dialog.close()
+    const url = new URL(location.href)
+    url.searchParams.delete('level')
+    url.searchParams.delete('seed')
+    url.searchParams.delete('resume')
+    const state = { ...history.state }
+    delete state.backroomsCampaign
+    history.replaceState(state, '', url.href)
+    location.reload()
   })
 }
 

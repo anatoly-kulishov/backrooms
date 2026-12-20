@@ -5,11 +5,12 @@ import { Motion, PLAYER_RADIUS, dt } from '../shared/motion'
 import { spatial } from '../shared/audio'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
 import { BEING_RADIUS } from './being'
-import { setTextureAnisotropyLimit } from './quality'
+import { applyEnvironment, setTextureAnisotropyLimit } from './quality'
+import { createPostFX } from './post'
+import { generatedNoclipHit } from './noclip'
 import { loadChairModels } from './models'
 import { level0Wing, level0World } from './layout'
 import { StageRun, stageLabels } from './stage-run'
-import { buildStage } from './stages'
 import { buildLevel0 } from './scene'
 import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
@@ -39,7 +40,9 @@ import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounte
 import { surfaceAt } from './surface'
 import { createLevel0Nav } from './nav'
 import { farAmbushCandidates, farTier, type FarTier } from './far'
-import { REALITY_EXIT_ID, SURVIVOR_ID, SURVIVOR_LINES, TRUTH_LORE_IDS, loreByInteractId, loreInteractId, realExitProgress } from './lore'
+import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreByInteractId, loreInteractId, realExitProgress } from './lore'
+import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
+import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/dev-mode'
 import { stageNpc } from './visitors'
 import { createPrologue } from './prologue'
 import type { PresenceCue } from './presences'
@@ -157,7 +160,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const scene = new T.Scene()
   const [furniture] = await Promise.all([furniturePromise, standeePromise])
   const metrics = createLevel0Metrics()
-  const built = stage ? buildStage(scene, sim, metrics) : buildLevel0(scene, sim, furniture, metrics, deferChairs)
+  const built = stage
+    ? (await import('./stages')).buildStage(scene, sim, metrics)
+    : buildLevel0(scene, sim, furniture, metrics, deferChairs)
   const {
     shiftMeshes,
     pulse,
@@ -180,7 +185,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const resetPresences = 'resetPresences' in built ? built.resetPresences : () => {}
   const stageShift = stage && 'shiftGeometry' in built ? built.shiftGeometry : undefined
   const stageFlicker = stage && 'triggerFlicker' in built ? built.triggerFlicker : undefined
-  const beingDormant = () => machines?.plan.id === 'level1' && !machines.started
+  let devGod = false
+  let devBeingOff = false
+  let devEntityState = 'roam'
+  const beingDormant = () => devBeingOff || (machines?.plan.id === 'level1' && !machines.started)
   let beingWasDormant = beingDormant()
   entity.setDormant(beingWasDormant)
   const voice = stage ? undefined : standeeInCell(...world.greeter)
@@ -212,7 +220,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
+  const envBase = stage ? 0.42 : 0.26
+  const environment = quality !== 'low' ? applyEnvironment(renderer, scene, envBase) : undefined
+  const setEnvironmentQuality = (next: Quality) =>
+    environment?.setIntensity(next === 'low' ? 0 : envBase * (next === 'balanced' ? 0.75 : 1))
   const camera = new T.PerspectiveCamera(72, 1, 0.04, 60)
+  const post = quality === 'high' ? createPostFX(renderer, scene, camera) : undefined
   runtime?.onLoadStage?.('scene')
 
   for (let i = 0; i < 3 && !sim.grounded; i++)
@@ -685,6 +698,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       renderer.setPixelRatio(Math.min(4, shotScale))
       renderer.setSize(fit.width, fit.height, false)
     }
+    post?.resize()
     if (search.has('telemetry')) {
       console.info('[backrooms] drawing-buffer', renderer.getDrawingBufferSize(new T.Vector2()).toArray().join('x'))
     }
@@ -1020,6 +1034,17 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       tell(machines.masking ? t('stageSwitchAway') : t(stageLabels[action.id]) + ' · ' + t(on ? 'stageActive' : 'stageInactive') + power, 2.4)
       return
     }
+    if (stage && target === STAGE_RETURN_ID) {
+      if (machines?.ready) {
+        tell(t('realityExit'), 2)
+        finishRun(true)
+      } else {
+        tell(t('stageReturnLocked'), 4)
+        audio.cue('deny', 0.2, 1.05)
+        haptic('warning')
+      }
+      return
+    }
     const result = interact.use(target)
     haptic(result.cue === 'fault' ? 'warning' : 'light')
     if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
@@ -1053,10 +1078,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     if (result.kind === 'npc') {
       const staff = stage ? stageNpc(stage.id) : undefined
-      const lines = staff?.lines ?? SURVIVOR_LINES
-      const line = lines[talkIndex % lines.length]
+      if (!staff) return
+      const line = staff.lines[talkIndex % staff.lines.length]
       talkIndex += 1
-      trace(staff ? 'talk-stage-npc' : 'talk-survivor')
+      trace('talk-stage-npc')
       tell(t(line), 6)
       haptic('light')
       return
@@ -1461,7 +1486,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         const opening: CopyKey = machines
           ? machines.plan.id === 'level1' ? 'level1Intro'
             : machines.plan.id === 'level2' ? 'level2Intro'
-              : machines.plan.id === 'poolrooms' ? 'poolroomsIntro' : 'level3Intro'
+              : machines.plan.id === 'poolrooms' ? 'poolroomsIntro'
+                : machines.plan.id === 'level4' ? 'level4Intro' : 'level3Intro'
           : 'intro'
         tell(t(opening), machines ? 4.2 : 3.2)
         if (pendingRestore) {
@@ -1646,6 +1672,26 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         interact.isOn('radio'),
         interact.isOn('crt'),
       )), 3.2)
+    } else if (!stage && (forward > 0.15 || touch.motion.forward > 0.15)) {
+      const dir = lookDir(pitch, yaw)
+      const spot = generatedNoclipHit(curr.x, curr.z, dir.x, dir.z)
+      if (spot) {
+        sim.warp({ x: spot.exit.x, y: 0, z: spot.exit.z })
+        curr.copy(sim.position)
+        prev.copy(curr)
+        playerSpeed = 0
+        playerVx = 0
+        playerVz = 0
+        playerJumped = false
+        playerSprinting = false
+        pitch = -0.05
+        noclipCool = 1.4
+        ambience.cut(time + 0.7)
+        audio.cue('cross', 0.48, 0.88)
+        audio.cue('fold', 0.22, 1.1)
+        haptic('warning')
+        tell(t('noclipDrop'), 3.2)
+      }
     }
     return false
   }
@@ -1865,6 +1911,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (next !== quality) {
         quality = next
         setTextureAnisotropyLimit(profiles[next].anisotropy)
+        setEnvironmentQuality(next)
         configureShadows()
         nextShadow = 0
         pendingResize = true
@@ -2019,6 +2066,32 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             }
           }
         }
+        // Powered screens and lit office floors draw the Being like a beacon.
+        if (interact.isOn('crt')) {
+          const crtPos = interact.position('crt')
+          if (crtPos) {
+            const distance = Math.hypot(
+              entity.body.position.x - crtPos.x,
+              entity.body.position.z - crtPos.z,
+            )
+            if (!run.protected && distance <= 14) entity.investigate(crtPos.x, crtPos.z, time, sealed)
+            if (soundCaptions() && time >= nextRadioCaption && Math.hypot(curr.x - crtPos.x, curr.z - crtPos.z) < 16) {
+              soundCaptionView.show(
+                `${t('soundScreen')} ${soundArrow(crtPos.x - curr.x, crtPos.z - curr.z, yaw)}`,
+                1.1,
+                time,
+              )
+              nextRadioCaption = time + 6
+            }
+          }
+        }
+        if (stage?.id === 'level4' && stage.isOn('light')) {
+          const lamp = stage.actions.find(action => action.id === 'light')
+          const distance = lamp
+            ? Math.hypot(entity.body.position.x - lamp.x, entity.body.position.z - lamp.z)
+            : Infinity
+          if (lamp && !run.protected && distance <= 18) entity.investigate(lamp.x, lamp.z, time, sealed)
+        }
         nextRadioNoise = time + 1.4
       }
       syncBeing(time)
@@ -2042,6 +2115,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           sealed,
         },
       })
+      devEntityState = entityState.state
       const entityDist = entityState.dist
       if (entityState.chasing) exposureTarget += 0.035
       const acquired = entityState.chasing && !wasChasing
@@ -2056,7 +2130,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (!entityState.chasing && wasChasing && !entityState.caught) trace('escaped-chase')
       if (!entityState.caught) run.chase(entityState.chasing)
       wasChasing = entityState.chasing
-      if (entityState.caught) {
+      if (entityState.caught && !devGod) {
         if (run.capture(firstPlay)) {
           hurtUntil = time + 3
           trace('recover')
@@ -2096,6 +2170,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         }
         if (entityState.chasing && entityDist < 20 && soundCaptions()) {
           threatCaptionView.show(`${t('soundChasing')} ${beingArrow}`, 0.4, time, 3)
+        }
+        if (entityState.cue === 'mimic') {
+          audio.cue('tune', 0.2, 0.54, beingPos, 0, beingOccluded)
+          if (soundCaptions()) threatCaptionView.show(`${t('soundMimic')} ${beingArrow}`, 0.8, time, 3)
         }
         if (entityState.cue === 'blink') audio.cue('fold', 0.18, 0.72)
         else if (entityState.cue === 'step') {
@@ -2175,7 +2253,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const exposureStep = 1 - Math.exp(-exposureRate * Math.min(0.05, elapsed / 1000))
     exposure += (exposureTarget - exposure) * exposureStep
     renderer.toneMappingExposure = exposure
-    renderer.render(scene, camera)
+    if (post && quality === 'high' && !capture) post.render()
+    else renderer.render(scene, camera)
     metrics.recordFrame(elapsed, {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -2196,6 +2275,184 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       resolveFirstFrame()
     }
   }
+  function devNearestCell(x: number, z: number) {
+    let best = { x: spawn.x, z: spawn.z }
+    let bestDistance = Infinity
+    for (const [ix, iz] of wing.cells) {
+      const cx = ix * CELL
+      const cz = iz * CELL
+      const distance = Math.hypot(cx - x, cz - z)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = { x: cx, z: cz }
+      }
+    }
+    return best
+  }
+
+  function devLookSpot(id: string, label: string, x: number, z: number, pitch = -0.05): DevSpot {
+    const from = devNearestCell(x, z)
+    const dx = x - from.x
+    const dz = z - from.z
+    return {
+      id, label, x: from.x, z: from.z,
+      yaw: Math.hypot(dx, dz) > 0.01 ? Math.atan2(-dx, -dz) : 0,
+      pitch,
+    }
+  }
+
+  function devSpots(): DevSpot[] {
+    const spots: DevSpot[] = [
+      { id: 'spawn', label: 'Спавн', x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: -0.05 },
+    ]
+    if (stage) {
+      spots.push(devLookSpot('exit', 'Выход этапа', exit.x, exit.z))
+      spots.push(devLookSpot('return', 'Белая дверь', STAGE_RETURN.x, STAGE_RETURN.z))
+      for (const action of stage.actions) {
+        spots.push({
+          id: 'action-' + action.id,
+          label: t(stageLabels[action.id]),
+          x: action.checkpoint.x,
+          z: action.checkpoint.z,
+          yaw: action.checkpoint.yaw,
+          pitch: -0.05,
+        })
+      }
+      const npc = stageNpc(stage.id)
+      if (npc) spots.push(devLookSpot('npc', 'NPC этапа', npc.x, npc.z))
+    } else {
+      spots.push(devLookSpot('exit', 'Дверь из скотча', noclip.trigger.x, noclip.trigger.z))
+      for (const item of LEVEL0_LORE) spots.push(devLookSpot('lore-' + item.id, t(item.label), item.x, item.z))
+      spots.push(devLookSpot('reality-exit', 'Белая дверь', REALITY_EXIT.x, REALITY_EXIT.z))
+      for (const [id, label] of [['radio', 'Радио'], ['crt', 'Телевизор'], [STOP, 'STOP']] as const) {
+        const point = interact.position(id)
+        if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z))
+      }
+    }
+    const being = entity.body.position
+    const near = devLookSpot('being', 'Существо', being.x, being.z)
+    if (Math.hypot(near.x - being.x, near.z - being.z) < 0.6) {
+      near.x = being.x - 2.5
+      near.yaw = -Math.PI / 2
+    }
+    spots.push(near)
+    return spots
+  }
+
+  function devTeleportTo(x: number, z: number, viewYaw = 0, viewPitch = -0.05) {
+    if (!started || over) return false
+    if (prologueActive) finishPrologue(true)
+    stream(x, z)
+    sim.warp({ x, y: 0, z })
+    prev.copy(sim.position)
+    curr.copy(sim.position)
+    yaw = viewYaw
+    pitch = T.MathUtils.clamp(viewPitch, -1.45, 1.45)
+    playerSpeed = playerVx = playerVz = 0
+    keys.clear()
+    if (!playing) {
+      const eye = new T.Vector3(curr.x, sim.position.y + sim.eyeOffset, curr.z)
+      syncCamera(eye)
+      redraw = true
+      scheduleFrame()
+    }
+    return true
+  }
+
+  function devSetStagePower(id: string, on: boolean) {
+    if (!stage || !machines || !stage.actions.some(action => action.id === id)) return
+    stage.setPower(id, on)
+    updateStageGates(true)
+    run.updateStage(machines.ready)
+    saveProgress()
+    redraw = true
+    scheduleFrame()
+  }
+
+  function devSetStageReady() {
+    if (!stage || !machines) return
+    for (const action of stage.actions) {
+      stage.setPower(action.id, stage.id === 'level1' ? action.id !== 'light' : true)
+    }
+    updateStageGates(true)
+    run.updateStage(machines.ready)
+    saveProgress()
+    redraw = true
+    scheduleFrame()
+  }
+
+  function devResetStage() {
+    if (!stage || !machines) return
+    machines.restore(undefined, run.seconds)
+    updateStageGates(true)
+    run.updateStage(machines.ready)
+    saveProgress()
+    redraw = true
+    scheduleFrame()
+  }
+
+  function devSnapshot(): DevSnapshot {
+    const perf = metrics.snapshot()
+    const being = entity.body.position
+    return {
+      levelId: world.levelId,
+      seed: world.seed,
+      phase: run.phase,
+      elapsed: run.seconds,
+      started,
+      playing,
+      over,
+      quality,
+      position: { x: curr.x, y: sim.position.y, z: curr.z, yaw, pitch },
+      being: {
+        x: being.x, z: being.z,
+        distance: Math.hypot(being.x - curr.x, being.z - curr.z),
+        state: devEntityState,
+        dormant: beingDormant(),
+      },
+      performance: {
+        frameMs: perf.frame.avgMs,
+        p95Ms: perf.frame.p95Ms,
+        calls: perf.render.calls,
+        triangles: perf.render.triangles,
+        chunks: perf.loaded.chunks,
+      },
+      signals: stage ? undefined : [...run.signals],
+      sealed: stage ? undefined : sealed,
+      lore: stage ? undefined : [...run.lore],
+      stage: stage && machines
+        ? { ready: machines.ready, actions: stage.actions.map(action => ({ id: action.id, on: stage.isOn(action.id) })) }
+        : undefined,
+      god: devGod,
+      beingOff: devBeingOff,
+    }
+  }
+
+  if (devModeEnabled(params)) {
+    const api: DevApi = {
+      snapshot: devSnapshot,
+      spots: devSpots,
+      teleport(id) {
+        const spot = devSpots().find(item => item.id === id)
+        return spot ? devTeleportTo(spot.x, spot.z, spot.yaw, spot.pitch) : false
+      },
+      teleportTo: devTeleportTo,
+      setGod(on) { devGod = on },
+      setBeingOff(on) {
+        devBeingOff = on
+        syncBeing(time)
+      },
+      setStagePower: devSetStagePower,
+      setStageReady: devSetStageReady,
+      resetStage: devResetStage,
+      finish(realExit) { finishRun(realExit) },
+      caught() { gameOver() },
+      restart() { restartRun() },
+      pause() { pause() },
+    }
+    registerDevApi(api)
+  }
+
   const controller = { requestStart, pause, back, setActive, resize }
   runtime?.onController?.(controller)
   scheduleFrame()

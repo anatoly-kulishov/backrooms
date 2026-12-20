@@ -18,12 +18,13 @@ const loreCopy: Record<LoreEntryId, { title: CopyKey; body: CopyKey }> = {
   'vhs-tape': { title: 'loreTapeTitle', body: 'loreTapeBody' },
   'almond-water': { title: 'loreAlmondTitle', body: 'loreAlmondBody' },
 }
-const stageGoals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
+const stageGoals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4' } as const
 const stageDevices: Record<Exclude<CampaignLevel, 'level0'>, Record<string, CopyKey>> = {
   level1: { light: 'stageLight', gate: 'stageGate', lift: 'stageLift' },
   level2: { valve: 'stageValve', exhaust: 'stageExhaust' },
   poolrooms: { drain: 'stageDrain' },
   level3: { pump: 'stagePump', fan: 'stageFan' },
+  level4: { light: 'stageLight', fan: 'stageFan', lift: 'stageLift' },
 }
 
 let state: RunHUD | undefined
@@ -112,7 +113,6 @@ function displayResult() {
   show('stat-escapes', number.format(result.escapes))
   show('stat-anomalies', number.format(result.anomalies))
   show('stat-best', best ? runTime(best.elapsed, true) : t('resultNone'))
-  show('run-seed', tFormat('seedLabel', { seed: result.seed }))
   const signals = result.signals.map(signal => t(signalNames[signal])).join(' → ')
   show('run-signals', `${t('resultSignals')} · ${signals || t('resultNone')}`)
   document.getElementById('run-signals')!.hidden = result.levelId !== 'level0'
@@ -175,6 +175,17 @@ function displayJournal() {
   }
   document.getElementById('journal-empty')!.hidden = entries.length > 0 || records.length > 0
   list.replaceChildren(...entries.map(entry))
+  const journal = document.getElementById('journal')
+  if (journal) {
+    let hints = journal.querySelector<HTMLElement>('#journal-being-hints')
+    if (!hints) {
+      hints = document.createElement('p')
+      hints.id = 'journal-being-hints'
+      hints.className = 'controls-card-goal'
+      document.getElementById('journal-empty')?.after(hints)
+    }
+    hints.textContent = t('journalBeingHints')
+  }
 }
 
 export function hasNextLevel() {

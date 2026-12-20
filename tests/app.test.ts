@@ -68,10 +68,17 @@ test('offline precache covers every startup asset and all listed files exist', (
       referenced.add(match[0])
     }
   }
+  const optionalChairs = /^\/artwork\/level0\/(?:armchair|ladderback_chair|movie_chair)\.glb$/
   for (const path of referenced) {
     if (OPTIONAL_LOADING_LOOP.test(path)) {
       assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)
       assert.ok(!listed.has(path), 'optional splash video must not block worker installation')
+      continue
+    }
+    if (optionalChairs.test(path)) {
+      // Heavy chair models load after start and are cached at runtime; the scene keeps fallbacks offline.
+      assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)
+      assert.ok(!listed.has(path), `${path} should stay out of the install precache`)
       continue
     }
     assert.ok(listed.has(path), `${path} is missing from CORE_PUBLIC`)

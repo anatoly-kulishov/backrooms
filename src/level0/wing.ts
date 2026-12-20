@@ -1,6 +1,6 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGltfLoader } from './gltf'
 import type { Solid } from '../shared/types'
 import { BEING_RADIUS, fitCreature } from './being'
 import { CELL, CEILING, WALL, WALL_H, coreCell, isLevel0Gateway, wideOpeningSolids, wingCells } from './plan'
@@ -121,8 +121,8 @@ export function buildWing(seed = 42) {
 
 export type Wing = ReturnType<typeof buildWing>
 
-export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'chase'
-export type EntityState = 'roam' | 'investigate' | 'search' | 'chase'
+export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'mimic' | 'chase'
+export type EntityState = 'roam' | 'investigate' | 'listen' | 'search' | 'chase'
 
 export const CHASE_SPEED = 4.35
 export const CATCH_RADIUS = 0.95
@@ -135,6 +135,8 @@ const NEAR_SENSE = 2.2
 const STARE_HOLD = 1.5
 const ALERT_DELAY = 0.22
 const LOSE_SIGHT = 1.8
+/** Pause after losing sight: the Being stands still and listens before searching. */
+export const LISTEN_TIME = 1.6
 const WALK_NOISE = 6
 const SPRINT_NOISE = 16
 const JUMP_NOISE = 11
@@ -237,7 +239,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let useGlb = false
   const dressedReady = typeof window === 'undefined'
     ? Promise.resolve()
-    : new GLTFLoader().loadAsync(level0Asset('/artwork/level0/bacteria_lifeform.glb')).then(gltf => {
+    : createGltfLoader().loadAsync(level0Asset('/artwork/level0/bacteria_lifeform.glb')).then(gltf => {
       const model = prepareLevel0Model(gltf.scene)
       placeholder.clear()
       placeholder.add(model)
@@ -278,10 +280,13 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let frozeNoted = false
   let searchPoints: NavPoint[] = []
   let searchIndex = 0
+  let listenUntil = 0
+  let listenAt: NavPoint | undefined
   let patrolOrder = shuffledCells()
   let patrolIndex = 0
   let stride = 0
   let whisperCool = 0
+  let nextMimicAt = 12 + Math.random() * 10
   let nextNoiseAt = 0
   let nextShadow = 5 + Math.random() * 8
   let shadowUntil = 0
@@ -415,6 +420,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   function reset() {
     reachCache = undefined
     investigation = undefined
+    listenAt = undefined
+    listenUntil = 0
     state = 'roam'
     caught = false
     yaw = -Math.PI / 2
@@ -441,6 +448,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     searchIndex = 0
     stride = 0
     whisperCool = 0
+    nextMimicAt = 12 + Math.random() * 10
     nextNoiseAt = 0
     nextShadow = 5 + Math.random() * 8
     shadowUntil = 0
@@ -588,6 +596,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     else quietTime += dt
 
     whisperCool = Math.max(0, whisperCool - dt)
+    if (state === 'roam' && cue === undefined && time >= nextMimicAt && flat > 7 && flat < 26 && !protectedNow) {
+      // From the dark it copies a human voice to pull the player closer.
+      cue = 'mimic'
+      nextMimicAt = time + 16 + Math.random() * 14
+    }
     nextShadow -= dt
     if (peripheral && whisperCool <= 0) {
       cue = 'whisper'
@@ -672,7 +685,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       if (lostSight > LOSE_SIGHT) {
         windup = 0
         lungeTime = 0
-        startSearch(lastKnown ?? { x: px, z: pz }, time)
+        state = 'listen'
+        listenAt = { ...(lastKnown ?? { x: px, z: pz }) }
+        listenUntil = time + LISTEN_TIME
+        target = listenAt
         cue = cue ?? 'blink'
       } else if (windup > 0) {
         // Short tell before the first step: gives the player a chance to sprint.
@@ -746,6 +762,16 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
           turnRate = 24
         }
+      }
+    }
+
+    if (state === 'listen') {
+      if (time >= listenUntil) {
+        startSearch(listenAt ?? target, time)
+      } else {
+        const point = listenAt ?? target
+        desiredYaw = Math.atan2(point.x - body.position.x, point.z - body.position.z)
+        turnRate = 9
       }
     }
 
@@ -872,7 +898,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     // Procedural body language on top of the static mesh: breathing, stride sway,
     // lunge stretch, reach wind-up and a short twitch on a peripheral whisper.
     twitch = Math.max(0, twitch - dt)
-    const alert = state === 'investigate' || state === 'search'
+    const alert = state === 'investigate' || state === 'search' || state === 'listen'
     const cadence = state === 'chase' ? 7.2 : alert ? 4.1 : 1.5
     const lungeK = lungeTime > 0 ? 1 : 0
     const windupK = windup > 0 ? 1 - windup / 0.45 : 0
@@ -996,6 +1022,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     frozeNoted = false
     searchPoints = []
     searchIndex = 0
+    listenAt = undefined
+    listenUntil = 0
     stride = 0
     blockedTime = 0
     reachTime = 0

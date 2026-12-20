@@ -313,8 +313,10 @@ export function generatedOfficeCell(ix: number, iz: number) {
 }
 
 export type GeneratedLandmarkKind = 'stain' | 'arrow' | 'message'
+export const GENERATED_MESSAGE_VARIANTS = 3
 export type GeneratedLandmark = {
   kind: GeneratedLandmarkKind
+  variant?: number
   x: number
   y: number
   z: number
@@ -384,12 +386,15 @@ export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | u
   const along = (cellRandom(ix, iz, 277) - 0.5) * (message ? 1.1 : 1.7)
   return {
     kind: message ? 'message' : 'arrow',
+    variant: message
+      ? Math.floor(cellRandom(ix, iz, 278) * GENERATED_MESSAGE_VARIANTS) % GENERATED_MESSAGE_VARIANTS
+      : 0,
     x: wall.x + (wall.dx !== 0 ? 0 : along),
     y: message ? 1.62 : 1.42,
     z: wall.z + (wall.dx !== 0 ? along : 0),
     yaw: wall.yaw,
-    w: message ? 1.55 : 0.58,
-    h: message ? 0.54 : 0.8,
+    w: message ? 1.55 : 0.78,
+    h: message ? 0.54 : 0.46,
   }
 }
 

@@ -4,6 +4,7 @@ import test from 'node:test'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, MeshStandardMaterial, Scene, Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS, dt } from '../src/shared/motion'
 import { level0World } from '../src/level0/layout'
 import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/props'
@@ -41,7 +42,7 @@ test('parlor chair solid blocks the capsule instead of being walked through', ()
 test('movie chair and fallback intersect the solid wall beside the south opening', async () => {
   const file = readFileSync('public/artwork/level0/movie_chair.glb')
   // Keep the actual mesh and node transforms without decoding embedded images in Node.
-  const loader = new GLTFLoader().register(() => ({
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({
     name: 'geometry-only',
     loadTexture: async () => new Texture(),
   }))

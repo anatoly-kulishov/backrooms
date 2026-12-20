@@ -1,5 +1,5 @@
 import { level0Asset } from '../app/assets'
-import { reducedFlashes } from '../app/comfort'
+import { reducedFlashes, routeHintsEnabled } from '../app/comfort'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
@@ -7,6 +7,7 @@ import type { Motion } from '../shared/motion'
 import {
   CRAWL_HEIGHT,
   CHUNK_SIZE,
+  GENERATED_MESSAGE_VARIANTS,
   corridorLow,
   generatedCellSolids,
   generatedFurnitureLayout,
@@ -25,11 +26,12 @@ import { createLevel0Nav } from './nav'
 import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './props'
 import { loadChairModels, loadLevel0Models } from './models'
-import { buildLevel0Graffiti } from './graffiti'
+import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
 import { buildPresenceMesh, presenceInCell, type PresenceCue, type PresenceSpot } from './presences'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
+import { generatedNoclipInCell } from './noclip'
 import { WORLD_ANISOTROPY, tuneTexture } from './quality'
 import { activeWorld } from './world'
 
@@ -89,7 +91,7 @@ export function worldUvMeters(
 type LandmarkMaterials = {
   stain: T.MeshStandardMaterial
   arrow: T.MeshStandardMaterial
-  message: T.MeshStandardMaterial
+  messages: T.MeshStandardMaterial[]
 }
 let landmarkMats: LandmarkMaterials | undefined
 
@@ -106,35 +108,10 @@ function paintedTexture(paint: (c: CanvasRenderingContext2D, w: number, h: numbe
 
 function landmarkMaterials(): LandmarkMaterials {
   if (landmarkMats) return landmarkMats
-  const arrow = paintedTexture((c, w, h) => {
-    c.strokeStyle = 'rgba(46, 30, 18, 0.78)'
-    c.fillStyle = 'rgba(46, 30, 18, 0.78)'
-    c.lineCap = 'round'
-    c.lineJoin = 'round'
-    c.lineWidth = w * 0.11
-    c.beginPath()
-    c.moveTo(w * 0.5, h * 0.86)
-    c.lineTo(w * 0.5, h * 0.18)
-    c.moveTo(w * 0.24, h * 0.43)
-    c.lineTo(w * 0.5, h * 0.15)
-    c.lineTo(w * 0.76, h * 0.43)
-    c.stroke()
-    c.lineWidth = w * 0.02
-    c.beginPath()
-    c.moveTo(w * 0.42, h * 0.78)
-    c.lineTo(w * 0.4, h * 0.3)
-    c.moveTo(w * 0.57, h * 0.7)
-    c.lineTo(w * 0.6, h * 0.28)
-    c.stroke()
-  }, 256, 320)
-  const message = paintedTexture((c, w, h) => {
-    c.fillStyle = 'rgba(42, 26, 16, 0.82)'
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.font = `bold ${Math.round(h * 0.38)}px Georgia, serif`
-    c.fillText("DON'T MOVE,", w / 2, h * 0.28)
-    c.fillText('STAY STILL', w / 2, h * 0.72)
-  }, 768, 256)
+  const arrow = paintedTexture(paintGeneratedArrow, 640, 378)
+  const messages = Array.from({ length: GENERATED_MESSAGE_VARIANTS }, (_, variant) =>
+    paintedTexture((c, w, h) => paintGeneratedWarning(c, w, h, variant), 1024, 357),
+  )
   const painted = (map: T.Texture) => new T.MeshStandardMaterial({
     map,
     transparent: true,
@@ -160,7 +137,7 @@ function landmarkMaterials(): LandmarkMaterials {
       polygonOffsetUnits: -1,
     }),
     arrow: painted(arrow),
-    message: painted(message),
+    messages: messages.map(painted),
   }
   return landmarkMats
 }
@@ -175,7 +152,10 @@ function addLandmark(group: T.Group, mark: GeneratedLandmark) {
     group.add(mesh)
     return
   }
-  const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), mats[mark.kind])
+  const material = mark.kind === 'arrow'
+    ? mats.arrow
+    : mats.messages[((mark.variant ?? 0) % mats.messages.length + mats.messages.length) % mats.messages.length]
+  const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), material)
   mesh.position.set(mark.x, mark.y, mark.z)
   mesh.rotation.y = mark.yaw
   group.add(mesh)
@@ -478,7 +458,10 @@ export function buildLevel0(
       trail.push(strip.translate(x * CELL, 0, z * CELL))
     }
   }
-  scene.add(new T.Mesh(mergeGeometries(trail, false), tapeMat))
+  const trailMesh = new T.Mesh(mergeGeometries(trail, false), tapeMat)
+  trailMesh.visible = routeHintsEnabled()
+  trailMesh.name = 'route-hints'
+  scene.add(trailMesh)
   trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   const propsReady = buildLevel0Props(scene)
@@ -592,12 +575,16 @@ export function buildLevel0(
     nextCue: number
   }>()
   const hiddenPresences = new Set<string>()
+  const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
   let lastStream = ''
   const CORE_LAMPS_KEY = '__core__'
   const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
   const lampLayer = createLampLayer(scene)
+  const peelMaterial = new T.MeshBasicMaterial({
+    color: '#17130d', transparent: true, opacity: 0.58, depthWrite: false, side: T.DoubleSide,
+  })
 
   function coreLampPlacements(): LampPlacement[] {
     const list: LampPlacement[] = []
@@ -732,6 +719,14 @@ export function buildLevel0(
         group.add(mesh)
       }
     }
+    for (const [ix, iz] of chunkCells) {
+      const spot = generatedNoclipInCell(ix, iz)
+      if (!spot) continue
+      const peel = new T.Mesh(new T.PlaneGeometry(0.58, 1.86), peelMaterial)
+      peel.position.set(spot.decal.x, 1.04, spot.decal.z)
+      peel.rotation.y = spot.decal.yaw
+      group.add(peel)
+    }
     for (const mark of chunkMarks) addLandmark(group, mark)
     for (const standee of chunkStandees) {
       const model = buildStandeeMesh(standee)
@@ -741,6 +736,7 @@ export function buildLevel0(
         obj.receiveShadow = true
       })
       group.add(model)
+      standeeObjects.push({ mesh: model, x: standee.x, z: standee.z })
     }
     for (const spot of chunkPresences) {
       const model = buildPresenceMesh(spot)
@@ -773,6 +769,10 @@ export function buildLevel0(
 
   function disposeChunk(chunk: Chunk) {
     for (const spot of chunk.presences) presenceObjects.delete(spot.key)
+    for (const standee of chunk.standees) {
+      const index = standeeObjects.findIndex(item => item.x === standee.x && item.z === standee.z)
+      if (index >= 0) standeeObjects.splice(index, 1)
+    }
     const furnitureStart = performance.now()
     furnitureLayer?.removeChunk(chunk.key)
     if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - furnitureStart)
@@ -1044,6 +1044,7 @@ export function buildLevel0(
       updateLightPool(x, z)
     }
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(phase * 1.4))
+    trailMesh.visible = routeHintsEnabled()
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
     lampLayer.pulse(time, soften)
@@ -1069,12 +1070,18 @@ export function buildLevel0(
     noise = 0,
   ): PresenceCue[] {
     const cues: PresenceCue[] = []
+    // Far LOD for heavy greeter standees: keep the silhouette only at close range.
+    for (const item of standeeObjects) {
+      item.mesh.visible = Math.hypot(item.x - px, item.z - pz) <= 26
+    }
     for (const [key, item] of presenceObjects) {
-      if (!item.group.visible) continue
       const kind = item.spot.kind
       const dx = item.group.position.x - px
       const dz = item.group.position.z - pz
       const dist = Math.hypot(dx, dz)
+      // Far LOD: hide generated creatures beyond sight in the fog until approached again.
+      item.group.visible = !hiddenPresences.has(key) && dist <= 34
+      if (!item.group.visible) continue
       const dot = dist > 0.001 ? (dx * lookX + dz * lookZ) / dist : 1
       if (kind === 'faceling' || kind === 'smiler') {
         const hide = kind === 'faceling'

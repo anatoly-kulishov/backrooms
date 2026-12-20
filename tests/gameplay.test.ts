@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Scene, Vector3, Texture } from 'three'
 import { Level0Run, canExitLevel, runMode } from '../src/level0/run'
 import { currentRunResult, hasNextLevel, renderRunResult, stageTask } from '../src/app/run-view'
@@ -14,7 +15,7 @@ import { storyCrtItem } from '../src/level0/procedural'
 import { configureWorld } from '../src/level0/world'
 import { createStagePlan } from '../src/level0/stage-plan'
 import { StageRun } from '../src/level0/stage-run'
-import { buildEntity } from '../src/level0/wing'
+import { buildEntity, LISTEN_TIME } from '../src/level0/wing'
 import { buildStage } from '../src/level0/stages'
 import { Level0Ambience } from '../src/level0/ambience'
 import type { Mixer } from '../src/app/audio'
@@ -24,6 +25,7 @@ import { level0Wing, level0World } from '../src/level0/layout'
 import { CELL, shiftWalls } from '../src/level0/plan'
 import { createLevel0Nav } from '../src/level0/nav'
 import { stageNpc } from '../src/level0/visitors'
+import { STAGE_RETURN, STAGE_RETURN_ID } from '../src/level0/stage-return'
 
 await RAPIER.init()
 
@@ -218,6 +220,59 @@ test('Being catches a close runner crossing in front instead of missing them', (
   assert.equal(result.chasing, true)
 })
 
+test('Being stops to listen after losing sight before starting the search', () => {
+  const being = buildEntity(new Scene(), level0Wing)
+  being.body.position.set(0, 0, 0)
+  const look = new Vector3(1, 0, 0)
+  const started = being.update(new Vector3(1.2, 1.65, 0), look, 1 / 60, 0, {
+    player: { x: 1.2, z: 0, speed: 0 },
+  })
+  assert.equal(started.state, 'chase')
+  // Move the player behind the closed south wall so the Being loses sight.
+  const player = { x: 0, z: -2.95, speed: 0 }
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const dt = 1 / 30
+  const states: string[] = []
+  let time = 0
+  let listenFrom = -1
+  let listenTo = -1
+  let listenX = 0
+  let listenZ = 0
+  let movedWhileListening = 0
+  let searchAt = -1
+  for (let i = 0; i < 300; i++) {
+    time += dt
+    const result = being.update(eye, look, dt, time, { player })
+    if (result.state !== states.at(-1)) states.push(result.state)
+    if (result.state === 'listen') {
+      if (listenFrom < 0) {
+        listenFrom = time
+        listenX = being.body.position.x
+        listenZ = being.body.position.z
+      }
+      listenTo = time
+      movedWhileListening = Math.max(movedWhileListening, Math.hypot(being.body.position.x - listenX, being.body.position.z - listenZ))
+    }
+    if (result.state === 'search' && searchAt < 0) searchAt = time
+  }
+  assert.ok(states.includes('listen'), `expected listen state, saw ${states.join(' -> ')}`)
+  assert.equal(movedWhileListening, 0, 'Being moved while listening')
+  assert.ok(listenTo - listenFrom >= LISTEN_TIME - 2 * dt && listenTo - listenFrom <= LISTEN_TIME + 2 * dt)
+  assert.ok(searchAt > listenFrom, 'search did not start after listening')
+})
+
+test('roaming Being copies a human voice from the dark', () => {
+  const being = buildEntity(new Scene(), level0Wing)
+  being.body.position.set(0, 0, 0)
+  // Player is behind the Being and far enough that it neither sees nor hears them.
+  const eye = new Vector3(12, 1.65, 0)
+  const result = being.update(eye, new Vector3(1, 0, 0), 1 / 60, 100, {
+    player: { x: 12, z: 0, speed: 0 },
+  })
+  assert.equal(result.state, 'roam')
+  assert.equal(result.cue, 'mimic')
+})
+
 test('dormant Being stays hidden and silent until it wakes at an ambush point', () => {
   const being = buildEntity(new Scene(), level0Wing)
   being.setDormant(true)
@@ -278,6 +333,34 @@ test('warehouse HUD guides the power puzzle step by step', () => {
   assert.equal(stageTask('level1', { phase: 'explore', stage: wrongOrder.hud(0) }), 'stageLevel1FreeLift')
 })
 
+test('abandoned office needs lights, ventilation and lift with two fire doors', () => {
+  const plan = createStagePlan('level4', 42)
+  const office = new StageRun(plan)
+  assert.equal(plan.gates.length, 2)
+  assert.equal(stageTask('level4', { phase: 'explore', stage: office.hud(0) }), 'stageLevel4')
+  const light = plan.actions.find(action => action.id === 'light')!
+  const fan = plan.actions.find(action => action.id === 'fan')!
+  const lift = plan.actions.find(action => action.id === 'lift')!
+  office.use(light, 1)
+  assert.equal(office.ready, false)
+  office.use(fan, 2)
+  office.updateGates([], () => false, () => {})
+  assert.equal(plan.isClosed(0), false)
+  assert.equal(plan.isClosed(1), true)
+  assert.equal(office.ready, false)
+  office.use(lift, 3)
+  office.updateGates([], () => false, () => {})
+  assert.equal(office.ready, true)
+  assert.equal(stageTask('level4', { phase: 'explore', stage: office.hud(3) }), 'stageReady')
+  const saved = office.save(4)
+  office.restore(saved, 10)
+  office.updateGates([], () => false, () => {}, true)
+  assert.equal(office.plan.isOn('light'), true)
+  assert.equal(office.plan.isOn('fan'), true)
+  assert.equal(office.plan.isOn('lift'), true)
+  assert.equal(office.ready, true)
+})
+
 test('pipe dreams gate needs both the steam valve and the exhaust fan', () => {
   const plan = createStagePlan('level2', 42)
   const run = new StageRun(plan)
@@ -319,7 +402,7 @@ test('airlock doors wait for actors and sight, preserve the return path after ti
 
 test('all stage switches can be operated from their checkpoints with the actual sight filter', () => {
   try {
-    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
+    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
       for (const seed of [0, 1, 2, 3]) {
         const { stage } = configureWorld(levelId, seed)
         assert.ok(stage)
@@ -342,7 +425,7 @@ test('all stage switches can be operated from their checkpoints with the actual 
 
 test('every campaign stage has a reachable survivor with dialogue', () => {
   try {
-    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
+    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
       const visitor = stageNpc(levelId)
       assert.ok(visitor)
       assert.ok(visitor.lines.length >= 3)
@@ -365,12 +448,30 @@ test('every campaign stage has a reachable survivor with dialogue', () => {
   } finally { configureWorld('level0', 42) }
 })
 
+test('every campaign stage exposes the white return door on its west wall', () => {
+  try {
+    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
+      const { stage } = configureWorld(levelId, 42)
+      assert.ok(stage)
+      const interact = buildLevel0Interactables(new Scene(), { stage })
+      const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
+      const sim = new Motion(stage)
+      sim.warp({ x: -1.4, y: 0, z: CELL })
+      sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
+      const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
+      const look = new Vector3(STAGE_RETURN.x, STAGE_RETURN.y, STAGE_RETURN.z).sub(eye).normalize()
+      assert.equal(interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })), STAGE_RETURN_ID, levelId)
+      sim.world.free()
+    }
+  } finally { configureWorld('level0', 42) }
+})
+
 test('walk from spawn around the STOP mesh, toggle its switch and return to both devices', async () => {
   configureWorld('level0', 42)
   const sim = new Motion(level0World)
   const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
   const interact = buildLevel0Interactables(new Scene())
-  const loader = new GLTFLoader().register(() => ({ name: 'geometry-only', loadTexture: async () => new Texture() }))
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({ name: 'geometry-only', loadTexture: async () => new Texture() }))
   async function add(name: string, x: number, z: number, yaw: number) {
     const file = readFileSync('public/artwork/level0/' + name + '.glb')
     const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '')

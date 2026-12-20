@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export const WORLD_ANISOTROPY = 16
 export const MODEL_ANISOTROPY = 8
@@ -55,6 +56,30 @@ export function tuneMaterial<M extends T.Material>(
   }
   material.needsUpdate = true
   return material
+}
+
+/** Image-based lighting so metal and wet surfaces pick up soft reflections. */
+export function applyEnvironment(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  intensity: number,
+) {
+  const pmrem = new T.PMREMGenerator(renderer)
+  const room = new RoomEnvironment()
+  const target = pmrem.fromScene(room, 0.04)
+  room.dispose()
+  pmrem.dispose()
+  scene.environment = target.texture
+  scene.environmentIntensity = intensity
+  return {
+    setIntensity(value: number) {
+      scene.environmentIntensity = value
+    },
+    dispose() {
+      if (scene.environment === target.texture) scene.environment = null
+      target.dispose()
+    },
+  }
 }
 
 export type ModelPrepareOptions = {

@@ -97,17 +97,23 @@ export class Mixer {
     window.addEventListener('keydown', e => {
       if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
         this.enable(!this.toggle.checked)
-      else if (this.title && !e.repeat && e.target !== this.toggle) this.unlock()
+      else if (this.title && !e.repeat && e.target !== this.toggle) this.resumeTitle()
     })
     const label = this.toggle.closest('label')!
     const resumeTitle = (event: Event) => {
-      if (this.title && !label.contains(event.target as Node)) this.unlock()
+      if (this.title && !label.contains(event.target as Node)) this.resumeTitle()
     }
     window.addEventListener('pointerdown', resumeTitle)
     window.addEventListener('touchend', resumeTitle, { passive: true })
     document.addEventListener('visibilitychange', () => this.volume())
     document.addEventListener('backrooms:lang', () => this.volume())
     this.volume()
+  }
+
+  /** A browser gesture may arrive before or after the theme was decoded. */
+  private resumeTitle() {
+    this.unlock()
+    if (this.slider.valueAsNumber > 0) void this.titleMusic()
   }
 
   /** Creepy loop on splash/menu only. Stops on Enter so Level 0 stays quiet. */
@@ -161,7 +167,7 @@ export class Mixer {
       this.stopSpeech()
       void this.ctx?.suspend().catch(() => {})
     } else if (this.title && !document.hidden) {
-      this.unlock()
+      this.resumeTitle()
     }
   }
 

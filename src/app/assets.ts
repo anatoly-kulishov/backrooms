@@ -9,6 +9,14 @@ const mobileVariants = new Set([
   'backrooms-ceiling-tile-diffuse.webp',
   'carpet011-color.webp',
   'carpet011-normal.webp',
+  'furniture/boxes.glb',
+  'furniture/cabinet.glb',
+  'furniture/carton.glb',
+  'furniture/chair.glb',
+  'furniture/crt.glb',
+  'furniture/dresser.glb',
+  'furniture/sofa.glb',
+  'furniture/table.glb',
 ].map(file => '/artwork/level0/' + file))
 
 let useMobileAssets = false

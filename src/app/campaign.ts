@@ -1,6 +1,6 @@
 import { GENERATOR_VERSION, loreEntries, runLogEvents, type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
 
-export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'level2', 'poolrooms', 'level3']
+export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4']
 const ORDER_VERSION = 2
 const STORAGE = 'backrooms.campaign.v1'
 const collectibleNotes = new Set<RunLogEvent>([
@@ -43,6 +43,8 @@ export type CampaignData = {
   progress: Partial<Record<CampaignLevel, CampaignProgress>>
   records: Record<string, RunResult>
   collection: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
+  /** Client reset timestamp; cloud data older than this is ignored. */
+  resetAt?: number
 }
 
 export type CampaignCloudState = {
@@ -50,9 +52,12 @@ export type CampaignCloudState = {
   progress?: Partial<Record<CampaignLevel, CampaignProgress>>
   records?: Record<string, RunResult>
   collection?: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
+  resetAt?: number
 }
 
 const blank = (): CampaignData => ({ version: 1, order: ORDER_VERSION, unlocked: 0, progress: {}, records: {}, collection: {} })
+const validResetAt = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
 let memory = blank()
 
 function read(): CampaignData {
@@ -75,6 +80,7 @@ function read(): CampaignData {
       memory = {
         version: 1, unlocked, order: ORDER_VERSION, progress: data.progress, records: data.records,
         collection: data.collection ?? {},
+        ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
       }
     }
   } catch { /* The current session keeps its progress. */ }
@@ -160,33 +166,52 @@ function validCloudRecord(value: RunResult | undefined): value is RunResult {
 
 /** Merge cloud state into local storage, keeping the best progress and records. */
 export function mergeCampaignState(remote: CampaignCloudState) {
-  const current = read()
+  let current = read()
+  const remoteReset = validResetAt(remote.resetAt) ? remote.resetAt : 0
+  const localReset = current.resetAt ?? 0
+  if (remoteReset > localReset) current = { ...blank(), resetAt: remoteReset }
+  const resetAt = Math.max(current.resetAt ?? 0, remoteReset)
+  const remotePredatesReset = remoteReset < (current.resetAt ?? 0)
   const progress = { ...current.progress }
   for (const level of campaignLevels) {
     const candidate = remote.progress?.[level]
     if (!candidate || !isCampaignProgress(candidate, level)) continue
+    if (resetAt > 0 && (candidate.updatedAt ?? 0) <= resetAt) continue
     const existing = progress[level]
     if (!existing || (candidate.updatedAt ?? 0) > (existing.updatedAt ?? 0)) progress[level] = candidate
   }
   const records = { ...current.records }
-  for (const candidate of Object.values(remote.records ?? {})) {
-    if (!validCloudRecord(candidate)) continue
-    const key = `${candidate.version}/${candidate.levelId}/${candidate.difficulty}`
-    const existing = records[key]
-    if (!existing || candidate.elapsed < existing.elapsed) records[key] = candidate
+  if (!remotePredatesReset) {
+    for (const candidate of Object.values(remote.records ?? {})) {
+      if (!validCloudRecord(candidate)) continue
+      const key = `${candidate.version}/${candidate.levelId}/${candidate.difficulty}`
+      const existing = records[key]
+      if (!existing || candidate.elapsed < existing.elapsed) records[key] = candidate
+    }
   }
   const collection = { ...current.collection }
-  for (const level of campaignLevels) {
-    const incoming = remote.collection?.[level]
-    if (!incoming) continue
-    const notes = (incoming.notes ?? []).filter(note => collectibleNotes.has(note))
-      .map(event => ({ at: 0, event }))
-    const badges = (incoming.badges ?? []).filter(badge => collectibleBadges.includes(badge))
-    const merged = collect(collection, level, notes, badges)
-    if (merged !== collection) collection[level] = merged[level]
+  if (!remotePredatesReset) {
+    for (const level of campaignLevels) {
+      const incoming = remote.collection?.[level]
+      if (!incoming) continue
+      const notes = (incoming.notes ?? []).filter(note => collectibleNotes.has(note))
+        .map(event => ({ at: 0, event }))
+      const badges = (incoming.badges ?? []).filter(badge => collectibleBadges.includes(badge))
+      const merged = collect(collection, level, notes, badges)
+      if (merged !== collection) collection[level] = merged[level]
+    }
   }
-  const unlocked = Math.max(current.unlocked, Math.min(campaignLevels.length - 1, Math.max(0, Math.floor(remote.unlocked ?? 0))))
-  write({ version: 1, order: ORDER_VERSION, unlocked, progress, records, collection })
+  const unlocked = remotePredatesReset ? current.unlocked
+    : Math.max(current.unlocked, Math.min(campaignLevels.length - 1, Math.max(0, Math.floor(remote.unlocked ?? 0))))
+  write({
+    version: 1, order: ORDER_VERSION, unlocked, progress, records, collection,
+    ...(resetAt > 0 ? { resetAt } : {}),
+  })
+}
+
+/** Wipe campaign progress, records and collection while keeping settings and the profile name. */
+export function resetCampaignProgress(now = Date.now()) {
+  write({ ...blank(), resetAt: now })
 }
 
 export function readCampaignProgress(levelId: CampaignLevel) {

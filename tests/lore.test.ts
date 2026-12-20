@@ -4,7 +4,6 @@ import { Scene } from 'three'
 import {
   LEVEL0_LORE,
   REALITY_EXIT_ID,
-  SURVIVOR_ID,
   TRUTH_LORE_IDS,
   buildLevel0Lore,
   canUseRealityExit,
@@ -14,7 +13,7 @@ import {
 } from '../src/level0/lore'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import { Level0Run } from '../src/level0/run'
-import { configureWorld, GENERATOR_VERSION } from '../src/level0/world'
+import { configureWorld } from '../src/level0/world'
 import { isCampaignProgress } from '../src/app/campaign'
 import { loreEntries } from '../src/shared/run-report'
 
@@ -23,7 +22,7 @@ test('lore records cover the core and wing and build human-readable props', () =
   const scene = new Scene()
   const before = scene.children.length
   const built = buildLevel0Lore(scene)
-  assert.ok(scene.children.length >= before + 10)
+  assert.ok(scene.children.length >= before + 7)
   built.pulse(1.2)
   for (const item of LEVEL0_LORE) {
     assert.ok(loreById(item.id))
@@ -82,15 +81,4 @@ test('white door stays locked until the three truth records, then opens the real
   const normal = game.report(world, hud, 'escaped')
   assert.equal(normal.realExit, undefined)
   assert.equal(normal.badges.includes('returned'), false)
-})
-
-test('survivor is a talkable spot with looping lines', () => {
-  const interact = buildLevel0Interactables(new Scene())
-  const point = interact.position(SURVIVOR_ID)
-  assert.ok(point)
-  assert.equal(interact.hint(SURVIVOR_ID), 'talkSurvivor')
-  const result = interact.use(SURVIVOR_ID)
-  assert.equal(result.kind, 'npc')
-  assert.equal(result.message, 'talkSurvivor')
-  assert.ok(GENERATOR_VERSION > 0)
 })

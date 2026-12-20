@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { campaignSelection, isLevelUnlocked, mergeCampaignState, readCampaignCollection, readCampaignProgress, rememberCampaignProgress, rememberCampaignRecord } from '../src/app/campaign'
+import { campaignSelection, isLevelUnlocked, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress, rememberCampaignRecord, resetCampaignProgress } from '../src/app/campaign'
 import { launchKey, titleChoice } from '../src/app/run-choice'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
@@ -123,6 +123,72 @@ test('pending starts detect a late checkpoint or level unlock and ignore changes
   assert.equal(titleChoice(selection(path)).progress?.seed, 714)
   rememberCampaignProgress({ ...checkpoint, seed: 999 })
   assert.equal(launchKey(selection(path)), unlocked)
+})
+
+test('resetting progress clears levels, checkpoints, records and collection', t => {
+  campaignStorage(t)
+  rememberCampaignProgress(checkpoint)
+  mergeCampaignState({ unlocked: 3, collection: { level0: { notes: ['signalStop'], badges: ['unseen'] } } })
+  const best: RunResult = {
+    ...checkpoint, difficulty: 'normal', outcome: 'escaped', distance: 45, rooms: 7, events: 0,
+    anomalies: 0, chases: 0, escapes: 0, captures: 0, signals: ['stop', 'voice'],
+    sealed: true, radio: true, crt: true, phase: 'return', badges: ['unseen'],
+    log: [{ at: 1, event: 'signalStop' }],
+  }
+  rememberCampaignRecord(best)
+  resetCampaignProgress(1234)
+  const snapshot = readCampaignSnapshot()
+  assert.equal(snapshot.unlocked, 0)
+  assert.equal(snapshot.resetAt, 1234)
+  assert.deepEqual(snapshot.progress, {})
+  assert.deepEqual(snapshot.records, {})
+  assert.deepEqual(snapshot.collection, {})
+  assert.equal(isLevelUnlocked('level1'), false)
+  assert.equal(readCampaignProgress('level0'), undefined)
+  assert.equal(readCampaignCollection('level0').notes.length, 0)
+})
+
+test('cloud merge ignores saves older than a local reset and keeps newer ones', t => {
+  campaignStorage(t)
+  resetCampaignProgress(1000)
+  mergeCampaignState({
+    unlocked: 3,
+    progress: { level0: { ...checkpoint, updatedAt: 900 } },
+    records: { [`${GENERATOR_VERSION}/level0/normal`]: {
+      ...checkpoint, difficulty: 'normal', outcome: 'escaped', distance: 45, rooms: 7, events: 0,
+      anomalies: 0, chases: 0, escapes: 0, captures: 0, signals: ['stop', 'voice'],
+      sealed: true, radio: true, crt: true, phase: 'return', badges: ['unseen'],
+      log: [{ at: 1, event: 'signalStop' }],
+    } },
+    collection: { level0: { notes: ['signalStop'], badges: ['unseen'] } },
+  })
+  let snapshot = readCampaignSnapshot()
+  assert.equal(snapshot.unlocked, 0)
+  assert.equal(snapshot.resetAt, 1000)
+  assert.deepEqual(snapshot.progress, {})
+  assert.deepEqual(snapshot.records, {})
+  assert.deepEqual(snapshot.collection, {})
+
+  mergeCampaignState({
+    unlocked: 0,
+    resetAt: 1000,
+    progress: { level0: { ...checkpoint, updatedAt: 2000 } },
+  })
+  snapshot = readCampaignSnapshot()
+  assert.equal(readCampaignProgress('level0')?.seed, 281)
+  assert.equal(snapshot.resetAt, 1000)
+})
+
+test('a newer remote reset wipes local progress before merging', t => {
+  campaignStorage(t)
+  rememberCampaignProgress(checkpoint)
+  mergeCampaignState({ unlocked: 2 })
+  assert.equal(isLevelUnlocked('level2'), true)
+  mergeCampaignState({ resetAt: 5000 })
+  const snapshot = readCampaignSnapshot()
+  assert.equal(snapshot.unlocked, 0)
+  assert.equal(snapshot.resetAt, 5000)
+  assert.deepEqual(snapshot.progress, {})
 })
 
 test('legacy saves keep Poolrooms unlocked after Level 2 is inserted', t => {

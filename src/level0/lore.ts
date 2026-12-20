@@ -24,11 +24,7 @@ export type LoreSpot = {
 
 export const LORE_PREFIX = 'lore-'
 export const REALITY_EXIT_ID = 'reality-exit'
-export const SURVIVOR_ID = 'survivor-mara'
 export const TRUTH_LORE_IDS: readonly LoreEntryId[] = ['async-log', 'meg-notice', 'vhs-tape']
-export const SURVIVOR_LINES: readonly CopyKey[] = [
-  'survivorLine1', 'survivorLine2', 'survivorLine3', 'survivorLine4', 'survivorLine5',
-]
 
 const HALF = CELL / 2
 // Room-side faces of the authored core and wing walls.
@@ -113,13 +109,6 @@ export const REALITY_EXIT = {
   y: 1.2,
   z: EXIT_Z + 0.72,
   radius: 2.4,
-}
-
-export const SURVIVOR = {
-  x: CELL * 2.35,
-  y: 1.22,
-  z: -CELL * 0.17,
-  radius: 2.3,
 }
 
 export function loreInteractId(id: LoreEntryId) {
@@ -241,7 +230,7 @@ function box(
   return mesh
 }
 
-/** Visual props and interactable anchors for notes, almond water, the reality door and the survivor. */
+/** Visual props and interactable anchors for notes, almond water and the reality door. */
 export function buildLevel0Lore(scene: T.Scene) {
   const wood = new T.MeshStandardMaterial({ color: '#5f4a32', roughness: 0.86, metalness: 0.02 })
   const woodDark = new T.MeshStandardMaterial({ color: '#3b2d20', roughness: 0.9, metalness: 0.02 })
@@ -382,54 +371,11 @@ export function buildLevel0Lore(scene: T.Scene) {
   reality.add(green)
   scene.add(reality)
 
-  // A surviving wanderer near the east wall of cell (2,0).
-  const survivor = new T.Group()
-  survivor.position.set(SURVIVOR.x, 0, SURVIVOR.z)
-  survivor.rotation.y = -Math.PI / 2
-  const coat = new T.MeshStandardMaterial({ color: '#3d4a3e', roughness: 0.92, metalness: 0 })
-  const skin = new T.MeshStandardMaterial({ color: '#b49a7a', roughness: 0.86, metalness: 0 })
-  const trousers = new T.MeshStandardMaterial({ color: '#292b2d', roughness: 0.9, metalness: 0 })
-  box(survivor, 0.17, 0.8, 0.19, trousers, -0.11, 0.4, 0)
-  box(survivor, 0.17, 0.8, 0.19, trousers, 0.11, 0.4, 0)
-  box(survivor, 0.42, 0.62, 0.25, coat, 0, 1.11, 0)
-  box(survivor, 0.13, 0.58, 0.14, coat, -0.28, 1.08, 0.02)
-  box(survivor, 0.13, 0.58, 0.14, coat, 0.28, 1.08, 0.02)
-  const head = new T.Mesh(new T.SphereGeometry(0.14, 16, 12), skin)
-  head.position.set(0, 1.57, 0)
-  head.scale.set(0.9, 1.1, 0.92)
-  survivor.add(head)
-  const hood = new T.Mesh(new T.SphereGeometry(0.155, 16, 12), coat)
-  hood.position.set(0, 1.63, -0.04)
-  hood.scale.set(0.96, 0.95, 0.9)
-  survivor.add(hood)
-  const faceInk = new T.MeshStandardMaterial({ color: '#2a2118', roughness: 0.9, metalness: 0 })
-  for (const side of [-1, 1]) {
-    const eye = new T.Mesh(new T.SphereGeometry(0.018, 8, 6), faceInk)
-    eye.position.set(side * 0.052, 1.6, 0.122)
-    eye.scale.set(1.3, 0.7, 0.5)
-    survivor.add(eye)
-    const brow = box(survivor, 0.055, 0.012, 0.012, faceInk, side * 0.052, 1.632, 0.118)
-    brow.rotation.z = side * -0.12
-  }
-  box(survivor, 0.028, 0.05, 0.03, skin, 0, 1.565, 0.136)
-  box(survivor, 0.07, 0.014, 0.012, faceInk, 0, 1.505, 0.122)
-  box(survivor, 0.3, 0.38, 0.15, woodDark, 0, 1.18, -0.2)
-  scene.add(shadow(survivor))
-  const lantern = new T.Group()
-  lantern.position.set(SURVIVOR.x - 0.48, 0, SURVIVOR.z - 0.38)
-  box(lantern, 0.34, 0.36, 0.32, woodDark, 0, 0.18, 0)
-  box(lantern, 0.16, 0.2, 0.16, new T.MeshStandardMaterial({ color: '#ffd68a', emissive: '#ffb347', emissiveIntensity: 1.5, roughness: 0.5 }), 0, 0.48, 0)
-  scene.add(shadow(lantern))
-  const warm = new T.PointLight(0xffc777, 0.55, 4.6, 1.8)
-  warm.position.set(SURVIVOR.x - 0.42, 0.75, SURVIVOR.z - 0.32)
-  scene.add(warm)
-
   return {
     recLed,
     tripodLed,
     exitSign,
     green,
-    warm,
     pulse(time: number) {
       const blink = Math.sin(time * 4.2) > 0 ? 1.5 : 0.18
       ;(recLed.material as T.MeshStandardMaterial).emissiveIntensity = blink

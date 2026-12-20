@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGltfLoader } from './gltf'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { reducedFlashes } from '../app/comfort'
 import { t, type CopyKey } from '../app/i18n'
@@ -13,6 +13,7 @@ import { stageLabels } from './stage-run'
 import { buildEntity } from './wing'
 import { activeWorld, hashInt } from './world'
 import { buildStageVisitor } from './visitors'
+import { STAGE_RETURN } from './stage-return'
 
 /** Repeating concrete formwork or glazed ceramic with recessed grout. */
 function finishMap(pool: boolean, steel: boolean) {
@@ -32,6 +33,31 @@ function finishMap(pool: boolean, steel: boolean) {
     pixels.set([grey, grey - oxidation * 0.65, grey - oxidation, 255], (y * size + x) * 4)
   }
   return tuneTexture(new T.DataTexture(pixels, size, size), { srgb: true, repeat: true })
+}
+
+/** Matching tangent-space normal map for grout joints, tile edges and bolts. */
+function finishNormal(pool: boolean, steel: boolean) {
+  const size = 256
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const cell = pool ? 32 : steel ? 64 : 128
+    const u = x % cell, v = y % cell
+    const joint = u === 0 || v === 0
+    const edge = u === 1 || v === 1
+    const bolt = !pool && Math.hypot(Math.min(u, cell - u) - 6, Math.min(v, cell - v) - 6) < 1.6
+    let nx = 0, ny = 0
+    if (joint) { nx = u === 0 ? -1 : 1; ny = v === 0 ? -1 : 1 }
+    else if (edge) { nx = u === 1 ? 1 : -1; ny = v === 1 ? 1 : -1 }
+    if (bolt) { nx += (u < 8 ? 1 : -1) * 0.5; ny += (v < 8 ? 1 : -1) * 0.5 }
+    const len = Math.hypot(nx, ny, 1)
+    pixels.set([
+      Math.round((nx / len * 0.5 + 0.5) * 255),
+      Math.round((ny / len * 0.5 + 0.5) * 255),
+      Math.round((1 / len * 0.5 + 0.5) * 255),
+      255,
+    ], (y * size + x) * 4)
+  }
+  return tuneTexture(new T.DataTexture(pixels, size, size), { srgb: false, repeat: true })
 }
 
 /** Single surface with two crossing wave directions. Dry tiled islands occlude it. */
@@ -128,7 +154,7 @@ const WAREHOUSE_DRAINS: ReadonlyArray<readonly [number, number, number]> = [
 /** Load Freight Depot drains, drip pipes and pallet stacks without blocking level tests. */
 function loadWarehouseProps(scene: T.Scene, pallets: ReadonlyArray<readonly [number, number]>) {
   if (typeof window === 'undefined') return Promise.resolve()
-  const loader = new GLTFLoader()
+  const loader = createGltfLoader()
   return Promise.all([
     loader.loadAsync('/artwork/level1/drain.glb'),
     loader.loadAsync('/artwork/level1/leak_pipe.glb'),
@@ -163,26 +189,35 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   const warehouse = stage.id === 'level1'
   const pipes = stage.id === 'level2'
   const steel = stage.id === 'level3'
-  const ambient = new T.HemisphereLight(pool ? 0x8fdfe8 : warehouse ? 0xc8ecff : pipes ? 0x9fe3d8 : 0xffd0a0,
-    pool ? 0x12343c : pipes ? 0x1f3438 : 0x8e8073, pool ? 0.62 : warehouse ? 0.85 : pipes ? 0.68 : 0.72)
+  const office = stage.id === 'level4'
+  const ambient = new T.HemisphereLight(
+    pool ? 0x8fdfe8 : warehouse ? 0xc8ecff : pipes ? 0x9fe3d8 : office ? 0xd9e6da : 0xffd0a0,
+    pool ? 0x12343c : pipes ? 0x1f3438 : office ? 0x55594c : 0x8e8073,
+    pool ? 0.62 : warehouse ? 0.85 : pipes ? 0.68 : office ? 0.6 : 0.72,
+  )
   scene.add(ambient)
-  scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : pipes ? 0x081013 : 0x100b0a)
-  scene.fog = new T.FogExp2(scene.background, pool ? 0.082 : warehouse ? 0.072 : pipes ? 0.078 : steel ? 0.085 : 0.064)
-  const map = finishMap(pool, steel || pipes)
+  scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : pipes ? 0x081013 : office ? 0x101410 : 0x100b0a)
+  scene.fog = new T.FogExp2(scene.background,
+    pool ? 0.082 : warehouse ? 0.072 : pipes ? 0.078 : steel ? 0.085 : office ? 0.068 : 0.064)
+  const map = finishMap(pool, steel || pipes || office)
+  const normalMap = finishNormal(pool, steel || pipes || office)
   const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
-  const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : pipes ? 0x687c78 : 0x4d4a4a)
-  const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : pipes ? 0x3d4b4b : 0x303235)
+  const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : pipes ? 0x687c78 : office ? 0x8f9a92 : 0x4d4a4a)
+  const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : pipes ? 0x3d4b4b : office ? 0x3c423d : 0x303235)
   wall.map = floor.map = map
-  wall.roughness = pool ? 0.25 : 0.9
+  wall.normalMap = floor.normalMap = normalMap
+  wall.normalScale.set(0.45, 0.45)
+  floor.normalScale.set(0.35, 0.35)
+  wall.roughness = pool ? 0.25 : office ? 0.82 : 0.9
   const metal = paint(0x6f787a, 0.28)
-  const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : pipes ? 0xc76a2e : 0x9c3f20, 0.16)
+  const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : pipes ? 0xc76a2e : office ? 0x9c7a3a : 0x9c3f20, 0.16)
   const dark = paint(0x212529)
   const wood = paint(0xb8936e)
-  const enamel = paint(pool ? 0x6fb6bb : pipes ? 0x8ac9bb : 0xffdaad, 0.06)
-  const safety = new T.MeshBasicMaterial({ color: pool ? 0x1f6f78 : warehouse ? 0xf6a34d : pipes ? 0x64d6c8 : 0xe58c51 })
+  const enamel = paint(pool ? 0x6fb6bb : pipes ? 0x8ac9bb : office ? 0xd9d6c4 : 0xffdaad, 0.06)
+  const safety = new T.MeshBasicMaterial({ color: pool ? 0x1f6f78 : warehouse ? 0xf6a34d : pipes ? 0x64d6c8 : office ? 0xc9b155 : 0xe58c51 })
   const shadow = new T.MeshBasicMaterial({ color: 0x17140e, opacity: 0.42, transparent: true, depthWrite: false })
-  const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : 0xffc073 })
-  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : 0xffc073 })
+  const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : office ? 0xdff2e0 : 0xffc073 })
+  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : office ? 0xbfe9cc : 0xffc073 })
   const steamMaterial = new T.MeshBasicMaterial({ color: 0xd9f6ef, transparent: true, opacity: 0.16, depthWrite: false })
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
   const batches = new Map<T.Material, T.BufferGeometry[]>()
@@ -333,6 +368,18 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         part(metal, pipe, cx, 2.12, z)
         part(edge, new T.CylinderGeometry(0.032, 0.032, CELL, 8).rotateX(Math.PI / 2), cx + dx * 0.06, 2.0, z)
       }
+    } else if (office) {
+      // Suspended ceiling grid and cable trays over an open-plan floor.
+      for (let g = -2; g <= 2; g++) {
+        box(metal, x + g * 1.08, CEILING - 0.18, z, 0.028, 0.03, CELL)
+        box(metal, x, CEILING - 0.18, z + g * 1.08, CELL, 0.03, 0.028)
+      }
+      for (const side of [-1, 1]) {
+        const tray = new T.CylinderGeometry(0.032, 0.032, CELL, 8).rotateX(Math.PI / 2)
+        part(dark, tray, x + side * 1.2, CEILING - 0.34, z)
+        part(edge, new T.CylinderGeometry(0.02, 0.02, CELL, 8).rotateX(Math.PI / 2), x + side * 1.2, CEILING - 0.29, z)
+      }
+      box(edge, x, 0.06, z - CELL / 2 + WALL + 0.03, CELL, 0.12, 0.04)
     }
   }
   for (const { type, solid: [x, y, z, w, h, d] } of stage.props) {
@@ -416,6 +463,19 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
           box(enamel, x + dx + 0.14, mid + 0.05, z, 0.138, 0.076, 0.58)
         }
       }
+    } else if (type === 'desk') {
+      box(wood, x, 0.72, z, w, 0.08, d)
+      box(edge, x, 0.765, z, w + 0.02, 0.022, d + 0.02)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(metal, x + sx * (w / 2 - 0.12), 0.36, z + sz * (d / 2 - 0.12), 0.07, 0.7, 0.07)
+      }
+      box(metal, x, 0.48, z - d / 2 + 0.12, w - 0.3, 0.32, 0.04)
+      // Dusty monitor, stand, keyboard and a sheet of paper.
+      box(dark, x - 0.22, 1.05, z + 0.04, 0.52, 0.34, 0.06)
+      box(metal, x - 0.22, 0.84, z + 0.04, 0.1, 0.14, 0.1)
+      box(dark, x - 0.22, 0.775, z + 0.04, 0.26, 0.03, 0.18)
+      box(metal, x - 0.22, 0.775, z - 0.26, 0.42, 0.02, 0.15)
+      box(enamel, x + 0.44, 0.775, z + 0.1, 0.28, 0.012, 0.2)
     } else {
       for (let i = -2; i <= 2; i++) box(wood, x + i * 0.27, 0.085, z, 0.21, 0.17, d)
       for (const dx of [-0.32, 0.32]) {
@@ -516,6 +576,26 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     const beacon = new T.Mesh(new T.SphereGeometry(0.105, 12, 8), liftBeacon)
     beacon.position.set(stage.exit.x + 1.14, 2.72, stage.exit.z + 0.66)
     scene.add(beacon)
+  }
+  {
+    const white = new T.MeshStandardMaterial({ color: 0xe9ece4, roughness: 0.42, metalness: 0.04 })
+    const green = new T.MeshBasicMaterial({ color: 0x39e08b })
+    const door = new T.Group()
+    door.position.set(STAGE_RETURN.x, 0, STAGE_RETURN.z)
+    door.rotation.y = STAGE_RETURN.yaw
+    const add = (mat: T.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), mat)
+      mesh.position.set(x, y, z)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      door.add(mesh)
+      return mesh
+    }
+    add(metal, 1.1, 2.28, 0.08, 0, 1.14, 0.02)
+    add(white, 0.96, 2.12, 0.09, 0, 1.06, 0.06)
+    add(dark, 0.05, 0.18, 0.05, 0.36, 1.04, 0.12)
+    add(green, 0.64, 0.13, 0.04, 0, 2.44, 0.09)
+    scene.add(door)
   }
   const indicators = stage.actions.map(item => {
     const { x, z } = item
@@ -633,7 +713,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   let doorsReady = false
   const doorOpen = stage.gates.map(() => 0)
   const pulse = (time: number, urgent = false) => {
-    const target = warehouse && !stage.isOn('light') ? 0.19 : 1
+    const target = (warehouse || office) && !stage.isOn('light') ? 0.2 : 1
     const delta = Math.min(0.1, Math.max(time - lastTime, 0))
     lastTime = time
     intensity += (target - intensity) * (1 - Math.exp(-delta * (reducedFlashes() ? 2 : 7)))
@@ -655,7 +735,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       : 1
     for (const light of lights) {
       if (steel) light.color.setHex(urgent ? 0xff6a3d : 0xffc28d)
-      light.intensity = intensity * (1 - flicker) * (steel ? 10 : warehouse ? 9 : pipes ? 6.2 : 4.5) * poolBreath * alarm
+      light.intensity = intensity * (1 - flicker) * (steel ? 10 : warehouse ? 9 : pipes ? 6.2 : office ? 6.8 : 4.5) * poolBreath * alarm
     }
     if (steel) {
       ambient.intensity = urgent ? 0.55 + 0.17 * alarm : 0.72
@@ -669,6 +749,12 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       const ready = stage.isOn('gate') && stage.isOn('lift')
       exitGlow.color.set(ready ? 0x2dffb1 : stage.isOn('lift') ? 0xffb347 : 0xff6642)
       liftBeacon.color.copy(exitGlow.color)
+    }
+    if (office) {
+      ambient.intensity = (0.34 + 0.42 * intensity) * (1 - flicker * 0.4)
+      emission.color.setHex(stage.isOn('light') ? 0xdff2e0 : 0x56645b)
+      const ready = stage.isOn('light') && stage.isOn('fan') && stage.isOn('lift')
+      exitGlow.color.set(ready ? 0x2dffb1 : stage.isOn('lift') ? 0xffb347 : 0xff6642)
     }
     if (pipes) {
       ambient.intensity = 0.62 + 0.06 * Math.sin(time * 1.7)

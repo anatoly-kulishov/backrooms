@@ -12,7 +12,7 @@ export type StageAction = {
   z: number
   checkpoint: { x: number; y: number; z: number; yaw: number }
 }
-type Prop = { type: 'rack' | 'boxes' | 'pillar' | 'machine' | 'boiler'; solid: Solid }
+type Prop = { type: 'rack' | 'boxes' | 'pillar' | 'machine' | 'boiler' | 'desk'; solid: Solid }
 
 function action(id: StageAction['id'], [ix, iz]: Cell): StageAction {
   const x = ix * CELL + 1.65
@@ -30,6 +30,7 @@ export function createStagePlan(id: StageId, seed: number) {
   const warehouse = id === 'level1'
   const pipes = id === 'level2'
   const pool = id === 'poolrooms'
+  const office = id === 'level4'
   const doorWidth = pool ? 3.32 : warehouse ? 2.76 : pipes ? 2.48 : 2.2
   const start = { x: 0, y: 0, z: 0, yaw: Math.PI }
   const exit = { x: 2 * CELL, y: 0, z: 2 * CELL + 1.6 }
@@ -41,7 +42,7 @@ export function createStagePlan(id: StageId, seed: number) {
   if (seed & 2) links.push([1, 0, 1, 1])
   if (!warehouse) cells.push([1, 2])
   if (pool) links.push([0, 2, 1, 2], [1, 1, 1, 2])
-  const doors: Link[] = id === 'level3'
+  const doors: Link[] = id === 'level3' || id === 'level4'
     ? [[1, 1, 1, 2], [1, 2, 2, 2]]
     : [[2, 1, 2, 2]]
   links.push(...doors)
@@ -56,8 +57,9 @@ export function createStagePlan(id: StageId, seed: number) {
   const [a, b] = seed & 1 ? [east, north] : [north, east]
   const actions = warehouse
     ? [action('light', [1, 1]), action('gate', a), action('lift', b)]
-    : pipes ? [action('valve', a), action('exhaust', b)]
-      : pool ? [action('drain', a)] : [action('pump', a), action('fan', b)]
+    : office ? [action('light', [1, 1]), action('fan', a), action('lift', b)]
+      : pipes ? [action('valve', a), action('exhaust', b)]
+        : pool ? [action('drain', a)] : [action('pump', a), action('fan', b)]
   const solids: Solid[] = [...gates]
   const props: Prop[] = []
   const hasCell = (x: number, z: number) => cells.some(([cx, cz]) => cx === x && cz === z)
@@ -76,15 +78,17 @@ export function createStagePlan(id: StageId, seed: number) {
       }
     }
     if ((x === 0 && z === 0) || (x === 2 && z === 2)) continue
-    const type = pool ? 'pillar'
+    const type: Prop['type'] = pool ? 'pillar'
       : warehouse ? ((x + z + seed) % 2 === 0 ? 'pillar'
         : (x * 3 + z * 5 + seed) % 3 === 0 ? 'boxes' : 'rack')
-        : pipes ? ((x + z + seed) % 3 === 0 ? 'pillar' : 'boiler')
-          : 'machine'
+        : office ? ((x + z + seed) % 3 === 0 ? 'boxes' : 'desk')
+          : pipes ? ((x + z + seed) % 3 === 0 ? 'pillar' : 'boiler')
+            : 'machine'
     const [w, h, d] = type === 'pillar' ? [warehouse ? 0.92 : 0.72, CEILING, warehouse ? 0.92 : 0.72]
       : type === 'rack' ? [1.32, 2.36, 0.78]
         : type === 'boxes' ? [1.36, 1.32, 0.94]
-          : type === 'boiler' ? [1.62, 2.02, 1.34] : [1.45, 1.72, 0.98]
+          : type === 'desk' ? [1.72, 0.78, 0.94]
+            : type === 'boiler' ? [1.62, 2.02, 1.34] : [1.45, 1.72, 0.98]
     const solid: Solid = [cx - 1.74, h / 2, cz - 1.9, w, h, d, 'prop']
     props.push({ type, solid })
     solids.push(solid)

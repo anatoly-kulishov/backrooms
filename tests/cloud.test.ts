@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { dailySeed, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
-import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, createTimedFetch, parseSupabaseConfig } from '../src/app/cloud'
+import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, createTimedFetch, missingResetColumn, parseSupabaseConfig } from '../src/app/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'
@@ -128,4 +128,12 @@ test('cloud merge keeps newer progress, best records and unioned collection', t 
   assert.deepEqual(readCampaignCollection('level0'), {
     notes: ['signalStop', 'signalVoice'], badges: ['unseen', 'runner'],
   })
+})
+
+test('missing reset_at column is tolerated for 42703, PGRST204 and schema cache errors', () => {
+  assert.equal(missingResetColumn({ code: '42703', message: 'column reset_at does not exist' }), true)
+  assert.equal(missingResetColumn({ code: 'PGRST204', message: "Could not find the 'reset_at' column" }), true)
+  assert.equal(missingResetColumn({ message: "Could not find the 'reset_at' column of 'backrooms_campaign_state' in the schema cache" }), true)
+  assert.equal(missingResetColumn({ code: '23505', message: 'duplicate key' }), false)
+  assert.equal(missingResetColumn(null), false)
 })

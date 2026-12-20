@@ -101,14 +101,29 @@
               <h2 id="settings-title" data-i18n="settings">Settings</h2>
               <button type="button" class="dialog-close" id="settings-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
             </header>
-            <div class="settings-grid">
-              <div class="settings-group">
+            <div class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria="settingsSections">
+              <button type="button" class="settings-tab" id="settings-tab-profile" role="tab" aria-controls="settings-panel-profile" aria-selected="true" data-settings-tab="profile" data-i18n="settingsProfile">Profile</button>
+              <button type="button" class="settings-tab" id="settings-tab-audio" role="tab" aria-controls="settings-panel-audio" aria-selected="false" tabindex="-1" data-settings-tab="audio" data-i18n="settingsAudio">Audio</button>
+              <button type="button" class="settings-tab" id="settings-tab-gameplay" role="tab" aria-controls="settings-panel-gameplay" aria-selected="false" tabindex="-1" data-settings-tab="gameplay" data-i18n="settingsGameplay">Gameplay</button>
+              <button type="button" class="settings-tab" id="settings-tab-graphics" role="tab" aria-controls="settings-panel-graphics" aria-selected="false" tabindex="-1" data-settings-tab="graphics" data-i18n="settingsGraphics">Graphics</button>
+            </div>
+            <div class="settings-tab-panels">
+              <section id="settings-panel-profile" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-profile" data-settings-panel="profile" tabindex="0">
                 <div class="setting-row setting-profile">
                   <label for="player-name" data-i18n="playerName">Nickname</label>
                   <input id="player-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-i18n-aria="playerName" />
                   <small id="cloud-status" class="cloud-status" role="status"></small>
                   <button type="button" class="menu-action" id="cloud-sync" data-i18n="syncNow">Sync now</button>
                 </div>
+                <div class="setting-row setting-reset">
+                  <span class="setting-copy">
+                    <span data-i18n="resetProgress">Reset progress</span>
+                    <small id="reset-progress-hint" data-i18n="resetProgressHint">Clears checkpoints, unlocked levels, records and collection. Settings are kept.</small>
+                  </span>
+                  <button type="button" class="menu-action" id="reset-progress" aria-describedby="reset-progress-hint" data-i18n="resetProgressAction">Reset</button>
+                </div>
+              </section>
+              <section id="settings-panel-audio" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-audio" data-settings-panel="audio" tabindex="0" hidden>
                 <label class="setting-row setting-toggle">
                   <span data-i18n="sound">Sound</span>
                   <span class="switch">
@@ -123,6 +138,15 @@
                     <output id="volume-label" for="volume">80%</output>
                   </span>
                 </label>
+                <label class="setting-row setting-toggle">
+                  <span data-i18n="soundCaptions">Sound captions</span>
+                  <span class="switch">
+                    <input id="captions-toggle" type="checkbox" role="switch" aria-label="Sound captions" data-i18n-aria="soundCaptions" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+              </section>
+              <section id="settings-panel-gameplay" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-gameplay" data-settings-panel="gameplay" tabindex="0" hidden>
                 <label class="setting-row setting-volume setting-sensitivity">
                   <span data-i18n="lookSensitivity">Look sensitivity</span>
                   <span class="range-row">
@@ -130,8 +154,6 @@
                     <output id="sensitivity-label" for="sensitivity">100%</output>
                   </span>
                 </label>
-              </div>
-              <div class="settings-group">
                 <label class="setting-row setting-toggle">
                   <span class="setting-copy">
                     <span data-i18n="reduceFlashes">Reduce flashing</span>
@@ -139,13 +161,6 @@
                   </span>
                   <span class="switch">
                     <input id="flashes-toggle" type="checkbox" role="switch" aria-label="Reduce flashing" aria-describedby="flashes-hint" data-i18n-aria="reduceFlashes" />
-                    <span class="switch-track" aria-hidden="true"></span>
-                  </span>
-                </label>
-                <label class="setting-row setting-toggle">
-                  <span data-i18n="soundCaptions">Sound captions</span>
-                  <span class="switch">
-                    <input id="captions-toggle" type="checkbox" role="switch" aria-label="Sound captions" data-i18n-aria="soundCaptions" checked />
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
@@ -169,8 +184,20 @@
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="routeHints">Floor route marks</span>
+                    <small id="route-hints-hint" data-i18n="routeHintsHint">Blue tape chevrons point through the main passages. Off by default.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="route-hints-toggle" type="checkbox" role="switch" aria-label="Floor route marks" aria-describedby="route-hints-hint" data-i18n-aria="routeHints" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+              </section>
+              <section id="settings-panel-graphics" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-graphics" data-settings-panel="graphics" tabindex="0" hidden>
                 <label class="setting-row setting-quality">
-                  <span data-i18n="quality">Graphics</span>
+                  <span data-i18n="quality">Graphics quality</span>
                   <select id="quality" aria-describedby="quality-hint">
                     <option value="auto" data-i18n="qualityAuto">Auto</option>
                     <option value="low" data-i18n="qualityLow">Low</option>
@@ -180,7 +207,7 @@
                 </label>
                 <small id="quality-hint" data-i18n="qualityHint">Applies when the game loads.</small>
                 <button type="button" class="menu-action" id="quality-reload" hidden data-i18n="reloadGame">Reload</button>
-              </div>
+              </section>
             </div>
           </dialog>
         </div>
@@ -209,6 +236,10 @@
                     <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
                       <path d="M1 11h22M14 2l9 9-9 9" />
                     </svg>
+                  </button>
+                  <button type="button" class="menu-action" id="leave" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
+                    <span data-i18n="leave">Back to menu</span>
                   </button>
                 </div>
                 <button type="button" id="cancel-load" hidden data-i18n="cancelLoad">Cancel</button>
@@ -258,10 +289,6 @@
                     <span data-i18n="controls">Controls</span>
                   </button>
                   <button type="button" class="menu-action" id="skip-prologue" hidden data-i18n="skipIntro">Skip intro</button>
-                  <button type="button" class="menu-action" id="leave" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
-                    <span data-i18n="leave">Back to menu</span>
-                  </button>
                 </div>
               </div>
             </div>
@@ -285,7 +312,6 @@
                 <div><dt data-i18n="statAnomalies">Anomalies</dt><dd id="stat-anomalies">0</dd></div>
               </dl>
               <div id="run-details" hidden>
-                <p id="run-seed" class="run-detail"></p>
                 <p id="run-signals" class="run-detail"></p>
                 <p id="classic-record" class="run-detail" hidden></p>
               </div>
@@ -358,6 +384,16 @@
         <p id="leaderboard-status" class="controls-card-goal" role="status"></p>
         <button type="button" id="leaderboard-retry" class="menu-action" data-i18n="retryLoad" hidden>Retry</button>
         <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
+      </div>
+    </dialog>
+    <dialog id="reset-progress-dialog" class="controls-card" aria-labelledby="reset-progress-title" aria-describedby="reset-progress-body">
+      <div class="controls-card-body">
+        <h2 id="reset-progress-title" data-i18n="resetProgressTitle">Reset all progress?</h2>
+        <p id="reset-progress-body" class="controls-card-goal" data-i18n="resetProgressBody">Checkpoints, unlocked levels, records and collection will be deleted. Settings stay.</p>
+        <div class="actions">
+          <button type="button" id="reset-progress-cancel" class="menu-action" data-i18n="cancelLoad" autofocus>Cancel</button>
+          <button type="button" id="reset-progress-confirm" class="controls-card-ok" data-i18n="resetProgressConfirm">Erase progress</button>
+        </div>
       </div>
     </dialog>
     <dialog id="replace-run" class="controls-card" aria-labelledby="replace-title" aria-describedby="replace-hint">

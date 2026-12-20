@@ -165,6 +165,11 @@ function writeQueue(queue: RunResult[]) {
   } catch { /* Keep the in-memory flow working without storage. */ }
 }
 
+/** Drop pending run uploads that belong to progress the player just reset. */
+export function clearCloudQueue() {
+  writeQueue([])
+}
+
 function runKey(run: RunResult) {
   return `${run.version}/${run.levelId}/${run.seed}/${run.elapsed.toFixed(3)}/${run.difficulty}`
 }
@@ -243,14 +248,27 @@ function asCloudRecord(payload: unknown): RunResult | undefined {
   return value as RunResult
 }
 
+/** PostgREST reports an unknown column as 42703 or PGRST204 depending on path. */
+export function missingResetColumn(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false
+  if (error.code === '42703' || error.code === 'PGRST204') return true
+  return Boolean(error.message && /reset_at/i.test(error.message) && /column|schema cache/i.test(error.message))
+}
+
 async function pullCloud(ready: { client: SupabaseClient; userId: string }) {
   const { client: supabase, userId } = ready
-  const [stateResult, progressResult, runsResult, playerResult] = await Promise.all([
-    supabase.from('backrooms_campaign_state').select('unlocked, collection').eq('player_id', userId).maybeSingle(),
+  const [stateQuery, progressResult, runsResult, playerResult] = await Promise.all([
+    supabase.from('backrooms_campaign_state').select('unlocked, collection, reset_at').eq('player_id', userId).maybeSingle(),
     supabase.from('backrooms_progress').select('level_id, payload, updated_at').eq('player_id', userId),
-    supabase.from('backrooms_runs').select('payload').eq('player_id', userId).eq('outcome', 'escaped').limit(200),
+    supabase.from('backrooms_runs').select('payload, created_at').eq('player_id', userId).eq('outcome', 'escaped').limit(200),
     supabase.from('backrooms_players').select('display_name').eq('id', userId).maybeSingle(),
   ])
+  let stateResult = stateQuery
+  if (missingResetColumn(stateResult.error)) {
+    // Older deployments have no reset_at column yet; progress still works without it.
+    stateResult = await supabase.from('backrooms_campaign_state')
+      .select('unlocked, collection').eq('player_id', userId).maybeSingle()
+  }
   if (stateResult.error) throw stateResult.error
   if (progressResult.error) throw progressResult.error
   if (runsResult.error) throw runsResult.error
@@ -260,18 +278,30 @@ async function pullCloud(ready: { client: SupabaseClient; userId: string }) {
   if (remoteName && (!localName || localName.startsWith('Guest-')) && !remoteName.startsWith('Guest-')) {
     storePlayerName(remoteName)
   }
+  const state = stateResult.data as {
+    unlocked?: number
+    collection?: CampaignCloudState['collection']
+    reset_at?: string | null
+  } | null
+  const remoteReset = state?.reset_at ? Date.parse(state.reset_at) : NaN
+  const resetAt = Number.isFinite(remoteReset) && remoteReset >= 0 ? remoteReset : undefined
   const remote: CampaignCloudState = {
-    unlocked: stateResult.data?.unlocked,
-    collection: stateResult.data?.collection ?? undefined,
+    unlocked: state?.unlocked,
+    collection: state?.collection ?? undefined,
     progress: {},
     records: {},
+    ...(resetAt !== undefined ? { resetAt } : {}),
   }
   for (const row of progressResult.data ?? []) {
     const progress = asCloudProgress(row as { level_id: CampaignLevel; payload?: unknown; updated_at?: string })
-    if (progress) remote.progress![progress.levelId] = progress
+    if (!progress || (resetAt !== undefined && (progress.updatedAt ?? 0) <= resetAt)) continue
+    remote.progress![progress.levelId] = progress
   }
   for (const row of runsResult.data ?? []) {
-    const record = asCloudRecord((row as { payload?: unknown }).payload)
+    const runRow = row as { payload?: unknown; created_at?: string }
+    const createdAt = runRow.created_at ? Date.parse(runRow.created_at) : NaN
+    if (resetAt !== undefined && Number.isFinite(createdAt) && createdAt <= resetAt) continue
+    const record = asCloudRecord(runRow.payload)
     if (!record) continue
     const key = `${record.version}/${record.levelId}/${record.difficulty}`
     const existing = remote.records![key]
@@ -293,12 +323,19 @@ async function pushCloud(ready: { client: SupabaseClient; userId: string }) {
     display_name: storedPlayerName() || guestName(userId),
   }, { onConflict: 'id' })
   if (playerResult.error) throw playerResult.error
-  const stateResult = await supabase.from('backrooms_campaign_state').upsert({
+  const stateRow = {
     player_id: userId,
     unlocked: snapshot.unlocked,
     collection: snapshot.collection,
     updated_at: new Date().toISOString(),
+  }
+  let stateResult = await supabase.from('backrooms_campaign_state').upsert({
+    ...stateRow,
+    reset_at: snapshot.resetAt ? new Date(snapshot.resetAt).toISOString() : null,
   }, { onConflict: 'player_id' })
+  if (missingResetColumn(stateResult.error)) {
+    stateResult = await supabase.from('backrooms_campaign_state').upsert(stateRow, { onConflict: 'player_id' })
+  }
   if (stateResult.error) throw stateResult.error
 
   const levels = campaignLevels.filter(level => snapshot.progress[level])

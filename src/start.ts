@@ -3,6 +3,7 @@ import { campaignSelection, dailySeed, newSeed, readCampaignProgress, selectCamp
 import { bindCampaignView, levelLeads, levelName } from './app/campaign-view'
 import { bindChangelog } from './app/changelog-ui'
 import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
+import { devModeEnabled, mountDevPanel } from './app/dev-mode'
 import { initCloud } from './app/cloud'
 import { reducedFlashes } from './app/comfort'
 import { bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
@@ -13,10 +14,10 @@ import { mark } from './app/ready'
 import { bindRunView, runTime } from './app/run-view'
 import { showDialog } from './app/dialogs'
 import { launchKey, titleChoice } from './app/run-choice'
-import { bindPreferenceControls, bindShellVolume } from './app/settings-ui'
+import { bindPreferenceControls, bindProgressReset, bindSettingsTabs, bindShellVolume } from './app/settings-ui'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
 import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './app/view'
-import type { Mixer } from './app/audio'
+import { Mixer } from './app/audio'
 import type { Level0Controller } from './level0/main'
 
 const url = new URL(location.href)
@@ -65,12 +66,18 @@ bindLanguageControls()
 bindChangelog()
 bindMenuChrome()
 bindPreferenceControls()
+bindSettingsTabs()
+bindProgressReset()
 bindCampaignView()
 bindCloudSettings()
 bindLeaderboardView()
 bindRunView()
+if (devModeEnabled(url.searchParams)) mountDevPanel()
 initCloud()
 const attachVolume = bindShellVolume()
+// The title theme lives outside the level bundle: create the mixer before any
+// run starts so the first menu gesture can unlock and resume its AudioContext.
+const audio = attachVolume(() => new Mixer({ mode: telegram ? 'telegram' : 'browser' }))
 let levelId = campaignSelection().levelId
 function syncLevel() {
   root.dataset.level = levelId
@@ -83,8 +90,6 @@ syncLevel()
 bindControlsOnboarding()
 const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId))
 
-let context: AudioContext | undefined
-let audio: Mixer | undefined
 let controller: Level0Controller | undefined
 let host: ReturnType<typeof connectTelegram> | undefined
 let hostActive = true
@@ -95,9 +100,9 @@ let preparedQuality: QualityPreference | undefined
 let startupError: CopyKey | undefined
 let reload = false
 let queued: 'mouse' | 'touch' | undefined
-let splashVideoTimer: number | undefined
 let loadingHideTimer: number | undefined
 let workerSeed: (() => void) | undefined
+audio.setHostActive(hostActive && !document.hidden)
 
 const loadStageKeys = {
   prepare: 'loadingStagePrepare',
@@ -134,7 +139,6 @@ function applySources(elements: Iterable<HTMLImageElement | HTMLSourceElement>) 
 }
 
 function renderSplash() {
-  clearTimeout(splashVideoTimer)
   clearTimeout(loadingHideTimer)
   const show = Boolean(queued)
   root.classList.toggle('run-loading', show)
@@ -153,14 +157,14 @@ function renderSplash() {
     applySources(pictures)
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     if (!navigator.onLine || connection?.saveData) return
-    splashVideoTimer = window.setTimeout(() => {
-      if (!queued || reducedMotion.matches || reducedFlashes()) return
-      if (!loop.querySelector('source[src]')) {
-        applySources(loop.querySelectorAll('source'))
-        loop.load()
-      }
-      void loop.play().catch(() => {})
-    }, 1800)
+    // The pre-rendered loop is small enough to start with the splash instead
+    // of waiting for a long load that may never happen on fast devices.
+    loop.muted = true
+    if (!loop.querySelector('source[src]')) {
+      applySources(loop.querySelectorAll('source'))
+      loop.load()
+    }
+    void loop.play().catch(() => {})
     return
   }
   loop.pause()
@@ -253,10 +257,7 @@ host = telegram ? connectTelegram({
 }) : undefined
 
 function gestureAudio() {
-  try {
-    context ??= new AudioContext({ latencyHint: 'interactive' })
-    if (context.state !== 'running') void context.resume().catch(() => {})
-  } catch { /* The game can run without audio. */ }
+  audio.unlock()
 }
 
 async function prepare(mode: 'mouse' | 'touch') {
@@ -283,14 +284,10 @@ async function prepare(mode: 'mouse' | 'touch') {
     setMobileAssets(telegram && profile !== 'high')
     setLoadProgress('engine', 22)
     mark('mode-import')
-    const [{ Mixer }, { level0Main }] = await Promise.all([import('./app/audio'), import('./level0/main')])
+    const { level0Main } = await import('./level0/main')
     if (preparedRun && preparedRun !== launchKey()) return
     setLoadProgress('world', 42)
-    const mix = audio ?? attachVolume(() => new Mixer({ context, mode: telegram ? 'telegram' : 'browser' }))
-    if (!audio) {
-      audio = mix
-      mix.setHostActive(hostActive && !document.hidden)
-    }
+    const mix = audio
     void mix.load().then(() => workerSeed?.())
     controller = await level0Main(mix, {
       telegram,
@@ -478,4 +475,12 @@ void afterPaint().then(() => {
     void prepare('mouse')
   }
   if (!telegram) registerWebWorker()
+  if (devModeEnabled(url.searchParams)) {
+    let devPlay = false
+    try {
+      devPlay = sessionStorage.getItem('backrooms.devPlay') === '1'
+      sessionStorage.removeItem('backrooms.devPlay')
+    } catch { /* Optional session storage. */ }
+    if (devPlay) play.click()
+  }
 })
