@@ -1,123 +1,207 @@
+import type { CampaignProgress } from '../app/campaign'
+import type { CampaignLevel, RunBadge, RunHUD, RunLogEntry, RunLogEvent, RunPhase, RunResult, RunSignal } from '../shared/run-report'
 import { CELL } from './plan'
+import { generatedCellKind } from './procedural'
 
-export type RunStats = {
-  elapsed: number
-  rooms: number
-  events: number
+export type RunStats = Pick<RunResult, 'elapsed' | 'rooms' | 'events'>
+export type RunWorld = { levelId: CampaignLevel; seed: number; version: number }
+
+const signalNotes: Record<RunSignal, RunLogEvent> = {
+  stop: 'signalStop',
+  voice: 'signalVoice',
+  screen: 'signalScreen',
 }
 
-export type ObjectiveStep = 'stain' | 'north' | 'loop' | 'power' | 'exit'
-
-export type ObjectiveItem = {
-  step: ObjectiveStep
-  done: boolean
-  current: boolean
+/** Debug position controls and capture scenes must leave the player's campaign intact. */
+export function runMode(params: URLSearchParams) {
+  const capture = params.has('splashShot') || params.has('shot') || params.has('being')
+  return { capture, persist: !capture && !params.has('explore') }
 }
 
-/** Checklist state for the HUD; the first unfinished step is current. */
-export function objectiveChecklist(
-  seenStain: boolean,
-  visitedNorth: boolean,
-  sealed: boolean,
-  radioOn: boolean,
-  crtOn: boolean,
-): ObjectiveItem[] {
-  const states: Array<[ObjectiveStep, boolean]> = [
-    ['stain', seenStain],
-    ['north', visitedNorth],
-    ['loop', sealed],
-    ['power', radioOn && crtOn],
-    ['exit', false],
-  ]
-  let currentFound = false
-  return states.map(([step, done]) => {
-    const current = !done && !currentFound
-    if (current) currentFound = true
-    return { step, done, current }
-  })
-}
-
-/** Final sequence: seal the loop, power the radio and CRT, then enter the taped door. */
 export function canExitLevel(sealed: boolean, radioOn: boolean, crtOn: boolean) {
   return sealed && radioOn && crtOn
 }
 
-export type DoorRefusalKey =
-  | 'doorNeedSpots'
-  | 'doorNeedStain'
-  | 'doorNeedNorth'
-  | 'turnAway'
-  | 'doorNeedPower'
-  | 'doorNeedRadio'
-  | 'doorNeedCrt'
-
-/** Explain to the player which ending step still blocks the tape door. */
-export function doorRefusal(
-  seenStain: boolean,
-  visitedNorth: boolean,
-  sealed: boolean,
-  radioOn: boolean,
-  crtOn: boolean,
-): DoorRefusalKey {
-  if (!seenStain && !visitedNorth) return 'doorNeedSpots'
-  if (!seenStain) return 'doorNeedStain'
-  if (!visitedNorth) return 'doorNeedNorth'
+export function doorRefusal(signals: number, sealed: boolean, radioOn: boolean, crtOn: boolean) {
+  if (signals < 2) return 'signalNeed'
   if (!sealed) return 'turnAway'
   if (!radioOn && !crtOn) return 'doorNeedPower'
-  if (!radioOn) return 'doorNeedRadio'
-  return 'doorNeedCrt'
+  return !radioOn ? 'doorNeedRadio' : 'doorNeedCrt'
 }
 
 export function formatRunTime(seconds: number) {
   const total = Math.max(0, Math.floor(seconds))
   const minutes = Math.floor(total / 60)
-  const rest = total % 60
-  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
+  return [minutes, total % 60].map(n => String(n).padStart(2, '0')).join(':')
 }
 
+/** Progress lives outside the scene. Chunk lifetime never affects a collected signal. */
 export class Level0Run {
-  private elapsed = 0
   private rooms = new Set<string>()
   private events = 0
+  private anomalies = 0
   private ready = false
   private announced = false
   private done = false
+  private elapsed = 0
+  private distance = 0
+  private captures = 0
+  private chasing = false
+  private chases = 0
+  private escapes = 0
+  private restUntil = 0
+  private progressAt = 0
+  private hintIndex = 0
+  private away = 0
+  readonly signals: RunSignal[] = []
+  readonly log: RunLogEntry[] = []
+
+  constructor(private readonly levelId: CampaignLevel = 'level0') {}
 
   reset() {
-    this.elapsed = 0
+    this.elapsed = this.distance = this.events = this.anomalies = 0
+    this.captures = this.chases = this.escapes = this.away = 0
+    this.progressAt = this.restUntil = this.hintIndex = 0
+    this.ready = this.announced = this.done = this.chasing = false
     this.rooms.clear()
-    this.events = 0
-    this.ready = false
-    this.announced = false
-    this.done = false
+    this.log.length = this.signals.length = 0
   }
 
-  tick(dt: number) {
-    if (!this.done) this.elapsed += Math.max(0, dt)
+  get seconds() { return this.elapsed }
+
+  get phase(): RunPhase {
+    if (this.elapsed < this.restUntil) return 'rest'
+    if (this.signals.length >= 2) return 'return'
+    if (this.signals.length || this.elapsed >= 120) return 'hunt'
+    return this.elapsed < 45 ? 'intro' : 'explore'
   }
 
-  visit(x: number, z: number) {
+  get protected() { return this.phase === 'intro' || this.phase === 'rest' }
+
+  tick(seconds: number) {
+    if (!this.done) this.elapsed += Math.max(0, seconds)
+  }
+
+  visit(x: number, z: number, moved = 0) {
     if (this.done) return
-    this.rooms.add(`${Math.round(x / CELL)},${Math.round(z / CELL)}`)
+    this.distance += moved
+    const ix = Math.round(x / CELL)
+    const iz = Math.round(z / CELL)
+    const key = ix + ',' + iz
+    if (!this.rooms.has(key) && (this.levelId !== 'level0' || generatedCellKind(ix, iz) !== 'corridor')) this.rooms.add(key)
   }
 
-  recordEvent() {
-    if (!this.done) this.events++
+  note(event: RunLogEvent, place?: RunLogEntry['place'], direction?: RunLogEntry['direction']) {
+    if (this.done || this.log.some(entry => entry.event === event)) return
+    this.log.push({ at: this.elapsed, event, place, direction })
   }
 
-  /** Returns true once on the transition that makes the taped door an exit. */
-  update(sealed: boolean, radioOn: boolean, crtOn: boolean) {
-    if (this.done) return false
-    const next = canExitLevel(sealed, radioOn, crtOn)
-    this.ready = next
-    if (!next || this.announced) return false
-    this.announced = true
+  progress() {
+    this.progressAt = this.elapsed
+    this.hintIndex = 0
+  }
+
+  collect(signal: RunSignal) {
+    if (this.done || this.signals.includes(signal)) return false
+    this.signals.push(signal)
+    this.note(signalNotes[signal], signal === 'stop' ? 'north' : 'service')
+    this.progress()
     return true
   }
 
-  get exitReady() {
-    return this.ready && !this.done
+  /** Only a continuous interval out of sight counts. Never close on an occupant. */
+  canSeal(dt: number, visible: boolean, clear: boolean) {
+    if (this.signals.length < 2 || this.done) return false
+    this.away = visible ? 0 : this.away + dt
+    return this.away > 0.45 && clear
   }
+
+  hint(guide: RunLogEvent) {
+    if (this.done || this.chasing || this.hintIndex >= 2) return
+    if (this.elapsed - this.progressAt < (this.hintIndex + 1) * 45) return
+    if (++this.hintIndex === 2) this.note(guide)
+    return guide
+  }
+
+  restore(signals: RunSignal[], elapsed: number, captures = 0) {
+    this.reset()
+    this.elapsed = Math.max(0, elapsed)
+    this.captures = captures
+    for (const signal of signals) this.collect(signal)
+    this.progress()
+    this.restUntil = this.elapsed + 20
+  }
+
+  recordEvent(anomaly = false) {
+    if (this.done) return
+    this.events++
+    if (anomaly) this.anomalies++
+  }
+
+  chase(active: boolean) {
+    if (this.done || active === this.chasing) return
+    this.chasing = active
+    if (active) {
+      this.chases++
+      this.note('soundAlert')
+    } else {
+      this.escapes++
+      this.restUntil = this.elapsed + 20
+      this.note('chaseLost')
+    }
+  }
+
+  capture(firstPlay: boolean) {
+    if (this.done) return false
+    this.chasing = false
+    this.captures++
+    if (!firstPlay || this.captures > 1) return false
+    this.restUntil = this.elapsed + 20
+    this.note('firstCaught')
+    return true
+  }
+
+  saveStats() {
+    return {
+      elapsed: this.elapsed, captures: this.captures, chases: this.chases,
+      escapes: this.escapes, distance: this.distance, events: this.events, anomalies: this.anomalies,
+      rooms: [...this.rooms], log: [...this.log],
+    }
+  }
+
+  loadStats(saved: CampaignProgress) {
+    this.restore(saved.signals ?? [], saved.elapsed, saved.captures)
+    this.chases = saved.chases ?? 0
+    this.escapes = saved.escapes ?? 0
+    this.events = saved.events ?? 0
+    this.anomalies = saved.anomalies ?? 0
+    this.distance = saved.distance ?? 0
+    this.rooms = new Set(saved.rooms ?? [])
+    if (saved.log) this.log.splice(0, this.log.length, ...saved.log)
+  }
+
+  /** Readiness can change repeatedly. The audio cue is played once. */
+  update(sealed: boolean, radioOn: boolean, crtOn: boolean) {
+    if (this.done) return false
+    this.ready = canExitLevel(sealed, radioOn, crtOn)
+    if (!this.ready || this.announced) return false
+    this.announced = true
+    this.note('exitReady', 'start')
+    this.progress()
+    return true
+  }
+
+  updateStage(ready: boolean) {
+    if (this.done || this.ready === ready) return false
+    this.ready = ready
+    if (ready) {
+      this.note('stageReady')
+      this.progress()
+    }
+    return ready
+  }
+
+  get exitReady() { return this.ready && !this.done }
 
   finish(): RunStats {
     this.done = true
@@ -126,5 +210,25 @@ export class Level0Run {
 
   snapshot(): RunStats {
     return { elapsed: this.elapsed, rooms: this.rooms.size, events: this.events }
+  }
+
+  hud(world: RunWorld, sealed: boolean, radio: boolean, crt: boolean): RunHUD {
+    return { seed: world.seed, levelId: world.levelId, sealed, radio, crt, phase: this.chasing ? 'hunt' : this.phase === 'hunt' ? 'explore' : this.phase, signals: [...this.signals], log: [...this.log] }
+  }
+
+  report(world: RunWorld, hud: RunHUD, outcome: RunResult['outcome']): RunResult {
+    const badges: RunBadge[] = []
+    if (outcome === 'escaped') {
+      if (!this.chases && !this.captures) badges.push('unseen')
+      if (this.signals.length === 3) badges.push('explorer')
+      if (this.anomalies) badges.push('observer')
+      if (this.escapes) badges.push('runner')
+    }
+    return {
+      ...hud, ...this.snapshot(), outcome, badges,
+      levelId: world.levelId, version: world.version, difficulty: 'normal',
+      chases: this.chases, escapes: this.escapes, captures: this.captures,
+      distance: Math.round(this.distance * 10) / 10, anomalies: this.anomalies,
+    }
   }
 }

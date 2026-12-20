@@ -142,10 +142,12 @@ export function touchControls(actions: Actions) {
     show() { panel.hidden = false },
     setUseReady(ready: boolean) {
       use?.classList.toggle('ready', ready)
+      use?.setAttribute('aria-disabled', String(!ready))
     },
     hide() {
       panel.hidden = true
       use?.classList.remove('ready')
+      use?.setAttribute('aria-disabled', 'true')
       moving = looking = undefined
       move(centerX, centerY)
       resetStick()

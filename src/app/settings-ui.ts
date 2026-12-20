@@ -1,6 +1,8 @@
 import { loadComfortSettings, setReducedFlashes, setSoundCaptions } from './comfort'
 import { loadLookSensitivity, setLookSensitivity } from './look'
 import { parseQuality, qualityPreference } from './view'
+import { t } from './i18n'
+import { rememberSessionMute, sessionMuted } from './sound-preferences'
 
 /** Bind menu preference controls and restore their stored values. */
 export function bindPreferenceControls() {
@@ -8,6 +10,11 @@ export function bindPreferenceControls() {
   const quality = document.querySelector<HTMLSelectElement>('#quality')!
   quality.value = qualityPreference()
   quality.addEventListener('change', () => {
+    const url = new URL(location.href)
+    if (url.searchParams.has('quality')) {
+      url.searchParams.delete('quality')
+      history.replaceState(history.state, '', url.href)
+    }
     try {
       localStorage.setItem('backrooms.quality', parseQuality(quality.value) ?? 'auto')
     } catch {
@@ -38,4 +45,52 @@ export function bindPreferenceControls() {
   captionsToggle.addEventListener('change', () => {
     setSoundCaptions(captionsToggle.checked)
   })
+}
+
+/** Restore sound controls early. The mixer takes over once the world starts loading. */
+export function bindShellVolume() {
+  const slider = document.querySelector<HTMLInputElement>('#volume')!
+  const toggle = document.querySelector<HTMLInputElement>('#sound-toggle')!
+  const readout = document.querySelector<HTMLOutputElement>('#volume-label')!
+  let audible = 80
+  let attached = false
+  try {
+    const saved = Number(localStorage.getItem('backrooms.volume'))
+    if (saved > 0 && saved <= 100) audible = saved
+  } catch { /* Optional storage. */ }
+  slider.valueAsNumber = sessionMuted() ? 0 : audible
+
+  function show() {
+    if (attached) return
+    const value = slider.valueAsNumber
+    readout.value = value ? `${value}%` : t('off')
+    toggle.checked = value > 0
+    rememberSessionMute(!toggle.checked)
+    if (value) {
+      audible = value
+      try { localStorage.setItem('backrooms.volume', String(audible)) } catch { /* Optional storage. */ }
+    }
+  }
+  slider.addEventListener('input', show)
+  toggle.addEventListener('change', () => {
+    if (attached) return
+    slider.valueAsNumber = toggle.checked ? audible : 0
+    show()
+  })
+  window.addEventListener('keydown', event => {
+    if (!attached && event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      toggle.click()
+    }
+  })
+  document.addEventListener('backrooms:lang', show)
+  show()
+
+  return function attach<T>(create: () => T) {
+    const requested = slider.valueAsNumber
+    attached = true
+    const value = create()
+    slider.valueAsNumber = requested
+    slider.dispatchEvent(new Event('input'))
+    return value
+  }
 }

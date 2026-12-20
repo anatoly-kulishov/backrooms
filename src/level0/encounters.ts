@@ -48,6 +48,7 @@ export type EncounterOptions = {
   visible?: (x: number, z: number) => boolean
   /** Conservative frustum/room check used before altering a visited room. */
   roomVisible?: (ix: number, iz: number) => boolean
+  reserved?: (ix: number, iz: number) => boolean
   firstDelay?: number
   minGap?: number
   maxGap?: number
@@ -77,6 +78,7 @@ export class Level0Encounters {
   private readonly reachable: (x: number, z: number) => boolean
   private readonly visible: (x: number, z: number) => boolean
   private readonly roomVisible?: (ix: number, iz: number) => boolean
+  private readonly reserved?: EncounterOptions['reserved']
   private readonly firstDelay: number
   private readonly minGap: number
   private readonly maxGap: number
@@ -86,7 +88,7 @@ export class Level0Encounters {
   private lastKind?: EncounterKind
   private lastCrtKey?: string
   private readonly visited = new Map<string, CellCoord>()
-  private readonly changed = new Set<string>()
+  private readonly changed = new Map<string, [number, number, boolean]>()
 
   constructor(options: EncounterOptions = {}) {
     this.rand = options.random
@@ -94,6 +96,7 @@ export class Level0Encounters {
     this.reachable = options.reachable ?? (() => true)
     this.visible = options.visible ?? (() => false)
     this.roomVisible = options.roomVisible
+    this.reserved = options.reserved
     this.firstDelay = options.firstDelay ?? 14
     this.minGap = options.minGap ?? 20
     this.maxGap = options.maxGap ?? 42
@@ -102,6 +105,22 @@ export class Level0Encounters {
 
   private gap() {
     return this.minGap + this.rand() * Math.max(0, this.maxGap - this.minGap)
+  }
+
+  changes() { return [...this.changed.values()] }
+
+  restoreChanges(changes: [number, number, boolean][]) {
+    for (const [x, z, seen] of changes) {
+      if (!coreCell(x, z) && !this.reserved?.(x, z)) this.changed.set(x + ',' + z, [x, z, seen])
+    }
+  }
+
+  /** A permanent change can be spotted long after the scheduler releases its time slot. */
+  noticeChange(ix: number, iz: number) {
+    const change = this.changed.get(ix + ',' + iz)
+    if (!change || change[2]) return false
+    change[2] = true
+    return true
   }
 
   private startEvent(time: number, px: number, pz: number): EncounterEvent | undefined {
@@ -191,7 +210,7 @@ export class Level0Encounters {
         if (radius < 2 || radius > 7) continue
         const ix = originX + dx
         const iz = originZ + dz
-        if (coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') continue
+        if (this.reserved?.(ix, iz) || coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') continue
         if (this.lastCrtKey === `${ix},${iz}`) continue
         for (const item of generatedFurnitureLayout(ix, iz)) {
           if (item.type !== 'crt') continue
@@ -237,7 +256,7 @@ export class Level0Encounters {
       for (let dz = -1; dz <= 1; dz++) {
         const ix = originX + dx
         const iz = originZ + dz
-        if (coreCell(ix, iz)) continue
+        if (this.reserved?.(ix, iz) || coreCell(ix, iz)) continue
         const lampsLit = generatedLampPattern(ix, iz).offsets.some(([, , state]) => state !== 'dead')
         if (!lampsLit) continue
         candidates.push([ix, iz])
@@ -264,7 +283,7 @@ export class Level0Encounters {
   }
 
   /** Advance encounter scheduling. Player position is in world metres. */
-  update(time: number, player: { x: number; z: number }): EncounterTick {
+  update(time: number, player: { x: number; z: number }, quiet = false): EncounterTick {
     let ended: EncounterEvent | undefined
     if (this.active && time >= this.active.until) {
       ended = this.active
@@ -282,7 +301,7 @@ export class Level0Encounters {
         this.visited.set(key, [cellX, cellZ])
       }
     }
-    if (this.active || coreCell(cellX, cellZ)) {
+    if (quiet || this.active || coreCell(cellX, cellZ)) {
       return { ended, active: this.active, quiet: !this.active }
     }
     if (time < this.nextAt) {
@@ -307,9 +326,11 @@ export class Level0Encounters {
     const originZ = Math.round(pz / CELL)
     const candidates: CellCoord[] = []
     for (const [key, cell] of this.visited) {
-      if (this.changed.has(key)) continue
+      if (this.reserved?.(...cell) || this.changed.has(key)) continue
       const radius = Math.max(Math.abs(cell[0] - originX), Math.abs(cell[1] - originZ))
       if (radius < 1 || radius > 6) continue
+      const furniture = generatedFurnitureLayout(...cell)
+      if (!furniture.length || furniture.some(item => item.type === 'crt')) continue
       const lamps = generatedLampPattern(cell[0], cell[1]).offsets
       const lit = lamps.some(([, , state]) => state !== 'dead')
       if (!lit) continue
@@ -327,7 +348,7 @@ export class Level0Encounters {
     }
     if (!candidates.length) return undefined
     const pick = candidates[Math.floor(this.rand() * candidates.length) % candidates.length]
-    this.changed.add(pick.join(','))
+    this.changed.set(pick.join(','), [pick[0], pick[1], false])
     return {
       id: this.nextId++,
       kind: 'changed',
@@ -347,13 +368,13 @@ export class Level0Encounters {
   }
 
   /** Clear the current event and rescheduling state. Returns the event that was active. */
-  reset(now = 0): EncounterEvent | undefined {
+  reset(now = 0, keepChanges = false): EncounterEvent | undefined {
     const active = this.active
     this.active = undefined
     this.lastKind = undefined
     this.lastCrtKey = undefined
     this.visited.clear()
-    this.changed.clear()
+    if (!keepChanges) this.changed.clear()
     this.nextAt = now + this.firstDelay
     return active
   }

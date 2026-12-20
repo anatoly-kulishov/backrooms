@@ -102,7 +102,7 @@ export function connectTelegram(callbacks: {
     if (!app) return
     const playing = mode === 'playing'
     const back = mode !== 'title' || busy || root.classList.contains('need-rotate') ||
-      !!document.querySelector('dialog[open], #settings-panel:not([hidden]), .controls-menu[open]')
+      !!document.querySelector('dialog[open], #settings-panel:not([hidden])')
     if (supported('6.1') && backShown !== back) {
       backShown = back
       attempt(() => back ? app?.BackButton?.show?.() : app?.BackButton?.hide?.())
@@ -173,7 +173,7 @@ export function connectTelegram(callbacks: {
   }
   new MutationObserver(refreshControls).observe(root, { attributes: true, attributeFilter: ['class'] })
   const menus = new MutationObserver(refreshControls)
-  for (const element of document.querySelectorAll('#changelog, #settings-panel, .controls-menu')) {
+  for (const element of document.querySelectorAll('dialog, #settings-panel')) {
     menus.observe(element, { attributes: true, attributeFilter: ['open', 'hidden'] })
   }
   addEventListener('resize', refreshControls)

@@ -156,12 +156,12 @@ export const level0Spawn = { x: 0, y: 0, z: 0, yaw: Math.PI }
 /** Carpet stain landmark in the start room. */
 export const dampSpot = { x: -1.15, z: 1.4, radius: 0.55 }
 
-/** Far cell used to arm the shifting passage (visited after the landmark). */
+/** Northern room containing the mirrored STOP signal. */
 export const northCell = worldCenter(0, 2)
 
 /**
- * Doorway between (1,0) and (1,1). Starts open; fills when the player
- * looks away after seeing the stain and walking the north loop.
+ * The doorway between (1,0) and (1,1) seals out of sight after the player
+ * collects any two of the three signals and the opening is clear.
  */
 export const shiftGate = {
   x: CELL,

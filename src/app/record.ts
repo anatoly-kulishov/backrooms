@@ -1,3 +1,5 @@
+import { hasCampaignWin } from './campaign'
+
 export type RunRecord = {
   elapsed: number
   rooms: number
@@ -35,6 +37,10 @@ export function readBestRun() {
   } catch {
     return undefined
   }
+}
+
+export function hasEscaped() {
+  return Boolean(readBestRun()) || hasCampaignWin()
 }
 
 export function saveBestRun(candidate: RunRecord) {

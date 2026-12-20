@@ -2,11 +2,19 @@ import * as T from 'three'
 import type { CopyKey } from '../app/i18n'
 import { reducedFlashes } from '../app/comfort'
 import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from './props'
+import type { StagePlan } from './stage-plan'
+import { stageLabels } from './stage-run'
+import { dialDisplay, Tuner } from './tuning'
+import { CELL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from './quality'
+
+export const STORY_CRT = 'story-crt'
+export const VOICE = 'story-voice'
+export const STOP = 'switch-stop'
 
 export type InteractId = string
 export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
-export type InteractKind = 'radio' | 'crt' | 'switch' | 'device'
+export type InteractKind = 'radio' | 'crt' | 'switch' | 'device' | 'voice'
 export type FarCrtRequest = {
   id: InteractId
   x: number
@@ -75,6 +83,8 @@ function crtScreenTexture() {
 }
 
 export type InteractOptions = {
+  stage?: StagePlan
+  voice?: { x: number; z: number }
   /** Forward the powered state to the instanced furniture screen shader. */
   setCrtPower?: (x: number, y: number, z: number, on: boolean) => void
 }
@@ -139,7 +149,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   function place(group: T.Group, x: number, z: number, y: number) {
     group.position.set(x, y, z)
     group.rotation.y = Math.atan2(-x, -z)
-    scene.add(group)
+    if (!options.stage) scene.add(group)
   }
 
   // Radio on the south-west crate.
@@ -163,7 +173,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   dial.position.set(0.11, 0.135, 0.105)
   radio.add(dial)
   const radioLed = new T.Mesh(new T.SphereGeometry(0.012, 8, 6), led)
-  radioLed.position.set(0.11, 0.055, 0.105)
+  radioLed.position.set(0.175, 0.055, 0.105)
   radio.add(radioLed)
   const radioAerial = new T.Mesh(new T.CylinderGeometry(0.006, 0.008, 0.52, 6), antenna)
   radioAerial.position.set(0.18, 0.42, -0.04)
@@ -202,8 +212,13 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   place(crtCrateGroup, crtCrate.x, crtCrate.z, 0)
   place(crt, crtCrate.x, crtCrate.z, crtCrate.h)
   shadow(crt)
+  const tuner = new Tuner()
+  const showDial = !options.stage ? dialDisplay(radio, 0.16, 0.048, 0.067, 0.055, 0.102) : undefined
+  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, -0.02, 0.245, 0.243) : undefined
 
-  const spots: Spot[] = [
+  const spots: Spot[] = options.stage ? options.stage.actions.map(item => ({
+    ...item, kind: 'device', label: stageLabels[item.id], radius: 2.4,
+  })) : [
     {
       id: 'radio',
       kind: 'radio',
@@ -227,7 +242,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       return {
         id: item.id,
         kind: item.faulty ? 'device' : 'switch',
-        label: 'useSwitch',
+        label: item.id === STOP ? 'useStop' : 'useSwitch',
         x: point.x,
         y: point.y,
         z: point.z,
@@ -237,6 +252,10 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       }
     }),
   ]
+  if (options.voice) spots.push({
+    id: VOICE, kind: 'voice', label: 'useVoice', x: options.voice.x, y: 1.35,
+    z: options.voice.z, radius: 2.2,
+  })
   const state: Record<string, boolean> = { radio: false, crt: false }
   const circuits = new Map<string, boolean>()
 
@@ -258,6 +277,10 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   ): InteractId | undefined {
     let best: { id: InteractId; score: number } | undefined
     for (const spot of [...spots, ...[...dynamicCrts.values()].map(item => item.spot)]) {
+      if (spot.id === VOICE || spot.id === STORY_CRT) {
+        if (Math.round(eye.x / CELL) !== Math.round(spot.x / CELL) ||
+            Math.round(eye.z / CELL) !== Math.round(spot.z / CELL)) continue
+      }
       const dx = spot.x - eye.x
       const dy = spot.y - eye.y
       const dz = spot.z - eye.z
@@ -275,6 +298,12 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   function use(id: InteractId): InteractResult {
     const spot = spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
     if (!spot) throw new Error(`Unknown interactable: ${id}`)
+    if (spot.kind === 'voice') {
+      const known = state[id]
+      state[id] = true
+      return { id, kind: 'voice', on: true, cue: 'signal', message: known ? 'signalAlready' : 'signalVoice',
+        x: spot.x, y: spot.y, z: spot.z }
+    }
     if (spot.kind === 'device') {
       state[id] = false
       return {
@@ -306,7 +335,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
         cell,
       }
     }
-    const on = !state[id]
+    if (id === STORY_CRT && !state[id]) {
+      return { id, kind: 'crt', on: false, cue: 'click', message: 'signalAlready',
+        x: spot.x, y: spot.y, z: spot.z }
+    }
+    const on = spot.kind === 'radio' ? tuner.press(state[id]) : !state[id]
     state[id] = on
     if (spot.kind === 'radio') {
       led.emissiveIntensity = on ? 1.2 : 0.08
@@ -353,7 +386,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     const spot: Spot = {
       id: request.id,
       kind: 'crt',
-      label: 'useCrt',
+      label: request.id === STORY_CRT ? 'useSignalTv' : 'useCrt',
       x: request.x,
       y: request.y + 0.78,
       z: request.z,
@@ -376,6 +409,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   }
 
   function hint(id: InteractId): CopyKey | undefined {
+    if (id === 'radio' && state.radio && tuner.unlocked) return tuner.canTune ? 'tuneRadio' : 'tuneOff'
     return (spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot)?.label
   }
 
@@ -399,7 +433,9 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       state[spot.id] = true
     }
     circuits.clear()
+    tuner.reset()
     deactivateFarCrt()
+    state[VOICE] = false
     state.radio = false
     state.crt = false
     led.emissiveIntensity = 0.08
@@ -410,6 +446,8 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   function update(time: number) {
     const reduced = reducedFlashes()
+    showDial?.(tuner.dial ? tuner.dial.frequency + ' ' + tuner.dial.symbol : undefined)
+    showSymbol?.(state.crt ? tuner.symbol : undefined)
     if (screenMap && !reduced) {
       screenMap.offset.y = (time * 0.37) % 1
       screenMap.offset.x = Math.sin(time * 1.9) * 0.025
@@ -432,7 +470,18 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     }
   }
 
+  // One switch per circuit, even when two plates share it.
+  function darkSwitches() {
+    const ids = new Map<string, string>()
+    for (const spot of spots) {
+      if (spot.kind === 'switch' && spot.cell && !circuitOn(spot.cell)) ids.set(spot.cell.join(','), spot.id)
+    }
+    return [...ids.values()]
+  }
+
   return {
+    tuner,
+    darkSwitches,
     target,
     hint,
     position,

@@ -15,7 +15,10 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 | `public/artwork/level0/backrooms-carpet-normal.png` | same (spare) | CC0 1.0 |
 | `public/artwork/level0/carpet011-color.jpg` | [ambientCG Carpet011](https://ambientcg.com/view?id=Carpet011) 1K | CC0 1.0 |
 | `public/artwork/level0/carpet011-normal.jpg` | same (NormalGL) | CC0 1.0 |
+| `public/artwork/level0/carpet011-color.webp` | WebP copy of the Carpet011 color map for the game | CC0 1.0 |
+| `public/artwork/level0/carpet011-normal.webp` | WebP copy of the Carpet011 normal map for the game | CC0 1.0 |
 | `public/artwork/level0/backrooms-ceiling-tile-diffuse.png` | amini-allight | CC0 1.0 |
+| `public/artwork/level0/backrooms-ceiling-tile-diffuse.webp` | WebP copy of the amini-allight ceiling tile for the game | CC0 1.0 |
 | `public/artwork/level0/backrooms-ceiling-light-diffuse.png` | same | CC0 1.0 |
 | `public/artwork/level0/bacteria_lifeform.glb` | [Bacteria_lifeform_backrooms](https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4) by timothyOculos | CC BY 4.0 |
 | `public/artwork/level0/armchair.glb` | [Backrooms movie armchair](https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed) by ilovedrywallyumm, textures capped at 1024 | CC BY 4.0 |
@@ -40,6 +43,22 @@ Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-
 Caveman cutout attribution and non-commercial notice: `public/artwork/level0/ATTRIBUTION-caveman-cutout.txt`.
 
 The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribution assets need author credit. Mannequiny stays in the tree as a spare and is not loaded.
+
+## Campaign environments
+
+`src/level0/stage-plan.ts` defines the rooms and collision geometry. `src/level0/stages.ts` builds the following project assets in Three.js.
+
+- Level 1 uses concrete panels, steel racks, pallets and crates.
+- Poolrooms uses glazed tiles, dry platforms, a drain valve and stairs. A single shader draws the shallow water.
+- Level 3 uses pipes, pumps and steel shutters.
+
+All three levels share the existing Being model. Keep its credit in `public/artwork/level0/ATTRIBUTION-sketchfab.txt`.
+
+## Commercial release checks
+
+The desktop and mobile copies of `caveman_cutout.glb` use CC BY-NC 4.0. Replace both files or get separate permission before commercial use.
+
+`tools/voice-bank.mjs` generates the greeter recordings with Microsoft Edge neural TTS. This inventory does not document redistribution rights for those recordings. Check the terms for the intended release or replace the voice bank and its mobile copies.
 
 ## Splash
 

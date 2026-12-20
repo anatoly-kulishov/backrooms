@@ -6,6 +6,7 @@ import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
 import type { Motion } from '../shared/motion'
 import {
   CRAWL_HEIGHT,
+  CHUNK_SIZE,
   corridorLow,
   generatedCellSolids,
   edgeHash,
@@ -31,6 +32,7 @@ import { buildLevel0Graffiti } from './graffiti'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
 import { WORLD_ANISOTROPY, tuneTexture } from './quality'
+import { activeWorld } from './world'
 
 const loader = new T.TextureLoader()
 
@@ -60,7 +62,7 @@ function loadMap(url: string, srgb: boolean, onSettled?: () => void) {
  * Project world-space metres onto box faces so shared materials stay at repeat 1,1
  * and floor, ceiling and wallpaper grids continue across cell and chunk seams.
  */
-function worldUvMeters(
+export function worldUvMeters(
   geo: T.BufferGeometry,
   tileU: number,
   tileV: number,
@@ -204,10 +206,15 @@ export function litByLocalLamps(
   return false
 }
 
-const lightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+let lightNav: ReturnType<typeof createLevel0Nav> | undefined
+let lightWorld: ReturnType<typeof activeWorld> | undefined
 
 /** A detour around a closed wall must not turn on the lamp directly behind it. */
 export function reachableLightCells(cx: number, cz: number, sealed: boolean) {
+  if (!lightNav || lightWorld !== activeWorld()) {
+    lightWorld = activeWorld()
+    lightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  }
   const start = `${cx},${cz}`
   const seen = new Set<string>([start])
   let frontier: Array<[number, number]> = [[cx, cz]]
@@ -476,6 +483,24 @@ export function buildLevel0(
   }
 
   const tapeMat = buildNoclipTape(scene)
+  // A pair of short painter's tape strips points through each reserved
+  // doorway, including the turns. Batch the entire trail into one draw.
+  const trail: T.BufferGeometry[] = []
+  const { route } = activeWorld()
+  for (let i = 3; i < route.length - 1; i++) {
+    const [x, z] = route[i]
+    const dx = route[i + 1][0] - x
+    const dz = route[i + 1][1] - z
+    for (const side of [-1, 1]) {
+      const strip = new T.BoxGeometry(0.096, 0.006, 0.5)
+      strip.rotateY(side * 0.68)
+      strip.translate(-side * 0.145, 0.012, 1.24)
+      strip.rotateY(Math.atan2(dx, dz))
+      trail.push(strip.translate(x * CELL, 0, z * CELL))
+    }
+  }
+  scene.add(new T.Mesh(mergeGeometries(trail, false), tapeMat))
+  trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   const propsReady = buildLevel0Props(scene)
   for (const object of scene.children) {
@@ -534,7 +559,7 @@ export function buildLevel0(
     ]
   }
   const blackouts = new Set<string>()
-  const alteredCells = new Set<string>()
+  const { alteredCells } = activeWorld()
   type CoreLight = {
     ix: number
     iz: number
@@ -564,7 +589,7 @@ export function buildLevel0(
   }
 
   // Streamed infinite halls: 2x2-cell chunks merged per material.
-  const CHUNK = 2
+  const CHUNK = CHUNK_SIZE
   const LOAD_RADIUS = 4
   const UNLOAD_RADIUS = 5
   const LIGHT_POOL = 6
@@ -579,7 +604,6 @@ export function buildLevel0(
   const chunks = new Map<string, Chunk>()
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
-  const pendingDispose: Chunk[] = []
   let lastStream = ''
   const CORE_LAMPS_KEY = '__core__'
   const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
@@ -646,6 +670,9 @@ export function buildLevel0(
     scene.add(light)
     return light
   })
+  const lightKeys: (string | undefined)[] = []
+  const lightTargets = new Float32Array(LIGHT_POOL)
+  let lastPulse = 0
   let poolSealed = false
 
   function buildChunk(chx: number, chz: number): Chunk | null {
@@ -787,9 +814,16 @@ export function buildLevel0(
     lampLayer.removeChunk(chunk.key)
     metrics?.recordLampUpdate(performance.now() - lampStart)
     scene.remove(chunk.group)
+    const owned = new Set<T.MeshStandardMaterial>()
     chunk.group.traverse(obj => {
-      if (obj instanceof T.Mesh && !obj.userData.sharedGeometry) obj.geometry.dispose()
+      if (!(obj instanceof T.Mesh)) return
+      if (!obj.userData.sharedGeometry) obj.geometry.dispose()
+      if (obj.userData.ownedMaterial) owned.add(obj.material)
     })
+    for (const material of owned) {
+      material.map?.dispose()
+      material.dispose()
+    }
     if (sim) {
       chunk.handles.forEach(handle => sim.removeSolid(handle))
     }
@@ -848,9 +882,22 @@ export function buildLevel0(
         Number(a.dim) - Number(b.dim) ||
         a.key.localeCompare(b.key),
     )
+    const soften = reducedFlashes()
+    // Keep still-active fixtures in place. Fade the old source to zero
+    // before lending its slot to the newly visible room.
+    const wanted = nearest.slice(0, LIGHT_POOL)
+    const keep = new Set(lightKeys.filter(key => wanted.some(cell => cell.key === key)))
+    const replacements = wanted.filter(cell => !keep.has(cell.key))
     for (let i = 0; i < lightPool.length; i++) {
       const light = lightPool[i]
-      const cell = nearest[i]
+      const same = wanted.find(cell => cell.key === lightKeys[i])
+      if (!same && soften && light.intensity > 0.01) {
+        lightTargets[i] = 0
+        continue
+      }
+      const cell = same ?? replacements.shift()
+      lightKeys[i] = cell?.key
+      lightTargets[i] = cell?.base ?? 0
       if (!cell) {
         light.intensity = 0
         continue
@@ -858,7 +905,7 @@ export function buildLevel0(
       light.position.set(cell.x, cell.y, cell.z)
       light.color.set(cell.dim ? 0xc4b48a : 0xfff3d0)
       light.distance = cell.dim ? 7 : 9.5
-      light.intensity = cell.base
+      if (!soften || lastPulse === 0) light.intensity = cell.base
     }
   }
 
@@ -884,7 +931,7 @@ export function buildLevel0(
     if (coreChanged) {
       coreLamps = coreLampPlacements()
       const lampStart = performance.now()
-      lampLayer.setChunk(CORE_LAMPS_KEY, coreLamps)
+      lampLayer.setChunk(CORE_LAMPS_KEY, coreLamps, reducedFlashes())
       metrics?.recordLampUpdate(performance.now() - lampStart)
       if (px !== undefined && pz !== undefined) {
         updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
@@ -917,27 +964,34 @@ export function buildLevel0(
       for (const [ix, iz] of chunk.cells) lamps.push(...cellLampPlacements(ix, iz))
       chunk.lamps = lamps
       const lampStart = performance.now()
-      lampLayer.setChunk(chunk.key, lamps)
+      lampLayer.setChunk(chunk.key, lamps, reducedFlashes())
       metrics?.recordLampUpdate(performance.now() - lampStart)
     }
   }
 
-  /** Persistent room alteration: returning later reveals the lights are different. */
+  // Rebuild both the instanced and fallback models from the same layout as
+  // the colliders. Alterations affect at most one 2x2 chunk per event.
+  function rebuildAltered(keys: Set<string>, px?: number, pz?: number) {
+    const touched = [...chunks.values()].filter(chunk =>
+      chunk.cells.some(([x, z]) => keys.has(`${x},${z}`)),
+    )
+    if (!touched.length) return
+    for (const chunk of touched) {
+      const [x, z] = chunk.cells[0]
+      disposeChunk(chunk)
+      buildChunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK))
+    }
+    updateLoadedMetrics()
+    if (px !== undefined && pz !== undefined) updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+  }
+
+  /** Rooms change off camera and stay dark and empty until the run resets. */
   function alterCell(ix: number, iz: number, px?: number, pz?: number) {
-    if (coreCell(ix, iz)) return false
+    if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return false
     const key = `${ix},${iz}`
     if (alteredCells.has(key)) return false
     alteredCells.add(key)
-    const touched = [...chunks.values()].filter(chunk =>
-      chunk.cells.some(([cx, cz]) => cx === ix && cz === iz),
-    )
-    rebuildLampChunks(touched)
-    if (touched.length) {
-      updateLoadedMetrics()
-      if (px !== undefined && pz !== undefined) {
-        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
-      }
-    }
+    rebuildAltered(new Set([key]), px, pz)
     return true
   }
 
@@ -945,17 +999,7 @@ export function buildLevel0(
     if (!alteredCells.size) return
     const cells = new Set(alteredCells)
     alteredCells.clear()
-    const touched: Chunk[] = []
-    for (const chunk of chunks.values()) {
-      if (chunk.cells.some(([ix, iz]) => cells.has(`${ix},${iz}`))) touched.push(chunk)
-    }
-    rebuildLampChunks(touched)
-    if (touched.length) {
-      updateLoadedMetrics()
-      if (px !== undefined && pz !== undefined) {
-        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
-      }
-    }
+    rebuildAltered(cells, px, pz)
   }
 
   /** Keep generated halls around the player cell loaded, one chunk per frame. */
@@ -999,7 +1043,9 @@ export function buildLevel0(
         }
         if (nearest > UNLOAD_RADIUS) {
           chunks.delete(key)
-          pendingDispose.push(chunk)
+          // Remove all layers before the same key can be streamed in again.
+          disposeChunk(chunk)
+          changed = true
         }
       }
       updateLightPool(cx, cz)
@@ -1013,18 +1059,27 @@ export function buildLevel0(
         updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
       }
     }
-    if (pendingDispose.length) {
-      disposeChunk(pendingDispose.shift()!)
-      changed = true
-    }
     if (changed) updateLoadedMetrics()
   }
 
   function pulse(time: number) {
-    const phase = reducedFlashes() ? 0 : time
+    const soften = reducedFlashes()
+    const phase = soften ? 0 : time
+    const blend = soften ? 1 - Math.exp(-Math.min(0.1, Math.max(time - lastPulse, 0)) * 6) : 1
+    lastPulse = time
+    let refit = false
+    for (let i = 0; i < lightPool.length; i++) {
+      const light = lightPool[i]
+      light.intensity += (lightTargets[i] - light.intensity) * blend
+      if (lightKeys[i] && !lightTargets[i] && light.intensity <= 0.01) refit = true
+    }
+    if (refit && lastStream) {
+      const [x, z] = lastStream.split(',').map(Number)
+      updateLightPool(x, z)
+    }
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(phase * 1.4))
     furnitureLayer?.pulse(phase)
-    lampLayer.pulse(phase)
+    lampLayer.pulse(time, soften)
   }
 
   function standees() {

@@ -2,7 +2,7 @@
 
 By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 
-Level 0: infinite yellow rooms, fluorescent hum, wrong geometry, a wandering Being and a cardboard greeter.
+Four levels take you from yellow offices to a warehouse, flooded halls and a machine room. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. A successful escape from a chase gives you 20 seconds to regroup.
 
 ## Play locally
 
@@ -17,24 +17,50 @@ On the same Wi-Fi, run `npm run dev -- --host 0.0.0.0` and open Vite’s Network
 
 ### Touch controls
 
-Turn the device sideways and tap **Enter**. Drag the left stick to walk and push it to the edge to sprint. Swipe the scene to look around.
+Turn the device sideways and tap **Start game**. Drag the left stick to walk and push it to the edge to sprint. Swipe the scene to look around.
 
-- Tap **Jump** to jump, **Use** to interact with the radio or CRT, and **Crouch** for low ducts.
-- Upper-left buttons: pause and sound. Turning upright pauses. Rotate back and tap **Resume**.
+- Face a nearby device and tap **Use**. Tap **Jump** to jump and **Crouch** for low ducts.
+- Use the upper-left buttons for pause and sound. Turning upright pauses the game. Rotate back and tap **Resume**.
 
-### Goal
+### Campaign
 
-Seal the looping passage by finding the damp stain and the north room, then return to the start room. Switch on both the radio and the CRT and walk into the blue tape door. The run ends with an ambiguous result and a short stats screen: run time, visited rooms and survived events.
+**Level 0** asks for two signals in any order. You can finish with the sound off. Turn on sound captions for directions. After 45 seconds without progress, a clue appears. After 90 seconds, check **Journal** in the pause menu.
+
+| Signal | Where to look | What to do |
+| --- | --- | --- |
+| Electricity | Follow the damp carpet stain north to the mirrored STOP sign. | Use the switch by the sign to change the light in the next room. |
+| Voice | In the starting room, face the doorway beyond the damp stain. Turn left, go through two doorways and turn left again. | Face the cardboard greeter and record its message. |
+| Screen | Follow the marks south past the greeter. | Clear the interference on the distant TV. |
+
+Once you have two signals, look away from the looping passage and leave it clear. When it seals, return to the starting room. Turn on the radio and TV, face the blue tape door and walk forward. The radio can draw the Being to the exit. The door opens into the Freight Depot, and the Being follows you through the campaign.
+
+The third signal unlocks a bonus recording. With both devices on, use the radio to cycle through 88.3, 96.7 and 103.1 MHz. Match the symbol on the radio to the one on the TV. Pressing **Use** once more after the last station turns the radio off. Turn it back on before leaving.
+
+| Next level | How to leave |
+| --- | --- |
+| Freight Depot | Only two lines can draw power at once. Switch off the lights, power the gate and keep the freight lift running. Walk into the lift. |
+| Poolrooms | Water amplifies footsteps and the flooded halls cut off echoes. Use the dry islands to move quietly. Follow the current to the drain valve, open it and climb the stairs. |
+| Engine Room | Start the pump and ventilation in either order. The first switch starts a 60-second countdown. Running machinery masks footsteps. Look away from the airlock and clear the doors so they can open. Reach the exit before the timer expires or restart both circuits. |
+
+### Progress and results
+
+Each win unlocks the next level. **Choose level** revisits unlocked levels. **Replay seed** starts the same layout again. **New run** changes the seed. A seed fixes the layout for a generator version. The Being still reacts to how you play.
+
+The game stores checkpoints and records in the browser. **Continue run** restores the last safe position, device states, journal and elapsed play time. Loading gives you a 20-second break from pursuit. If a new generator version cannot load a checkpoint, you keep your unlocked levels and past records. Before your first win, the first capture in a run returns you to the latest signal or the starting room. A second capture ends that run.
+
+Results include active play time, signal order, unique rooms, chases, escapes and events you noticed and survived. Best times are separate for each level, generator version and difficulty. Finish unseen for **Unseen**, collect all three signals for **Explorer**, notice an anomaly for **Observer** or escape a chase for **Runner**.
+
+**Save report** on pause or on the results screen downloads `backrooms-<level>-<seed>.json` locally. The report includes the result, checkpoint journal, up to 512 recent gameplay events from the current session, and a snapshot of frame, rendering, streaming and navigation costs. Add `?telemetry=1` to the URL for periodic console samples or use **F3** in game.
 
 ### Keyboard and mouse
 
-Open the address Vite prints and click **Enter**. Walk into the blue tape door outline to clip through the wall.
+Open the address Vite prints and click **Start game**. Once the level loads, click **Play** to lock the mouse.
 
 | Controls | Action |
 | --- | --- |
 | WASD · Mouse · Shift · Space | Move, look, sprint, jump |
 | C · Ctrl | Crouch |
-| E | Use radio, CRT and other nearby props |
+| E | Use the nearby device you are facing |
 | M | Mute or restore sound |
 | F3 | Toggle debug readout |
 | Esc | Pause and release the mouse |

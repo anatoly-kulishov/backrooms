@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getLang } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
+import { activeWorld } from './world'
 import {
   edgeHash,
   generatedCellKind,
@@ -46,7 +47,6 @@ export type StandeeSpot = {
   silent?: boolean
 }
 
-const FIXED_STANDEE = new Set(['2,-1'])
 const STANDEE_MODEL_URL = '/artwork/level0/caveman_cutout.glb'
 const STANDEE_HEIGHT = 2.15
 let standeePrototype: T.Object3D | undefined
@@ -65,7 +65,9 @@ export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
   if (coreCell(ix, iz)) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
   if (generatedCellStyle(ix, iz) !== 'plain') return undefined
-  const fixed = FIXED_STANDEE.has(`${ix},${iz}`)
+  const world = activeWorld()
+  const fixed = ix === world.greeter[0] && iz === world.greeter[1]
+  if (!fixed && world.storyIndex(ix, iz) !== undefined) return undefined
   if (!fixed && edgeHash(ix, iz, ix, iz, 97) >= 0.085) return undefined
   const cx = ix * CELL
   const cz = iz * CELL
@@ -74,7 +76,7 @@ export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
     !furniture.some(item => Math.sign(item.x - cx) === sx && Math.sign(item.z - cz) === sz),
   )
   if (!free.length) return undefined
-  const pick = free[Math.floor(edgeHash(ix, iz, ix, iz, 101) * free.length) % free.length]
+  const pick = fixed ? CORNERS[3] : free[Math.floor(edgeHash(ix, iz, ix, iz, 101) * free.length) % free.length]
   const [sx, sz] = pick
   const languageSeed = edgeHash(ix, iz, ix, iz, 103)
   const variantSeed = edgeHash(ix, iz, ix, iz, 107)
@@ -387,6 +389,7 @@ function buildCardboardStandee(spot: StandeeSpot) {
     rz = 0,
   ) => {
     const mesh = new T.Mesh(geometry, material)
+    mesh.userData.ownedMaterial = true
     mesh.position.set(x, y, z)
     mesh.rotation.x = rx
     mesh.rotation.z = rz

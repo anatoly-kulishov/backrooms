@@ -6,6 +6,7 @@ import { BEING_RADIUS, fitCreature } from './being'
 import { CELL, CEILING, WALL, WALL_H, coreCell, isLevel0Gateway, wideOpeningSolids, wingCells } from './plan'
 import { createLevel0Nav, type NavCell, type NavPoint } from './nav'
 import type { Level0Metrics } from './metrics'
+import { activeWorld } from './world'
 import { corridorLow } from './procedural'
 import { prepareLevel0Model } from './quality'
 
@@ -120,7 +121,7 @@ export function buildWing(seed = 42) {
 
 export type Wing = ReturnType<typeof buildWing>
 
-export type EntityCue = 'blink' | 'step' | 'whisper' | 'chase'
+export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'chase'
 export type EntityState = 'roam' | 'investigate' | 'search' | 'chase'
 
 export const CHASE_SPEED = 4.35
@@ -141,7 +142,7 @@ const SEARCH_CELLS = 8
 const SEARCH_TIME = 24
 const REACH_RANGE = 3
 const REACH_DELAY = 0.45
-const REACH_WINDUP = 0.32
+const REACH_WINDUP = 0.6
 const STALL_TIME = 1.2
 const QUIET_PATROL_AFTER = 24
 
@@ -158,6 +159,8 @@ export type EntityInput = {
     sprinting?: boolean
     jumped?: boolean
     crouched?: boolean
+    protected?: boolean
+    noiseScale?: number
     sealed?: boolean
   }
 }
@@ -174,10 +177,13 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   // Patrol stays in authored rooms and the wing. Noise, investigation and
   // chase unlock generated cells so the Being can actually reach the player.
   let anchorCell: NavCell = [Math.round(wing.entity.x / CELL), Math.round(wing.entity.z / CELL)]
+  const stage = activeWorld().stage
+  const highCell = (x: number, z: number) => stage ? stage.wing.cells.some(([ix, iz]) => ix === x && iz === z) : !corridorLow(x, z)
   let state: EntityState = 'roam'
   function allowedCell(x: number, z: number) {
     // The Being is taller than the low maintenance ducts and must never fold
     // into them. Players can break line of sight and noise by crouching there.
+    if (stage) return highCell(x, z)
     if (corridorLow(x, z)) return false
     if (coreCell(x, z)) return true
     if (state !== 'roam') return true
@@ -186,7 +192,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   const nav = createLevel0Nav(wing.cells, wing.links, {
     allowCell: allowedCell,
     // Sight follows walls and low passages, never the roam patrol bounds.
-    sightCell: (x, z) => !corridorLow(x, z),
+    sightCell: highCell,
     radius: BEING_RADIUS,
     furnitureMargin: BEING_RADIUS * 0.75,
     obstacleMargin: BEING_RADIUS * 0.85,
@@ -278,6 +284,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let shadowUntil = 0
   let blockedTime = 0
   let reachTime = 0
+  let strikeRange = CATCH_RADIUS
   let stuckAnchor: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
   let stallAnchor: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
   let stallTime = 0
@@ -541,25 +548,27 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingZ = Math.cos(yaw)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
     const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
-    const sees = los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
+    const protectedNow = player?.protected === true
+    const sees = !protectedNow && los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
 
     const toBeing = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
     if (toBeing.lengthSq() > 1e-6) toBeing.normalize()
     const lookDot = look.dot(toBeing)
-    const watched = los && flat < 12 && lookDot > 0.88 && facingPlayer > -0.15
-    const peripheral = los && flat < 10 && lookDot > 0.15 && lookDot < 0.55
+    const watched = !protectedNow && los && flat < 12 && lookDot > 0.88 && facingPlayer > -0.15
+    const peripheral = !protectedNow && los && flat < 10 && lookDot > 0.15 && lookDot < 0.55
 
     const jumped = player?.jumped === true
     // Hearing follows real movement speed, not the held sprint key: crouch
     // sprint is capped at 2.8 m/s and must stay within walking noise.
     const running = player?.sprinting === true || speed > 6
-    const noiseRadius = jumped
+    const baseNoise = jumped
       ? JUMP_NOISE
       : running
         ? SPRINT_NOISE
         : speed > 0.45
-          ? WALK_NOISE
+          ? player?.crouched ? 2.5 : WALK_NOISE
           : 0
+    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1)
     const inNoiseRange = noiseRadius > 0 && flat <= noiseRadius
     const navStart = metrics && inNoiseRange ? performance.now() : 0
     const noisePath = inNoiseRange
@@ -661,12 +670,12 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
         turnRate = 22
       } else if (reachTime > 0) {
-        // Furniture or a shelf blocks the route: rear up, then claw over it.
+        // A short strike and a reach over low furniture both give time to dodge.
         reachTime = Math.max(0, reachTime - dt)
         desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
         turnRate = 24
         if (reachTime <= 0) {
-          if (flat <= REACH_RANGE + 0.35 && canAttack(px, pz, sealed)) {
+          if (!protectedNow && flat <= strikeRange && canAttack(px, pz, sealed)) {
             caught = true
             cue = 'chase'
             yaw = desiredYaw
@@ -716,20 +725,16 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           blockedTime = 0
         } else if (los && flat > CATCH_RADIUS) blockedTime += dt
         else blockedTime = 0
-        if (canAttack(px, pz, sealed) && blockedTime >= REACH_DELAY && flat <= REACH_RANGE && flat > CATCH_RADIUS) {
+        const distance = Math.hypot(body.position.x - px, body.position.z - pz)
+        const close = distance <= CATCH_RADIUS
+        if (!protectedNow && (close || blockedTime >= REACH_DELAY && distance <= REACH_RANGE)
+          && canAttack(px, pz, sealed)) {
           reachTime = REACH_WINDUP
+          strikeRange = (close ? CATCH_RADIUS : REACH_RANGE) + 0.35
           blockedTime = 0
-          cue = 'chase'
+          cue = 'attack'
           desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
           turnRate = 24
-        }
-        if (flat < CATCH_RADIUS && canAttack(px, pz, sealed)) {
-          caught = true
-          cue = 'chase'
-          desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
-          yaw = desiredYaw
-          body.rotation.y = yaw
-          return { dist: flat, cue, chasing: true, caught: true, state }
         }
       }
     }
@@ -867,7 +872,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     placeholder.rotation.x = baseLean
       + Math.sin(time * cadence) * (state === 'chase' ? 0.016 : 0.009)
       + lungeK * 0.07
-      - reachK * 0.2
+      - reachK * 0.33
       - windupK * 0.04
     placeholder.rotation.z = Math.sin(time * cadence * 0.5) * (state === 'chase' ? 0.045 : 0.018)
       + twitchK * 0.06
@@ -907,7 +912,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   // Investigation can leave the patrol area, but cannot go through low ducts.
   const investigationNav = createLevel0Nav(wing.cells, wing.links, {
-    allowCell: (x, z) => !corridorLow(x, z),
+    allowCell: highCell,
   })
   const routeBudget = 512
   type Route = { sealed: boolean; path: NavCell[] }
@@ -919,7 +924,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   function routeTo(x: number, z: number, sealed: boolean) {
     const from = nav.cellAt(body.position.x, body.position.z)
-    const origin = from.join(',') + '|' + sealed
+    const origin = from.join(',') + '|' + sealed + (stage?.gates.map((_, i) => Number(stage.isClosed(i))).join('') ?? '')
     if (reachCache?.origin !== origin) reachCache = { origin, routes: new Map() }
     const to = nav.cellAt(x, z)
     const key = to.join(',')
@@ -942,7 +947,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const [x, z] = nav.cellAt(body.position.x, body.position.z)
     let route = investigation
     let index = route?.path.findIndex(([cx, cz]) => cx === x && cz === z) ?? -1
-    if (!route || route.sealed !== sealed || index < 0) {
+    if (stage || !route || route.sealed !== sealed || index < 0) {
       const path = routeTo(target.x, target.z, sealed)
       if (!path) return undefined
       route = investigation = { path, sealed }
@@ -962,7 +967,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     state = 'investigate'
     target = { x, z }
     wait = 0
-    stateUntil = time + 12
+    // Distant calls across generated rooms need enough time to walk the route.
+    stateUntil = time + Math.max(12, path.length * CELL / SEARCH_SPEED + 8)
     nextNoiseAt = time
     blockedTime = 0
     resetStall()

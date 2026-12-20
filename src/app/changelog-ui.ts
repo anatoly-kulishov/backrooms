@@ -1,4 +1,4 @@
-import { localizedChangelog } from './changelog'
+import { localizedChangelog, upcomingChangelog } from './changelog'
 import { getLang, t } from './i18n'
 import { APP_VERSION_LABEL } from './version'
 
@@ -16,7 +16,7 @@ export function bindChangelog() {
   function render() {
     open!.setAttribute('aria-label', `${t('changelogOpen')}: ${APP_VERSION_LABEL}`)
     list!.replaceChildren(
-      ...localizedChangelog(getLang()).map((release, index) => {
+      ...[upcomingChangelog(), ...localizedChangelog(getLang())].map((release, index) => {
         const item = document.createElement('li')
         item.className = 'changelog-release'
 

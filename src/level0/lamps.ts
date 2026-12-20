@@ -30,10 +30,10 @@ export type LampPlacement = {
   scale?: number
 }
 export type LampLayer = {
-  setChunk(key: string, items: readonly LampPlacement[]): void
+  setChunk(key: string, items: readonly LampPlacement[], fade?: boolean): void
   removeChunk(key: string): void
   count(): number
-  pulse(time: number): void
+  pulse(time: number, reduced?: boolean): void
 }
 
 const CAPACITY = 1024
@@ -130,34 +130,41 @@ type LampRecord = {
   item: LampPlacement
   bodySlot: number
   tubeSlot: number
+  transition?: T.Vector4
 }
 type MeshEntries = {
   mesh: T.InstancedMesh
   entries: LampRecord[]
   dirty: Set<number>
   flicker?: T.InstancedBufferAttribute
+  transition?: T.InstancedBufferAttribute
 }
 
 /** Incremental instanced fluorescent fixtures across authored core and streamed chunks. */
 export function createLampLayer(scene: T.Scene): LampLayer {
   const lampTime = { value: 0 }
+  const fadeClock = { value: 0 }
   function flickerMaterial(material: T.MeshStandardMaterial, amplitude: number) {
     material.onBeforeCompile = shader => {
       shader.uniforms.uLampTime = lampTime
+      shader.uniforms.uFadeClock = fadeClock
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute float aFlicker;\nvarying float vFlicker;',
+          '#include <common>\nattribute float aFlicker;\nvarying float vFlicker;\nattribute vec4 aFade;\nvarying vec4 vFade;',
         )
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlicker = aFlicker;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlicker = aFlicker; vFade = aFade;')
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uLampTime;\nvarying float vFlicker;',
+          '#include <common>\nuniform float uLampTime;\nvarying float vFlicker;\nuniform float uFadeClock;\nvarying vec4 vFade;',
         )
         .replace(
           '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>\nfloat lampFlicker = 1.0 + sin(uLampTime * (5.5 + vFlicker * 3.5) + vFlicker * 37.0) * ${amplitude.toFixed(3)} + sin(uLampTime * (17.0 + vFlicker * 11.0) + vFlicker * 11.0) * ${(amplitude * 0.35).toFixed(3)};\ntotalEmissiveRadiance *= max(0.35, lampFlicker);`,
+          `#include <emissivemap_fragment>
+           float lampFlicker = 1.0 + sin(uLampTime * (5.5 + vFlicker * 3.5) + vFlicker * 37.0) * ${amplitude.toFixed(3)} + sin(uLampTime * (17.0 + vFlicker * 11.0) + vFlicker * 11.0) * ${(amplitude * 0.35).toFixed(3)};
+           totalEmissiveRadiance *= max(0.35, lampFlicker);
+           totalEmissiveRadiance = mix(vFade.rgb, totalEmissiveRadiance, smoothstep(0., 0.6, uFadeClock - vFade.w));`,
         )
     }
     material.customProgramCacheKey = () => `lamp-flicker-${amplitude}`
@@ -185,14 +192,15 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     metalness: 0,
     dithering: true,
   }), 0.06)
-  const deadMat = new T.MeshStandardMaterial({
+  const deadMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#7b786c',
     emissive: '#1b1812',
     emissiveIntensity: 0.07,
     roughness: 0.48,
     metalness: 0.08,
     dithering: true,
-  })
+  }), 0)
+  const materials = { lit: litMat, dim: dimMat, dead: deadMat }
   const bodyGeo = buildBodyGeometry()
   const tubeGeo = buildTubeGeometry()
   const matrix = new T.Matrix4()
@@ -204,11 +212,15 @@ export function createLampLayer(scene: T.Scene): LampLayer {
   ): MeshEntries {
     let geometry = geo
     let attribute: T.InstancedBufferAttribute | undefined
+    let transition: T.InstancedBufferAttribute | undefined
     if (flicker) {
       geometry = geo.clone()
       attribute = new T.InstancedBufferAttribute(new Float32Array(CAPACITY), 1)
       attribute.setUsage(T.DynamicDrawUsage)
       geometry.setAttribute('aFlicker', attribute)
+      transition = new T.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
+      transition.setUsage(T.DynamicDrawUsage)
+      geometry.setAttribute('aFade', transition)
     }
     const mesh = new T.InstancedMesh(geometry, material, CAPACITY)
     mesh.count = 0
@@ -216,7 +228,7 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     mesh.frustumCulled = true
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     scene.add(mesh)
-    return { mesh, entries: [], dirty: new Set(), flicker: attribute }
+    return { mesh, entries: [], dirty: new Set(), flicker: attribute, transition }
   }
 
   const bodies = meshEntries(bodyGeo, bodyMat)
@@ -236,6 +248,8 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     if (target.flicker) {
       const raw = Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453
       target.flicker.setX(slot, raw - Math.floor(raw))
+      const fade = target.entries[slot].transition
+      target.transition?.setXYZW(slot, fade?.x ?? 0, fade?.y ?? 0, fade?.z ?? 0, fade?.w ?? -1)
     }
     target.dirty.add(slot)
   }
@@ -252,10 +266,12 @@ export function createLampLayer(scene: T.Scene): LampLayer {
           if (slot < count) {
             attribute.addUpdateRange(slot * 16, 16)
             target.flicker?.addUpdateRange(slot, 1)
+            target.transition?.addUpdateRange(slot * 4, 4)
           }
         }
         attribute.needsUpdate = true
         if (target.flicker) target.flicker.needsUpdate = true
+        if (target.transition) target.transition.needsUpdate = true
       }
     }
     target.dirty.clear()
@@ -306,8 +322,9 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     flushTargets(touched)
   }
 
-  function setChunk(key: string, items: readonly LampPlacement[]) {
+  function setChunk(key: string, items: readonly LampPlacement[], fade = false) {
     const touched = new Set<MeshEntries>()
+    const previous = fade ? chunkRecords.get(key) : undefined
     removeChunkRecords(key, touched)
     const records: LampRecord[] = []
     for (const item of items) {
@@ -325,6 +342,15 @@ export function createLampLayer(scene: T.Scene): LampLayer {
         bodySlot: bodies.entries.length,
         tubeSlot: tube.entries.length,
       }
+      const old = previous?.[records.length]
+      if (old && old.item.x === item.x && old.item.z === item.z) {
+        record.transition = old.transition
+        if (old.item.state !== item.state) {
+          const from = materials[old.item.state]
+          const c = from.emissive.clone().multiplyScalar(from.emissiveIntensity)
+          record.transition = new T.Vector4(c.r, c.g, c.b, fadeClock.value)
+        }
+      }
       bodies.entries.push(record)
       write(bodies, record.bodySlot, item)
       touched.add(bodies)
@@ -341,7 +367,9 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     return bodies.entries.length
   }
 
-  function pulse(time: number) {
+  function pulse(seconds: number, reduced = false) {
+    const time = reduced ? 0 : seconds
+    fadeClock.value = seconds
     lampTime.value = time
     litMat.emissiveIntensity = 1.3 + Math.sin(time * 2.3) * 0.012
     dimMat.emissiveIntensity = 0.4 + Math.sin(time * 1.7) * 0.01

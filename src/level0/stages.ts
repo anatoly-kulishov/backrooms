@@ -1,0 +1,597 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { reducedFlashes } from '../app/comfort'
+import { t, type CopyKey } from '../app/i18n'
+import type { Motion } from '../shared/motion'
+import type { LampPlacement } from './lamps'
+import type { Level0Metrics } from './metrics'
+import { CELL, CEILING, WALL } from './plan'
+import { tuneTexture } from './quality'
+import { sampleLamps, worldUvMeters } from './scene'
+import { stageLabels } from './stage-run'
+import { buildEntity } from './wing'
+import { activeWorld, hashInt } from './world'
+
+/** Repeating concrete formwork or glazed ceramic with recessed grout. */
+function finishMap(pool: boolean, steel: boolean) {
+  const size = 256
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const cell = pool ? 32 : steel ? 64 : 128
+    const u = x % cell, v = y % cell
+    const joint = u === 0 || v === 0
+    const edge = u === 1 || v === 1
+    const base = 202 + 26 * hashInt(Math.floor(x / cell) * 37 + Math.floor(y / cell))
+    const noise = (hashInt(y * size + x) - 0.5) * (pool ? 5 : 44)
+    const streak = pool ? 0 : (hashInt(x >> 2) - 0.5) * 20
+    const bolt = !pool && Math.hypot(Math.min(u, cell - u) - 6, Math.min(v, cell - v) - 6) < 1.6
+    const oxidation = steel ? Math.max(0, 0.35 - hashInt(x >> 2)) * (1 - v / cell) * 130 : 0
+    const grey = Math.min(255, bolt ? 73 : joint ? 118 : edge ? 243 : base + noise + streak)
+    pixels.set([grey, grey - oxidation * 0.65, grey - oxidation, 255], (y * size + x) * 4)
+  }
+  return tuneTexture(new T.DataTexture(pixels, size, size), { srgb: true, repeat: true })
+}
+
+/** Single surface with two crossing wave directions. Dry tiled islands occlude it. */
+function shallowWater() {
+  const material = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { seconds: { value: 0 } },
+    vertexShader: `
+      varying vec2 p;
+      void main() {
+        vec4 world = modelMatrix * vec4(position,1.);
+        p = world.xz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform float seconds;
+      void main() {
+        float a = sin(p.x*7. + seconds + sin(p.y*4. - seconds*0.49));
+        float b = cos(p.y*9. - seconds*1.25 + a*1.8);
+        float glint = pow(max(0., a*b), 6.);
+        vec3 blue = mix(vec3(0.015,0.28,0.38),vec3(0.18,0.73,0.85),0.5 + 0.21*(a+b));
+        gl_FragColor = vec4(blue + vec3(0.46*glint),0.48 + 0.18*glint);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  })
+  const mesh = new T.Mesh(new T.PlaneGeometry(3 * CELL, 3 * CELL), material)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.position.set(CELL, 0.095, CELL)
+  return mesh
+}
+
+function labelMaterial(read: () => string, accent: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 116
+  const pen = canvas.getContext('2d')!
+  const map = tuneTexture(new T.CanvasTexture(canvas), { srgb: true })
+  function draw() {
+    pen.fillStyle = '#131f21'
+    pen.fillRect(0, 0, canvas.width, canvas.height)
+    pen.fillStyle = accent
+    pen.fillRect(0, 0, 14, canvas.height)
+    pen.fillRect(498, 0, 14, canvas.height)
+    pen.fillStyle = '#fff8db'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.font = 'bold 68px sans-serif'
+    pen.fillText(read().toUpperCase(), 256, 61, 442)
+    map.needsUpdate = true
+  }
+  draw()
+  return { material: new T.MeshBasicMaterial({ map, side: T.DoubleSide }), map, draw }
+}
+
+function signLabel(key: CopyKey, accent: string) {
+  const label = labelMaterial(() => t(key), accent)
+  document.addEventListener('backrooms:lang', label.draw)
+  label.map.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', label.draw))
+  return label.material
+}
+
+function textLabel(text: string, accent: string) {
+  return labelMaterial(() => text, accent).material
+}
+
+const WALL_SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const
+
+function closedSides(
+  links: ReadonlyArray<readonly [number, number, number, number]>,
+  ix: number,
+  iz: number,
+) {
+  return WALL_SIDES.filter(([dx, dz]) => !links.some(([ax, az, bx, bz]) =>
+    (ax === ix && az === iz && bx === ix + dx && bz === iz + dz) ||
+    (bx === ix && bz === iz && ax === ix + dx && az === iz + dz),
+  ))
+}
+
+function wallPoint(ix: number, iz: number, dx: number, dz: number, inset = 0.012) {
+  return {
+    x: ix * CELL + dx * (CELL / 2 - WALL - inset),
+    z: iz * CELL + dz * (CELL / 2 - WALL - inset),
+    yaw: Math.atan2(-dx, -dz),
+  }
+}
+
+export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics) {
+  const stage = activeWorld().stage
+  if (!stage) throw new Error('Expected a campaign stage')
+  const pool = stage.id === 'poolrooms'
+  const warehouse = stage.id === 'level1'
+  const steel = stage.id === 'level3'
+  const ambient = new T.HemisphereLight(pool ? 0xf1ffff : warehouse ? 0xc8ecff : 0xffdbbf,
+    pool ? 0x6bbfd4 : 0x8e8073, pool ? 1.8 : warehouse ? 0.85 : 1.08)
+  scene.add(ambient)
+  scene.background = new T.Color(pool ? 0xc5eff4 : warehouse ? 0x1b2628 : 0x191416)
+  scene.fog = new T.FogExp2(scene.background, pool ? 0.052 : warehouse ? 0.072 : steel ? 0.068 : 0.064)
+  const map = finishMap(pool, steel)
+  const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
+  const wall = paint(pool ? 0xf9ffff : warehouse ? 0x9ba7ad : 0x616268)
+  const floor = paint(pool ? 0xb7e8eb : warehouse ? 0x858681 : 0x42454a)
+  wall.map = floor.map = map
+  wall.roughness = pool ? 0.25 : 0.9
+  const metal = paint(0x6f787a, 0.28)
+  const edge = paint(pool ? 0x168997 : warehouse ? 0xf38b31 : 0xaf512d, 0.16)
+  const dark = paint(0x212529)
+  const wood = paint(0xb8936e)
+  const enamel = paint(pool ? 0x97e6ee : 0xffdaad, 0.06)
+  const safety = new T.MeshBasicMaterial({ color: pool ? 0x329fab : warehouse ? 0xf6a34d : 0xe58c51 })
+  const shadow = new T.MeshBasicMaterial({ color: 0x17140e, opacity: 0.42, transparent: true, depthWrite: false })
+  const emission = new T.MeshBasicMaterial({ color: pool ? 0xe9ffff : warehouse ? 0x87ffcc : 0xffc073 })
+  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xe9ffff : warehouse ? 0x87ffcc : 0xffc073 })
+  const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
+  const puddleMat = warehouse
+    ? new T.MeshStandardMaterial({
+        color: 0x2c3f46, transparent: true, opacity: 0.56, roughness: 0.16, metalness: 0.28,
+        depthWrite: false,
+      })
+    : undefined
+  const batches = new Map<T.Material, T.BufferGeometry[]>()
+  const usedSides = new Set<string>()
+  function takeClosedSide(ix: number, iz: number, prefer = 0) {
+    const closed = closedSides(stage!.wing.links, ix, iz)
+    const free = closed.filter(([dx, dz]) => !usedSides.has(`${ix},${iz},${dx},${dz}`))
+    const choices = free.length ? free : closed
+    if (!choices.length) return undefined
+    const side = choices[prefer % choices.length]
+    usedSides.add(`${ix},${iz},${side[0]},${side[1]}`)
+    return side
+  }
+  function part(m: T.Material, g: T.BufferGeometry, x: number, y: number, z: number) {
+    if (!batches.has(m)) batches.set(m, [])
+    batches.get(m)!.push(g.translate(x, y, z))
+  }
+  function box(m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const geo = new T.BoxGeometry(w, h, d)
+    if (m === floor || m === wall) worldUvMeters(geo, 2.4, 2.4, x, y, z)
+    part(m, geo, x, y, z)
+  }
+  const shiftMeshes: T.Mesh[] = []
+  const doorClosedY: number[] = []
+  for (const [x, y, z, w, h, d, finish] of stage.solids) {
+    if (finish === 'prop') continue
+    if (finish === 'gate') {
+      const door = new T.Mesh(new T.BoxGeometry(w, h, d), metal)
+      door.position.set(x, y, z)
+      for (const offset of [-0.86, 0, 0.86]) {
+        const bar = new T.Mesh(new T.BoxGeometry(w + 0.012, 0.085, d + 0.012), edge)
+        bar.position.y = offset
+        door.add(bar)
+      }
+      shiftMeshes.push(door)
+      doorClosedY.push(y)
+      scene.add(door)
+    } else {
+      box(finish === 'floor' ? floor : wall, x, y, z, w, h, d)
+      if (finish === 'wall' && y - h / 2 < 0.01) {
+        box(edge, x, pool ? 0.34 : 1.03, z, w + 0.01, pool ? 0.15 : 0.074, d + 0.01)
+        box(dark, x, 0.06, z, w + 0.018, 0.12, d + 0.018)
+      }
+    }
+  }
+
+  const lamps: LampPlacement[] = []
+  const lights: T.PointLight[] = []
+  for (const [ax, az, bx, bz] of stage.wing.links) {
+    const side = ax !== bx
+    const x = (ax + bx) * CELL / 2 - (side ? WALL / 2 : 0)
+    const z = (az + bz) * CELL / 2 - (side ? 0 : WALL / 2)
+    const lintel = CEILING - 0.56
+    const span = stage.doorWidth
+    function jamb(material: T.Material, shift: number, y: number, width: number, height: number, depth: number) {
+      if (side) box(material, x, y, z + shift, depth, height, width)
+      else box(material, x + shift, y, z, width, height, depth)
+    }
+    if (pool) {
+      // A slotted gutter runs across the bottom of each bay.
+      jamb(metal, 0, 0.003, span, 0.006, WALL)
+      for (let u = -span / 2 + 0.05; u < span / 2; u += 0.1) jamb(dark, u, 0.008, 0.04, 0.005, 0.12)
+      continue
+    }
+    jamb(metal, 0, lintel + 0.045, span + 0.24, 0.09, WALL + 0.08)
+    for (const dir of [-1, 1]) {
+      const plane = (span / 2 + 0.057) * dir
+      jamb(metal, plane, lintel / 2, 0.115, lintel, WALL + 0.1)
+      jamb(dark, plane, 0.55, 0.128, 1.1, WALL + 0.12)
+      for (let i = 0; i < 5; i++) jamb(safety, plane, 0.18 + i * 0.19, 0.13, 0.08, WALL + 0.128)
+      for (const y of [1.32, 2.3]) jamb(dark, plane, y, 0.122, 0.06, WALL + 0.11)
+    }
+  }
+  for (const [ix, iz] of stage.wing.cells) {
+    const x = ix * CELL, z = iz * CELL
+    box(metal, x, CEILING - 0.11, z, 1.92, 0.09, pool ? 1.92 : 0.39)
+    box(emission, x, CEILING - 0.165, z, 1.82, 0.03, pool ? 1.82 : 0.28)
+    lamps.push({ x, z, y: CEILING - 0.2, state: 'lit' })
+    if ((ix + iz) % 2 === 0) {
+      const light = new T.PointLight(pool ? 0xb5f9ff : warehouse ? 0xbfffea : 0xffc28d, 6, 9.5, 1.54)
+      light.position.set(x, CEILING - 0.32, z)
+      lights.push(light)
+      scene.add(light)
+    }
+    if (warehouse) {
+      for (const side of [-1, 1]) {
+        box(edge, x + side * 0.91, 0.005, z, 0.065, 0.01, CELL - 0.34)
+        box(metal, x, 2.87, z + side * 1.75, CELL, 0.24, 0.12)
+        box(dark, x, 2.75, z + side * 1.75, CELL, 0.045, 0.21)
+      }
+      for (let i = -4; i <= 4; i++) box(metal, x + i * 0.2, CEILING - 0.19, z, 0.018, 0.02, 0.3)
+    } else if (steel) {
+      for (const side of [-1, 1]) {
+        const tube = new T.CylinderGeometry(0.135, 0.135, CELL, 12).rotateX(Math.PI / 2)
+        part(side > 0 ? edge : metal, tube, x + side * 1.5, 2.77, z)
+        for (const dz of [-1.4, 1.4]) {
+          part(dark, new T.CylinderGeometry(0.17, 0.17, 0.095, 12).rotateX(Math.PI / 2), x + side * 1.5, 2.77, z + dz)
+          box(metal, x + side * 1.5, 2.94, z + dz, 0.06, 0.21, 0.06)
+        }
+      }
+      for (const shift of [-1.8, 1.8]) {
+        box(dark, x + shift, 0.003, z, 0.35, 0.006, CELL)
+        for (let k = -12; k <= 12; k++) box(metal, x + shift, 0.009, z + k * 0.21, 0.35, 0.01, 0.13)
+      }
+      // Overhead cable trays and lower wall conduits add the Electrical Station density.
+      for (let lane = -1; lane <= 1; lane++) {
+        part(dark, new T.CylinderGeometry(0.027, 0.027, CELL, 8).rotateZ(Math.PI / 2),
+          x, CEILING - 0.32, z + lane * 0.085)
+        part(edge, new T.CylinderGeometry(0.017, 0.017, CELL, 8).rotateZ(Math.PI / 2),
+          x, CEILING - 0.255, z + lane * 0.085)
+      }
+      for (const [dx, dz] of [[-1, 0], [1, 0]] as const) {
+        const cx = x + dx * (CELL / 2 - WALL - 0.1)
+        const pipe = new T.CylinderGeometry(0.05, 0.05, CELL, 8).rotateX(Math.PI / 2)
+        part(metal, pipe, cx, 2.12, z)
+        part(edge, new T.CylinderGeometry(0.032, 0.032, CELL, 8).rotateX(Math.PI / 2), cx + dx * 0.06, 2.0, z)
+      }
+    }
+  }
+  for (const { type, solid: [x, y, z, w, h, d] } of stage.props) {
+    part(shadow, new T.PlaneGeometry(w + 0.24, d + 0.24).rotateX(-Math.PI / 2), x, 0.016, z)
+    if (type === 'pillar') {
+      box(wall, x, y, z, w, h, d)
+      box(edge, x, 0.34, z, w + 0.012, 0.15, d + 0.012)
+      box(wall, x, 2.84, z, w + 0.36, 0.28, d + 0.36)
+      box(wall, x, 2.66, z, w + 0.16, 0.09, d + 0.16)
+      if (warehouse) {
+        box(safety, x, 1.04, z, w + 0.022, 0.11, d + 0.022)
+        box(dark, x, 0.18, z, w + 0.028, 0.2, d + 0.028)
+        if (typeof document !== 'undefined') {
+          const ix = Math.round(x / CELL), iz = Math.round(z / CELL)
+          const bay = textLabel((ix + iz + activeWorld().seed) % 2 === 0 ? 'P1' : 'P2', '#ffc76a')
+          const labelGeometry = () => new T.PlaneGeometry(Math.min(0.72, w * 0.74), 0.16)
+          part(bay, labelGeometry(), x, 1.58, z + d / 2 + 0.014)
+          part(bay, labelGeometry().rotateY(Math.PI), x, 1.58, z - d / 2 - 0.014)
+        }
+      }
+    } else if (type === 'machine') {
+      box(dark, x, 0.2, z, w, 0.4, d)
+      part(metal, new T.CylinderGeometry(0.42, 0.42, 1.3, 18).rotateZ(Math.PI / 2), x, 0.86, z)
+      part(edge, new T.CylinderGeometry(0.105, 0.105, 1.75, 12), x - 0.32, 1.86, z)
+      for (const offset of [-0.53, -0.41, 0.41, 0.53]) {
+        part(edge, new T.CylinderGeometry(0.46, 0.46, 0.06, 18).rotateZ(Math.PI / 2), x + offset, 0.86, z)
+      }
+      for (const offset of [-0.16, 0, 0.16]) box(dark, x + offset, 0.86, z + 0.42, 0.095, 0.24, 0.03)
+      for (const side of [-1, 1]) {
+        part(metal, new T.CylinderGeometry(0.17, 0.17, 0.065, 20).rotateX(Math.PI / 2), x - 0.32, 1.76, z + 0.13 * side)
+        part(enamel, new T.CircleGeometry(0.134, 20).rotateY(side > 0 ? 0 : Math.PI), x - 0.32, 1.76, z + 0.164 * side)
+        part(dark, new T.BoxGeometry(0.014, 0.132, 0.008).rotateZ(-0.77), x - 0.3, 1.78, z + 0.17 * side)
+        for (let i = 0; i < 8; i++) {
+          const theta = i * Math.PI / 4
+          box(metal, x + 0.665 * side, 0.86 + 0.31 * Math.cos(theta), z + 0.31 * Math.sin(theta), 0.05, 0.058, 0.058)
+        }
+      }
+      if (steel) {
+        for (const dz of [-0.28, 0, 0.28]) {
+          part(edge, new T.TorusGeometry(0.15, 0.026, 8, 18).rotateY(Math.PI / 2), x + 0.76, 1.34, z + dz)
+        }
+        for (let i = -2; i <= 2; i++) box(metal, x - 0.5 + i * 0.12, 1.55, z - 0.28, 0.045, 0.36, 0.34)
+        part(dark, new T.CylinderGeometry(0.04, 0.04, CEILING - 1.6, 8), x + 0.5, 2.45, z)
+      }
+    } else if (type === 'rack') {
+      for (const dx of [-0.61, 0.61]) for (const dz of [-0.34, 0.34]) box(metal, x + dx, y, z + dz, 0.095, h, 0.095)
+      for (const shelf of [0.12, 0.84, 1.56, 2.26]) {
+        box(edge, x, shelf, z, w, 0.068, d)
+        if (shelf < 2) for (const dx of [-0.29, 0.29]) {
+          const height = 0.32 + hashInt(Math.floor(100 * (x + dx + shelf))) * 0.23
+          const mid = shelf + 0.034 + height / 2
+          box(wood, x + dx, mid, z, 0.52, height, 0.57)
+          box(enamel, x + dx, mid, z, 0.06, height + 0.004, 0.575)
+          box(enamel, x + dx + 0.14, mid + 0.05, z, 0.138, 0.076, 0.58)
+        }
+      }
+    } else {
+      for (let i = -2; i <= 2; i++) box(wood, x + i * 0.27, 0.085, z, 0.21, 0.17, d)
+      for (const dx of [-0.32, 0.32]) {
+        box(wood, x + dx, 0.74, z, 0.61, 1.14, 0.82)
+        box(metal, x + dx, 0.74, z, 0.05, 1.15, 0.83)
+      }
+    }
+  }
+  if (warehouse) {
+    const puddles: Array<[number, number, number, number, number]> = [
+      [1, 0, 1.15, -0.9, 1.45],
+      [0, 1, 1.1, -0.8, 1.25],
+      [2, 1, 0.95, 0.15, 1.1],
+    ]
+    const lobes = [[0, 0, 1, 0], [0.7, 0.35, 0.58, 0.5], [-0.65, -0.25, 0.48, -0.4]] as const
+    for (const [ix, iz, ox, oz, radius] of puddles) {
+      for (const [dx, dz, scale, rot] of lobes) {
+        const mesh = new T.Mesh(new T.CircleGeometry(radius * scale, 20), puddleMat!)
+        mesh.rotation.x = -Math.PI / 2
+        mesh.rotation.z = rot
+        mesh.position.set(ix * CELL + ox + dx * radius, 0.012, iz * CELL + oz + dz * radius)
+        scene.add(mesh)
+      }
+    }
+
+    const signCells = stage.wing.cells
+      .filter(([x, z]) => (x + z) % 2 === 0 && !(x === 0 && z === 0) && !(x === 2 && z === 2))
+    const wallSigns: CopyKey[] = ['stageSignExit', 'stageSignParking']
+    if (typeof document !== 'undefined') {
+      signCells.slice(0, wallSigns.length).forEach(([ix, iz], index) => {
+        const side = takeClosedSide(ix, iz, index)
+        if (!side) return
+        const face = wallPoint(ix, iz, side[0], side[1])
+        const material = signLabel(wallSigns[index], '#ffc76a')
+        part(material, new T.PlaneGeometry(1.5, 0.34).rotateY(face.yaw), face.x, 2.34, face.z)
+      })
+    }
+
+    function wallFeature(ix: number, iz: number, side: readonly [number, number]) {
+      const [dx, dz] = side
+      const face = wallPoint(ix, iz, dx, dz, 0)
+      return {
+        x: face.x, z: face.z, dx, dz, yaw: face.yaw,
+        nx: -dx, nz: -dz, tx: -dz, tz: dx,
+        sideX: dx !== 0,
+      }
+    }
+
+    const doorSide = takeClosedSide(0, 1, 1)
+    if (doorSide) {
+      const w = wallFeature(0, 1, doorSide)
+      const px = w.x + w.nx * 0.045, pz = w.z + w.nz * 0.045
+      box(dark, px, 1.06, pz, w.sideX ? 0.09 : 1.05, 2.12, w.sideX ? 1.05 : 0.09)
+      box(metal, px - w.nx * 0.012, 1.11, pz - w.nz * 0.012,
+        w.sideX ? 0.035 : 1.17, 2.22, w.sideX ? 1.17 : 0.035)
+      box(safety, px + w.nx * 0.06 + w.tx * 0.36, 1.02, pz + w.nz * 0.06 + w.tz * 0.36,
+        w.sideX ? 0.025 : 0.09, 0.14, w.sideX ? 0.09 : 0.025)
+      if (typeof document !== 'undefined') {
+        const sign = signLabel('stageSignMaintenance', '#ffc76a')
+        part(sign, new T.PlaneGeometry(1.5, 0.34).rotateY(w.yaw),
+          w.x + w.nx * 0.015, 2.34, w.z + w.nz * 0.015)
+      }
+    }
+
+    const lockerSide = takeClosedSide(2, 0, 2)
+    if (lockerSide) {
+      const w = wallFeature(2, 0, lockerSide)
+      for (const offset of [-0.78, 0, 0.78]) {
+        const px = w.x + w.nx * 0.05 + w.tx * offset
+        const pz = w.z + w.nz * 0.05 + w.tz * offset
+        box(metal, px, 1.0, pz, w.sideX ? 0.095 : 0.72, 1.82, w.sideX ? 0.72 : 0.095)
+        for (let i = 0; i < 5; i++) {
+          box(dark, px + w.nx * 0.052, 0.42 + i * 0.28, pz + w.nz * 0.052,
+            w.sideX ? 0.018 : 0.64, 0.032, w.sideX ? 0.64 : 0.018)
+        }
+        box(safety, px + w.nx * 0.058 + w.tx * 0.2, 0.92, pz + w.nz * 0.058 + w.tz * 0.2,
+          w.sideX ? 0.025 : 0.09, 0.13, w.sideX ? 0.09 : 0.025)
+      }
+      if (typeof document !== 'undefined') {
+        const sign = signLabel('stageSignStorage', '#ffc76a')
+        part(sign, new T.PlaneGeometry(1.5, 0.34).rotateY(w.yaw),
+          w.x + w.nx * 0.015, 2.34, w.z + w.nz * 0.015)
+      }
+    }
+  }
+  const water = pool ? shallowWater() : undefined
+  if (water) {
+    scene.add(water)
+  } else {
+    box(metal, stage.exit.x, 1.25, stage.exit.z + 0.79, 2.24, 2.5, 0.13)
+    for (const side of [-1, 1]) box(dark, stage.exit.x + side * 0.53, 1.2, stage.exit.z + 0.71, 1.03, 2.4, 0.05)
+  }
+  for (const dx of [-1, 1]) box(exitGlow, stage.exit.x + dx, 1.18, stage.exit.z + 0.65, 0.045, 2.36, 0.04)
+  box(exitGlow, stage.exit.x, 2.36, stage.exit.z + 0.65, 2.05, 0.045, 0.04)
+  if (warehouse) {
+    // Freight lift threshold: steel platform, hazard edge, overhead sheave and status beacon.
+    box(metal, stage.exit.x, 0.012, stage.exit.z - 0.15, 2.5, 0.024, 1.6)
+    box(dark, stage.exit.x, 0.026, stage.exit.z - 0.15, 2.28, 0.012, 1.38)
+    for (const side of [-1, 1]) {
+      box(safety, stage.exit.x + side * 1.3, 0.03, stage.exit.z - 0.15, 0.075, 0.02, 1.6)
+      box(metal, stage.exit.x + side * 1.7, CEILING - 0.22, stage.exit.z + 0.26, 0.16, 0.16, 2.2)
+      const cable = new T.CylinderGeometry(0.024, 0.024, 0.85, 6)
+      part(dark, cable, stage.exit.x + side * 0.86, CEILING - 0.68, stage.exit.z + 0.38)
+      box(metal, stage.exit.x + side * 0.86, CEILING - 1.12, stage.exit.z + 0.38, 0.16, 0.07, 0.16)
+    }
+    box(metal, stage.exit.x, CEILING - 0.2, stage.exit.z + 0.26, 3.6, 0.15, 0.22)
+    for (let i = -3; i <= 3; i++) {
+      box(safety, stage.exit.x + i * 0.34, 0.034, stage.exit.z - 0.86, 0.17, 0.012, 0.32)
+    }
+    if (typeof document !== 'undefined') {
+      const sign = signLabel('stageFreightLift', '#ffc76a')
+      part(sign, new T.PlaneGeometry(1.72, 0.39).rotateY(Math.PI), stage.exit.x, 2.72, stage.exit.z + 0.66)
+    }
+    const beacon = new T.Mesh(new T.SphereGeometry(0.105, 12, 8), liftBeacon)
+    beacon.position.set(stage.exit.x + 1.14, 2.72, stage.exit.z + 0.66)
+    scene.add(beacon)
+  }
+  const indicators = stage.actions.map(item => {
+    const { x, z } = item
+    box(metal, x, 0.8, z + 0.14, 0.8, 1.6, 0.4)
+    box(edge, x, 0.95, z - 0.072, 0.68, 0.72, 0.022)
+    box(dark, x, 0.95, z - 0.1, 0.55, 0.62, 0.04)
+    box(safety, x, 1.31, z - 0.082, 0.69, 0.035, 0.042)
+    for (const side of [-1, 1]) box(safety, x + 0.36 * side, 0.79, z - 0.083, 0.024, 1.03, 0.042)
+    if (typeof document !== 'undefined') {
+      const label = signLabel(stageLabels[item.id], pool ? '#59f0ff' : '#ffc76a')
+      part(label, new T.PlaneGeometry(0.76, 0.17).rotateY(Math.PI), x, 1.46, z - 0.067)
+      const ix = Math.round(x / CELL), iz = Math.round(z / CELL)
+      for (const [ax, az, bx, bz] of stage.wing.links) {
+        if (ix !== bx || iz !== bz) continue
+        const side = ax !== bx
+        const sx = (ax + bx) * CELL / 2 - (side ? WALL + 0.01 : 0)
+        const sz = (az + bz) * CELL / 2 - (side ? 0 : WALL + 0.01)
+        part(label, new T.PlaneGeometry(1.48, 0.335).rotateY(side ? -Math.PI / 2 : Math.PI), sx, 2.77, sz)
+      }
+    }
+    if (pool) {
+      part(edge, new T.TorusGeometry(0.21, 0.032, 8, 24), x, 0.92, z - 0.17)
+      box(edge, x, 0.92, z - 0.17, 0.42, 0.035, 0.045)
+      box(edge, x, 0.92, z - 0.17, 0.035, 0.42, 0.045)
+    } else {
+      box(metal, x, 0.98, z - 0.17, 0.08, 0.41, 0.09)
+      box(wood, x, 1.06, z - 0.23, 0.32, 0.095, 0.1)
+    }
+    box(dark, x, 1.68, z, 0.28, 0.16, 0.23)
+    const indicator = new T.Mesh(new T.SphereGeometry(0.123, 12, 8), new T.MeshBasicMaterial())
+    indicator.position.set(x, 1.8, z)
+    scene.add(indicator)
+    return { item, indicator }
+  })
+  for (const [material, geometries] of batches) {
+    const mesh = new T.Mesh(mergeGeometries(geometries, false), material)
+    mesh.receiveShadow = true
+    scene.add(mesh)
+    geometries.forEach(geo => geo.dispose())
+  }
+  let shiftCabinet: {
+    group: T.Group
+    base: T.Vector3
+    tangent: T.Vector3
+    offsets: readonly [number, number]
+    index: 0 | 1
+    lastShift: number
+  } | undefined
+  if (steel) {
+    const preferred = [[1, 1], [1, 0], [2, 1], [0, 1], [2, 0], [0, 2]] as const
+    let spot: { ix: number; iz: number; side: readonly [number, number] } | undefined
+    for (const [ix, iz] of preferred) {
+      if (!stage.wing.cells.some(([x, z]) => x === ix && z === iz)) continue
+      const side = closedSides(stage.wing.links, ix, iz)[0]
+      if (side) { spot = { ix, iz, side }; break }
+    }
+    if (spot) {
+      const [dx, dz] = spot.side
+      const face = wallPoint(spot.ix, spot.iz, dx, dz, 0)
+      const nx = -dx, nz = -dz
+      const depth = 0.22
+      const base = new T.Vector3(face.x + nx * (depth / 2 + 0.01), 1.45, face.z + nz * (depth / 2 + 0.01))
+      const group = new T.Group()
+      group.rotation.y = face.yaw
+      const add = (mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+        const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), mat)
+        mesh.position.set(x, y, z)
+        group.add(mesh)
+        return mesh
+      }
+      add(metal, 0, 0, 0, 1.25, 1.55, depth)
+      add(dark, 0, 0, depth / 2 + 0.008, 1.02, 1.3, 0.03)
+      add(safety, 0, 0.62, depth / 2 + 0.012, 1.1, 0.08, 0.03)
+      add(safety, 0, -0.62, depth / 2 + 0.012, 1.1, 0.08, 0.03)
+      for (let i = 0; i < 3; i++) {
+        const coil = new T.Mesh(new T.TorusGeometry(0.145, 0.026, 8, 18), edge)
+        coil.position.set(-0.27, 0.26 - i * 0.26, depth / 2 + 0.028)
+        group.add(coil)
+      }
+      add(metal, 0.3, 0.28, depth / 2 + 0.026, 0.3, 0.09, 0.04)
+      add(dark, 0.3, -0.05, depth / 2 + 0.024, 0.3, 0.34, 0.03)
+      add(safety, 0.3, 0.34, depth / 2 + 0.03, 0.08, 0.08, 0.04)
+      const tangent = new T.Vector3(1, 0, 0).applyEuler(group.rotation)
+      const offsets: readonly [number, number] = [-1.05, 0.95]
+      group.position.copy(base).addScaledVector(tangent, offsets[0])
+      scene.add(group)
+      shiftCabinet = { group, base, tangent: tangent.clone(), offsets, index: 0, lastShift: -2 }
+    }
+  }
+  const shiftGeometry = (
+    eye: { x: number; y: number; z: number },
+    look: { x: number; y: number; z: number },
+    time: number,
+  ) => {
+    if (!shiftCabinet || time - shiftCabinet.lastShift < 8) return undefined
+    const world = new T.Vector3()
+    shiftCabinet.group.getWorldPosition(world)
+    const dx = world.x - eye.x, dy = world.y - eye.y, dz = world.z - eye.z
+    const distance = Math.hypot(dx, dy, dz)
+    if (distance > 7.5 || distance < 2.2) return undefined
+    const facing = (dx * look.x + dy * look.y + dz * look.z) / distance
+    if (facing > 0.15) return undefined
+    shiftCabinet.index = shiftCabinet.index === 0 ? 1 : 0
+    shiftCabinet.group.position.copy(shiftCabinet.base)
+      .addScaledVector(shiftCabinet.tangent, shiftCabinet.offsets[shiftCabinet.index])
+    shiftCabinet.lastShift = time
+    return { x: shiftCabinet.group.position.x, y: shiftCabinet.group.position.y, z: shiftCabinet.group.position.z }
+  }
+  const entity = buildEntity(scene, stage.wing, metrics)
+  let intensity = 1
+  let lastTime = 0
+  let doorsReady = false
+  const doorOpen = stage.gates.map(() => 0)
+  const pulse = (time: number) => {
+    const target = warehouse && !stage.isOn('light') ? 0.19 : 1
+    const delta = Math.min(0.1, Math.max(time - lastTime, 0))
+    lastTime = time
+    intensity += (target - intensity) * (1 - Math.exp(-delta * (reducedFlashes() ? 2 : 7)))
+    for (const light of lights) light.intensity = intensity * (steel ? 13 : warehouse ? 9 : 6)
+    if (warehouse) {
+      ambient.intensity = 0.34 + 0.51 * intensity
+      emission.color.set(0x87ffcc).multiplyScalar(Math.max(0.32, intensity))
+      edge.emissive.setHex(0x8c3d0d)
+      edge.emissiveIntensity = (1 - intensity) * 0.55
+      const ready = stage.isOn('gate') && stage.isOn('lift')
+      exitGlow.color.set(ready ? 0x2dffb1 : stage.isOn('lift') ? 0xffb347 : 0xff6642)
+      liftBeacon.color.copy(exitGlow.color)
+    }
+    if (water) {
+      water.material.uniforms.seconds.value = reducedFlashes() ? 0 : time
+      water.visible = !stage.isOn('drain')
+    }
+    for (const { item, indicator } of indicators) {
+      indicator.material.color.set(stage.isOn(item.id) ? 0x2dffb1 : 0xff6642)
+    }
+    for (const [index, door] of shiftMeshes.entries()) {
+      const open = stage.isClosed(index) ? 0 : 1
+      if (!doorsReady) doorOpen[index] = open
+      else doorOpen[index] += (open - doorOpen[index]) * (1 - Math.exp(-delta * 10))
+      const height = stage.gates[index]?.[4] ?? 0
+      door.position.y = (doorClosedY[index] ?? door.position.y) + doorOpen[index] * (height + 0.05)
+      door.visible = doorOpen[index] < 0.985
+    }
+    doorsReady = true
+  }
+  pulse(0)
+  metrics?.setLoaded({ chunks: 0, furniture: stage.props.length, furnitureFull: stage.props.length,
+    furnitureLod: 0, lamps: lamps.length, solids: sim.colliderCounts.retained, standees: 0 })
+  const idle = () => {}
+  return {
+    rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry, entity, stream: idle, standees: () => [],
+    shadows: idle, setShadowSize: idle, modelsReady: entity.dressedReady, assetsReady: entity.dressedReady,
+    setBlackout: idle, alterCell: () => false, resetAlterations: idle,
+    lampEnvironment: (x: number, z: number, sight: Parameters<typeof sampleLamps>[3]) =>
+      sampleLamps(intensity > 0.35 ? lamps : [], x, z, sight),
+    setCrtPower: () => false, resetCrtPower: () => false,
+  }
+}

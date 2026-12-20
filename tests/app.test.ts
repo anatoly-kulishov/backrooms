@@ -138,6 +138,40 @@ test('an installed PWA worker bypasses Telegram navigations and their assets', a
   assert.equal(await response, `${origin}/assets/main.js`)
 })
 
+test('a PWA navigation never replaces the cached shell with an uninstalled build', async () => {
+  const handlers = new Map<string, (event: unknown) => void>()
+  const origin = 'https://backrooms.example'
+  const installed = new Response('installed shell')
+  let online = true
+  let written = false
+  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[{"url":"/"}]'), {
+    URL,
+    Request,
+    fetch: async () => {
+      if (!online) throw new Error('offline')
+      return new Response('new shell')
+    },
+    caches: {
+      open: async () => ({
+        match: async (key: string) => key === '/' ? installed.clone() : undefined,
+        put: async () => { written = true },
+      }),
+    },
+    self: {
+      location: { origin },
+      addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
+    },
+  })
+  const navigate = () => new Promise<Response>(resolve => handlers.get('fetch')!({
+    request: { url: origin + '/', method: 'GET', mode: 'navigate', headers: new Headers() },
+    respondWith: resolve,
+  }))
+  assert.equal(await (await navigate()).text(), 'new shell')
+  assert.equal(written, false)
+  online = false
+  assert.equal(await (await navigate()).text(), 'installed shell')
+})
+
 test('manifest icons and screenshots exist and service worker placeholders are wired', () => {
   const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as {
     icons: Array<{ src: string }>
@@ -158,6 +192,28 @@ test('manifest icons and screenshots exist and service worker placeholders are w
 test('interface copy avoids en and em dashes', () => {
   const source = readFileSync('src/app/i18n.ts', 'utf8')
   assert.doesNotMatch(source, /[\u2013\u2014]/)
+})
+
+test('interface copy keeps one label per meaning without exact duplicates', () => {
+  const source = readFileSync('src/app/i18n.ts', 'utf8')
+  const enStart = source.indexOf('  en: {')
+  const ruStart = source.indexOf('  ru: {')
+  const blocks = {
+    en: source.slice(enStart, ruStart),
+    ru: source.slice(ruStart, source.indexOf('} as const', ruStart)),
+  }
+  for (const [lang, block] of Object.entries(blocks)) {
+    const seen = new Map<string, string>()
+    let count = 0
+    for (const match of block.matchAll(/^\s{4}(\w+):\s*(['"])(.*?)\2,?$/gm)) {
+      const [, key, , value] = match
+      count++
+      const previous = seen.get(value)
+      assert.equal(previous, undefined, `${lang}: ${key} repeats ${previous} (${value})`)
+      seen.set(value, key)
+    }
+    assert.ok(count > 100, `${lang}: expected parsed copy keys`)
+  }
 })
 
 test('look sensitivity clamps values and falls back for bad storage', () => {
@@ -208,4 +264,16 @@ test('sound caption view hides after its timeout or when disabled', () => {
   view.render(20, false)
   assert.equal(element.hidden, true)
   view.clear()
+})
+
+test('a sound caption retains priority through its full lifetime', () => {
+  const element = { textContent: '', hidden: true } as HTMLElement
+  const view = createSoundCaptionView(element)
+  view.show('Attack', 1, 0, 5)
+  view.show('Steps', 1, 0.5, 2)
+  view.render(0.5, true)
+  assert.equal(element.textContent, 'Attack')
+  view.show('Steps', 1, 1, 2)
+  view.render(1, true)
+  assert.equal(element.textContent, 'Steps')
 })

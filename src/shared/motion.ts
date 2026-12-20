@@ -66,7 +66,8 @@ export class Motion {
   private vz = 0
   grounded = false
 
-  private colliders = new Map<Solid, number>()
+  // Only permanent level solids can be toggled. Streamed chunks own their handles.
+  private readonly colliders = new Map<Solid, number>()
   private ladders: Ladder[] = []
   private climbing?: Ladder
   private ladderCool = 0
@@ -76,7 +77,7 @@ export class Motion {
     start: Point = setup.start,
   ) {
     this.world.timestep = dt
-    for (const solid of setup.solids) this.addCollider(solid)
+    for (const solid of setup.solids) this.colliders.set(solid, this.addSolid(solid))
     this.body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 0.915, start.z),
     )
@@ -91,29 +92,18 @@ export class Motion {
     this.world.step()
   }
 
-  private addCollider(solid: Solid) {
+  /** Return a handle without retaining the chunk's Solid after it unloads. */
+  addSolid(solid: Solid) {
     const [x, y, z, w, h, d, finish] = solid
-    // Level 0 uses local floor slabs so lower modules can exist.
-    if (finish === 'floor' && this.setup.localFloors) {
-      const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z))
-      this.colliders.set(solid, collider.handle)
-      return
-    }
     // A continuous floor avoids tiny lateral stalls on long box faces.
-    if (finish === 'floor') {
-      this.world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })))
-      return
-    }
-    const collider = this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z),
-    )
-    this.colliders.set(solid, collider.handle)
+    const shape = finish === 'floor' && !this.setup.localFloors
+      ? new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 }))
+      : RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z)
+    return this.world.createCollider(shape).handle
   }
 
-  /** Add a streamed wall collider. Returns its Rapier handle. */
-  addSolid(solid: Solid) {
-    this.addCollider(solid)
-    return this.colliders.get(solid) ?? -1
+  get colliderCounts() {
+    return { retained: this.colliders.size, live: this.world.colliders.len() }
   }
 
   removeSolid(handle: number) {

@@ -14,6 +14,7 @@ import {
 import { coreCell } from './plan'
 import { level0PropSolids } from './props'
 import { standeeInCell, standeeSolid } from './standee'
+import { activeWorld, edgeKey } from './world'
 
 import type { Solid } from '../shared/types'
 
@@ -24,6 +25,7 @@ const AGENT_RADIUS = 0.22
 const GRID_STEP = 0.36
 const GRID_PADDING = 1.2
 const MAX_GRID_NODES = 20000
+export const NAV_CACHE_LIMIT = 512
 
 function hitsObstacle(obstacles: readonly Solid[], x: number, z: number, margin: number) {
   for (const solid of obstacles) {
@@ -66,12 +68,6 @@ function cellKey(x: number, z: number) {
   return `${x},${z}`
 }
 
-function edgeKey(ax: number, az: number, bx: number, bz: number) {
-  return ax < bx || (ax === bx && az < bz)
-    ? `${ax},${az}-${bx},${bz}`
-    : `${bx},${bz}-${ax},${az}`
-}
-
 /**
  * Cell-graph navigation for Level 0: hand-authored rooms plus generated space.
  * Every shared edge has a door center and clear width, so BFS paths walk
@@ -95,7 +91,8 @@ export function createLevel0Nav(
   wingLinks: readonly NavLink[],
   options: Level0NavOptions = {},
 ) {
-  const cells: NavCell[] = [...mainCells, ...wingCells.map(([x, z]) => [x, z] as NavCell)]
+  const stage = activeWorld().stage
+  const cells: NavCell[] = stage?.wing.cells ?? [...mainCells, ...wingCells]
   const coreSet = new Set(cells.map(([x, z]) => cellKey(x, z)))
   const linkSet = new Set(
     [...level0Links, ...wingLinks].map(([ax, az, bx, bz]) => edgeKey(ax, az, bx, bz)),
@@ -118,6 +115,7 @@ export function createLevel0Nav(
 
   function linked(a: NavCell, b: NavCell, sealed: boolean, respectAllowed = true) {
     if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return false
+    if (stage) return stage.linked(a[0], a[1], b[0], b[1])
     if (respectAllowed && allowCell && (!allowCell(a[0], a[1]) || !allowCell(b[0], b[1]))) return false
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
@@ -132,6 +130,7 @@ export function createLevel0Nav(
   function opening(a: NavCell, b: NavCell) {
     const midX = ((a[0] + b[0]) / 2) * CELL
     const midZ = ((a[1] + b[1]) / 2) * CELL
+    if (stage) return { x: midX, z: midZ, half: stage.doorWidth / 2 }
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
     if (aCore && bCore) return { x: midX, z: midZ, half: DOOR / 2 }
@@ -164,6 +163,7 @@ export function createLevel0Nav(
 
   function insideCorridorBounds(x: number, z: number) {
     const cell = cellAt(x, z)
+    if (stage) return coreSet.has(cellKey(cell[0], cell[1]))
     if (generatedCellKind(cell[0], cell[1]) !== 'corridor') return true
     if (!corridorIsStraight(cell[0], cell[1])) return true
     const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
@@ -180,12 +180,12 @@ export function createLevel0Nav(
     const cz = cell[1] * CELL
     let x = point.x
     let z = point.z
-    if (generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorIsStraight(cell[0], cell[1])) {
+    if (!stage && generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorIsStraight(cell[0], cell[1])) {
       const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
       if (corridorAxis(cell[0], cell[1]) === 'h') z = Math.min(cz + limit, Math.max(cz - limit, z))
       else x = Math.min(cx + limit, Math.max(cx - limit, x))
     }
-    const obstacles = generatedInteriorObstacles(cell[0], cell[1])
+    const obstacles = obstaclesForCell(cell[0], cell[1])
     if (obstacles.length) {
       const clampObstacle = Math.max(0.24, obstacleMargin)
       const clampSegment = Math.max(0.2, obstacleMargin)
@@ -202,33 +202,42 @@ export function createLevel0Nav(
 
   const obstacleCache = new Map<string, Solid[]>()
   const furnitureCache = new Map<string, Solid[]>()
+  const stageProps = stage?.solids.filter(s => s[6] === 'prop')
+  const empty: Solid[] = []
+
+  function remember(cache: Map<string, Solid[]>, key: string, value: Solid[]) {
+    if (cache.size >= NAV_CACHE_LIMIT) cache.delete(cache.keys().next().value!)
+    cache.set(key, value)
+  }
 
   function obstaclesForCell(ix: number, iz: number): Solid[] {
+    if (stage) return empty
     const key = cellKey(ix, iz)
     let list = obstacleCache.get(key)
     if (!list) {
       list = generatedInteriorObstacles(ix, iz)
-      obstacleCache.set(key, list)
+      remember(obstacleCache, key, list)
     }
     return list
   }
 
   function furnitureObstacles(ix: number, iz: number): Solid[] {
-    const key = cellKey(ix, iz)
+    const cell = cellKey(ix, iz)
+    const key = activeWorld().alteredCells.has(cell) ? cell + ':empty' : cell
     let list = furnitureCache.get(key)
     if (list) return list
-    if (!coreCell(ix, iz)) {
+    if (!stage && !coreCell(ix, iz)) {
       list = [...generatedFurniture(ix, iz), ...generatedStepObstacles(ix, iz)]
       const spot = standeeInCell(ix, iz)
       if (spot) list = [...list, standeeSolid(spot)]
     } else {
       const cx = ix * CELL
       const cz = iz * CELL
-      list = CORE_PROPS.filter(
+      list = (stageProps ?? CORE_PROPS).filter(
         solid => Math.abs(solid[0] - cx) <= CELL / 2 + 0.4 && Math.abs(solid[2] - cz) <= CELL / 2 + 0.4,
       )
     }
-    furnitureCache.set(key, list)
+    remember(furnitureCache, key, list)
     return list
   }
 
@@ -744,6 +753,11 @@ export function createLevel0Nav(
     const bodyMargin = tight ? 0.04 : obstacleMargin
     const edgeMargin = tight ? 0.04 : passageClearance
     let previous = start
+    const startObstacles = escape ? obstaclesForCell(start[0], start[1]) : empty
+    const startFurniture = escape && furniture ? furnitureObstacles(start[0], start[1]) : empty
+    const leavingObstacle = hitsObstacle(startObstacles, a.x, a.z, bodyMargin)
+    const leavingFurniture = hitsObstacle(startFurniture, a.x, a.z, furnitureMargin)
+    let props = furniture || sight ? furnitureObstacles(start[0], start[1]) : empty
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       const px = a.x + dx * t
@@ -753,20 +767,22 @@ export function createLevel0Nav(
       if (sight) {
         if (sightCell && !sightCell(cell[0], cell[1])) return false
       } else if (allowCell && !allowCell(cell[0], cell[1])) return false
-      const startObstacles = obstaclesForCell(start[0], start[1])
-      const startFurniture = furniture
-        ? furnitureObstacles(start[0], start[1])
-        : []
-      const leavingObstacle = escape && startObstacles.length > 0 &&
-        hitsObstacle(startObstacles, a.x, a.z, bodyMargin)
-      const leavingFurniture = escape && furniture && startFurniture.length > 0 &&
-        hitsObstacle(startFurniture, a.x, a.z, furnitureMargin)
+      if ((furniture || sight) && (cell[0] !== previous[0] || cell[1] !== previous[1])) {
+        props = furnitureObstacles(cell[0], cell[1])
+      }
       const obstacles = obstaclesForCell(cell[0], cell[1])
       if (obstacles.length && hitsObstacle(obstacles, px, pz, bodyMargin)) {
         if (!(leavingObstacle && hitsObstacle(startObstacles, px, pz, bodyMargin))) return false
       }
-      if (furniture) {
-        const props = furnitureObstacles(cell[0], cell[1])
+      if (sight) {
+        for (const [x, y, z, w, h, d] of props) {
+          // A tall cabinet blocks the creature, a low seat does not. A ray
+          // targeting a standee or console may end inside its own collider.
+          if (y + h / 2 < 1.28 || h < 1.15) continue
+          if (Math.abs(b.x - x) <= w / 2 && Math.abs(b.z - z) <= d / 2) continue
+          if (Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2) return false
+        }
+      } else if (furniture) {
         if (props.length && hitsObstacle(props, px, pz, furnitureMargin)) {
           if (!(leavingFurniture && hitsObstacle(startFurniture, px, pz, furnitureMargin))) return false
         }
@@ -806,6 +822,7 @@ export function createLevel0Nav(
 
   return {
     cells,
+    cacheSizes: () => ({ obstacles: obstacleCache.size, furniture: furnitureCache.size }),
     cellAt,
     linked,
     findPath,

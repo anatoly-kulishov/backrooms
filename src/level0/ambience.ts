@@ -18,6 +18,7 @@ export type AmbienceEnvironment = {
   lamps?: readonly AmbienceLamp[]
   wet?: boolean
   dark?: boolean
+  pool?: boolean
 }
 
 /** Carpet footsteps and fluorescent room tone for Level 0. */
@@ -58,8 +59,21 @@ export class Level0Ambience {
     time: number,
     lures: readonly { x: number; z: number }[] = [],
     random = Math.random,
+    pool = false,
   ) {
     if (time < this.muteUntil || time < this.nextDistant) return
+    if (pool) {
+      const angle = random() * Math.PI * 2
+      const distance = 5 + random() * 5
+      const target = {
+        x: listener.x + Math.cos(angle) * distance,
+        z: listener.z + Math.sin(angle) * distance,
+      }
+      const { gain, pan } = spatial(listener, yaw, { x: target.x, z: target.z, y: 1.1 })
+      if (gain > 0.01) this.mix.poolDrop(1.05 * gain * (0.7 + random() * 0.35), pan)
+      this.nextDistant = time + 5 + random() * 6
+      return
+    }
     let target: { x: number; z: number } = { x: listener.x, z: listener.z }
     let kind: DistantSound
     const nearestLure = lures
@@ -92,6 +106,8 @@ export class Level0Ambience {
     to: Point,
     grounded: boolean,
     events: Pick<MotionEvents, 'moved' | 'jumped' | 'sprinting'>,
+    floor?: SurfaceKind,
+    level = 1,
   ) {
     if (!grounded) {
       this.fall += Math.max(0, from.y - to.y)
@@ -99,17 +115,17 @@ export class Level0Ambience {
       return
     }
     const distance = events.moved
-    const surface = surfaceAt(to.x, to.z)
+    const surface = floor ?? surfaceAt(to.x, to.z)
     if (this.fall > 0.12) {
       this.mix.cue('land', Math.min(0.55, 0.16 + this.fall * 0.28), 0.92 + Math.random() * 0.08)
-      this.footstep(0.28, 0.9, surface)
+      this.footstep(0.28 * level, 0.9, surface)
       this.stride = 0
     } else if (distance > 0.003) {
       const sprint = events.sprinting
       this.stride += distance / (sprint ? 2.02 : 1.68)
       if (this.stride >= 1) {
         this.stride %= 1
-        this.footstep(sprint ? 0.22 : 0.15, sprint ? 1.02 : 0.94, surface)
+        this.footstep((sprint ? 0.22 : 0.15) * level, sprint ? 1.02 : 0.94, surface)
       }
     } else this.stride = 0.72
     this.fall = 0
@@ -152,7 +168,8 @@ export class Level0Ambience {
    * fixtures add their own spatial buzz.
    */
   hum(listener: Point, yaw: number, time: number, environment: AmbienceEnvironment = {}) {
-    this.mix.listen(listener, yaw)
+    const pool = environment.pool ?? false
+    this.mix.listen(listener, yaw, pool ? 0.035 : 0.14)
     const live = time >= this.muteUntil
     const lamps = (environment.lamps ?? [])
       .filter(lamp => lamp.state !== 'dead')
@@ -162,9 +179,10 @@ export class Level0Ambience {
     this.mix.loop(
       'hum',
       'interior',
-      live ? (dark ? 0.018 : 0.04) * (wet ? 1.15 : 1) : 0,
-      wet ? 0.86 : 0.91,
+      live ? (pool ? 0.027 : dark ? 0.018 : 0.04) * (wet ? 1.15 : 1) : 0,
+      pool ? 0.62 : wet ? 0.86 : 0.91,
     )
+    this.mix.loop('pool-air', 'liquid', live && pool ? 0.025 : 0, 0.44)
     this.mix.loop('buzz', 'motor', live ? (dark ? 0.004 : 0.007) : 0, 1.82)
     if (live) {
       lamps.forEach((lamp, index) => {

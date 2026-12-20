@@ -16,14 +16,16 @@ Do not add bot commands: the bot has no command server, so `/start` and custom c
 
 ## Local verification
 
-Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or set **Graphics** in Settings before loading the game. Change it in Settings and reload to apply it to a game that has already loaded. A physical Telegram client needs an HTTPS staging preview reachable from the device.
+Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. The menu exposes language, sound, comfort and graphics before loading the world. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or choose **Graphics** in Settings. If the world is already loaded, the menu offers to reload and apply the new profile. A physical Telegram client needs an HTTPS staging preview reachable from the device.
 
 | Client | Checks |
 | --- | --- |
 | Telegram iOS | Start once from portrait and again from landscape. Check safe areas, orientation changes, the first audio cue, minimise and resume, and repeated Back presses. |
-| Telegram Android | Check swipe look and the movement stick together. Verify pause, Back, swipe-to-minimise in the menu, fullscreen, and browser-link handoff. |
-| Telegram Desktop | Start and try WASD, mouse capture and click-and-drag look when capture fails, then Escape and Back. |
-| Telegram Web | Test the same desktop controls without native fullscreen support. Check that the ordinary web link still opens when the Telegram link bridge is unavailable. |
-| Regular desktop and Android browsers | Confirm that Telegram SDK stays absent. Install the PWA, wait for the service worker to activate, disable the network and reload. Expect the static splash and a playable game offline. |
+| Telegram Android | Move with the left stick and look with a swipe on the right at the same time. Verify pause, Back, swipe-to-minimise in the menu and fullscreen. |
+| Telegram Desktop | Select **Start game**. When the menu says **Level ready**, select **Play** to capture the mouse. If capture fails, move the mouse to look and use the screen edges to turn. Test WASD, Escape and Back. |
+| Telegram Web | Test the same desktop controls and check that landscape play remains accessible without native fullscreen support. |
+| Regular desktop and Android browsers | Confirm that the Telegram SDK stays absent. Install the PWA, wait for its service worker to activate, disable the network and reload. Open the menu and start the level offline. |
+
+Open **Controls** from the title menu or pause screen at any time. In **Pause**, open **Journal** to revisit clues and **Save report** to download a local run report. Test the order of Back on each screen. It should close the open dialog first, then return from pause to the title menu. When loading, Back cancels the queued start. On touch, turning the device upright pauses the level. Turn it sideways and tap **Resume**.
 
 Use a new WebView session or fresh browser context for cold measurements. Enable `telemetry=1` and collect `backrooms:shell-menu-ready`, `backrooms:start-intent`, `backrooms:first-play-frame` and `backrooms:game-ready` from the Performance panel. The Telegram menu target is a visible, enabled Start button within 2.2 seconds from navigation. The menu should require no game chunk, model, sound bank or splash video. Record bytes and time separately until the visible menu, from Start until the first controllable frame, and for background loading. The earlier Chrome baseline used an 844 × 390 viewport, DPR 2, SwiftShader and no throttling. Its local web build took about 8 to 9 seconds to show the menu, transferred 17.97 MB of HTTP bodies without a worker, and transferred 20.44 MB with a worker through the local gzip server. Measure native Telegram clients separately.

@@ -11,30 +11,17 @@ import {
   wingCells,
 } from './plan'
 import type { Solid } from '../shared/types'
+import { activeWorld, edgeKey, hashInt } from './world'
 
 const OPEN_RATE = 0.68
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
-
-function hashInt(n: number) {
-  let x = n | 0
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x ^= x >>> 16
-  return (x >>> 0) / 4294967296
-}
-
-function edgeKey(ax: number, az: number, bx: number, bz: number) {
-  return ax < bx || (ax === bx && az < bz)
-    ? `${ax},${az}-${bx},${bz}`
-    : `${bx},${bz}-${ax},${az}`
-}
 
 /** Deterministic 0..1 from an undirected edge midpoint. */
 export function edgeHash(ax: number, az: number, bx: number, bz: number, salt = 0) {
   const mx = ax + bx
   const mz = az + bz
   return hashInt(
-    Math.imul(mx, 73856093) ^ Math.imul(mz, 19349663) ^ Math.imul(salt + 1, 83492791),
+    Math.imul(mx, 73856093) ^ Math.imul(mz, 19349663) ^ Math.imul(salt + 1, 83492791) ^ activeWorld().salt,
   )
 }
 
@@ -51,7 +38,7 @@ function cellRandom(ix: number, iz: number, salt: number) {
 function zoneHash(ix: number, iz: number, salt: number, size = 5) {
   const dx = Math.floor(ix / size)
   const dz = Math.floor(iz / size)
-  return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791))
+  return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791) ^ activeWorld().salt)
 }
 
 function mod(value: number, size: number) {
@@ -73,7 +60,7 @@ function corridorDistrictAxis(ix: number, iz: number): 'h' | 'v' | undefined {
 
 /** Ordinary yellow rooms, long room rows, open hall blocks and corridor networks. */
 export function generatedCellKind(ix: number, iz: number): GeneratedCellKind {
-  if (coreCell(ix, iz)) return 'room'
+  if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return 'room'
   // Keep the authored approach random; large structured districts begin further out.
   const nearCore = ix >= -4 && ix <= 8 && iz >= -4 && iz <= 6
   if (!nearCore) {
@@ -102,8 +89,7 @@ export function generatedCeilingProfile(ix: number, iz: number): GeneratedCeilin
 /** Interior architecture layered on room/hall cells. */
 export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
   if (coreCell(ix, iz)) return 'plain'
-  // Keep the guaranteed landmark greeter in a plain room.
-  if (ix === 2 && iz === -1) return 'plain'
+  if (activeWorld().storyIndex(ix, iz) !== undefined) return 'plain'
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return 'plain'
   const h = cellRandom(ix, iz, 29)
@@ -167,6 +153,7 @@ function rawEdgeOpen(ax: number, az: number, bx: number, bz: number) {
   const aCore = coreCell(ax, az)
   const bCore = coreCell(bx, bz)
   if (aCore || bCore) return isLevel0Gateway(ax, az, bx, bz)
+  if (activeWorld().isStoryEdge(ax, az, bx, bz)) return true
   const horizontal = az === bz
   const aCor = generatedCellKind(ax, az) === 'corridor'
   const bCor = generatedCellKind(bx, bz) === 'corridor'
@@ -185,14 +172,24 @@ function rawEdgeOpen(ax: number, az: number, bx: number, bz: number) {
 
 export const FORCED_EDGE_CACHE_LIMIT = 2048
 const forcedCache = new Map<string, Set<string>>()
+let cachedWorld = activeWorld()
 
 /** Current number of cached per-cell edge overrides (for tests and telemetry). */
 export function forcedEdgeCacheSize() {
   return forcedCache.size
 }
 
+function syncWorld() {
+  if (cachedWorld !== activeWorld()) {
+    cachedWorld = activeWorld()
+    forcedCache.clear()
+    furnitureCache.clear()
+  }
+}
+
 /** Cells with fewer than two open exits force-open the lowest-hash walls. */
 function forcedEdges(x: number, z: number) {
+  syncWorld()
   const cacheKey = `${x},${z}`
   const cached = forcedCache.get(cacheKey)
   if (cached) {
@@ -205,7 +202,14 @@ function forcedEdges(x: number, z: number) {
     .map(([dx, dz]) => ({ ax: x, az: z, bx: x + dx, bz: z + dz }))
   const rawOpen = edges.filter(({ ax, az, bx, bz }) => rawEdgeOpen(ax, az, bx, bz))
   const forced = new Set<string>()
-  if (rawOpen.length < 2) {
+  // Two exits can still form a closed island. Every cell must also have a
+  // neighbour closer to the greeter, or a gateway into the connected core.
+  const [gx, gz] = activeWorld().greeter
+  const distance = Math.abs(x - gx) + Math.abs(z - gz)
+  const inward = ({ bx, bz }: { bx: number; bz: number }) =>
+    coreCell(bx, bz) || Math.abs(bx - gx) + Math.abs(bz - gz) < distance
+  const needsLink = !rawOpen.some(inward)
+  if (rawOpen.length < 2 || needsLink) {
     const closed = edges
       .filter(edge => !coreCell(edge.bx, edge.bz))
       .filter(edge => !rawEdgeOpen(edge.ax, edge.az, edge.bx, edge.bz))
@@ -226,8 +230,9 @@ function forcedEdges(x: number, z: number) {
           priority: incompatible ? 4 : axisFit + (isCorridorEdge(edge.ax, edge.az, edge.bx, edge.bz) ? 1 : 0),
         }
       })
-      .sort((a, b) => a.priority - b.priority || a.hash - b.hash)
-    for (const edge of closed.slice(0, 2 - rawOpen.length)) forced.add(edge.key)
+      .sort((a, b) => (needsLink ? Number(inward(b)) - Number(inward(a)) : 0) ||
+        a.priority - b.priority || a.hash - b.hash)
+    for (const edge of closed.slice(0, Math.max(Number(needsLink), 2 - rawOpen.length))) forced.add(edge.key)
   }
   forcedCache.set(cacheKey, forced)
   if (forcedCache.size > FORCED_EDGE_CACHE_LIMIT) {
@@ -287,15 +292,9 @@ export const generatedRegions: readonly GeneratedRegion[] = [
   { id: 'rose', wall: '#f5dfcf', floor: '#e0c4a0', ceiling: '#f3e9df' },
 ]
 
-function districtHash(ix: number, iz: number, salt: number, size = 6) {
-  const dx = Math.floor(ix / size)
-  const dz = Math.floor(iz / size)
-  return hashInt(Math.imul(dx, 73856093) ^ Math.imul(dz, 19349663) ^ Math.imul(salt, 83492791))
-}
-
 export function generatedRegion(ix: number, iz: number): GeneratedRegion {
   if (coreCell(ix, iz)) return generatedRegions[0]
-  const index = Math.floor(districtHash(ix, iz, 211) * generatedRegions.length)
+  const index = Math.floor(zoneHash(ix, iz, 211, 6) * generatedRegions.length)
   return generatedRegions[index % generatedRegions.length]
 }
 
@@ -320,7 +319,7 @@ export function generatedDarkCell(ix: number, iz: number) {
 export function generatedOfficeCell(ix: number, iz: number) {
   if (coreCell(ix, iz)) return false
   if (generatedCellKind(ix, iz) === 'corridor') return false
-  return districtHash(ix, iz, 241, 5) < 0.24
+  return zoneHash(ix, iz, 241) < 0.24
 }
 
 export type GeneratedLandmarkKind = 'stain' | 'arrow' | 'message'
@@ -358,7 +357,7 @@ function landmarkWall(ix: number, iz: number, pick: number) {
 
 /** Canonical sparse marks: damp carpet, painted arrows and "stay still" warnings. */
 export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | undefined {
-  if (coreCell(ix, iz)) return undefined
+  if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
   let feature: 'dark' | 'hall' | undefined
   for (const [dx, dz] of DIRS) {
@@ -431,6 +430,7 @@ export function generatedOutlet(ix: number, iz: number): GeneratedOutlet | undef
 /** Door size and sideways offset for a generated cell edge. */
 export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number) {
   if (coreCell(ax, az) || coreCell(bx, bz)) return { width: GATE_WIDTH, offset: 0 }
+  if (activeWorld().isStoryEdge(ax, az, bx, bz)) return { width: 1.8, offset: 0 }
   if (isFullyOpenEdge(ax, az, bx, bz)) return { width: CELL, offset: 0 }
   const aCor = generatedCellKind(ax, az) === 'corridor'
   const bCor = generatedCellKind(bx, bz) === 'corridor'
@@ -691,8 +691,15 @@ function placedSolid(
 /** Deterministic furniture placement with distance-based texture corruption. */
 const OFFICE_TYPES: readonly GeneratedFurnitureType[] = ['table', 'chair', 'crt', 'cabinet', 'boxes', 'carton']
 
-export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurnitureItem[] {
+export function storyCrtItem(): GeneratedFurnitureItem {
+  const [ix, iz] = activeWorld().storyCrt
+  return { type: 'crt', x: ix * CELL + 1.35, y: 0, z: iz * CELL - 1.45, yaw: 0, tiltX: 0, tiltZ: 0 }
+}
+
+function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
   if (coreCell(ix, iz)) return []
+  const story = activeWorld().storyIndex(ix, iz)
+  if (story !== undefined) return story === activeWorld().route.length - 1 ? [storyCrtItem()] : []
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
@@ -760,6 +767,42 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
     items.push({ type, x, y, z, yaw, tiltX, tiltZ })
   }
   return items
+}
+
+export const CHUNK_SIZE = 2
+export const FURNITURE_CACHE_LIMIT = 256
+const furnitureCache = new Map<string, GeneratedFurnitureItem[][]>()
+
+/** Cap the densest retained 6x6 chunk window at 60 items (12x1 + 24x2).
+ * A chunk's allocation never depends on which side the player approaches from.
+ */
+export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurnitureItem[] {
+  syncWorld()
+  if (cachedWorld.alteredCells.has(`${ix},${iz}`)) return []
+  const cx = Math.floor(ix / CHUNK_SIZE)
+  const cz = Math.floor(iz / CHUNK_SIZE)
+  const key = `${cx},${cz}`
+  let chunk = furnitureCache.get(key)
+  if (!chunk) {
+    const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE
+    chunk = [furnishCell(x, z), furnishCell(x, z + 1), furnishCell(x + 1, z), furnishCell(x + 1, z + 1)]
+    let remaining = mod(cx + cz, 3) === 0 ? 1 : 2
+    const [tx, tz] = activeWorld().storyCrt
+    const containsStory = Math.floor(tx / 2) === cx && Math.floor(tz / 2) === cz
+    const first = containsStory ? (tx - x) * 2 + tz - z : Math.floor(cellRandom(cx, cz, 462) * 4)
+    for (let i = 0; i < 4; i++) {
+      const items = chunk[(first + i) % 4]
+      if (items.length > remaining) items.length = remaining
+      remaining -= items.length
+    }
+    if (furnitureCache.size >= FURNITURE_CACHE_LIMIT) furnitureCache.delete(furnitureCache.keys().next().value!)
+    furnitureCache.set(key, chunk)
+  }
+  return chunk[mod(ix, 2) * 2 + mod(iz, 2)]
+}
+
+export function furnitureCacheSize() {
+  return furnitureCache.size
 }
 
 /** Collider solids for every piece placed in a cell. */

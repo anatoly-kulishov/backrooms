@@ -1,0 +1,196 @@
+import { GENERATOR_VERSION, runLogEvents, type CampaignLevel, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
+
+export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'poolrooms', 'level3']
+const STORAGE = 'backrooms.campaign.v1'
+const collectibleNotes = new Set<RunLogEvent>([
+  'signalStop', 'signalVoice', 'signalScreen', 'stainClue', 'voiceReady', 'screenHum',
+  'roomChanged', 'stageReady', 'tuneMatched',
+])
+const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer', 'runner']
+
+export type CampaignProgress = {
+  levelId: CampaignLevel
+  version: number
+  seed: number
+  checkpoint: string
+  elapsed: number
+  switches?: string[]
+  state?: number[]
+  signals?: RunSignal[]
+  sealed?: boolean
+  radio?: boolean
+  crt?: boolean
+  captures?: number
+  chases?: number
+  escapes?: number
+  events?: number
+  anomalies?: number
+  distance?: number
+  rooms?: string[]
+  log?: RunLogEntry[]
+  changes?: [number, number, boolean][]
+}
+
+type CampaignData = {
+  version: 1
+  unlocked: number
+  progress: Partial<Record<CampaignLevel, CampaignProgress>>
+  records: Record<string, RunResult>
+  collection: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
+}
+
+const blank = (): CampaignData => ({ version: 1, unlocked: 0, progress: {}, records: {}, collection: {} })
+let memory = blank()
+
+function read(): CampaignData {
+  try {
+    const storedInHistory = typeof history !== 'undefined' ? history.state?.backroomsCampaign : undefined
+    let raw: string | null = null
+    if (!storedInHistory) {
+      try { raw = localStorage.getItem(STORAGE) } catch { /* The in-memory state is available. */ }
+    }
+    const data = (storedInHistory ?? (raw ? JSON.parse(raw) : undefined)) as Partial<CampaignData> | undefined
+    if (!data) return memory
+    if (data.version === 1 && Number.isInteger(data.unlocked) && data.unlocked! >= 0 &&
+        data.unlocked! < campaignLevels.length && data.progress && data.records) {
+      memory = {
+        version: 1, unlocked: data.unlocked!, progress: data.progress, records: data.records,
+        collection: data.collection ?? {},
+      }
+    }
+  } catch { /* The current session keeps its progress. */ }
+  return memory
+}
+
+function write(data: CampaignData) {
+  memory = data
+  let stored = false
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(data))
+    stored = true
+  } catch { /* Try the current history entry. */ }
+  try {
+    if (!stored) history.replaceState({ ...history.state, backroomsCampaign: data }, '')
+    else if (history.state?.backroomsCampaign) {
+      const state = { ...history.state }
+      delete state.backroomsCampaign
+      history.replaceState(state, '')
+    }
+  } catch { /* Keep in memory. */ }
+}
+
+export function isLevelUnlocked(levelId: CampaignLevel) {
+  return campaignLevels.indexOf(levelId) <= read().unlocked
+}
+
+export function campaignSelection(url = new URL(location.href)) {
+  const requested = campaignLevels.find(level => level === url.searchParams.get('level'))
+  const levelId = requested && isLevelUnlocked(requested) ? requested : 'level0'
+  const raw = url.searchParams.get('seed')
+  const parsed = Number(raw)
+  const seed = raw && Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 0xffff_ffff ? parsed : undefined
+  const progress = url.searchParams.get('resume') === '1' ? readCampaignProgress(levelId) : undefined
+  const resume = progress !== undefined && (raw === null || (seed !== undefined && progress.seed === seed))
+  return { levelId, seed: resume ? progress.seed : seed, resume }
+}
+
+export function readCampaignProgress(levelId: CampaignLevel) {
+  const progress = read().progress[levelId]
+  if (!progress || progress.levelId !== levelId || progress.version !== GENERATOR_VERSION ||
+      !Number.isSafeInteger(progress.seed) || progress.seed < 0 || progress.seed > 0xffff_ffff ||
+      typeof progress.checkpoint !== 'string' || !Number.isFinite(progress.elapsed) || progress.elapsed < 0 ||
+      (progress.signals !== undefined && (!Array.isArray(progress.signals) ||
+        !progress.signals.every(signal => signal === 'stop' || signal === 'voice' || signal === 'screen'))) ||
+      (progress.switches !== undefined && (!Array.isArray(progress.switches) ||
+        !progress.switches.every(id => typeof id === 'string'))) ||
+      (progress.state !== undefined && (!Array.isArray(progress.state) || !progress.state.every(Number.isFinite))) ||
+      (progress.rooms !== undefined && (!Array.isArray(progress.rooms) || !progress.rooms.every(id => typeof id === 'string'))) ||
+      (progress.log !== undefined && (!Array.isArray(progress.log) || !progress.log.every(entry =>
+        entry && Number.isFinite(entry.at) && entry.at >= 0 && runLogEvents.includes(entry.event) &&
+        (entry.direction === undefined || ['↑', '→', '↓', '←'].includes(entry.direction)) &&
+        (entry.place === undefined || ['start', 'north', 'service', 'wing'].includes(entry.place)),
+      ))) ||
+      (progress.changes !== undefined && (!Array.isArray(progress.changes) || !progress.changes.every(change =>
+        Array.isArray(change) && change.length === 3 && Number.isSafeInteger(change[0]) &&
+        Number.isSafeInteger(change[1]) && typeof change[2] === 'boolean',
+      ))) ||
+      [progress.captures, progress.chases, progress.escapes, progress.events, progress.anomalies, progress.distance]
+        .some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) return
+  return progress
+}
+
+export function rememberCampaignProgress(progress: CampaignProgress) {
+  const current = read()
+  const collection = collect(current.collection, progress.levelId, progress.log)
+  write({ ...current, collection, progress: { ...current.progress, [progress.levelId]: progress } })
+}
+
+export function clearCampaignProgress(levelId: CampaignLevel) {
+  const current = read()
+  const progress = { ...current.progress }
+  delete progress[levelId]
+  write({ ...current, progress })
+}
+
+export function nextCampaignLevel(levelId: CampaignLevel) {
+  return campaignLevels[campaignLevels.indexOf(levelId) + 1]
+}
+
+export function unlockNextLevel(levelId: CampaignLevel) {
+  const current = read()
+  const index = campaignLevels.indexOf(levelId)
+  if (index !== current.unlocked || !nextCampaignLevel(levelId)) return
+  write({ ...current, unlocked: index + 1 })
+}
+
+export function rememberCampaignRecord(result: RunResult) {
+  const key = `${result.version}/${result.levelId}/${result.difficulty}`
+  const current = read()
+  const previous = current.records[key]
+  const valid = previous?.outcome === 'escaped' && Number.isFinite(previous.elapsed) && previous.elapsed >= 0
+  const isRecord = result.outcome === 'escaped' && (!valid || result.elapsed < previous.elapsed)
+  const collection = collect(current.collection, result.levelId, result.log, result.badges)
+  if (isRecord || collection !== current.collection) {
+    const records = isRecord ? { ...current.records, [key]: result } : current.records
+    write({ ...current, collection, records })
+  }
+  return { best: isRecord ? result : valid ? previous : undefined, isRecord }
+}
+
+export function readCampaignCollection(levelId: CampaignLevel) {
+  return collectionAt(read().collection, levelId)
+}
+
+function collectionAt(collection: CampaignData['collection'], levelId: CampaignLevel) {
+  const saved = collection[levelId]
+  return {
+    notes: Array.isArray(saved?.notes) ? saved.notes.filter(note => collectibleNotes.has(note)) : [],
+    badges: Array.isArray(saved?.badges) ? saved.badges.filter(badge => collectibleBadges.includes(badge)) : [],
+  }
+}
+
+function collect(collection: CampaignData['collection'], levelId: CampaignLevel, log?: RunLogEntry[], earned?: RunBadge[]) {
+  const current = collectionAt(collection, levelId)
+  const notes = [...new Set([...current.notes, ...(log ?? []).map(entry => entry.event).filter(event => collectibleNotes.has(event))])]
+  const badges = [...new Set([...current.badges, ...(earned ?? [])])]
+  if (notes.length === current.notes.length && badges.length === current.badges.length) return collection
+  return { ...collection, [levelId]: { notes, badges } }
+}
+
+export function hasCampaignWin() {
+  return Object.values(read().records).some(record => record?.outcome === 'escaped')
+}
+
+export function newSeed() {
+  return Math.floor(Math.random() * 0x1_0000_0000)
+}
+
+export function travelToLevel(levelId: CampaignLevel, seed: number, resume = false) {
+  const url = new URL(location.href)
+  url.searchParams.set('level', levelId)
+  url.searchParams.set('seed', String(seed))
+  if (resume) url.searchParams.set('resume', '1')
+  else url.searchParams.delete('resume')
+  history.replaceState(history.state, '', url.href)
+  location.reload()
+}

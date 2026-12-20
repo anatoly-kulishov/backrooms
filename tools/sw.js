@@ -1,5 +1,6 @@
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
+const VERSIONED_PATHS = new Set(PRECACHE.map(entry => entry.url))
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -55,9 +56,7 @@ async function route(event, request, url) {
 
   if (request.mode === 'navigate') {
     try {
-      const response = await fetch(request)
-      if (response.ok && url.pathname === '/') await cache.put('/', response.clone()).catch(() => {})
-      return response
+      return await fetch(request)
     } catch {
       return (await cache.match('/', { ignoreVary: true })) ||
         (await cache.match(request, { ignoreVary: true })) ||
@@ -67,7 +66,7 @@ async function route(event, request, url) {
 
   const cached = await cache.match(request, { ignoreVary: true })
   const builtAsset = url.pathname.startsWith('/assets/')
-  if (builtAsset && cached) return cached
+  if ((builtAsset || VERSIONED_PATHS.has(url.pathname)) && cached) return cached
   const network = fetch(builtAsset ? request : new Request(request, { cache: 'no-cache' })).then(async response => {
     if (response.ok && response.type === 'basic') await cache.put(request, response.clone()).catch(() => {})
     return response

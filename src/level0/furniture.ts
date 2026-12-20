@@ -7,7 +7,9 @@ import { furnitureTypes, type GeneratedFurnitureItem, type GeneratedFurnitureTyp
 
 export const FURNITURE_FULL_DISTANCE = 9
 export const FURNITURE_LOD_DISTANCE = 11
-export const FURNITURE_LOD_RATIO = 0.35
+// Even 60 cabinets (the heaviest model) must fit at their far LOD.
+export const FURNITURE_LOD_RATIO = 0.31
+export const FURNITURE_TRIANGLE_LIMIT = 200_000
 
 export type FurnitureGeometry = {
   full: T.BufferGeometry
@@ -147,8 +149,7 @@ async function simplifyGeometry(full: T.BufferGeometry, ratio: number) {
   }
 }
 
-export async function loadLevel0Furniture(): Promise<FurnitureAssets> {
-  const loader = new GLTFLoader()
+export async function loadLevel0Furniture(loader: Pick<GLTFLoader, 'loadAsync'> = new GLTFLoader()): Promise<FurnitureAssets> {
   const entries = await Promise.all(
     furnitureTypes.map(async type => {
       const gltf = await loader.loadAsync(level0Asset(FILES[type]))
@@ -356,7 +357,37 @@ export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): F
       if (record) records.push(record)
     }
     chunkRecords.set(key, records)
+    enforceTriangleLimit(touched)
     flushPools(touched)
+  }
+
+  function changeDetail(record: ItemRecord, next: Lod, touched: Set<SlotPool>) {
+    const target = pools[record.type][next]
+    if (target.entries.length >= CAPACITY) return
+    removeRecord(record, touched)
+    record.lod = next
+    record.pool = target
+    record.slot = target.entries.length
+    target.entries.push(record)
+    writeMatrix(target, record, record.slot)
+    touched.add(target)
+  }
+
+  function enforceTriangleLimit(touched: Set<SlotPool>) {
+    let triangles = 0
+    for (const type of furnitureTypes) {
+      triangles += pools[type].full.entries.length * assets[type].fullTriangles
+      triangles += pools[type].lod.entries.length * assets[type].lodTriangles
+    }
+    if (triangles < FURNITURE_TRIANGLE_LIMIT) return
+    const distance = ({ item }: ItemRecord) => (item.x - viewX) ** 2 + (item.z - viewZ) ** 2
+    const near = furnitureTypes.flatMap(type => pools[type].full.entries)
+    near.sort((a, b) => distance(b) - distance(a))
+    for (const record of near) {
+      changeDetail(record, 'lod', touched)
+      triangles -= assets[record.type].fullTriangles - assets[record.type].lodTriangles
+      if (triangles < FURNITURE_TRIANGLE_LIMIT) break
+    }
   }
 
   function setView(px: number, pz: number) {
@@ -373,19 +404,14 @@ export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): F
           ? (d2 > FURNITURE_LOD_DISTANCE ** 2 ? 'lod' : 'full')
           : (d2 < FURNITURE_FULL_DISTANCE ** 2 ? 'full' : 'lod')
         if (next === record.lod) continue
-        const target = pools[record.type][next]
-        if (target.entries.length >= CAPACITY) continue
-        removeRecord(record, touched)
-        record.lod = next
-        record.pool = target
-        record.slot = target.entries.length
-        target.entries.push(record)
-        writeMatrix(target, record, record.slot)
-        touched.add(target)
+        changeDetail(record, next, touched)
         changed = true
       }
     }
-    if (changed) flushPools(touched)
+    if (changed) {
+      enforceTriangleLimit(touched)
+      flushPools(touched)
+    }
     return changed
   }
 
