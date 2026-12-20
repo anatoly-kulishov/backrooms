@@ -324,6 +324,8 @@ body:has(main:not([hidden])) .hud {
   }
 }
 @media (max-height: 350px) {
+  .hud { line-height: 1.2; }
+  .hud-feedback { gap: 2px; }
   .hud-feedback > div {
     padding-block: 2px;
   }

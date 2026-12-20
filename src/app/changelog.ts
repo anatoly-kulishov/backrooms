@@ -9,6 +9,21 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.14',
+    highlights: {
+      ru: [
+        'На низких экранах сообщения HUD больше не перекрывают прицел и органы управления',
+        'При прокрутке меню и результатов видимый фокус остаётся внутри экрана',
+        'При недоступном облаке кнопка настроек снова подсвечивается',
+      ],
+      en: [
+        'On short screens, HUD messages no longer overlap the crosshair or touch controls',
+        'Scrolling menus and results keep the visible focus inside the screen',
+        'The Settings button highlights again when the cloud is unavailable',
+      ],
+    },
+  },
+  {
     version: '0.5.13',
     highlights: {
       ru: [

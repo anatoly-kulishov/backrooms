@@ -30,6 +30,7 @@ export function bindCloudSettings() {
   const button = document.querySelector<HTMLButtonElement>('#cloud-sync')!
   const badge = document.querySelector<HTMLButtonElement>('#network-badge')!
   const badgeLabel = document.querySelector<HTMLElement>('#network-badge-label')!
+  const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!
   const enabled = cloudEnabled()
   input.value = playerName()
   input.disabled = !enabled
@@ -44,6 +45,7 @@ export function bindCloudSettings() {
     statusNode.textContent = t(cloudKeys[state])
     const networkIssue = enabled && (state === 'offline' || state === 'error')
     badge.hidden = !networkIssue
+    settingsToggle.classList.toggle('has-network-issue', networkIssue)
     if (networkIssue) {
       badge.dataset.state = state
       badgeLabel.textContent = t(state === 'offline' ? 'networkOffline' : 'networkIssue')

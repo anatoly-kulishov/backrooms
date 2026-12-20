@@ -244,6 +244,7 @@ main {
   padding: max(4dvh, var(--top)) max(var(--gutter), var(--right))
     max(3dvh, var(--bottom)) max(var(--gutter), var(--left));
   overflow: auto;
+  scroll-padding: 12px 8px;
   background: var(--shade);
 }
 html:not(.played) main {
@@ -308,6 +309,8 @@ main[inert] .volume { visibility: hidden; }
   font-size: 13px;
 }
 .network-badge[data-state='offline'] { color: var(--accent-lit); }
+.icon-button.has-network-issue { border-color: var(--danger); color: var(--danger); }
+html[data-cloud='offline'] .icon-button.has-network-issue { border-color: var(--accent-lit); color: var(--accent-lit); }
 .icon-button[aria-expanded='true'] { border-color: var(--accent); }
 .panel { margin-block: auto; }
 .panel > section { width: min(100%, 1380px); margin-inline: auto; }
