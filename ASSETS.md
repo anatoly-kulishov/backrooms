@@ -113,7 +113,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates and stains in `src/level0/props.ts`.
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates in the starting room and stains in `src/level0/props.ts`.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.

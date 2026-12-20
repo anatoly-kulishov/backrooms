@@ -7,7 +7,7 @@ VITE_SUPABASE_URL=https://<project>.supabase.co
 VITE_SUPABASE_ANON_KEY=<publishable or anon key>
 ```
 
-Add them to `.env.local` for local development and to the Vercel project environment variables for production. Never put `SUPABASE_SERVICE_ROLE_KEY` into the Vite build.
+Add them to `.env.local` for local development and to the Vercel project environment variables for production. `VITE_SUPABASE_PUBLISHABLE_KEY` is accepted as an alias for `VITE_SUPABASE_ANON_KEY`. Never put `SUPABASE_SERVICE_ROLE_KEY` into the Vite build.
 
 ## Setup
 
@@ -45,10 +45,11 @@ Row Level Security lets an authenticated player change only their own progress, 
 
 ## Client behavior
 
-- Anonymous session is created on first launch when cloud config is present.
+- Anonymous session is created on the first online launch when cloud config is present; if the browser starts offline, sync waits for the `online` event.
 - Local storage stays the source of truth; sync merges remote progress by `updatedAt`, keeps the best record and unions the collection.
 - Finished runs are queued in `backrooms.cloud.runs.v1` and submitted when online; escaped verified runs feed the board, all outcomes feed personal stats.
 - Settings edits the nickname and shows cloud sync state with a manual **Sync now** button.
 - The title menu **Records** button loads the top 10 per level and generator version, highlights your row, shows personal stats and lets you replay a row seed.
-- Cloud never blocks gameplay: every request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and blocked or offline Supabase leaves the local game running with a local-mode status.
-- While Supabase is unreachable, the top bar shows a Local mode badge and highlights Settings; the badge opens the settings panel with the full sync status and retry button.
+- **Daily run** in the title menu starts the current level with the UTC date seed. **Copy run link** after a finished run copies a URL with its level and seed.
+- Cloud never blocks gameplay: every request times out after 6 seconds, failed syncs retry twice, after 15 and 30 seconds, and then stop until the network returns or Sync now is pressed, and blocked or offline Supabase leaves the local game running with a local-mode status.
+- While Supabase is unreachable, the top bar shows a **Local mode** badge (or **No network** when the browser is offline) and highlights Settings; the badge opens the settings panel with the full sync status and retry button.

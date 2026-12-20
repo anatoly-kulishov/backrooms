@@ -54,7 +54,7 @@ Results include active play time, signal order, unique rooms, chases, escapes an
 
 ### Keyboard and mouse
 
-Open the address Vite prints and click **Start game**. Once the level loads, click **Play** to lock the mouse.
+Open the address Vite prints and click **Start game**. The level starts as soon as loading finishes. If the browser blocks mouse capture, move the mouse over the scene to look around; the screen edges also turn the view. The version button in the top bar opens the in-game changelog.
 
 | Controls | Action |
 | --- | --- |
@@ -75,7 +75,7 @@ To rebuild streamed furniture models, run `npm run furniture` with Blender insta
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 
-Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and the local save keeps working when Supabase is unreachable. When Supabase is unreachable, the top bar shows a Local mode badge and highlights Settings; selecting the badge opens the sync panel.
+Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and the local save keeps working when Supabase is unreachable. When Supabase is unreachable, the top bar shows a **Local mode** badge (or **No network** when the browser is offline) and highlights Settings; selecting the badge opens the sync panel.
 
 ## Stack
 

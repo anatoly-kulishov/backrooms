@@ -22,7 +22,7 @@ Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge
 | --- | --- |
 | Telegram iOS | Start once from portrait and again from landscape. Check safe areas, orientation changes, the first audio cue, minimise and resume, and repeated Back presses. |
 | Telegram Android | Move with the left stick and look with a swipe on the right at the same time. Verify pause, Back, swipe-to-minimise in the menu and fullscreen. |
-| Telegram Desktop | Select **Start game**. When the menu says **Level ready**, select **Play** to capture the mouse. If capture fails, move the mouse to look and use the screen edges to turn. Test WASD, Escape and Back. |
+| Telegram Desktop | Select **Start game**. The level starts as soon as it loads; move the mouse to look and use the screen edges to turn. Test WASD, Escape and Back. |
 | Telegram Web | Test the same desktop controls and check that landscape play remains accessible without native fullscreen support. |
 | Regular desktop and Android browsers | Confirm that the Telegram SDK stays absent. Install the PWA, wait for its service worker to activate, disable the network and reload. Open the menu and start the level offline. |
 
