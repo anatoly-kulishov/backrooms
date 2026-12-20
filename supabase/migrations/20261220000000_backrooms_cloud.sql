@@ -60,7 +60,7 @@ with best as (
   select distinct on (player_id, level_id, generator_version, difficulty)
     player_id, level_id, generator_version, difficulty, elapsed, seed, badges, created_at
   from public.backrooms_runs
-  where outcome = 'escaped'
+  where outcome = 'escaped' and verified
   order by player_id, level_id, generator_version, difficulty, elapsed asc, created_at asc
 )
 select

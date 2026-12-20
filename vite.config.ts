@@ -52,6 +52,8 @@ const CORE_PUBLIC = [
   '/artwork/level0/mirrored_stop.glb',
   '/artwork/level0/service_ladder.glb',
   '/artwork/level0/window.glb',
+  '/artwork/level1/drain.glb',
+  '/artwork/level1/leak_pipe.glb',
 ]
 
 function publicFiles(dir = 'public'): string[] {

@@ -249,6 +249,15 @@ export function newSeed() {
   return Math.floor(Math.random() * 0x1_0000_0000)
 }
 
+/** Stable seed for the UTC calendar day. */
+export function dailySeed(date = new Date()) {
+  const day = Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86_400_000)
+  let x = (day ^ 0x9e3779b9) >>> 0
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0
+  return (x ^ (x >>> 16)) >>> 0
+}
+
 export function travelToLevel(levelId: CampaignLevel, seed: number, resume = false) {
   const url = new URL(location.href)
   url.searchParams.set('level', levelId)

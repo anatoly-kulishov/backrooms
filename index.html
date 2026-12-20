@@ -71,6 +71,12 @@
             </svg>
           </button>
           <div id="settings-panel" class="settings-panel" hidden>
+            <div class="setting-row setting-profile">
+              <label for="player-name" data-i18n="playerName">Nickname</label>
+              <input id="player-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-i18n-aria="playerName" />
+              <small id="cloud-status" class="cloud-status" role="status"></small>
+              <button type="button" class="menu-action" id="cloud-sync" data-i18n="syncNow">Sync now</button>
+            </div>
             <label class="setting-row setting-toggle">
               <span data-i18n="sound">Sound</span>
               <span class="switch">
@@ -149,6 +155,8 @@
               <div class="secondary-actions">
                 <button type="button" class="menu-action" id="show-journal" aria-haspopup="dialog" aria-controls="journal" hidden data-i18n="journal">Journal</button>
                 <button type="button" class="menu-action" id="same-seed" hidden data-i18n="sameSeed">Replay seed</button>
+                <button type="button" class="menu-action" id="share-result" hidden data-i18n="shareRun">Copy run link</button>
+                <button type="button" class="menu-action" id="daily-run" hidden data-i18n="dailyRun">Daily run</button>
                 <button type="button" class="menu-action" id="export-report" hidden data-i18n="reportDownload">Save report</button>
                 <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels" data-i18n="levelChoose">Choose level</button>
                 <button type="button" class="menu-action" id="show-leaderboard" aria-haspopup="dialog" aria-controls="leaderboard" data-i18n="leaderboard">Records</button>
@@ -242,6 +250,7 @@
           <span data-i18n="leaderboardLevel">Level</span>
           <select id="leaderboard-level"></select>
         </label>
+        <div id="leaderboard-stats" class="leaderboard-stats" hidden></div>
         <p id="leaderboard-status" class="controls-card-goal"></p>
         <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
         <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>

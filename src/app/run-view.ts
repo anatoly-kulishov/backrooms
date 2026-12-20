@@ -168,6 +168,29 @@ export function bindRunView() {
     displayResult()
     if (journal.open) displayJournal()
   })
+  document.getElementById('share-result')!.addEventListener('click', async () => {
+    if (!result) return
+    const url = new URL(location.href)
+    url.search = ''
+    url.hash = ''
+    url.searchParams.set('level', result.levelId)
+    url.searchParams.set('seed', String(result.seed))
+    try {
+      await navigator.clipboard.writeText(url.href)
+    } catch {
+      const field = document.createElement('textarea')
+      field.value = url.href
+      field.style.position = 'fixed'
+      field.style.opacity = '0'
+      document.body.append(field)
+      field.select()
+      document.execCommand('copy')
+      field.remove()
+    }
+    const button = document.getElementById('share-result')!
+    button.textContent = t('shareCopied')
+    window.setTimeout(() => { button.textContent = t('shareRun') }, 1800)
+  })
 }
 
 export function onExportReport(get: () => RunResult | undefined) {

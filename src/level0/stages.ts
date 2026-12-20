@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { reducedFlashes } from '../app/comfort'
 import { t, type CopyKey } from '../app/i18n'
@@ -117,6 +118,41 @@ function wallPoint(ix: number, iz: number, dx: number, dz: number, inset = 0.012
   }
 }
 
+const WAREHOUSE_DRAINS: ReadonlyArray<readonly [number, number, number]> = [
+  [CELL + 1.15, -0.9, 0.35],
+  [1.1, CELL - 0.8, -0.25],
+  [2 * CELL + 0.95, CELL + 0.15, 0.15],
+]
+
+/** Load Freight Depot drains and overhead drip pipes without blocking level tests. */
+function loadWarehouseProps(scene: T.Scene) {
+  if (typeof window === 'undefined') return Promise.resolve()
+  const loader = new GLTFLoader()
+  return Promise.all([
+    loader.loadAsync('/artwork/level1/drain.glb'),
+    loader.loadAsync('/artwork/level1/leak_pipe.glb'),
+  ]).then(([drain, pipe]) => {
+    const add = (source: T.Group, x: number, z: number, rotation: number) => {
+      const model = source.clone(true)
+      model.position.set(x, 0, z)
+      model.rotation.y = rotation
+      model.traverse(object => {
+        if (object instanceof T.Mesh) {
+          object.castShadow = false
+          object.receiveShadow = true
+        }
+      })
+      scene.add(model)
+    }
+    for (const [x, z, rotation] of WAREHOUSE_DRAINS) {
+      add(drain.scene, x, z, rotation)
+      add(pipe.scene, x, z, rotation)
+    }
+  }).catch(error => {
+    console.warn('Warehouse props unavailable', error)
+  })
+}
+
 export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics) {
   const stage = activeWorld().stage
   if (!stage) throw new Error('Expected a campaign stage')
@@ -144,12 +180,6 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
   const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
-  const puddleMat = warehouse
-    ? new T.MeshStandardMaterial({
-        color: 0x2c3f46, transparent: true, opacity: 0.56, roughness: 0.16, metalness: 0.28,
-        depthWrite: false,
-      })
-    : undefined
   const batches = new Map<T.Material, T.BufferGeometry[]>()
   const usedSides = new Set<string>()
   function takeClosedSide(ix: number, iz: number, prefer = 0) {
@@ -330,22 +360,6 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     }
   }
   if (warehouse) {
-    const puddles: Array<[number, number, number, number, number]> = [
-      [1, 0, 1.15, -0.9, 1.45],
-      [0, 1, 1.1, -0.8, 1.25],
-      [2, 1, 0.95, 0.15, 1.1],
-    ]
-    const lobes = [[0, 0, 1, 0], [0.7, 0.35, 0.58, 0.5], [-0.65, -0.25, 0.48, -0.4]] as const
-    for (const [ix, iz, ox, oz, radius] of puddles) {
-      for (const [dx, dz, scale, rot] of lobes) {
-        const mesh = new T.Mesh(new T.CircleGeometry(radius * scale, 20), puddleMat!)
-        mesh.rotation.x = -Math.PI / 2
-        mesh.rotation.z = rot
-        mesh.position.set(ix * CELL + ox + dx * radius, 0.012, iz * CELL + oz + dz * radius)
-        scene.add(mesh)
-      }
-    }
-
     const signCells = stage.wing.cells
       .filter(([x, z]) => (x + z) % 2 === 0 && !(x === 0 && z === 0) && !(x === 2 && z === 2))
     const wallSigns: CopyKey[] = ['stageSignExit', 'stageSignParking']
@@ -546,6 +560,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     return { x: shiftCabinet.group.position.x, y: shiftCabinet.group.position.y, z: shiftCabinet.group.position.z }
   }
   const entity = buildEntity(scene, stage.wing, metrics)
+  const modelReady = warehouse ? loadWarehouseProps(scene) : Promise.resolve()
   let intensity = 1
   let flickerAt = -Infinity
   let lastTime = 0
@@ -614,7 +629,8 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry,
     triggerFlicker: (time: number) => { flickerAt = time },
     entity, stream: idle, standees: () => [],
-    shadows: idle, setShadowSize: idle, modelsReady: entity.dressedReady, assetsReady: entity.dressedReady,
+    shadows: idle, setShadowSize: idle, modelsReady: entity.dressedReady,
+    assetsReady: Promise.all([entity.dressedReady, modelReady]).then(() => undefined),
     setBlackout: idle, alterCell: () => false, resetAlterations: idle,
     lampEnvironment: (x: number, z: number, sight: Parameters<typeof sampleLamps>[3]) =>
       sampleLamps(intensity > 0.35 ? lamps : [], x, z, sight),

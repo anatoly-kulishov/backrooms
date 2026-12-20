@@ -1,5 +1,5 @@
 import type { CampaignLevel } from '../shared/run-report'
-import { campaignLevels, campaignSelection, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
+import { campaignLevels, campaignSelection, dailySeed, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
 import { t, type CopyKey } from './i18n'
 import { badgeLabel, currentRunResult } from './run-view'
 
@@ -77,6 +77,7 @@ export function bindCampaignView() {
     if (progress) travelToLevel(levelId, progress.seed, true)
   })
   document.getElementById('new-run')!.addEventListener('click', () => travelToLevel(levelId, newSeed()))
+  document.getElementById('daily-run')!.addEventListener('click', () => travelToLevel(levelId, dailySeed()))
   document.getElementById('same-seed')!.addEventListener('click', () => {
     const result = currentRunResult()
     if (result) travelToLevel(result.levelId, result.seed)

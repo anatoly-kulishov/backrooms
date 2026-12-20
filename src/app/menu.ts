@@ -74,6 +74,8 @@ export function refreshMenuLabels() {
   nextLevel.hidden = !next
   menu().dataset.next = String(next)
   document.getElementById('export-report')!.hidden = mode === 'title' || (finished && !result)
+  document.getElementById('share-result')!.hidden = !finished || !result
+  document.getElementById('daily-run')!.hidden = mode !== 'title'
 }
 
 export function setMenuMode(mode: MenuMode) {

@@ -9,7 +9,19 @@ export type LeaderboardEntry = {
   elapsed: number
   seed: number
   createdAt: string
+  playerId: string
+  badges: string[]
+  you: boolean
 }
+
+export type PlayerStats = {
+  runs: number
+  wins: number
+  best: Partial<Record<CampaignLevel, number>>
+}
+
+const OUTCOMES = new Set(['escaped', 'caught', 'abandoned', 'paused'])
+const NAME_KEY = 'backrooms.playerName.v1'
 
 const QUEUE_KEY = 'backrooms.cloud.runs.v1'
 const STATUS_LABEL = 'cloud'
@@ -41,6 +53,37 @@ export function cloudEnabled() {
   return cloudConfig() !== undefined
 }
 
+function storedPlayerName() {
+  try {
+    return (localStorage.getItem(NAME_KEY) ?? '').trim().replace(/\s+/g, ' ').slice(0, 24)
+  } catch {
+    return ''
+  }
+}
+
+function storePlayerName(name: string) {
+  const clean = name.trim().replace(/\s+/g, ' ').slice(0, 24)
+  try {
+    if (clean) localStorage.setItem(NAME_KEY, clean)
+    else localStorage.removeItem(NAME_KEY)
+  } catch { /* Optional storage. */ }
+  return clean
+}
+
+function guestName(userId: string) {
+  return `Guest-${userId.replaceAll('-', '').slice(0, 4)}`
+}
+
+export function playerName() {
+  return storedPlayerName()
+}
+
+export function setPlayerName(name: string) {
+  const clean = storePlayerName(name)
+  if (cloudEnabled()) scheduleSync(300)
+  return clean
+}
+
 export function cloudStatus() {
   return status
 }
@@ -66,7 +109,7 @@ function readQueue(): RunResult[] {
     if (!Array.isArray(value)) return []
     return value.filter((item): item is RunResult =>
       item && typeof item === 'object' &&
-      item.outcome === 'escaped' &&
+      OUTCOMES.has(item.outcome) &&
       campaignLevels.includes(item.levelId) &&
       item.version === GENERATOR_VERSION &&
       typeof item.elapsed === 'number' && Number.isFinite(item.elapsed) && item.elapsed >= 0)
@@ -86,9 +129,9 @@ function runKey(run: RunResult) {
   return `${run.version}/${run.levelId}/${run.seed}/${run.elapsed.toFixed(3)}/${run.difficulty}`
 }
 
-/** Queue a finished run for the server-side leaderboard submission. */
+/** Queue a finished run for the server-side history and leaderboard. */
 export function queueRunSubmission(result: RunResult) {
-  if (!cloudEnabled() || result.outcome !== 'escaped') return
+  if (!cloudEnabled() || !OUTCOMES.has(result.outcome)) return
   const queue = readQueue()
   const key = runKey(result)
   if (queue.some(item => runKey(item) === key) || queue.length >= 32) return
@@ -111,6 +154,13 @@ async function ensureClient() {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     })
     let { data: { session } } = await supabase.auth.getSession()
+    if (session) {
+      const { data: verified, error: verifyError } = await supabase.auth.getUser()
+      if (verifyError || !verified.user) {
+        try { await supabase.auth.signOut({ scope: 'local' }) } catch { /* Ignore stale local sessions. */ }
+        session = null
+      }
+    }
     if (!session) {
       const { data, error } = await supabase.auth.signInAnonymously()
       if (error || !data.session) throw error ?? new Error('Anonymous sign-in failed')
@@ -151,14 +201,21 @@ function asCloudRecord(payload: unknown): RunResult | undefined {
 
 async function pullCloud(ready: { client: SupabaseClient; userId: string }) {
   const { client: supabase, userId } = ready
-  const [stateResult, progressResult, runsResult] = await Promise.all([
+  const [stateResult, progressResult, runsResult, playerResult] = await Promise.all([
     supabase.from('backrooms_campaign_state').select('unlocked, collection').eq('player_id', userId).maybeSingle(),
     supabase.from('backrooms_progress').select('level_id, payload, updated_at').eq('player_id', userId),
     supabase.from('backrooms_runs').select('payload').eq('player_id', userId).eq('outcome', 'escaped').limit(200),
+    supabase.from('backrooms_players').select('display_name').eq('id', userId).maybeSingle(),
   ])
   if (stateResult.error) throw stateResult.error
   if (progressResult.error) throw progressResult.error
   if (runsResult.error) throw runsResult.error
+  if (playerResult.error) throw playerResult.error
+  const remoteName = typeof playerResult.data?.display_name === 'string' ? playerResult.data.display_name.trim() : ''
+  const localName = storedPlayerName()
+  if (remoteName && (!localName || localName.startsWith('Guest-')) && !remoteName.startsWith('Guest-')) {
+    storePlayerName(remoteName)
+  }
   const remote: CampaignCloudState = {
     unlocked: stateResult.data?.unlocked,
     collection: stateResult.data?.collection ?? undefined,
@@ -189,8 +246,8 @@ async function pushCloud(ready: { client: SupabaseClient; userId: string }) {
   const snapshot = readCampaignSnapshot()
   const playerResult = await supabase.from('backrooms_players').upsert({
     id: userId,
-    display_name: `Guest-${userId.replaceAll('-', '').slice(0, 4)}`,
-  }, { onConflict: 'id', ignoreDuplicates: true })
+    display_name: storedPlayerName() || guestName(userId),
+  }, { onConflict: 'id' })
   if (playerResult.error) throw playerResult.error
   const stateResult = await supabase.from('backrooms_campaign_state').upsert({
     player_id: userId,
@@ -306,7 +363,7 @@ export async function fetchLeaderboard(levelId: CampaignLevel): Promise<Leaderbo
   if (!pullStarted) await syncCloud()
   const { data, error } = await ready.client
     .from('backrooms_leaderboard_entries')
-    .select('display_name, elapsed, seed, created_at')
+    .select('player_id, display_name, elapsed, seed, created_at, badges')
     .eq('level_id', levelId)
     .eq('generator_version', GENERATOR_VERSION)
     .eq('difficulty', 'normal')
@@ -319,5 +376,35 @@ export async function fetchLeaderboard(levelId: CampaignLevel): Promise<Leaderbo
     elapsed: Number(row.elapsed),
     seed: Number(row.seed),
     createdAt: String(row.created_at ?? ''),
+    playerId: String(row.player_id ?? ''),
+    badges: Array.isArray(row.badges) ? row.badges.filter((badge): badge is string => typeof badge === 'string') : [],
+    you: row.player_id === ready.userId,
   }))
+}
+
+export async function fetchPlayerStats(): Promise<PlayerStats> {
+  if (!cloudEnabled()) return { runs: 0, wins: 0, best: {} }
+  const ready = await ensureClient()
+  if (!ready) return { runs: 0, wins: 0, best: {} }
+  if (!pullStarted) await syncCloud()
+  const { data, error } = await ready.client
+    .from('backrooms_runs')
+    .select('level_id, outcome, elapsed')
+    .eq('player_id', ready.userId)
+    .limit(1000)
+  if (error) throw error
+  const best: Partial<Record<CampaignLevel, number>> = {}
+  let runs = 0
+  let wins = 0
+  for (const row of data ?? []) {
+    runs++
+    if (row.outcome !== 'escaped') continue
+    wins++
+    if (!campaignLevels.includes(row.level_id as CampaignLevel)) continue
+    const level = row.level_id as CampaignLevel
+    const elapsed = Number(row.elapsed)
+    if (Number.isFinite(elapsed) && (best[level] === undefined || elapsed < best[level]!)) best[level] = elapsed
+  }
+  setStatus('ready')
+  return { runs, wins, best }
 }

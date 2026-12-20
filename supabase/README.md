@@ -36,10 +36,10 @@ Without the environment variables the game stays fully local: `cloud.ts` does no
 
 Tables use the `backrooms_` prefix so they can share a project with other apps.
 
-- `backrooms_players`: anonymous player profile and display name.
+- `backrooms_players`: anonymous player profile and editable display name.
 - `backrooms_campaign_state`: unlocked level index and collection.
 - `backrooms_progress`: latest checkpoint per level, with payload and update time.
-- `backrooms_runs`: validated run history used by the `backrooms_leaderboard_entries` view.
+- `backrooms_runs`: validated run history for all outcomes; the `backrooms_leaderboard_entries` view exposes verified escaped runs.
 
 Row Level Security lets an authenticated player change only their own progress, state and profile. Runs can be inserted only by the `submit-run` Edge Function, which checks the JWT and validates the result structure before storing it. The function is a structural check, not a proof against a modified client.
 
@@ -47,5 +47,6 @@ Row Level Security lets an authenticated player change only their own progress, 
 
 - Anonymous session is created on first launch when cloud config is present.
 - Local storage stays the source of truth; sync merges remote progress by `updatedAt`, keeps the best record and unions the collection.
-- Finished escaped runs are queued in `backrooms.cloud.runs.v1` and submitted when online.
-- The title menu **Records** button loads the top 10 per level and generator version.
+- Finished runs are queued in `backrooms.cloud.runs.v1` and submitted when online; escaped verified runs feed the board, all outcomes feed personal stats.
+- Settings edits the nickname and shows cloud sync state with a manual **Sync now** button.
+- The title menu **Records** button loads the top 10 per level and generator version, highlights your row, shows personal stats and lets you replay a row seed.

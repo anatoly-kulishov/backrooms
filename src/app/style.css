@@ -2056,6 +2056,37 @@ html.telegram.run-loading #loading {
   color: #f5edcf;
   font: 500 12px 'IBM Plex Mono', monospace;
 }
+.setting-profile input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #e4e6a866;
+  border-radius: 3px;
+  background: #15170e;
+  color: #f5edcf;
+  font: 500 12px 'IBM Plex Mono', monospace;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.cloud-status {
+  color: #c6c58b;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+.cloud-status[data-state='ready'] { color: #9be7b4; }
+.cloud-status[data-state='error'] { color: #ff9d8a; }
+.cloud-status[data-state='offline'] { color: #e6c17a; }
+.leaderboard-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  color: #c6c58b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.leaderboard-stats[hidden] { display: none; }
 .leaderboard-entries {
   margin: 14px 0;
   padding: 0;
@@ -2063,21 +2094,59 @@ html.telegram.run-loading #loading {
 }
 .leaderboard-entries li {
   display: grid;
-  grid-template-columns: 3ch 1fr auto;
+  grid-template-columns: 3ch minmax(0, 1fr) auto auto;
+  align-items: center;
   gap: 8px;
-  padding: 8px 0;
+  padding: 8px 6px;
   border-bottom: 1px solid #e4e6a833;
   font-size: 13px;
+}
+.leaderboard-entries li.is-you {
+  background: #e4e6a812;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .leaderboard-entries .leaderboard-rank,
 .leaderboard-entries time {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
+.leaderboard-player {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .leaderboard-entries .leaderboard-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.leaderboard-details {
+  overflow: hidden;
+  color: #b9b58f;
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leaderboard-replay {
+  padding: 4px 7px;
+  border: 1px solid #e4e6a845;
+  border-radius: 3px;
+  background: #10130ebf;
+  color: var(--accent);
+  cursor: pointer;
+  font: 600 9px 'IBM Plex Mono', monospace;
+  letter-spacing: 0.03em;
+}
+.leaderboard-replay:hover:not(:disabled),
+.leaderboard-replay:focus-visible {
+  background: #30301c;
+  outline: none;
+}
+.leaderboard-replay:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .level-list { display: grid; gap: 8px; }
 .level-list .menu-action { width: 100%; text-align: left; }

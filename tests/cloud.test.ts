@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
+import { dailySeed, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
 import { parseSupabaseConfig } from '../src/app/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
@@ -35,6 +35,13 @@ const run = (elapsed: number): RunResult => ({
   difficulty: 'normal', outcome: 'escaped', distance: 45, rooms: 7, events: 0,
   anomalies: 0, chases: 0, escapes: 0, captures: 0, signals: ['stop', 'voice'],
   sealed: true, radio: true, crt: true, phase: 'return', badges: ['unseen'], log: [],
+})
+
+test('daily seed is stable for a UTC day and changes on the next day', () => {
+  const day = dailySeed(new Date('2026-12-20T00:10:00Z'))
+  assert.equal(dailySeed(new Date('2026-12-20T23:50:00Z')), day)
+  assert.notEqual(dailySeed(new Date('2026-12-21T00:00:00Z')), day)
+  assert.ok(Number.isInteger(day) && day >= 0 && day <= 0xffff_ffff)
 })
 
 test('Supabase config requires a project URL and publishes no key when absent', () => {

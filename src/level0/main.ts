@@ -221,7 +221,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextShadow = 0,
     nextTelemetry = 0,
     nextRadioNoise = 0
-  let nextFarHint = 0, nextFarHunt = 0
+  let nextFarHint = 0, nextFarHunt = 0, nextDrip = 0
   let farSince: number | undefined
   let seenLandmark = false,
     sealed = false,
@@ -1579,6 +1579,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
     const { lamps, locallyLit } = lampEnvironment(eye.x, eye.z, canSee)
     const wet = stage ? stage.isWet(curr.x, curr.z) : surfaceAt(curr.x, curr.z) === 'wet'
+    if (stage?.id === 'level1' && time >= nextDrip) {
+      nextDrip = time + 3.2 + Math.random() * 4.8
+      audio.poolDrop(0.14 + Math.random() * 0.08, (Math.random() - 0.5) * 0.8)
+    }
     if (stage?.id === 'poolrooms' && !stage.isOn('drain')) {
       const drain = stage.actions[0]
       audio.loop('current', 'liquid', 0.45, 0.82, drain, 0, !canSeeInteract(drain.x, drain.z))

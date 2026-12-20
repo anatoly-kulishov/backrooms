@@ -2,7 +2,7 @@ import { setMobileAssets } from './app/assets'
 import { campaignSelection, newSeed, readCampaignProgress, travelToLevel } from './app/campaign'
 import { bindCampaignView, levelLeads, levelName } from './app/campaign-view'
 import { bindChangelog } from './app/changelog-ui'
-import { bindLeaderboardView } from './app/cloud-view'
+import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
 import { initCloud } from './app/cloud'
 import { reducedFlashes } from './app/comfort'
 import { bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
@@ -60,6 +60,7 @@ bindChangelog()
 bindMenuChrome()
 bindPreferenceControls()
 bindCampaignView()
+bindCloudSettings()
 bindLeaderboardView()
 bindRunView()
 initCloud()
