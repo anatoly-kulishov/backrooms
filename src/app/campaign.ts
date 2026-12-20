@@ -10,6 +10,8 @@ const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer'
 
 export type CampaignProgress = {
   levelId: CampaignLevel
+  /** Client update time used to resolve cloud sync conflicts. */
+  updatedAt?: number
   version: number
   seed: number
   checkpoint: string
@@ -31,12 +33,19 @@ export type CampaignProgress = {
   changes?: [number, number, boolean][]
 }
 
-type CampaignData = {
+export type CampaignData = {
   version: 1
   unlocked: number
   progress: Partial<Record<CampaignLevel, CampaignProgress>>
   records: Record<string, RunResult>
   collection: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
+}
+
+export type CampaignCloudState = {
+  unlocked?: number
+  progress?: Partial<Record<CampaignLevel, CampaignProgress>>
+  records?: Record<string, RunResult>
+  collection?: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
 }
 
 const blank = (): CampaignData => ({ version: 1, unlocked: 0, progress: {}, records: {}, collection: {} })
@@ -77,6 +86,12 @@ function write(data: CampaignData) {
       history.replaceState(state, '')
     }
   } catch { /* Keep in memory. */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('backrooms:campaign'))
+}
+
+/** Serializable copy for cloud sync and backups. */
+export function readCampaignSnapshot(): CampaignData {
+  return JSON.parse(JSON.stringify(read())) as CampaignData
 }
 
 export function isLevelUnlocked(levelId: CampaignLevel) {
@@ -94,9 +109,8 @@ export function campaignSelection(url = new URL(location.href)) {
   return { levelId, seed: resume ? progress.seed : seed, resume }
 }
 
-export function readCampaignProgress(levelId: CampaignLevel) {
-  const progress = read().progress[levelId]
-  if (!progress || progress.levelId !== levelId || progress.version !== GENERATOR_VERSION ||
+export function isCampaignProgress(progress: CampaignProgress | undefined, levelId?: CampaignLevel) {
+  if (!progress || (levelId && progress.levelId !== levelId) || progress.version !== GENERATOR_VERSION ||
       !Number.isSafeInteger(progress.seed) || progress.seed < 0 || progress.seed > 0xffff_ffff ||
       typeof progress.checkpoint !== 'string' || !Number.isFinite(progress.elapsed) || progress.elapsed < 0 ||
       (progress.signals !== undefined && (!Array.isArray(progress.signals) ||
@@ -114,15 +128,65 @@ export function readCampaignProgress(levelId: CampaignLevel) {
         Array.isArray(change) && change.length === 3 && Number.isSafeInteger(change[0]) &&
         Number.isSafeInteger(change[1]) && typeof change[2] === 'boolean',
       ))) ||
+      (progress.updatedAt !== undefined && (!Number.isFinite(progress.updatedAt) || progress.updatedAt < 0)) ||
       [progress.captures, progress.chases, progress.escapes, progress.events, progress.anomalies, progress.distance]
-        .some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) return
-  return progress
+        .some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) return false
+  return true
+}
+
+function validCloudRecord(value: RunResult | undefined): value is RunResult {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Partial<RunResult>
+  return record.outcome === 'escaped' &&
+    campaignLevels.includes(record.levelId as CampaignLevel) &&
+    record.version === GENERATOR_VERSION &&
+    record.difficulty === 'normal' &&
+    typeof record.seed === 'number' && Number.isSafeInteger(record.seed) &&
+    record.seed >= 0 && record.seed <= 0xffff_ffff &&
+    typeof record.elapsed === 'number' && Number.isFinite(record.elapsed) && record.elapsed >= 0
+}
+
+/** Merge cloud state into local storage, keeping the best progress and records. */
+export function mergeCampaignState(remote: CampaignCloudState) {
+  const current = read()
+  const progress = { ...current.progress }
+  for (const level of campaignLevels) {
+    const candidate = remote.progress?.[level]
+    if (!candidate || !isCampaignProgress(candidate, level)) continue
+    const existing = progress[level]
+    if (!existing || (candidate.updatedAt ?? 0) > (existing.updatedAt ?? 0)) progress[level] = candidate
+  }
+  const records = { ...current.records }
+  for (const candidate of Object.values(remote.records ?? {})) {
+    if (!validCloudRecord(candidate)) continue
+    const key = `${candidate.version}/${candidate.levelId}/${candidate.difficulty}`
+    const existing = records[key]
+    if (!existing || candidate.elapsed < existing.elapsed) records[key] = candidate
+  }
+  const collection = { ...current.collection }
+  for (const level of campaignLevels) {
+    const incoming = remote.collection?.[level]
+    if (!incoming) continue
+    const notes = (incoming.notes ?? []).filter(note => collectibleNotes.has(note))
+      .map(event => ({ at: 0, event }))
+    const badges = (incoming.badges ?? []).filter(badge => collectibleBadges.includes(badge))
+    const merged = collect(collection, level, notes, badges)
+    if (merged !== collection) collection[level] = merged[level]
+  }
+  const unlocked = Math.max(current.unlocked, Math.min(campaignLevels.length - 1, Math.max(0, Math.floor(remote.unlocked ?? 0))))
+  write({ version: 1, unlocked, progress, records, collection })
+}
+
+export function readCampaignProgress(levelId: CampaignLevel) {
+  const progress = read().progress[levelId]
+  return isCampaignProgress(progress, levelId) ? progress : undefined
 }
 
 export function rememberCampaignProgress(progress: CampaignProgress) {
   const current = read()
+  const updated = { ...progress, updatedAt: Date.now() }
   const collection = collect(current.collection, progress.levelId, progress.log)
-  write({ ...current, collection, progress: { ...current.progress, [progress.levelId]: progress } })
+  write({ ...current, collection, progress: { ...current.progress, [updated.levelId]: updated } })
 }
 
 export function clearCampaignProgress(levelId: CampaignLevel) {

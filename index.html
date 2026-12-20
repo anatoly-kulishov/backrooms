@@ -151,6 +151,7 @@
                 <button type="button" class="menu-action" id="same-seed" hidden data-i18n="sameSeed">Replay seed</button>
                 <button type="button" class="menu-action" id="export-report" hidden data-i18n="reportDownload">Save report</button>
                 <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels" data-i18n="levelChoose">Choose level</button>
+                <button type="button" class="menu-action" id="show-leaderboard" aria-haspopup="dialog" aria-controls="leaderboard" data-i18n="leaderboard">Records</button>
                 <button type="button" class="menu-action" id="continue-run" hidden data-i18n="continueRun">Continue run</button>
                 <button type="button" class="menu-action" id="new-run" hidden data-i18n="newRun">New run</button>
                 <button type="button" class="menu-action" id="show-controls" aria-haspopup="dialog" aria-controls="controls-onboard" data-i18n="controls">Controls</button>
@@ -231,6 +232,18 @@
           <summary data-i18n="collection">Collection</summary>
           <ul id="collection-entries"></ul>
         </details>
+        <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>
+      </div>
+    </dialog>
+    <dialog id="leaderboard" class="controls-card" aria-labelledby="leaderboard-title">
+      <div class="controls-card-body">
+        <h2 id="leaderboard-title" data-i18n="leaderboard">Records</h2>
+        <label class="leaderboard-pick">
+          <span data-i18n="leaderboardLevel">Level</span>
+          <select id="leaderboard-level"></select>
+        </label>
+        <p id="leaderboard-status" class="controls-card-goal"></p>
+        <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
         <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>
       </div>
     </dialog>

@@ -260,6 +260,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   scene.add(wallShadow)
 
   let caught = false
+  let dormant = false
   let yaw = -Math.PI / 2
   let target: NavPoint = { x: wing.entity.homeX, z: wing.entity.homeZ }
   let wait = 0
@@ -416,7 +417,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     caught = false
     yaw = -Math.PI / 2
     body.rotation.y = yaw
-    body.visible = true
+    body.visible = !dormant
+    wallShadow.visible = !dormant
     body.position.set(wing.entity.homeX, 0, wing.entity.homeZ)
     anchorCell = [Math.round(wing.entity.homeX / CELL), Math.round(wing.entity.homeZ / CELL)]
     patrolOrder = shuffledCells()
@@ -531,6 +533,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     let cue: EntityCue | undefined
     if (caught) {
       return { dist: 0, cue, chasing: true, caught: true, state }
+    }
+    if (dormant) {
+      return { dist: Number.POSITIVE_INFINITY, cue, chasing: false, caught: false, state }
     }
 
     anchorCell = nav.cellAt(body.position.x, body.position.z)
@@ -958,9 +963,20 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return { x: next[0] * CELL, z: next[1] * CELL }
   }
 
+  /** Hide the Being completely until the level wakes it, optionally at a chosen ambush spot. */
+  function setDormant(value: boolean, spawn?: NavPoint) {
+    if (dormant === value) return
+    dormant = value
+    reset()
+    if (dormant || !spawn) return
+    body.position.set(spawn.x, 0, spawn.z)
+    anchorCell = nav.cellAt(spawn.x, spawn.z)
+    target = nextPatrolPoint()
+  }
+
   /** Send the Being toward a reachable procedural noise without teleporting it. */
   function investigate(x: number, z: number, time: number, sealed = false) {
-    if (state === 'chase' || caught) return false
+    if (dormant || state === 'chase' || caught) return false
     const path = routeTo(x, z, sealed)
     if (!path) return false
     investigation = { path, sealed }
@@ -975,5 +991,5 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return true
   }
 
-  return { body, update, reset, canReach, investigate, dressedReady }
+  return { body, update, reset, setDormant, canReach, investigate, dressedReady }
 }

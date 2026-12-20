@@ -50,8 +50,8 @@ function shallowWater() {
         float a = sin(p.x*7. + seconds + sin(p.y*4. - seconds*0.49));
         float b = cos(p.y*9. - seconds*1.25 + a*1.8);
         float glint = pow(max(0., a*b), 6.);
-        vec3 blue = mix(vec3(0.015,0.28,0.38),vec3(0.18,0.73,0.85),0.5 + 0.21*(a+b));
-        gl_FragColor = vec4(blue + vec3(0.46*glint),0.48 + 0.18*glint);
+        vec3 blue = mix(vec3(0.004,0.09,0.13),vec3(0.03,0.31,0.39),0.5 + 0.21*(a+b));
+        gl_FragColor = vec4(blue + vec3(0.2*glint),0.58 + 0.16*glint);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -123,26 +123,26 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   const pool = stage.id === 'poolrooms'
   const warehouse = stage.id === 'level1'
   const steel = stage.id === 'level3'
-  const ambient = new T.HemisphereLight(pool ? 0xf1ffff : warehouse ? 0xc8ecff : 0xffdbbf,
-    pool ? 0x6bbfd4 : 0x8e8073, pool ? 1.8 : warehouse ? 0.85 : 1.08)
+  const ambient = new T.HemisphereLight(pool ? 0x8fdfe8 : warehouse ? 0xc8ecff : 0xffd0a0,
+    pool ? 0x12343c : 0x8e8073, pool ? 0.62 : warehouse ? 0.85 : 0.72)
   scene.add(ambient)
-  scene.background = new T.Color(pool ? 0xc5eff4 : warehouse ? 0x1b2628 : 0x191416)
-  scene.fog = new T.FogExp2(scene.background, pool ? 0.052 : warehouse ? 0.072 : steel ? 0.068 : 0.064)
+  scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : 0x100b0a)
+  scene.fog = new T.FogExp2(scene.background, pool ? 0.082 : warehouse ? 0.072 : steel ? 0.085 : 0.064)
   const map = finishMap(pool, steel)
   const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
-  const wall = paint(pool ? 0xf9ffff : warehouse ? 0x9ba7ad : 0x616268)
-  const floor = paint(pool ? 0xb7e8eb : warehouse ? 0x858681 : 0x42454a)
+  const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : 0x4d4a4a)
+  const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : 0x303235)
   wall.map = floor.map = map
   wall.roughness = pool ? 0.25 : 0.9
   const metal = paint(0x6f787a, 0.28)
-  const edge = paint(pool ? 0x168997 : warehouse ? 0xf38b31 : 0xaf512d, 0.16)
+  const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : 0x9c3f20, 0.16)
   const dark = paint(0x212529)
   const wood = paint(0xb8936e)
-  const enamel = paint(pool ? 0x97e6ee : 0xffdaad, 0.06)
-  const safety = new T.MeshBasicMaterial({ color: pool ? 0x329fab : warehouse ? 0xf6a34d : 0xe58c51 })
+  const enamel = paint(pool ? 0x6fb6bb : 0xffdaad, 0.06)
+  const safety = new T.MeshBasicMaterial({ color: pool ? 0x1f6f78 : warehouse ? 0xf6a34d : 0xe58c51 })
   const shadow = new T.MeshBasicMaterial({ color: 0x17140e, opacity: 0.42, transparent: true, depthWrite: false })
-  const emission = new T.MeshBasicMaterial({ color: pool ? 0xe9ffff : warehouse ? 0x87ffcc : 0xffc073 })
-  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xe9ffff : warehouse ? 0x87ffcc : 0xffc073 })
+  const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
+  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
   const puddleMat = warehouse
     ? new T.MeshStandardMaterial({
@@ -227,7 +227,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     box(emission, x, CEILING - 0.165, z, 1.82, 0.03, pool ? 1.82 : 0.28)
     lamps.push({ x, z, y: CEILING - 0.2, state: 'lit' })
     if ((ix + iz) % 2 === 0) {
-      const light = new T.PointLight(pool ? 0xb5f9ff : warehouse ? 0xbfffea : 0xffc28d, 6, 9.5, 1.54)
+      const light = new T.PointLight(pool ? 0x8fe4ec : warehouse ? 0xbfffea : 0xffc28d, 6, 9.5, 1.54)
       light.position.set(x, CEILING - 0.32, z)
       lights.push(light)
       scene.add(light)
@@ -547,18 +547,42 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   }
   const entity = buildEntity(scene, stage.wing, metrics)
   let intensity = 1
+  let flickerAt = -Infinity
   let lastTime = 0
   let doorsReady = false
   const doorOpen = stage.gates.map(() => 0)
-  const pulse = (time: number) => {
+  const pulse = (time: number, urgent = false) => {
     const target = warehouse && !stage.isOn('light') ? 0.19 : 1
     const delta = Math.min(0.1, Math.max(time - lastTime, 0))
     lastTime = time
     intensity += (target - intensity) * (1 - Math.exp(-delta * (reducedFlashes() ? 2 : 7)))
-    for (const light of lights) light.intensity = intensity * (steel ? 13 : warehouse ? 9 : 6)
+    const sinceFlicker = time - flickerAt
+    let flicker = 0
+    if (sinceFlicker >= 0 && sinceFlicker < 0.52) {
+      if (reducedFlashes()) flicker = sinceFlicker < 0.28 ? 0.35 : 0
+      else if (sinceFlicker < 0.06) flicker = 0.85
+      else if (sinceFlicker < 0.13) flicker = 0.08
+      else if (sinceFlicker < 0.21) flicker = 0.8
+      else if (sinceFlicker < 0.29) flicker = 0.05
+      else if (sinceFlicker < 0.4) flicker = 0.5
+    }
+    const poolBreath = pool
+      ? 0.82 + 0.12 * Math.sin(time * 2.1) + 0.06 * Math.sin(time * 11.7)
+      : 1
+    const alarm = steel && urgent
+      ? reducedFlashes() ? 0.9 : 0.78 + 0.22 * Math.sin(time * 5.6)
+      : 1
+    for (const light of lights) {
+      if (steel) light.color.setHex(urgent ? 0xff6a3d : 0xffc28d)
+      light.intensity = intensity * (1 - flicker) * (steel ? 10 : warehouse ? 9 : 4.5) * poolBreath * alarm
+    }
+    if (steel) {
+      ambient.intensity = urgent ? 0.55 + 0.17 * alarm : 0.72
+      emission.color.setHex(urgent ? 0xff7a4a : 0xffc073)
+    }
     if (warehouse) {
-      ambient.intensity = 0.34 + 0.51 * intensity
-      emission.color.set(0x87ffcc).multiplyScalar(Math.max(0.32, intensity))
+      ambient.intensity = (0.34 + 0.51 * intensity) * (1 - flicker * 0.55)
+      emission.color.set(0x87ffcc).multiplyScalar(Math.max(0.32, intensity) * (1 - flicker * 0.5))
       edge.emissive.setHex(0x8c3d0d)
       edge.emissiveIntensity = (1 - intensity) * 0.55
       const ready = stage.isOn('gate') && stage.isOn('lift')
@@ -587,7 +611,9 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     furnitureLod: 0, lamps: lamps.length, solids: sim.colliderCounts.retained, standees: 0 })
   const idle = () => {}
   return {
-    rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry, entity, stream: idle, standees: () => [],
+    rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry,
+    triggerFlicker: (time: number) => { flickerAt = time },
+    entity, stream: idle, standees: () => [],
     shadows: idle, setShadowSize: idle, modelsReady: entity.dressedReady, assetsReady: entity.dressedReady,
     setBlackout: idle, alterCell: () => false, resetAlterations: idle,
     lampEnvironment: (x: number, z: number, sight: Parameters<typeof sampleLamps>[3]) =>

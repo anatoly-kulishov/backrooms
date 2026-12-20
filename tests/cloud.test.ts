@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
+import { parseSupabaseConfig } from '../src/app/cloud'
+import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
+
+const STORAGE = 'backrooms.campaign.v1'
+
+function campaignStorage(t: TestContext) {
+  const values = new Map<string, string>()
+  const history = { state: {} as Record<string, unknown>, replaceState() {} }
+  for (const [key, value] of Object.entries({
+    localStorage: {
+      getItem: (name: string) => values.get(name) ?? null,
+      setItem: (name: string, data: string) => { values.set(name, data) },
+    },
+    history,
+  })) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  values.set(STORAGE, JSON.stringify({ version: 1, unlocked: 0, progress: {}, records: {} }))
+  return values
+}
+
+const progress = (seed: number, elapsed = 16, updatedAt = 100) => ({
+  levelId: 'level0' as const, version: GENERATOR_VERSION, seed, elapsed, checkpoint: 'stop', updatedAt,
+})
+const run = (elapsed: number): RunResult => ({
+  ...progress(281, elapsed),
+  difficulty: 'normal', outcome: 'escaped', distance: 45, rooms: 7, events: 0,
+  anomalies: 0, chases: 0, escapes: 0, captures: 0, signals: ['stop', 'voice'],
+  sealed: true, radio: true, crt: true, phase: 'return', badges: ['unseen'], log: [],
+})
+
+test('Supabase config requires a project URL and publishes no key when absent', () => {
+  assert.deepEqual(parseSupabaseConfig(' https://abc.supabase.co/ ', ' key '), {
+    url: 'https://abc.supabase.co', key: 'key',
+  })
+  assert.equal(parseSupabaseConfig('http://abc.supabase.co', 'key'), undefined)
+  assert.equal(parseSupabaseConfig('https://abc.supabase.co', ''), undefined)
+  assert.equal(parseSupabaseConfig(undefined, undefined), undefined)
+})
+
+test('cloud merge keeps newer progress, best records and unioned collection', t => {
+  campaignStorage(t)
+  mergeCampaignState({
+    unlocked: 2,
+    progress: { level0: progress(281, 16, 200), level1: progress(77, 40, 100) },
+    records: { [`${GENERATOR_VERSION}/level0/normal`]: run(16) },
+    collection: { level0: { notes: ['signalStop'], badges: ['unseen'] } },
+  })
+  assert.equal(readCampaignProgress('level0')?.seed, 281)
+  assert.equal(readCampaignSnapshot().unlocked, 2)
+  assert.deepEqual(readCampaignCollection('level0'), { notes: ['signalStop'], badges: ['unseen'] })
+
+  mergeCampaignState({
+    unlocked: 1,
+    progress: {
+      level0: progress(900, 50, 100),
+      level1: { ...progress(77, 10, 300), levelId: 'level1' },
+    },
+    records: {
+      [`${GENERATOR_VERSION}/level0/normal`]: run(10),
+    },
+    collection: {
+      level0: { notes: ['signalVoice', 'unknown'], badges: ['runner', 'unknown'] },
+    } as unknown as CampaignCloudState['collection'],
+  })
+  assert.equal(readCampaignProgress('level0')?.seed, 281, 'older remote progress must not overwrite')
+  assert.equal(readCampaignProgress('level1')?.elapsed, 10)
+  assert.equal(readCampaignSnapshot().unlocked, 2)
+  assert.equal(readCampaignSnapshot().records[`${GENERATOR_VERSION}/level0/normal`]?.elapsed, 10)
+  assert.deepEqual(readCampaignCollection('level0'), {
+    notes: ['signalStop', 'signalVoice'], badges: ['unseen', 'runner'],
+  })
+})

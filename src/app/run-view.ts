@@ -1,5 +1,6 @@
 import type { CampaignLevel, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../shared/run-report'
 import { clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from './campaign'
+import { queueRunSubmission } from './cloud'
 import { getLang, t, tFormat, type CopyKey } from './i18n'
 import { readBestRun } from './record'
 
@@ -126,6 +127,7 @@ export function renderRunResult(value: RunResult, persist = true) {
     clearCampaignProgress(value.levelId)
     unlockNextLevel(value.levelId)
   }
+  if (persist) queueRunSubmission(value)
   displayResult()
 }
 

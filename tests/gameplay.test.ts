@@ -187,6 +187,23 @@ test('crouching reduces hearing to 2.5 m and protected players cannot start a ch
   assert.equal(listen(0.4, false, true).state, 'roam')
 })
 
+test('dormant Being stays hidden and silent until it wakes at an ambush point', () => {
+  const being = buildEntity(new Scene(), level0Wing)
+  being.setDormant(true)
+  being.reset()
+  assert.equal(being.body.visible, false)
+  const hidden = being.update(new Vector3(5 * CELL, 1.02, CELL), new Vector3(1, 0, 0), 1 / 60, 0, {
+    player: { x: 5 * CELL + 0.5, z: CELL, speed: 3 },
+  })
+  assert.equal(hidden.chasing, false)
+  assert.equal(hidden.state, 'roam')
+  assert.equal(being.investigate(5 * CELL, CELL, 0), false)
+  being.setDormant(false, { x: CELL, z: 0 })
+  assert.equal(being.body.visible, true)
+  assert.equal(being.body.position.x, CELL)
+  assert.equal(being.body.position.z, 0)
+})
+
 test('warehouse power capacity and pool currents use independent level rules', () => {
   const warehouse = new StageRun(createStagePlan('level1', 42))
   const [light, gate] = warehouse.plan.actions

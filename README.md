@@ -75,6 +75,8 @@ To rebuild streamed furniture models, run `npm run furniture` with Blender insta
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 
+Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured.
+
 ## Stack
 
 [Three.js](https://threejs.org/), [Rapier](https://rapier.rs/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Barlow Condensed](https://github.com/jpt/barlow), [IBM Plex Mono](https://github.com/IBM/plex) via [Fontsource](https://fontsource.org/).

@@ -2036,6 +2036,49 @@ html.telegram.run-loading #loading {
   font-size: 13px;
 }
 #journal-entries time { color: var(--accent); }
+.leaderboard-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  color: #c6c58b;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.leaderboard-pick select {
+  flex: 1;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #e4e6a866;
+  border-radius: 3px;
+  background: #15170e;
+  color: #f5edcf;
+  font: 500 12px 'IBM Plex Mono', monospace;
+}
+.leaderboard-entries {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.leaderboard-entries li {
+  display: grid;
+  grid-template-columns: 3ch 1fr auto;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e4e6a833;
+  font-size: 13px;
+}
+.leaderboard-entries .leaderboard-rank,
+.leaderboard-entries time {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard-entries .leaderboard-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .level-list { display: grid; gap: 8px; }
 .level-list .menu-action { width: 100%; text-align: left; }
 .campaign-collection {

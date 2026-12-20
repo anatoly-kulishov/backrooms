@@ -167,6 +167,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     resetCrtPower,
   } = built
   const stageShift = stage && 'shiftGeometry' in built ? built.shiftGeometry : undefined
+  const stageFlicker = stage && 'triggerFlicker' in built ? built.triggerFlicker : undefined
+  const beingDormant = () => machines?.plan.id === 'level1' && !machines.started
+  let beingWasDormant = beingDormant()
+  entity.setDormant(beingWasDormant)
   const voice = stage ? undefined : standeeInCell(...world.greeter)
   const screen = storyCrtItem()
   const interact = buildLevel0Interactables(scene, { setCrtPower, voice, stage })
@@ -261,6 +265,46 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (result) return { ...result, gameEvents, performance: snapshot() }
   })
   const sightNav = createLevel0Nav(wing.cells, wing.links)
+
+  /** Pick an unseen spot behind the player for the level 1 ambush. */
+  function hiddenSpawnPoint(): { x: number; z: number } {
+    const look = lookDir(pitch, yaw)
+    let best: { x: number; z: number } | undefined
+    let bestScore = Infinity
+    for (const [ix, iz] of stage?.wing.cells ?? []) {
+      const x = ix * CELL
+      const z = iz * CELL
+      const dx = x - curr.x
+      const dz = z - curr.z
+      const dist = Math.hypot(dx, dz)
+      if (dist < 2.6 || sightNav.hasSight(curr, { x, z }, sealed)) continue
+      const facing = (dx * look.x + dz * look.z) / dist
+      const score = dist + facing * 2
+      if (score < bestScore) {
+        bestScore = score
+        best = { x, z }
+      }
+    }
+    return best ?? { x: wing.entity.homeX, z: wing.entity.homeZ }
+  }
+
+  function syncBeing(time: number) {
+    const dormant = beingDormant()
+    if (dormant === beingWasDormant) return
+    beingWasDormant = dormant
+    if (dormant) {
+      entity.setDormant(true)
+      return
+    }
+    const spawn = hiddenSpawnPoint()
+    entity.setDormant(false, spawn)
+    if (run.phase !== 'rest') entity.investigate(curr.x, curr.z, time, sealed)
+    stageFlicker?.(time)
+    audio.cue('shut', 0.55, 0.72, { x: curr.x, y: 1.45, z: curr.z })
+    audio.cue('fold', 0.3, 0.62, { x: spawn.x, y: 1.4, z: spawn.z })
+    haptic('heavy')
+  }
+
   const frustum = new T.Frustum()
   const projectionScreen = new T.Matrix4()
   const roomPoint = new T.Vector3()
@@ -379,6 +423,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     threatCaptionView.clear()
     cleanupEncounter(encounters.reset(time, true))
     activeEncounter = seenEvent = undefined
+    beingWasDormant = beingDormant()
+    entity.setDormant(beingWasDormant)
     entity.reset()
     farSince = undefined
     nextFarHint = 0
@@ -1155,6 +1201,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const endedEncounter = encounters.reset(time)
     cleanupEncounter(endedEncounter ?? activeEncounter)
     activeEncounter = undefined
+    beingWasDormant = beingDormant()
+    entity.setDormant(beingWasDormant)
     entity.reset()
     const resetSwitches = interact.reset()
     for (const cell of resetSwitches) setBlackout([cell], false, curr.x, curr.z)
@@ -1738,6 +1786,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         }
         nextRadioNoise = time + 1.4
       }
+      syncBeing(time)
       const entityState = entity.update(eye, look, simulated, time, {
         player: {
           x: curr.x,
@@ -1861,7 +1910,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         ].join('\n')
       }
     }
-    pulse(time)
+    pulse(time, Boolean(machines?.masking))
     interact.update(time)
     let focused: ReturnType<typeof interact.target>
     if (playing && !over) {

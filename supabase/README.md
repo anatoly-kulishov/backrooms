@@ -1,0 +1,51 @@
+# Supabase cloud saves and records
+
+The game keeps local progress in `localStorage` and syncs it to Supabase when the two public environment variables are configured:
+
+```sh
+VITE_SUPABASE_URL=https://<project>.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable or anon key>
+```
+
+Add them to `.env.local` for local development and to the Vercel project environment variables for production. Never put `SUPABASE_SERVICE_ROLE_KEY` into the Vite build.
+
+## Setup
+
+1. Create a Supabase project.
+2. Enable **Authentication > Providers > Anonymous sign-ins**.
+3. Link the project and apply the SQL migration with the Supabase CLI or paste it into the SQL editor:
+
+   ```sh
+   supabase link --project-ref <project-ref>
+   supabase db push
+   ```
+
+   Migration file: `migrations/20261220000000_backrooms_cloud.sql`.
+
+4. Deploy the run validation function:
+
+   ```sh
+   supabase functions deploy submit-run --project-ref <project-ref>
+   ```
+
+5. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to `.env.local` and to the Vercel project.
+
+Without the environment variables the game stays fully local: `cloud.ts` does not create a client and the Records dialog shows that online records are not configured.
+
+## Data model
+
+Tables use the `backrooms_` prefix so they can share a project with other apps.
+
+- `backrooms_players`: anonymous player profile and display name.
+- `backrooms_campaign_state`: unlocked level index and collection.
+- `backrooms_progress`: latest checkpoint per level, with payload and update time.
+- `backrooms_runs`: validated run history used by the `backrooms_leaderboard_entries` view.
+
+Row Level Security lets an authenticated player change only their own progress, state and profile. Runs can be inserted only by the `submit-run` Edge Function, which checks the JWT and validates the result structure before storing it. The function is a structural check, not a proof against a modified client.
+
+## Client behavior
+
+- Anonymous session is created on first launch when cloud config is present.
+- Local storage stays the source of truth; sync merges remote progress by `updatedAt`, keeps the best record and unions the collection.
+- Finished escaped runs are queued in `backrooms.cloud.runs.v1` and submitted when online.
+- The title menu **Records** button loads the top 10 per level and generator version.
