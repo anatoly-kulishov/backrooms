@@ -9,6 +9,21 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.16',
+    highlights: {
+      ru: [
+        'Служебная лестница в стартовой комнате ведёт в настоящий вентиляционный короб с узким проходом и выходом в комнату с креслом',
+        'Из процедурных комнат убраны тупиковые лестницы, а случайные лужи и мокрые клетки исчезли из процедурных районов. Мокрое пятно осталось в стартовой комнате',
+        'Надписи на стенах процедурных комнат прилегают к стене и больше не просвечивают сквозь неё',
+      ],
+      en: [
+        'The service ladder in the start room now opens into a real ventilation duct with a narrow crawlway and an exit into the armchair room',
+        'Removed dead-end stairs from generated rooms, and random puddles and wet cells from generated districts. The damp spot stays only in the start room',
+        'Wall markings in generated rooms sit flush on the wall and no longer show through it',
+      ],
+    },
+  },
+  {
     version: '0.5.15',
     highlights: {
       ru: [

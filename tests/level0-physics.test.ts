@@ -10,7 +10,7 @@ import { level0Ladder } from '../src/level0/models'
 import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/props'
 import { createLampLayer, lampFixtureBox } from '../src/level0/lamps'
 import { standeeInCell, standeeSolid } from '../src/level0/standee'
-import { CELL, GATE_WIDTH, WALL, coreCell, level0Spawn } from '../src/level0/plan'
+import { CELL, GATE_WIDTH, WALL, coreCell, inLevel0Vent, level0Spawn, level0Vent } from '../src/level0/plan'
 import { Level0Ambience } from '../src/level0/ambience'
 import type { Mixer } from '../src/app/audio'
 import {
@@ -18,7 +18,6 @@ import {
   corridorLow,
   generatedCellKind,
   generatedCellSolids,
-  generatedCellStyle,
   generatedFurniture,
 } from '../src/level0/procedural'
 
@@ -28,6 +27,15 @@ function level0() {
   const sim = new Motion(level0World)
   sim.addLadder(level0Ladder)
   return sim
+}
+
+function climbLadder(sim: Motion) {
+  sim.warp({ x: level0Ladder.x, y: 0, z: 1.0 })
+  for (let i = 0; i < 120 && (!sim.onLadder || sim.position.y < 1.8); i++) {
+    sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
+  }
+  assert.equal(sim.onLadder, true)
+  assert.ok(sim.position.y > 1.8, `climbed to body y ${sim.position.y}`)
 }
 
 test('parlor chair solid blocks the capsule instead of being walked through', () => {
@@ -97,7 +105,7 @@ test('lamp visibility bounds match the instanced housing and tubes at both scale
 test('walking into the service ladder mounts it, climbs and descends', () => {
   const sim = level0()
   sim.warp({ x: level0Ladder.x, y: 0, z: 1.0 })
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 120 && (!sim.onLadder || sim.position.y < 1.8); i++) {
     sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
   }
   assert.equal(sim.onLadder, true)
@@ -108,6 +116,42 @@ test('walking into the service ladder mounts it, climbs and descends', () => {
   }
   assert.equal(sim.onLadder, false)
   assert.ok(sim.position.y < 1.2, `descended to body y ${sim.position.y}`)
+})
+
+test('service ladder opens into the ventilation duct and exits in the armchair room', () => {
+  const sim = level0()
+  sim.warp({ x: level0Ladder.x, y: 0, z: 1.0 })
+  let dismounted = false
+  for (let i = 0; i < 160; i++) {
+    const events = sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
+    if (events.dismountedLadder) {
+      dismounted = true
+      break
+    }
+  }
+  assert.ok(dismounted, 'ladder did not dismount into the vent')
+  assert.equal(sim.onLadder, false)
+  assert.equal(sim.crouched, true)
+  assert.ok(Math.abs(sim.feetY - level0Vent.floorY) < 0.12, `feet at ${sim.feetY}`)
+  assert.ok(inLevel0Vent(sim.position.x, sim.feetY, sim.position.z))
+
+  let guard = 0
+  while (sim.position.z < (level0Vent.zTurn + level0Vent.zBack) / 2 && guard++ < 120) {
+    sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false, crouch: true })
+  }
+  assert.ok(sim.position.z > level0Vent.zTurn && sim.position.z < level0Vent.zBack)
+  guard = 0
+  while (sim.position.x < level0Vent.exitX + 0.45 && guard++ < 240) {
+    sim.step({ right: 0, forward: 1, yaw: -Math.PI / 2, sprint: false, jump: false, crouch: true })
+  }
+  guard = 0
+  while (sim.feetY > 0.15 && guard++ < 180) {
+    sim.step({ right: 0, forward: 0, yaw: -Math.PI / 2, sprint: false, jump: false })
+  }
+  assert.ok(sim.position.x > level0Vent.exitX + 0.4, `did not clear the vent exit: x=${sim.position.x}`)
+  assert.ok(Math.abs(sim.position.z - (level0Vent.zTurn + level0Vent.zBack) / 2) < 0.5)
+  assert.ok(sim.feetY < 0.15, `did not land in room (1,1): feet=${sim.feetY}`)
+  assert.equal(inLevel0Vent(sim.position.x, sim.feetY, sim.position.z), false)
 })
 
 test('jumping off mid-ladder detaches away from the wall', () => {
@@ -153,34 +197,7 @@ test('generated furniture collider blocks the player in a streamed room', () => 
   assert.ok(Math.abs(sim.position.x - (cell[0] * CELL)) < CELL)
 })
 
-test('generated stair rooms are climbable to their raised landing', () => {
-  let cell: [number, number] | undefined
-  for (let x = -12; x <= 12 && !cell; x++) {
-    for (let z = -12; z <= 12 && !cell; z++) {
-      if (!coreCell(x, z) && generatedCellStyle(x, z) === 'steps') cell = [x, z]
-    }
-  }
-  assert.ok(cell)
-  const [ix, iz] = cell
-  const cx = ix * CELL
-  const cz = iz * CELL
-  const solids = generatedCellSolids(ix, iz)
-  const sim = level0()
-  for (const solid of solids) {
-    if (solid[6] !== 'ceiling') sim.addSolid(solid)
-  }
-  const stairs = solids.filter(solid => solid[6] === 'metal')
-  assert.equal(stairs.length, 4)
-  const landing = stairs[3]
-  const sx = Math.sign(landing[0] - cx)
-  sim.warp({ x: cx + sx * 0.15, y: 0, z: landing[2] })
-  const yaw = sx > 0 ? -Math.PI / 2 : Math.PI / 2
-  for (let i = 0; i < 120; i++) {
-    sim.step({ right: 0, forward: 1, yaw, sprint: false, jump: false })
-  }
-  assert.ok(sim.position.y > 1.4, `capsule stayed low at ${sim.position.y}`)
-  assert.ok(sim.feetY > 0.6, `feet reached ${sim.feetY}`)
-})
+
 
 test('cardboard standee collider blocks the player capsule', () => {
   const spot = standeeInCell(2, -1)
@@ -267,11 +284,7 @@ test('sprint step and gravity remain stable on flat carpet', () => {
 
 test('warp clears ladder state', () => {
   const sim = level0()
-  sim.warp({ x: level0Ladder.x, y: 0, z: 1.0 })
-  for (let i = 0; i < 90; i++) {
-    sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
-  }
-  assert.equal(sim.onLadder, true)
+  climbLadder(sim)
   sim.warp(level0World.start)
   sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false })
   assert.equal(sim.onLadder, false)

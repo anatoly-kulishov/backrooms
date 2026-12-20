@@ -28,7 +28,7 @@ export function edgeHash(ax: number, az: number, bx: number, bz: number, salt = 
 export type GeneratedCellKind = 'room' | 'hall' | 'corridor'
 export type CorridorAxis = 'h' | 'v' | 'j'
 export type CorridorProfile = 'hallway' | 'tunnel' | 'duct'
-export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition' | 'frames' | 'steps'
+export type GeneratedRoomStyle = 'plain' | 'pillars' | 'partition' | 'frames'
 export type GeneratedCeilingProfile = 'flat' | 'beam' | 'soffit'
 
 function cellRandom(ix: number, iz: number, salt: number) {
@@ -100,7 +100,6 @@ export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
   }
   if (h < 0.26) return 'partition'
   if (h < 0.37) return 'frames'
-  if (h < 0.45) return 'steps'
   return 'plain'
 }
 
@@ -298,15 +297,6 @@ export function generatedRegion(ix: number, iz: number): GeneratedRegion {
   return generatedRegions[index % generatedRegions.length]
 }
 
-/** Occasional waterlogged rooms and halls with dark puddles on the carpet. */
-export function generatedWetCell(ix: number, iz: number) {
-  if (coreCell(ix, iz)) return false
-  if (generatedCellKind(ix, iz) === 'corridor') return false
-  const region = generatedRegion(ix, iz)
-  const chance = region.id === 'olive' ? 0.22 : 0.09
-  return cellRandom(ix, iz, 221) < chance
-}
-
 /** Rare unlit cells; olive districts are more likely to have lost their fixtures. */
 export function generatedDarkCell(ix: number, iz: number) {
   if (coreCell(ix, iz)) return false
@@ -345,10 +335,15 @@ function landmarkWall(ix: number, iz: number, pick: number) {
   })
   if (!closed.length) return undefined
   const [dx, dz] = closed[Math.floor(pick * closed.length) % closed.length]
-  const inset = CELL / 2 - WALL - 0.014
+  const off = 0.014
+  // Walls on the north and east belong to this cell; south and west walls
+  // sit in the neighbour's band. Anchor the mark to the visible room face.
+  const face = dx !== 0
+    ? (dx > 0 ? CELL / 2 - WALL : -CELL / 2) - dx * off
+    : (dz > 0 ? CELL / 2 - WALL : -CELL / 2) - dz * off
   return {
-    x: ix * CELL + dx * inset,
-    z: iz * CELL + dz * inset,
+    x: ix * CELL + (dx !== 0 ? face : 0),
+    z: iz * CELL + (dz !== 0 ? face : 0),
     yaw: Math.atan2(-dx, -dz),
     dx,
     dz,
@@ -536,11 +531,7 @@ export function generatedInteriorObstacles(ix: number, iz: number): Solid[] {
   return []
 }
 
-function stepsCorner(ix: number, iz: number): [number, number] {
-  return CORNERS[Math.floor(cellRandom(ix, iz, 131) * CORNERS.length) % CORNERS.length]
-}
-
-/** Stairs and overhead portal frames layered on special rooms. */
+/** Overhead portal frames layered on special rooms. */
 export function generatedStructureSolids(ix: number, iz: number): Solid[] {
   if (coreCell(ix, iz)) return []
   const style = generatedCellStyle(ix, iz)
@@ -556,33 +547,7 @@ export function generatedStructureSolids(ix: number, iz: number): Solid[] {
       [cx + reach, y, cz, 0.2, 0.2, reach * 2 + 0.2, 'ceiling'],
     ]
   }
-  if (style === 'steps') {
-    const [sx, sz] = stepsCorner(ix, iz)
-    const zCenter = cz + sz * 2.045
-    const depth = 0.99
-    const steps: Array<[number, number, number]> = [
-      [0.93, 0.3, 0.18],
-      [1.23, 0.3, 0.36],
-      [1.53, 0.3, 0.54],
-      [2.11, 0.86, 0.72],
-    ]
-    return steps.map(([offset, width, height]): Solid => [
-      cx + sx * offset,
-      height / 2,
-      zCenter,
-      width,
-      height,
-      depth,
-      'metal',
-    ])
-  }
   return []
-}
-
-/** Low step footprints that the Being walks around without blocking sight. */
-export function generatedStepObstacles(ix: number, iz: number): Solid[] {
-  if (coreCell(ix, iz) || generatedCellStyle(ix, iz) !== 'steps') return []
-  return generatedStructureSolids(ix, iz).filter(solid => solid[6] === 'metal')
 }
 
 /** 0 near authored rooms, rising to 1 far from the core: reality decays slowly. */
@@ -674,7 +639,7 @@ function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
-  if (style === 'frames' || style === 'steps') return []
+  if (style === 'frames') return []
   const office = generatedOfficeCell(ix, iz)
   const density = cellRandom(ix, iz, 32)
   let rawCount: number

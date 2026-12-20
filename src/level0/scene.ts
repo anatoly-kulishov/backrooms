@@ -9,13 +9,11 @@ import {
   CHUNK_SIZE,
   corridorLow,
   generatedCellSolids,
-  edgeHash,
   generatedFurnitureLayout,
   generatedLampPattern,
   generatedLandmark,
   generatedRegion,
   generatedRegions,
-  generatedWetCell,
   type GeneratedFurnitureItem,
   type GeneratedLandmark,
   type LampState,
@@ -145,7 +143,6 @@ function landmarkMaterials(): LandmarkMaterials {
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    side: T.DoubleSide,
   })
   landmarkMats = {
     stain: new T.MeshStandardMaterial({
@@ -373,23 +370,15 @@ export function buildLevel0(
       }),
     }
   }
-  const puddleMat = new T.MeshPhysicalMaterial({
-    color: '#26261f',
-    roughness: 0.14,
-    metalness: 0.05,
-    clearcoat: 1,
-    clearcoatRoughness: 0.08,
-    transparent: true,
-    opacity: 0.58,
-    depthWrite: false,
+  const ventMat = new T.MeshStandardMaterial({
+    color: '#8d9288',
+    roughness: 0.58,
+    metalness: 0.12,
     dithering: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   })
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
-    if (key === 'puddle') return puddleMat
+    if (key === 'vent') return ventMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
     const split = key.indexOf(':')
     if (split < 0) return wallMat
@@ -462,15 +451,19 @@ export function buildLevel0(
     const [x, y, z, w, h, d, finish] = solid
     if (finish === 'prop') continue
     const mat =
-      finish === 'floor' ? floorMat : finish === 'ceiling' ? ceilMat : wallMat
+      finish === 'floor' ? floorMat
+        : finish === 'ceiling' ? ceilMat
+          : finish === 'vent' ? ventMat
+            : wallMat
     const geo = new T.BoxGeometry(w, h, d)
     if (finish === 'floor') worldUvMeters(geo, FLOOR_TILE, FLOOR_TILE, x, y, z)
     else if (finish === 'ceiling') worldUvMeters(geo, CEIL_TILE, CEIL_TILE, x, y, z)
-    else worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
+    else if (finish !== 'vent') worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
-    mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' || finish === 'noclip'
-    mesh.castShadow = finish === 'shift' || finish === 'noclip'
+    mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' ||
+      finish === 'noclip' || finish === 'vent'
+    mesh.castShadow = finish === 'shift' || finish === 'noclip' || finish === 'vent'
     if (finish === 'shift') {
       mesh.visible = false
       shiftMeshes.push(mesh)
@@ -718,32 +711,6 @@ export function buildLevel0(
           else if (family === 'wall') worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
           geo.translate(x, y, z)
           ;(buckets[key] ??= []).push(geo)
-        }
-        if (generatedWetCell(ix, iz)) {
-          for (let k = 0; k < 2; k++) {
-            const angle = edgeHash(ix, iz, ix, iz, 301 + k) * Math.PI * 2
-            const reach = 0.35 + edgeHash(ix, iz, ix, iz, 311 + k) * 0.9
-            const radius = 0.4 + edgeHash(ix, iz, ix, iz, 321 + k) * 0.42
-            const geo = new T.CircleGeometry(radius, 18)
-            const shape = geo.getAttribute('position')
-            const phaseA = edgeHash(ix, iz, ix, iz, 331 + k) * Math.PI * 2
-            const phaseB = edgeHash(ix, iz, ix, iz, 341 + k) * Math.PI * 2
-            for (let v = 1; v < shape.count; v++) {
-              const vx = shape.getX(v)
-              const vy = shape.getY(v)
-              const angle = Math.atan2(vy, vx)
-              const wobble = 0.86 + Math.sin(angle * 3 + phaseA) * 0.17 + Math.sin(angle * 5 + phaseB) * 0.09
-              shape.setXY(v, vx * wobble, vy * wobble)
-            }
-            shape.needsUpdate = true
-            geo.rotateX(-Math.PI / 2)
-            geo.translate(
-              ix * CELL + Math.cos(angle) * reach,
-              0.008 + k * 0.001,
-              iz * CELL + Math.sin(angle) * reach,
-            )
-            ;(buckets.puddle ??= []).push(geo)
-          }
         }
       }
     }

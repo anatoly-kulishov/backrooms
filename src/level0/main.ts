@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { Mixer } from '../app/audio'
 import { Motion, PLAYER_RADIUS, dt } from '../shared/motion'
 import { spatial } from '../shared/audio'
-import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
+import { CELL, coreCell, dampSpot, gateClear, inLevel0Vent, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
 import { BEING_RADIUS } from './being'
 import { setTextureAnisotropyLimit } from './quality'
 import { level0Ladder, loadChairModels } from './models'
@@ -1811,7 +1811,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             ? run.phase === 'rest' || (machines.plan.id === 'level1'
               ? !machines.started
               : !machines.started && run.seconds < 12)
-            : run.protected,
+            : run.protected || inLevel0Vent(curr.x, sim.feetY, curr.z),
           noiseScale: machines?.noiseScale(curr.x, curr.z),
           sealed,
         },

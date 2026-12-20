@@ -1,5 +1,4 @@
 import { CELL, coreCell, dampSpot } from './plan'
-import { generatedCellKind, generatedWetCell } from './procedural'
 
 export type SurfaceKind = 'carpet' | 'wet'
 
@@ -17,9 +16,6 @@ export const SURFACE_PROFILES: Record<SurfaceKind, {
 export function surfaceAt(x: number, z: number): SurfaceKind {
   const ix = Math.round(x / CELL)
   const iz = Math.round(z / CELL)
-  if (coreCell(ix, iz)) {
-    return Math.hypot(x - dampSpot.x, z - dampSpot.z) < 1.5 ? 'wet' : 'carpet'
-  }
-  if (generatedCellKind(ix, iz) === 'corridor') return 'carpet'
-  return generatedWetCell(ix, iz) ? 'wet' : 'carpet'
+  if (coreCell(ix, iz) && Math.hypot(x - dampSpot.x, z - dampSpot.z) < 1.5) return 'wet'
+  return 'carpet'
 }

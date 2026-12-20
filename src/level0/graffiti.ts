@@ -80,7 +80,6 @@ export function buildLevel0Graffiti(scene: T.Scene) {
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-      side: T.DoubleSide,
     })
     const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), mat)
     mesh.position.set(mark.x, mark.y, mark.z)

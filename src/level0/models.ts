@@ -1,7 +1,7 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { CELL, CEILING, WALL } from './plan'
+import { CELL, CEILING, WALL, level0Vent } from './plan'
 import { officeChair, parlorChair, placeSunkChair } from './props'
 import { prepareLevel0Model } from './quality'
 import type { Motion } from '../shared/motion'
@@ -10,13 +10,19 @@ const loader = new GLTFLoader()
 
 /** Climbable service ladder in the start room, on the north wall's east return. */
 export const level0Ladder = {
-  x: 1.75,
+  x: level0Vent.entryX,
   z: CELL / 2 - WALL - 0.54,
   nx: 0,
   nz: -1,
   width: 0.512,
   bottomY: 0.915,
   topY: CEILING - 0.92,
+  topSpot: {
+    x: level0Vent.entryX,
+    y: level0Vent.floorY,
+    z: level0Vent.entryZ + 0.61,
+    crouch: true,
+  },
 }
 
 /** Small authored GLB props: all bases sit at y = 0. */
@@ -50,7 +56,6 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   ladder.scene.position.set(level0Ladder.x, 0.02, northFace - 0.2)
   ladder.scene.rotation.y = Math.PI
   scene.add(ladder.scene)
-  addHighNiche(scene, level0Ladder.x, northFace)
 
   // Four-pane window with a tall silhouette pressed against the glass, on the
   // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.
@@ -126,29 +131,4 @@ export function addBoxCollider(sim: Motion | undefined, object: T.Object3D, pad 
     size.z + pad * 2,
     'prop',
   ])
-}
-
-/** Dark recessed-looking opening above the ladder: ladder stops at its lip. */
-function addHighNiche(scene: T.Scene, x: number, wallFace: number) {
-  const height = 0.56
-  const width = 0.94
-  const y = CEILING - 0.32
-  const back = new T.Mesh(
-    new T.PlaneGeometry(width, height),
-    new T.MeshStandardMaterial({ color: '#14120c', roughness: 1, metalness: 0 }),
-  )
-  back.position.set(x, y, wallFace - 0.006)
-  back.rotation.y = Math.PI
-  const ledge = new T.Mesh(
-    new T.BoxGeometry(width + 0.06, 0.035, 0.06),
-    new T.MeshStandardMaterial({ color: '#8f845e', roughness: 0.9, metalness: 0 }),
-  )
-  ledge.position.set(x, y - height / 2, wallFace - 0.03)
-  const jambMat = new T.MeshStandardMaterial({ color: '#6f6649', roughness: 0.92, metalness: 0 })
-  const jambs = [-1, 1].map(side => {
-    const jamb = new T.Mesh(new T.BoxGeometry(0.035, height, 0.05), jambMat)
-    jamb.position.set(x + side * (width / 2), y, wallFace - 0.025)
-    return jamb
-  })
-  scene.add(back, ledge, ...jambs)
 }

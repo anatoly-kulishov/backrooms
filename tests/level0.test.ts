@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
+import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0VentSolids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
@@ -42,7 +42,6 @@ import {
   generatedRegion,
   generatedRegions,
   generatedStructureSolids,
-  generatedWetCell,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
@@ -66,11 +65,13 @@ test('Level 0 solids include floors, walls and ceilings', () => {
   assert.ok(solids.filter(s => s[6] === 'wall').length >= 16)
 })
 
-test('layout includes shift walls, props and procedural wing', () => {
+test('layout includes shift walls, props, ventilation duct and procedural wing', () => {
   assert.equal(shiftWalls.length, 1)
   assert.equal(shiftWalls[0][6], 'shift')
   assert.ok(level0Wing.cells.length >= 4)
   assert.ok(level0PropSolids().length >= 3)
+  assert.equal(level0VentSolids().length, 8)
+  assert.ok(level0VentSolids().every(solid => solid[6] === 'vent'))
   assert.equal(
     level0Layout.length,
     level0Solids().length + shiftWalls.length + level0Wing.solids.length + level0PropSolids().length,
@@ -247,19 +248,17 @@ test('generated space mixes ordinary rooms, pillar halls, partitions and corrido
   assert.ok(straightCorridors > 0, 'expected at least one straight corridor')
 })
 
-test('generated space adds long corridor runs, narrow tunnels, frame rooms and stair rooms', () => {
+test('generated space adds long corridor runs, narrow tunnels and frame rooms without dead-end stairs', () => {
   const styles = new Set<string>()
   const profiles = new Set<string>()
   let longestRun = 0
   let frames: [number, number] | undefined
-  let steps: [number, number] | undefined
   for (let x = -30; x <= 30; x++) {
     for (let z = -30; z <= 30; z++) {
       if (coreCell(x, z)) continue
       const style = generatedCellStyle(x, z)
       styles.add(style)
       if (style === 'frames' && !frames) frames = [x, z]
-      if (style === 'steps' && !steps) steps = [x, z]
       if (generatedCellKind(x, z) !== 'corridor') continue
       profiles.add(corridorProfile(x, z)!)
       const axis = corridorAxis(x, z)
@@ -284,8 +283,9 @@ test('generated space adds long corridor runs, narrow tunnels, frame rooms and s
   }
   assert.ok(longestRun >= 5, `longest straight corridor run ${longestRun}`)
   assert.ok(profiles.has('hallway') && profiles.has('tunnel'))
-  assert.ok(styles.has('frames') && styles.has('steps'))
-  assert.ok(frames && steps)
+  assert.ok(styles.has('frames'))
+  assert.equal(styles.has('steps'), false)
+  assert.ok(frames)
 
   const frameObstacles = generatedInteriorObstacles(frames[0], frames[1])
   assert.equal(frameObstacles.length, 4)
@@ -293,14 +293,6 @@ test('generated space adds long corridor runs, narrow tunnels, frame rooms and s
   const frameLintels = generatedStructureSolids(frames[0], frames[1])
   assert.equal(frameLintels.length, 4)
   assert.ok(frameLintels.every(solid => solid[6] === 'ceiling'))
-
-  const stairSolids = generatedStructureSolids(steps[0], steps[1])
-  assert.equal(stairSolids.length, 4)
-  assert.ok(stairSolids.every(solid => solid[6] === 'metal'))
-  for (let i = 1; i < stairSolids.length; i++) {
-    assert.ok(stairSolids[i][4] > stairSolids[i - 1][4], 'stairs rise toward the landing')
-  }
-  assert.ok(stairSolids[3][4] <= CEILING - 1.4, 'stairs keep headroom under the ceiling')
 })
 
 test('generated districts include long room runs, hall blocks and varied ceilings', () => {
@@ -575,15 +567,13 @@ test('generated halls rotate wallpaper and carpet tint by district', () => {
   assert.equal(generatedRegion(0, 0), generatedRegions[0])
 })
 
-test('generated space mixes wet, unlit and office cells', () => {
-  let wet = false
+test('generated space mixes unlit and office cells', () => {
   let dark = false
   let office = false
   const officeTypes = new Set(['table', 'chair', 'crt', 'cabinet', 'boxes', 'carton'])
   for (let x = -18; x <= 18; x++) {
     for (let z = -18; z <= 18; z++) {
       if (coreCell(x, z)) continue
-      if (generatedWetCell(x, z)) wet = true
       if (generatedDarkCell(x, z)) dark = true
       if (generatedOfficeCell(x, z)) {
         office = true
@@ -600,7 +590,7 @@ test('generated space mixes wet, unlit and office cells', () => {
       }
     }
   }
-  assert.ok(wet && dark && office, `wet=${wet} dark=${dark} office=${office}`)
+  assert.ok(dark && office, `dark=${dark} office=${office}`)
 })
 
 test('generated landmarks include damp carpet, arrows and stay still warnings', () => {
@@ -616,6 +606,16 @@ test('generated landmarks include damp carpet, arrows and stay still warnings', 
         assert.ok(mark.y < 0.05, 'carpet stain should lie on the floor')
       } else {
         assert.ok(mark.y > 1, `${mark.kind} should hang on a wall`)
+        const lx = mark.x - x * CELL
+        const lz = mark.z - z * CELL
+        const half = CELL / 2
+        if (Math.abs(lx) > Math.abs(lz)) {
+          const expected = lx > 0 ? half - WALL - 0.014 : half - 0.014
+          assert.ok(Math.abs(Math.abs(lx) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off x wall`)
+        } else {
+          const expected = lz > 0 ? half - WALL - 0.014 : half - 0.014
+          assert.ok(Math.abs(Math.abs(lz) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off z wall`)
+        }
         if (mark.kind === 'arrow') arrows++
         else messages++
       }

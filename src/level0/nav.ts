@@ -1,4 +1,4 @@
-import { CELL, DOOR, GATE_WIDTH, WALL, cells as mainCells, level0Links } from './plan'
+import { CELL, DOOR, GATE_WIDTH, WALL, cells as mainCells, level0Links, level0VentSolids } from './plan'
 import {
   corridorAxis,
   corridorIsStraight,
@@ -6,7 +6,6 @@ import {
   generatedCellKind,
   generatedFurniture,
   generatedInteriorObstacles,
-  generatedStepObstacles,
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
@@ -18,7 +17,7 @@ import { activeWorld, edgeKey } from './world'
 
 import type { Solid } from '../shared/types'
 
-const CORE_PROPS = level0PropSolids()
+const CORE_PROPS = [...level0PropSolids(), ...level0VentSolids()]
 const FURNITURE_MARGIN = 0.22
 const AGENT_RADIUS = 0.22
 /** Divides CELL exactly, so corridor centerlines and cell interiors stay on grid. */
@@ -227,7 +226,7 @@ export function createLevel0Nav(
     let list = furnitureCache.get(key)
     if (list) return list
     if (!stage && !coreCell(ix, iz)) {
-      list = [...generatedFurniture(ix, iz), ...generatedStepObstacles(ix, iz)]
+      list = generatedFurniture(ix, iz)
       const spot = standeeInCell(ix, iz)
       if (spot) list = [...list, standeeSolid(spot)]
     } else {

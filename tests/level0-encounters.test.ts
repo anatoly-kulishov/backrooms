@@ -2,12 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { Level0Encounters, type EncounterEvent, crtInteractId } from '../src/level0/encounters'
-import { CELL, coreCell } from '../src/level0/plan'
+import { CELL, coreCell, dampSpot } from '../src/level0/plan'
 import {
   corridorLow,
   generatedCellKind,
   generatedLampPattern,
-  generatedWetCell,
   isLevel0EdgeOpen,
 } from '../src/level0/procedural'
 import { surfaceAt } from '../src/level0/surface'
@@ -20,19 +19,11 @@ import { isGeneratedRoomVisible } from '../src/level0/visibility'
 import { level0Wing } from '../src/level0/layout'
 import type { Mixer } from '../src/app/audio'
 
-test('surfaceAt keeps dry and wet carpet deterministic', () => {
+test('surfaceAt keeps the start damp spot wet and generated carpet dry', () => {
   assert.equal(surfaceAt(0, 0), 'carpet')
-  assert.equal(surfaceAt(-1.15, 1.4), 'wet')
-  let wet: [number, number] | undefined
-  for (let x = -12; x <= 12 && !wet; x++) {
-    for (let z = -12; z <= 12 && !wet; z++) {
-      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
-      if (generatedWetCell(x, z) && !corridorLow(x, z)) wet = [x, z]
-    }
-  }
-  assert.ok(wet)
-  assert.equal(surfaceAt(wet[0] * CELL, wet[1] * CELL), 'wet')
-  assert.equal(surfaceAt(wet[0] * CELL, wet[1] * CELL), surfaceAt(wet[0] * CELL, wet[1] * CELL))
+  assert.equal(surfaceAt(dampSpot.x, dampSpot.z), 'wet')
+  assert.equal(surfaceAt(12 * CELL, 12 * CELL), 'carpet')
+  assert.equal(surfaceAt(12 * CELL, 12 * CELL), surfaceAt(12 * CELL, 12 * CELL))
 })
 
 test('ten minutes outside the core contains varied encounters with quiet gaps', () => {
@@ -221,16 +212,8 @@ test('wet footsteps add squelch and spatial hum follows nearest live lamps', () 
     finishFrame() {},
   } as unknown as Mixer
   const ambience = new Level0Ambience(mix)
-  let wet: [number, number] | undefined
-  for (let x = -12; x <= 12 && !wet; x++) {
-    for (let z = -12; z <= 12 && !wet; z++) {
-      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
-      if (generatedWetCell(x, z)) wet = [x, z]
-    }
-  }
-  assert.ok(wet)
-  const wx = wet[0] * CELL
-  const wz = wet[1] * CELL
+  const wx = dampSpot.x
+  const wz = dampSpot.z
   ambience.travel(
     { x: wx, y: 0, z: wz },
     { x: wx, y: 0, z: wz + 0.5 },

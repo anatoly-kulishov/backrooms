@@ -53,7 +53,7 @@ export type Ladder = {
   bottomY: number
   topY: number
   /** Optional feet target on a raised platform; dismounts when reaching the top. */
-  topSpot?: { x: number; y: number; z: number }
+  topSpot?: { x: number; y: number; z: number; crouch?: boolean }
 }
 
 export class Motion {
@@ -234,16 +234,18 @@ export class Motion {
       if (forward !== 0) y += forward * CLIMB_SPEED * dt
       y = Math.max(ladder.bottomY, Math.min(ladder.topY, y))
       if (ladder.topSpot && y >= ladder.topY - 0.001 && forward > 0.1) {
+        const spot = ladder.topSpot
         this.climbing = undefined
         this.ladderCool = 0.35
         this.vx = 0
         this.vy = 0
         this.vz = 0
         this.grounded = true
+        if (spot.crouch) this.setStance(true)
         this.body.setNextKinematicTranslation({
-          x: ladder.topSpot.x,
-          y: ladder.topSpot.y + STAND_FEET + 0.015,
-          z: ladder.topSpot.z,
+          x: spot.x,
+          y: spot.y + (spot.crouch ? CROUCH_FEET : STAND_FEET) + 0.015,
+          z: spot.z,
         })
         this.world.step()
         events.dismountedLadder = true
