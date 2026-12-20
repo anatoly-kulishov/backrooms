@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { dailySeed, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
-import { createTimedFetch, parseSupabaseConfig } from '../src/app/cloud'
+import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, createTimedFetch, parseSupabaseConfig } from '../src/app/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'
@@ -51,6 +51,13 @@ test('Supabase config requires a project URL and publishes no key when absent', 
   assert.equal(parseSupabaseConfig('http://abc.supabase.co', 'key'), undefined)
   assert.equal(parseSupabaseConfig('https://abc.supabase.co', ''), undefined)
   assert.equal(parseSupabaseConfig(undefined, undefined), undefined)
+})
+
+test('cloud background retries are short and capped', () => {
+  assert.equal(CLOUD_AUTO_RETRIES, 2)
+  assert.equal(cloudAutoRetryDelay(0), 15_000)
+  assert.equal(cloudAutoRetryDelay(1), 30_000)
+  assert.equal(cloudAutoRetryDelay(6), 30_000)
 })
 
 test('cloud fetch aborts a stalled request after the timeout', async () => {

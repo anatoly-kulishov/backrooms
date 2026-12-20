@@ -9,6 +9,17 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.12',
+    highlights: {
+      ru: [
+        'Если сеть недоступна, игра перестаёт повторять запросы к облаку после двух попыток и ждёт возвращения сети или кнопки «Синхронизировать»',
+      ],
+      en: [
+        'When the network is unavailable, the game stops retrying cloud requests after two attempts and waits for the network to return or Sync now',
+      ],
+    },
+  },
+  {
     version: '0.5.11',
     highlights: {
       ru: [

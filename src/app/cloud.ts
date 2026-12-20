@@ -27,8 +27,10 @@ const QUEUE_KEY = 'backrooms.cloud.runs.v1'
 const STATUS_LABEL = 'cloud'
 /** Abort stalled Supabase requests so blocked or slow networks never hold the game. */
 export const CLOUD_REQUEST_TIMEOUT_MS = 6000
+/** Background retries stop after this many attempts until the network returns or the player retries. */
+export const CLOUD_AUTO_RETRIES = 2
 const RETRY_BASE_MS = 15_000
-const RETRY_MAX_MS = 120_000
+const RETRY_MAX_MS = 30_000
 let client: SupabaseClient | undefined
 let clientPromise: Promise<{ client: SupabaseClient; userId: string }> | undefined
 let status: CloudStatus = 'disabled'
@@ -40,8 +42,14 @@ let syncAgain = false
 let syncTimer: ReturnType<typeof setTimeout> | undefined
 let retryDelay = 0
 let retryAt = 0
+let autoRetries = 0
+let retryStopped = false
 let applyingRemote = false
 let bound = false
+
+export function cloudAutoRetryDelay(attempt: number) {
+  return Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempt), RETRY_MAX_MS)
+}
 
 export function createTimedFetch(baseFetch: typeof fetch, timeoutMs = CLOUD_REQUEST_TIMEOUT_MS): typeof fetch {
   return (input, init) => {
@@ -190,6 +198,9 @@ async function ensureClient() {
     if (session) {
       const { data: verified, error: verifyError } = await supabase.auth.getUser()
       if (verifyError || !verified.user) {
+        const status = verifyError ? Number((verifyError as { status?: number }).status ?? 0) : 0
+        // Network and server failures are not a stale session: keep it and retry later.
+        if (verifyError && (!status || status === 429 || status >= 500)) throw verifyError
         try { await supabase.auth.signOut({ scope: 'local' }) } catch { /* Ignore stale local sessions. */ }
         session = null
       }
@@ -329,9 +340,17 @@ async function flushQueue(ready: { client: SupabaseClient; userId: string }) {
   if (remaining.length !== queue.length) writeQueue(remaining)
 }
 
+function resetRetry() {
+  retryDelay = 0
+  retryAt = 0
+  autoRetries = 0
+  retryStopped = false
+}
+
 export async function syncCloud(force = false) {
   if (!cloudEnabled()) return false
-  if (!force && Date.now() < retryAt) return false
+  if (force) resetRetry()
+  if (!force && (retryStopped || Date.now() < retryAt)) return false
   if (syncing) {
     syncAgain = true
     return false
@@ -348,27 +367,36 @@ export async function syncCloud(force = false) {
     await pushCloud(ready)
     await flushQueue(ready)
     setStatus('ready')
-    retryDelay = 0
-    retryAt = 0
+    resetRetry()
     ok = true
   } catch (error) {
     console.warn('Cloud sync unavailable', error)
     setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error')
-    retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX_MS) : RETRY_BASE_MS
-    retryAt = Date.now() + retryDelay
-    scheduleSync(retryDelay)
+    if (autoRetries < CLOUD_AUTO_RETRIES) {
+      retryDelay = cloudAutoRetryDelay(autoRetries)
+      autoRetries++
+      retryAt = Date.now() + retryDelay
+      scheduleSync(retryDelay)
+    } else {
+      retryStopped = true
+      retryAt = 0
+      if (syncTimer !== undefined) {
+        clearTimeout(syncTimer)
+        syncTimer = undefined
+      }
+    }
   } finally {
     syncing = false
     if (syncAgain) {
       syncAgain = false
-      scheduleSync(500)
+      if (!retryStopped) scheduleSync(500)
     }
   }
   return ok
 }
 
 export function scheduleSync(delay = 900) {
-  if (!cloudEnabled()) return
+  if (!cloudEnabled() || retryStopped) return
   if (retryAt > Date.now()) delay = Math.max(delay, retryAt - Date.now() + 25)
   if (syncTimer !== undefined) clearTimeout(syncTimer)
   syncTimer = setTimeout(() => {
@@ -385,8 +413,7 @@ export function initCloud() {
     if (!applyingRemote) scheduleSync()
   })
   window.addEventListener('online', () => {
-    retryDelay = 0
-    retryAt = 0
+    resetRetry()
     scheduleSync(400)
   })
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {

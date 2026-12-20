@@ -50,5 +50,5 @@ Row Level Security lets an authenticated player change only their own progress, 
 - Finished runs are queued in `backrooms.cloud.runs.v1` and submitted when online; escaped verified runs feed the board, all outcomes feed personal stats.
 - Settings edits the nickname and shows cloud sync state with a manual **Sync now** button.
 - The title menu **Records** button loads the top 10 per level and generator version, highlights your row, shows personal stats and lets you replay a row seed.
-- Cloud never blocks gameplay: every request times out after 6 seconds, failed syncs back off from 15 seconds up to 2 minutes, and blocked or offline Supabase leaves the local game running with a local-mode status.
+- Cloud never blocks gameplay: every request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and blocked or offline Supabase leaves the local game running with a local-mode status.
 - While Supabase is unreachable, the top bar shows a Local mode badge and highlights Settings; the badge opens the settings panel with the full sync status and retry button.
