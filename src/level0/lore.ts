@@ -3,6 +3,7 @@ import type { CopyKey } from '../app/i18n'
 import type { LoreEntryId, RunLogEvent } from '../shared/run-report'
 import { CELL, DOOR, NOCLIP_WIDTH, WALL } from './plan'
 import { tuneTexture } from './quality'
+import { placeProp, swapProp } from './prop-models'
 
 export type LoreKind = 'note' | 'tape' | 'almond'
 
@@ -232,6 +233,7 @@ function box(
 
 /** Visual props and interactable anchors for notes, almond water and the reality door. */
 export function buildLevel0Lore(scene: T.Scene) {
+  const modelLoads: Promise<unknown>[] = []
   const wood = new T.MeshStandardMaterial({ color: '#5f4a32', roughness: 0.86, metalness: 0.02 })
   const woodDark = new T.MeshStandardMaterial({ color: '#3b2d20', roughness: 0.9, metalness: 0.02 })
   const steel = new T.MeshStandardMaterial({ color: '#76786f', roughness: 0.46, metalness: 0.55 })
@@ -299,12 +301,15 @@ export function buildLevel0Lore(scene: T.Scene) {
   // VHS tape resting on the box prop in cell (2,0).
   const tape = new T.Group()
   tape.position.set(CELL * 2.35, 0.44, CELL * 0.35)
-  tape.add(box(tape, 0.27, 0.045, 0.17, dark, 0, 0.035, 0))
+  const tapeBox = box(tape, 0.27, 0.045, 0.17, dark, 0, 0.035, 0)
   const tapeLabel = new T.Mesh(new T.PlaneGeometry(0.19, 0.11), paperMaterial('VHS', '#d8d3c2'))
   tapeLabel.position.set(0, 0.06, 0.086)
   tape.add(tapeLabel)
   tape.rotation.y = -0.2
   scene.add(shadow(tape))
+  modelLoads.push(swapProp(tape, '/artwork/level0/props/vhs_tape.glb', {
+    x: 0.01, y: 0.006, z: 0, ry: 0.04, scale: 1.7,
+  }, [tapeBox, tapeLabel]))
 
   // ASYNC field station: a wall shelf with a log, a camera and a small sign in wing cell (4,0).
   const station = new T.Group()
@@ -316,20 +321,26 @@ export function buildLevel0Lore(scene: T.Scene) {
   log.rotation.z = 0.08
   station.add(log)
   const camera = new T.Group()
-  camera.position.set(0.22, 1.06, -0.12)
+  camera.position.set(0.22, 1.055, -0.115)
   camera.rotation.y = Math.PI
-  box(camera, 0.24, 0.15, 0.14, dark, 0, 0, 0)
+  const cameraBox = box(camera, 0.24, 0.15, 0.14, dark, 0, 0, 0)
   const lens = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 0.09, 14), steel)
   lens.rotation.x = Math.PI / 2
   lens.position.set(0, 0, 0.11)
   camera.add(lens)
   const recLed = new T.Mesh(
-    new T.SphereGeometry(0.015, 8, 6),
+    new T.SphereGeometry(0.012, 8, 6),
     new T.MeshStandardMaterial({ color: '#4b100c', emissive: '#ff3b22', emissiveIntensity: 1.4 }),
   )
-  recLed.position.set(0.085, 0.045, 0.073)
+  recLed.position.set(0.028, 0.105, 0.145)
   camera.add(recLed)
   station.add(camera)
+  modelLoads.push(swapProp(camera, '/artwork/level0/props/wall_cctv_camera.glb', {
+    x: 0, y: 0, z: -0.015, scale: 0.88,
+  }, [cameraBox, lens]))
+  modelLoads.push(placeProp(station, '/artwork/level0/props/recorder.glb', {
+    x: -0.35, y: 1.024, z: -0.105, ry: Math.PI / 2, scale: 0.95,
+  }))
   station.add(paperSheet(asyncSign, 0.62, 0.19, 0, 1.7, -0.245, Math.PI))
   scene.add(shadow(station))
 
@@ -344,17 +355,20 @@ export function buildLevel0Lore(scene: T.Scene) {
     leg.rotation.x = -Math.sin(angle) * 0.32
     tripod.add(leg)
   }
-  box(tripod, 0.26, 0.16, 0.2, dark, 0, 1.34, 0)
+  const tripodBox = box(tripod, 0.26, 0.16, 0.2, dark, 0, 1.34, 0)
   const tripodLens = new T.Mesh(new T.CylinderGeometry(0.055, 0.065, 0.1, 14), steel)
   tripodLens.rotation.x = Math.PI / 2
   tripodLens.position.set(0, 1.34, 0.15)
   tripod.add(tripodLens)
   const tripodLed = new T.Mesh(
-    new T.SphereGeometry(0.018, 8, 6),
+    new T.SphereGeometry(0.014, 8, 6),
     new T.MeshStandardMaterial({ color: '#4b100c', emissive: '#ff3b22', emissiveIntensity: 1.6 }),
   )
-  tripodLed.position.set(0.09, 1.4, 0.11)
+  tripodLed.position.set(0.032, 1.43, 0.12)
   tripod.add(tripodLed)
+  modelLoads.push(swapProp(tripod, '/artwork/level0/props/wall_cctv_camera.glb', {
+    x: 0, y: 1.245, z: 0, scale: 1.0,
+  }, [tripodBox, tripodLens]))
   scene.add(shadow(tripod))
 
   // The white door back to reality on the south return of wing cell (5,2).
@@ -376,6 +390,7 @@ export function buildLevel0Lore(scene: T.Scene) {
     tripodLed,
     exitSign,
     green,
+    ready: Promise.all(modelLoads).then(() => undefined),
     pulse(time: number) {
       const blink = Math.sin(time * 4.2) > 0 ? 1.5 : 0.18
       ;(recLed.material as T.MeshStandardMaterial).emissiveIntensity = blink

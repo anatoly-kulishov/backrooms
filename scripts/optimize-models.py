@@ -19,6 +19,7 @@ SRC = ROOT / 'artwork-src' / 'level0'
 DESKTOP = ROOT / 'public' / 'artwork' / 'level0'
 MOBILE = ROOT / 'public' / 'mobile' / 'artwork' / 'level0'
 MODELS = ['armchair.glb', 'ladderback_chair.glb', 'movie_chair.glb', 'caveman_cutout.glb']
+PROPS = SRC / 'props'
 
 
 def cli():
@@ -36,6 +37,24 @@ def run(*args):
     if result.returncode != 0:
         sys.stderr.write(result.stdout + result.stderr)
         raise SystemExit(result.returncode)
+
+
+def optimize_props(desktop=True, mobile=True):
+    """Extracted pack props are already WebP; compress geometry and build mobile textures."""
+    (DESKTOP / 'props').mkdir(parents=True, exist_ok=True)
+    (MOBILE / 'props').mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for source in sorted(PROPS.glob('*.glb')):
+            name = source.name
+            if desktop:
+                run('meshopt', source, DESKTOP / 'props' / name, '--level', 'high')
+            if mobile:
+                resized = work / (name + '.mobile-resized.glb')
+                run('resize', source, resized, '--width', '512', '--height', '512')
+                textures = work / (name + '.mobile-textures.glb')
+                run('webp', resized, textures, '--formats', '*', '--quality', '85', '--effort', '100')
+                run('meshopt', textures, MOBILE / 'props' / name, '--level', 'high')
 
 
 def optimize(desktop=True, mobile=True):
@@ -58,6 +77,7 @@ def optimize(desktop=True, mobile=True):
                 textures = work / (name + '.mobile-textures.glb')
                 run('webp', resized, textures, '--formats', '*', '--quality', '85', '--effort', '100')
                 run('meshopt', textures, MOBILE / name, '--level', 'high')
+    optimize_props(desktop=desktop, mobile=mobile)
 
 
 if __name__ == '__main__':

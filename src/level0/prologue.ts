@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Mixer } from '../app/audio'
 import { reducedFlashes } from '../app/comfort'
 import type { CameraSway } from '../app/found-footage'
+import { loadPropModel, placeProp, type PropPlacement } from './prop-models'
 
 export type PrologueInput = {
   dt: number
@@ -28,6 +29,9 @@ const OBSTACLES: ReadonlyArray<{ x: number; z: number; hw: number; hd: number }>
   { x: 1.45, z: -7.45, hw: 0.48, hd: 0.45 },
   { x: -1.35, z: -7.75, hw: 0.42, hd: 0.4 },
   { x: 3.0, z: -8.15, hw: 0.34, hd: 0.34 },
+  { x: -3.18, z: 3.45, hw: 0.38, hd: 0.6 },
+  { x: 3.38, z: 1.85, hw: 0.16, hd: 0.17 },
+  { x: 3.33, z: -2.7, hw: 0.26, hd: 0.21 },
 ]
 
 function canvasTexture(
@@ -243,44 +247,6 @@ function makeCardboardTexture() {
   })
 }
 
-function makeScreenTexture() {
-  return canvasTexture(512, 384, (ctx, w, h) => {
-    ctx.fillStyle = '#04110a'
-    ctx.fillRect(0, 0, w, h)
-    const glow = ctx.createRadialGradient(w / 2, h / 2, 30, w / 2, h / 2, w * 0.62)
-    glow.addColorStop(0, 'rgba(102,224,156,0.26)')
-    glow.addColorStop(1, 'rgba(3,16,9,0)')
-    ctx.fillStyle = glow
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#73e7a2'
-    ctx.font = 'bold 26px "IBM Plex Mono", monospace'
-    ctx.fillText('NIGHT SHIFT 02:14', 34, 54)
-    ctx.fillStyle = 'rgba(115,231,162,0.38)'
-    ctx.fillRect(34, 72, w - 68, 2)
-    ctx.font = '20px "IBM Plex Mono", monospace'
-    const lines = [
-      '> STOCKROOM 04',
-      '> SERVICE DOOR  LOCKED',
-      '> CAM 07  NO SIGNAL',
-      '> LAST ENTRY  23:48',
-      '> INVENTORY  ...',
-    ]
-    lines.forEach((line, index) => {
-      ctx.fillStyle = index === 2 ? '#ffb86b' : '#8df2b6'
-      ctx.fillText(line, 34, 116 + index * 38)
-    })
-    ctx.fillStyle = '#8df2b6'
-    ctx.fillRect(34, 318, 12, 22)
-    for (let y = 0; y < h; y += 5) {
-      ctx.fillStyle = 'rgba(0,0,0,0.16)'
-      ctx.fillRect(0, y, w, 2)
-    }
-    ctx.strokeStyle = 'rgba(180,255,210,0.25)'
-    ctx.lineWidth = 2
-    ctx.strokeRect(6, 6, w - 12, h - 12)
-  })
-}
-
 function makePosterTexture() {
   return canvasTexture(384, 512, (ctx, w, h) => {
     ctx.fillStyle = '#d8d1b8'
@@ -444,33 +410,6 @@ function makeWoodTexture() {
   })
 }
 
-function makePaperTexture() {
-  return canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#d7d1be'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(46,44,38,0.72)'
-    ctx.font = 'bold 15px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('STOCKROOM LOG', 22, 34)
-    ctx.strokeStyle = 'rgba(50,48,42,0.35)'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(22, 44)
-    ctx.lineTo(230, 44)
-    ctx.stroke()
-    for (let i = 0; i < 11; i++) {
-      const y = 64 + i * 15
-      ctx.fillStyle = 'rgba(52,49,42,0.55)'
-      ctx.fillRect(22, y, 40 + ((i * 53) % 90), 3)
-      if (i % 3 === 0) ctx.fillRect(150 + ((i * 29) % 50), y, 24, 3)
-    }
-    ctx.strokeStyle = 'rgba(110,76,42,0.22)'
-    ctx.lineWidth = 4
-    ctx.beginPath()
-    ctx.arc(205, 208, 24, 0.3, Math.PI * 1.9)
-    ctx.stroke()
-  })
-}
-
 function makeHazardTexture() {
   return canvasTexture(256, 128, (ctx, w, h) => {
     ctx.fillStyle = '#d6a62d'
@@ -505,7 +444,32 @@ function makeServiceSignTexture() {
   })
 }
 
-/** Short real-world stockroom before the first noclip. Pure meshes, no new assets. */
+const PROLOGUE_PROP_URLS = [
+  '/artwork/level0/props/on_crt_monitor.glb',
+  '/artwork/level0/props/keyboard.glb',
+  '/artwork/level0/props/computer_mouse.glb',
+  '/artwork/level0/props/computer_case.glb',
+  '/artwork/level0/props/worm_dossier.glb',
+  '/artwork/level0/props/telephone.glb',
+  '/artwork/level0/props/office_chair.glb',
+  '/artwork/level0/props/trash_can.glb',
+  '/artwork/level0/props/kiosk_machine.glb',
+  '/artwork/level0/props/water_cooler.glb',
+  '/artwork/level0/props/printer.glb',
+  '/artwork/level0/props/filing_cabinet.glb',
+  '/artwork/level0/props/damaged_cardboard_pile.glb',
+  '/artwork/level0/props/warning_sign_1.glb',
+  '/artwork/level0/props/warning_sign_2.glb',
+] as const
+
+/** Warm the stockroom prop templates while the menu is idle so the intro opens complete. */
+export function preloadPrologueModels() {
+  if (typeof document === 'undefined') return Promise.resolve()
+  return Promise.all(PROLOGUE_PROP_URLS.map(url => loadPropModel(url).catch(() => undefined)))
+    .then(() => undefined)
+}
+
+/** Short real-world stockroom before the first noclip. Procedural shell plus textured pack props. */
 export function createPrologue(audio: Mixer) {
   const scene = new T.Scene()
   scene.background = new T.Color('#0b0d10')
@@ -517,12 +481,10 @@ export function createPrologue(audio: Mixer) {
   const wallMap = makeWallTexture()
   const ceilingMap = makeCeilingTexture()
   const cardMap = makeCardboardTexture()
-  const screenMap = makeScreenTexture()
   const posterMap = makePosterTexture()
   const clockMap = makeClockTexture()
   const windowMap = makeWindowTexture()
   const woodMap = makeWoodTexture()
-  const paperMap = makePaperTexture()
   const hazardMap = makeHazardTexture()
   const serviceMap = makeServiceSignTexture()
 
@@ -568,30 +530,13 @@ export function createPrologue(audio: Mixer) {
     ...(woodMap ? { map: woodMap } : {}),
   })
   const plastic = new T.MeshStandardMaterial({ color: '#24282a', roughness: 0.62, metalness: 0.06 })
-  const caseMat = new T.MeshStandardMaterial({ color: '#77766c', roughness: 0.68, metalness: 0.12 })
-  const keyCaseMat = new T.MeshStandardMaterial({ color: '#484740', roughness: 0.72, metalness: 0.06 })
-  const keyMat = new T.MeshStandardMaterial({ color: '#d2ccb8', roughness: 0.82, metalness: 0 })
-  const keyMatDark = new T.MeshStandardMaterial({ color: '#aaa592', roughness: 0.84, metalness: 0 })
-  const mouseMat = new T.MeshStandardMaterial({ color: '#8f8d80', roughness: 0.76, metalness: 0.02 })
-  const fabricMat = new T.MeshStandardMaterial({ color: '#39464d', roughness: 0.96, metalness: 0 })
   const coffeeMat = new T.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.32, metalness: 0.02 })
   const metal = new T.MeshStandardMaterial({ color: '#7b8386', roughness: 0.46, metalness: 0.6 })
   const darkMetal = new T.MeshStandardMaterial({ color: '#363c3f', roughness: 0.5, metalness: 0.55 })
   const rubber = new T.MeshStandardMaterial({ color: '#131516', roughness: 0.9, metalness: 0 })
   const whitePaper = new T.MeshStandardMaterial({ color: '#d9d4c1', roughness: 0.95, metalness: 0 })
-  const paperMat = new T.MeshStandardMaterial({
-    color: paperMap ? '#ffffff' : '#d9d4c1', roughness: 0.95, metalness: 0,
-    ...(paperMap ? { map: paperMap } : {}),
-  })
   const greenLed = new T.MeshStandardMaterial({ color: '#163d26', emissive: '#6dff9e', emissiveIntensity: 1.4, roughness: 0.4 })
   const redMat = new T.MeshStandardMaterial({ color: '#8f2b22', roughness: 0.52, metalness: 0.3 })
-  const screenMat = new T.MeshStandardMaterial({
-    color: screenMap ? '#ffffff' : '#07120c',
-    emissive: '#67d998',
-    emissiveIntensity: 1.15,
-    roughness: 0.28,
-    ...(screenMap ? { map: screenMap, emissiveMap: screenMap } : {}),
-  })
   const yellowWall = new T.MeshStandardMaterial({ color: '#d8c267', roughness: 0.92, metalness: 0, emissive: '#b9982b', emissiveIntensity: 0.32 })
   const yellowFloor = new T.MeshStandardMaterial({ color: '#8f7e45', roughness: 0.97, metalness: 0, emissive: '#80681c', emissiveIntensity: 0.2 })
   const windowMat = new T.MeshBasicMaterial({
@@ -635,6 +580,12 @@ export function createPrologue(audio: Mixer) {
     mesh.rotation.set(rx, ry, 0, 'YXZ')
     parent.add(mesh)
     return mesh
+  }
+
+  const propLoads: Promise<unknown>[] = []
+  const addModel = (url: string, placement: PropPlacement) => {
+    if (typeof document === 'undefined') return
+    propLoads.push(placeProp(scene, url, placement))
   }
 
   // Shell. The front wall has a service door hole the player can pass through.
@@ -901,8 +852,6 @@ export function createPrologue(audio: Mixer) {
   addBoxStack(-2.75, 0, 2.45, 2, 0.08)
   addBoxStack(1.05, 0, 4.55, 2, 0.08)
   addBoxStack(-2.9, 0, -1.35, 1, 0.05)
-  addCarton(3.7, 0.825, 0.2, 0.5, 0.26, 0.46, cardA)
-  addCarton(3.66, 0.825, 0.82, 0.44, 0.3, 0.5, cardC)
 
   // Pallet helper and shrink-wrapped stock near the service door.
   const addPallet = (x: number, z: number, rot = 0) => {
@@ -964,34 +913,16 @@ export function createPrologue(audio: Mixer) {
   addCylinder(0.04, 0.04, 0.006, 16, darkMetal, 2.88, 0.878, 2.68)
   addCylinder(0.027, 0.027, 0.007, 16, rubber, 2.88, 0.879, 2.68)
 
-  // Rounded CRT monitor with bezel, vents, stand and cable.
+  // Textured CRT workstation, keyboard, mouse and tower from the Backrooms pack.
   const monitorX = 2.45
   const monitorZ = 2.93
-  const screenZ = monitorZ + 0.173
-  addRoundedBox(0.44, 0.035, 0.3, 0.02, caseMat, monitorX, 0.894, monitorZ, scene, 2)
-  addRoundedBox(0.16, 0.08, 0.14, 0.02, caseMat, monitorX, 0.945, monitorZ, scene, 2)
-  addCylinder(0.095, 0.105, 0.022, 16, darkMetal, monitorX, 0.99, monitorZ)
-  addRoundedBox(0.58, 0.44, 0.34, 0.045, caseMat, monitorX, 1.145, monitorZ, scene, 3)
-  addRoundedBox(0.44, 0.32, 0.24, 0.035, caseMat, monitorX, 1.145, monitorZ - 0.2, scene, 2)
-  for (let i = 0; i < 5; i++) addBox(0.3, 0.008, 0.024, darkMetal, monitorX, 1.367, monitorZ - 0.08 + i * 0.04)
-  for (let i = 0; i < 4; i++) addBox(0.22, 0.012, 0.008, darkMetal, monitorX, 1.24 - i * 0.035, monitorZ - 0.325)
-  addPlane(0.45, 0.335, new T.MeshStandardMaterial({ color: '#1b1f1d', roughness: 0.7 }), monitorX, 1.145, monitorZ + 0.171, 0)
-  addPlane(0.4, 0.285, screenMat, monitorX, 1.145, screenZ, 0)
-  addRoundedBox(0.54, 0.06, 0.032, 0.012, caseMat, monitorX, 1.3175, monitorZ + 0.18, scene, 2)
-  addRoundedBox(0.54, 0.065, 0.032, 0.012, caseMat, monitorX, 0.97, monitorZ + 0.18, scene, 2)
-  addRoundedBox(0.055, 0.285, 0.032, 0.01, caseMat, monitorX - 0.2275, 1.145, monitorZ + 0.18, scene, 2)
-  addRoundedBox(0.055, 0.285, 0.032, 0.01, caseMat, monitorX + 0.2275, 1.145, monitorZ + 0.18, scene, 2)
-  const bezelZ = monitorZ + 0.197
-  addBox(0.13, 0.022, 0.006, labelMat, monitorX - 0.02, 0.968, bezelZ)
-  const monitorLed = addBox(0.018, 0.012, 0.008, greenLed, monitorX + 0.225, 0.965, bezelZ)
-  addCylinder(0.013, 0.013, 0.008, 10, darkMetal, monitorX + 0.19, 0.965, bezelZ).rotation.x = Math.PI / 2
-  const sticky = addPlane(0.06, 0.06, new T.MeshStandardMaterial({ color: '#d8c16a', roughness: 0.92 }), monitorX - 0.185, 0.978, bezelZ + 0.002, 0, 0)
-  sticky.rotation.z = 0.09
-  monitorLed.receiveShadow = false
+  addModel('/artwork/level0/props/on_crt_monitor.glb', {
+    x: monitorX, y: 0.875, z: monitorZ, ry: 0, scale: 1.35,
+  })
   const monitorCable = new T.Mesh(
     new T.TubeGeometry(new T.CatmullRomCurve3([
-      new T.Vector3(monitorX, 1.06, monitorZ - 0.32),
-      new T.Vector3(monitorX + 0.08, 0.9, monitorZ - 0.36),
+      new T.Vector3(monitorX, 1.06, monitorZ - 0.2),
+      new T.Vector3(monitorX + 0.08, 0.9, monitorZ - 0.3),
       new T.Vector3(2.7, 0.88, 2.62),
       new T.Vector3(2.88, 0.885, 2.68),
       new T.Vector3(2.88, 0.72, 2.68),
@@ -1004,25 +935,16 @@ export function createPrologue(audio: Mixer) {
   screenLight.position.set(monitorX, 1.15, monitorZ + 0.38)
   scene.add(screenLight)
 
-  // Keyboard with rounded keycaps and a routed cable.
+  // Keyboard and mouse with routed cables.
   const keyboardX = 2.42
-  const keyboardZ = 3.26
-  addRoundedBox(0.52, 0.026, 0.2, 0.012, keyCaseMat, keyboardX, 0.894, keyboardZ, scene, 2)
-  for (const z of [-0.065, 0.065]) for (const x of [-0.22, 0.22]) {
-    addCylinder(0.012, 0.012, 0.012, 8, rubber, keyboardX + x, 0.878, keyboardZ + z)
-  }
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 11; col++) {
-      if (row === 3 && col >= 3 && col <= 7) continue
-      const mat = col === 0 || col === 10 ? keyMatDark : keyMat
-      addRoundedBox(0.032, 0.014, 0.03, 0.005, mat, 2.19 + col * 0.043, 0.914, 3.197 + row * 0.036, scene, 1)
-    }
-  }
-  addRoundedBox(0.16, 0.014, 0.03, 0.005, keyMat, keyboardX, 0.914, 3.305, scene, 1)
+  const keyboardZ = 3.28
+  addModel('/artwork/level0/props/keyboard.glb', {
+    x: keyboardX, y: 0.875, z: keyboardZ, ry: 0, scale: 0.7,
+  })
   const keyboardCable = new T.Mesh(
     new T.TubeGeometry(new T.CatmullRomCurve3([
-      new T.Vector3(keyboardX + 0.2, 0.905, keyboardZ - 0.09),
-      new T.Vector3(2.68, 0.886, 3.06),
+      new T.Vector3(keyboardX + 0.2, 0.887, keyboardZ - 0.105),
+      new T.Vector3(2.68, 0.884, 3.06),
       new T.Vector3(2.8, 0.879, 2.84),
       new T.Vector3(2.88, 0.885, 2.68),
       new T.Vector3(2.88, 0.74, 2.68),
@@ -1031,17 +953,14 @@ export function createPrologue(audio: Mixer) {
   )
   scene.add(keyboardCable)
 
-  // Mouse, pad, mug, papers, clipboard and pen.
+  // Mouse, pad, mug, M.E.G. dossier and pen.
   addRoundedBox(0.34, 0.008, 0.25, 0.01, new T.MeshStandardMaterial({ color: '#2d3236', roughness: 0.9 }), 2.95, 0.879, 3.25)
-  const mouseBody = new T.Mesh(new T.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mouseMat)
-  mouseBody.scale.set(0.046, 0.032, 0.078)
-  mouseBody.position.set(2.95, 0.884, 3.25)
-  scene.add(mouseBody)
-  addBox(0.0035, 0.003, 0.05, darkMetal, 2.95, 0.9155, 3.232)
-  addCylinder(0.009, 0.009, 0.016, 10, darkMetal, 2.95, 0.912, 3.207).rotation.z = Math.PI / 2
+  addModel('/artwork/level0/props/computer_mouse.glb', {
+    x: 2.95, y: 0.879, z: 3.25, ry: 0, scale: 1.15,
+  })
   const mouseCable = new T.Mesh(
     new T.TubeGeometry(new T.CatmullRomCurve3([
-      new T.Vector3(2.95, 0.892, 3.174),
+      new T.Vector3(2.95, 0.892, 3.18),
       new T.Vector3(2.93, 0.881, 3.04),
       new T.Vector3(2.89, 0.88, 2.82),
       new T.Vector3(2.88, 0.885, 2.68),
@@ -1070,33 +989,20 @@ export function createPrologue(audio: Mixer) {
   mugHandle.position.set(mugX + 0.045, 0.928, mugZ)
   mugHandle.rotation.z = -Math.PI / 2
   scene.add(mugHandle)
-  const clipboard = addRoundedBox(0.3, 0.012, 0.22, 0.006, deskEdge, 3.08, 0.881, 2.86, scene, 2)
-  clipboard.rotation.y = 0.2
-  addPlane(0.25, 0.19, paperMat, 3.08, 0.888, 2.86, 0.2, -Math.PI / 2)
-  const clip = addBox(0.09, 0.018, 0.035, metal, 3.075, 0.895, 2.75)
-  clip.rotation.y = 0.2
-  const pen = addCylinder(0.006, 0.006, 0.16, 8, new T.MeshStandardMaterial({ color: '#2a3a52', roughness: 0.5 }), 3.14, 0.889, 3.0)
+  const pen = addCylinder(0.006, 0.006, 0.16, 8, new T.MeshStandardMaterial({ color: '#2a3a52', roughness: 0.5 }), 3.32, 0.889, 2.98)
   pen.rotation.z = Math.PI / 2
   pen.rotation.y = 0.35
-  const sheetA = addBox(0.21, 0.003, 0.3, whitePaper, 2.96, 0.878, 2.78)
-  sheetA.rotation.y = -0.12
-  const sheetB = addBox(0.21, 0.003, 0.3, whitePaper, 2.97, 0.882, 2.77)
-  sheetB.rotation.y = 0.08
-  addPlane(0.21, 0.3, paperMat, 2.97, 0.884, 2.77, 0.08, -Math.PI / 2)
+  addModel('/artwork/level0/props/worm_dossier.glb', {
+    x: 3.15, y: 0.877, z: 2.75, ry: 0.18, scale: 0.84,
+  })
+  addModel('/artwork/level0/props/telephone.glb', {
+    x: 3.34, y: 0.875, z: 3.17, ry: -0.22, scale: 1.15,
+  })
 
   // Tower PC on the floor under the clear side of the desk.
-  const towerX = 2.72
-  const towerZ = 2.95
-  addRoundedBox(0.24, 0.5, 0.46, 0.018, caseMat, towerX, 0.26, towerZ, scene, 2)
-  for (const x of [-0.09, 0.09]) for (const z of [-0.18, 0.18]) {
-    addCylinder(0.022, 0.022, 0.025, 8, rubber, towerX + x, 0.012, towerZ + z)
-  }
-  addRoundedBox(0.2, 0.055, 0.02, 0.006, darkMetal, towerX, 0.455, towerZ + 0.232, scene, 1)
-  addRoundedBox(0.2, 0.05, 0.02, 0.006, new T.MeshStandardMaterial({ color: '#555b5d', roughness: 0.5, metalness: 0.3 }), towerX, 0.385, towerZ + 0.232, scene, 1)
-  addRoundedBox(0.16, 0.035, 0.02, 0.006, metal, towerX, 0.325, towerZ + 0.232, scene, 1)
-  addBox(0.04, 0.018, 0.012, greenLed, towerX + 0.075, 0.15, towerZ + 0.234)
-  addCylinder(0.012, 0.012, 0.012, 10, rubber, towerX - 0.075, 0.15, towerZ + 0.234).rotation.x = Math.PI / 2
-  for (let i = 0; i < 6; i++) addBox(0.14, 0.01, 0.01, darkMetal, towerX, 0.2 + i * 0.025, towerZ + 0.234)
+  addModel('/artwork/level0/props/computer_case.glb', {
+    x: 2.72, y: 0, z: 2.95, ry: 0, scale: 1.25,
+  })
 
   // Articulated desk lamp with a warm bulb.
   addCylinder(0.11, 0.12, 0.025, 16, darkMetal, 1.98, 0.89, 2.78)
@@ -1115,40 +1021,46 @@ export function createPrologue(audio: Mixer) {
   lampLight.position.set(2.28, 1.24, 2.78)
   scene.add(lampLight)
 
-  // Office chair in front of the desk.
-  const chair = new T.Group()
-  chair.position.set(2.55, 0, 3.82)
-  scene.add(chair)
-  for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * 2 / 5 + 0.3
-    const arm = addBox(0.34, 0.04, 0.055, plastic, Math.cos(a) * 0.16, 0.085, Math.sin(a) * 0.16, chair)
-    arm.rotation.y = -a
-    const caster = addCylinder(0.05, 0.05, 0.04, 10, rubber, Math.cos(a) * 0.31, 0.065, Math.sin(a) * 0.31, chair)
-    caster.rotation.z = Math.PI / 2
-    addCylinder(0.018, 0.018, 0.07, 6, darkMetal, Math.cos(a) * 0.31, 0.115, Math.sin(a) * 0.31, chair)
-  }
-  addCylinder(0.045, 0.055, 0.2, 12, plastic, 0, 0.2, 0, chair)
-  addCylinder(0.032, 0.032, 0.28, 12, metal, 0, 0.36, 0, chair)
-  addRoundedBox(0.42, 0.04, 0.42, 0.02, plastic, 0, 0.45, 0, chair, 2)
-  addRoundedBox(0.48, 0.085, 0.46, 0.03, fabricMat, 0, 0.515, 0, chair, 2)
-  const backSupport = addBox(0.06, 0.26, 0.04, plastic, 0, 0.66, 0.19, chair)
-  backSupport.rotation.x = -0.15
-  const backrest = addRoundedBox(0.46, 0.5, 0.075, 0.035, fabricMat, 0, 0.88, 0.22, chair, 2)
-  backrest.rotation.x = -0.1
-  for (const side of [-1, 1]) {
-    addBox(0.035, 0.22, 0.035, plastic, side * 0.27, 0.6, 0.02, chair)
-    addRoundedBox(0.07, 0.035, 0.3, 0.015, plastic, side * 0.27, 0.73, 0.02, chair, 2)
-  }
+  // Textured office chair in front of the desk.
+  addModel('/artwork/level0/props/office_chair.glb', {
+    x: 2.55, y: 0, z: 3.82, ry: 0, scale: 0.95,
+  })
 
   // Extra office clutter: waste bin, coiled cable and a wall calendar.
-  addCylinder(0.18, 0.14, 0.42, 12, darkMetal, 1.65, 0.21, 3.35)
+  addModel('/artwork/level0/props/trash_can.glb', {
+    x: 1.65, y: 0, z: 3.35, ry: 0.4, scale: 1.05,
+  })
   const coil = new T.Mesh(new T.TorusGeometry(0.09, 0.012, 6, 18), rubber)
-  coil.position.set(3.27, 0.889, 2.67)
+  coil.position.set(1.88, 0.889, 3.36)
   coil.rotation.x = Math.PI / 2
   scene.add(coil)
   addBox(0.02, 0.56, 0.42, darkMetal, -3.99, 1.62, 3.05)
   addBox(0.025, 0.48, 0.34, whitePaper, -3.97, 1.64, 3.05)
   addBox(0.03, 0.08, 0.34, redMat, -3.965, 1.84, 3.05)
+
+  // Pack set dressing: vending kiosk, water cooler, printer, filing cabinet,
+  // collapsed cardboard and taped-up warning notes by the service door.
+  addModel('/artwork/level0/props/kiosk_machine.glb', {
+    x: -3.18, y: 0, z: 3.45, ry: -Math.PI / 2, scale: 0.72,
+  })
+  addModel('/artwork/level0/props/water_cooler.glb', {
+    x: 3.38, y: 0, z: 1.85, ry: -Math.PI / 2, scale: 1.0,
+  })
+  addModel('/artwork/level0/props/printer.glb', {
+    x: 3.68, y: 0.8225, z: 0.45, ry: -Math.PI / 2, scale: 1.0,
+  })
+  addModel('/artwork/level0/props/filing_cabinet.glb', {
+    x: 3.33, y: 0, z: -2.7, ry: -Math.PI / 2, scale: 1.0,
+  })
+  addModel('/artwork/level0/props/damaged_cardboard_pile.glb', {
+    x: -2.65, y: 0, z: -8.12, ry: 0.32, scale: 1.0,
+  })
+  addModel('/artwork/level0/props/warning_sign_1.glb', {
+    x: -2.25, y: 1.66, z: -8.842, rx: Math.PI / 2, ry: 0, scale: 2.0,
+  })
+  addModel('/artwork/level0/props/warning_sign_2.glb', {
+    x: 2.25, y: 1.58, z: -8.842, rx: Math.PI / 2, ry: 0, scale: 2.0,
+  })
 
   // Local state.
   let x = 0
@@ -1188,8 +1100,6 @@ export function createPrologue(audio: Mixer) {
       ;(fixture.panel.material as T.MeshStandardMaterial).emissiveIntensity = flickering ? 0.5 : 1.85
     }
     exitLight.intensity = 0.9 + Math.sin(time * 2.4) * 0.08
-    const screenPulse = reducedFlashes() ? 1.15 : 1.12 + Math.sin(time * 17.3) * 0.05 + Math.sin(time * 4.1) * 0.025
-    screenMat.emissiveIntensity = screenPulse
     screenLight.intensity = 0.58 + Math.sin(time * 5.2) * 0.04
 
     if (falling > 0) {
@@ -1243,7 +1153,12 @@ export function createPrologue(audio: Mixer) {
     return { done: false, falling: false }
   }
 
-  return { scene, update, reset }
+  return {
+    scene,
+    update,
+    reset,
+    ready: Promise.all(propLoads).then(() => undefined),
+  }
 }
 
 

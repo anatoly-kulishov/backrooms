@@ -485,6 +485,7 @@ export function buildLevel0(
     deferChairs ? undefined : loadChairModels(scene),
     propsReady,
     modelsReady,
+    lore.ready,
     entity.dressedReady,
   ]).then(() => undefined)
 

@@ -44,7 +44,7 @@ import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreByInter
 import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/dev-mode'
 import { stageNpc } from './visitors'
-import { createPrologue } from './prologue'
+import { createPrologue, preloadPrologueModels } from './prologue'
 import type { PresenceCue } from './presences'
 import { isGeneratedRoomVisible } from './visibility'
 import { Level0Run, doorRefusal, canExitLevel, runMode } from './run'
@@ -2457,6 +2457,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   runtime?.onController?.(controller)
   scheduleFrame()
   await Promise.all([firstFrame, assetsReady])
+  if (!stage && !introDone()) void preloadPrologueModels()
   runtime?.onLoadStage?.('ready')
   return controller
 }

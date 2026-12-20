@@ -4,7 +4,19 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 
 Source originals for Level 0 textures and unused spare models live in `artwork-src/level0/` outside `public/`, so they are not deployed. Runtime copies stay in `public/`.
 
-The real-world prologue stockroom (`src/level0/prologue.ts`) is built from procedural Three.js meshes and runtime canvas textures: concrete, walls, ceiling, cardboard, wood, CRT screen, poster, clock, window and signs. It adds no external art files.
+The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural Three.js shell and runtime canvas textures for concrete, walls, ceiling, cardboard, wood, poster, clock, window and signs. Its desk workstation, chair, printer, water cooler, kiosk, dossier and warning notes use the CC BY pack props listed below.
+
+## Authored pack props
+
+`scripts/build-backrooms-props.py` extracts a selected prop subset from three user-supplied Sketchfab packs into `artwork-src/level0/props/`, then `scripts/optimize-models.py` writes meshopt-compressed desktop GLBs to `public/artwork/level0/props/` and 512 px mobile copies to `public/mobile/artwork/level0/props/`. Each prop is centered on XZ with its base at Y = 0. Attribution is mirrored in `public/artwork/level0/ATTRIBUTION-pack-props.txt`.
+
+| Local files | Source | Author | License |
+|---|---|---|---|
+| `public/artwork/level0/props/{boxes,broken_crt_monitor,broken_office_chair_1,computer_case,computer_mouse,damaged_boxes,damaged_cardboard_pile,filing_cabinet,keyboard,office_chair,office_table,on_crt_monitor,printer,recorder,stack_of_paper,telephone,trash_can,vhs_tape,wall_cctv_camera,warning_sign_1,warning_sign_2,water_cooler}.glb` | [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) (`artwork-src/level0/backrooms_pack_vol2.glb`) | [Oxygen3D](https://sketchfab.com/oxygen3d) | CC BY 4.0 |
+| `public/artwork/level0/props/worm_dossier.glb` | [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) (`artwork-src/level0/worm_dossier.glb`) | [NightmareBunny](https://sketchfab.com/NightMareBunny_Officiel) | CC BY 4.0 |
+| `public/artwork/level0/props/kiosk_machine.glb` | [Kiosk Machine - Retro Horror Vending Automat](https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f) (`artwork-src/level0/kiosk_machine.glb`) | [ZwiebelGames](https://sketchfab.com/ZwiebelGames) | CC BY 4.0 |
+
+Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`. The prologue, Level 0 lore station and Level 4 office stage load these models via `src/level0/prop-models.ts`; the player sees their procedural placeholders until the textured models arrive.
 
 ## Level 0 textures
 
@@ -57,6 +69,7 @@ The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribut
 - Level 1 uses concrete panels, steel racks, pallets and crates.
 - Poolrooms uses glazed tiles, dry platforms, a drain valve and stairs. A single shader draws the shallow water.
 - Level 3 uses pipes, pumps and steel shutters.
+- Level 4 Abandoned Office uses textured pack desks, monitors, keyboards, mice, phones, paper stacks, chairs, bins, filing cabinets, water coolers and box stacks while keeping the authored stage footprints and collisions.
 
 All three levels share the existing Being model. Keep its credit in `public/artwork/level0/ATTRIBUTION-sketchfab.txt`.
 
@@ -115,7 +128,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates in the starting room and stains in `src/level0/props.ts`.
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates in the starting room and stains in `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.
@@ -129,7 +142,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 Run `python3 scripts/build-mobile.py` from the repository root. The verified toolchain is Python 3.14, Pillow 12.3 with WebP support, and FFmpeg 9.0.2 with libopus and libmp3lame. The script reads the original files and writes only to `public/mobile/`. The original licenses and attribution above still apply.
 
 - `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills plus 720 × 450 `freight.webp`, `poolrooms.webp` and `engine.webp` copies of the level posters.
-- `artwork/level0/` contains the three chairs and the caveman cutout with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). `scripts/build-mobile.py` calls the same pipeline for mobile models. The caveman cutout is **CC BY-NC 4.0** in both versions. Get separate permission or replace both versions before commercial use.
+- `artwork/level0/` contains the three chairs, the caveman cutout and the 24 extracted pack props with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models. The caveman cutout is **CC BY-NC 4.0** in both versions. Get separate permission or replace both versions before commercial use.
 - `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets.ts` selects these copies on mobile; the same source attributions apply.
 - Wall maps are capped at 768 px. Ceiling and carpet maps are capped at 512 px. Normal vectors are renormalized after resizing.
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 52 effects and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.

@@ -14,50 +14,127 @@ import { buildEntity } from './wing'
 import { activeWorld, hashInt } from './world'
 import { buildStageVisitor } from './visitors'
 import { STAGE_RETURN } from './stage-return'
+import { placeProp } from './prop-models'
 
-/** Repeating concrete formwork or glazed ceramic with recessed grout. */
-function finishMap(pool: boolean, steel: boolean) {
-  const size = 256
-  const pixels = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const cell = pool ? 32 : steel ? 64 : 128
-    const u = x % cell, v = y % cell
-    const joint = u === 0 || v === 0
-    const edge = u === 1 || v === 1
-    const base = 202 + 26 * hashInt(Math.floor(x / cell) * 37 + Math.floor(y / cell))
-    const noise = (hashInt(y * size + x) - 0.5) * (pool ? 5 : 44)
-    const streak = pool ? 0 : (hashInt(x >> 2) - 0.5) * 20
-    const bolt = !pool && Math.hypot(Math.min(u, cell - u) - 6, Math.min(v, cell - v) - 6) < 1.6
-    const oxidation = steel ? Math.max(0, 0.35 - hashInt(x >> 2)) * (1 - v / cell) * 130 : 0
-    const grey = Math.min(255, bolt ? 73 : joint ? 118 : edge ? 243 : base + noise + streak)
-    pixels.set([grey, grey - oxidation * 0.65, grey - oxidation, 255], (y * size + x) * 4)
-  }
-  return tuneTexture(new T.DataTexture(pixels, size, size), { srgb: true, repeat: true })
+type FinishKind = 'concrete' | 'steel' | 'pool'
+const finishCache = new Map<FinishKind, { map: T.DataTexture; normal: T.DataTexture }>()
+
+const FINISH_SIZE = 512
+
+function finishHash(x: number, y: number, seed: number) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
 }
 
-/** Matching tangent-space normal map for grout joints, tile edges and bolts. */
-function finishNormal(pool: boolean, steel: boolean) {
-  const size = 256
+/** Seamless bilinear value noise; period is the tile size in lattice cells. */
+function finishNoise(x: number, y: number, period: number, seed: number) {
+  const fx = x / FINISH_SIZE * period
+  const fy = y / FINISH_SIZE * period
+  const x0 = Math.floor(fx), y0 = Math.floor(fy)
+  const tx = fx - x0, ty = fy - y0
+  const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty)
+  const wrap = (v: number) => ((v % period) + period) % period
+  const a = finishHash(wrap(x0), wrap(y0), seed)
+  const b = finishHash(wrap(x0 + 1), wrap(y0), seed)
+  const c = finishHash(wrap(x0), wrap(y0 + 1), seed)
+  const d = finishHash(wrap(x0 + 1), wrap(y0 + 1), seed)
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+}
+
+/** Detailed tile, steel plate and concrete maps built from one shared height field. */
+function finishTextures(kind: FinishKind) {
+  const cached = finishCache.get(kind)
+  if (cached) return cached
+  const size = FINISH_SIZE
+  const cell = kind === 'pool' ? 64 : kind === 'steel' ? 128 : 256
   const pixels = new Uint8Array(size * size * 4)
+  const height = new Float32Array(size * size)
+  const normalPixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const cell = pool ? 32 : steel ? 64 : 128
     const u = x % cell, v = y % cell
-    const joint = u === 0 || v === 0
-    const edge = u === 1 || v === 1
-    const bolt = !pool && Math.hypot(Math.min(u, cell - u) - 6, Math.min(v, cell - v) - 6) < 1.6
-    let nx = 0, ny = 0
-    if (joint) { nx = u === 0 ? -1 : 1; ny = v === 0 ? -1 : 1 }
-    else if (edge) { nx = u === 1 ? 1 : -1; ny = v === 1 ? 1 : -1 }
-    if (bolt) { nx += (u < 8 ? 1 : -1) * 0.5; ny += (v < 8 ? 1 : -1) * 0.5 }
-    const len = Math.hypot(nx, ny, 1)
-    pixels.set([
-      Math.round((nx / len * 0.5 + 0.5) * 255),
-      Math.round((ny / len * 0.5 + 0.5) * 255),
-      Math.round((1 / len * 0.5 + 0.5) * 255),
-      255,
-    ], (y * size + x) * 4)
+    const edgeDist = Math.min(u, cell - 1 - u, v, cell - 1 - v)
+    const panelX = Math.floor(x / cell), panelY = Math.floor(y / cell)
+    let h = 0.55
+    let r = 0, g = 0, b = 0
+    if (kind === 'pool') {
+      const joint = edgeDist <= 1
+      const bevel = edgeDist <= 4 ? 1 - edgeDist / 4 : 0
+      const tileTone = finishHash(panelX, panelY, 19) - 0.5
+      const glaze = finishNoise(x, y, 8, 41) * 0.65 + finishNoise(x, y, 32, 43) * 0.35
+      h = joint ? 0.08 : 0.55 + bevel * 0.18 + (glaze - 0.5) * 0.05
+      const base = 214 + tileTone * 20 + (glaze - 0.5) * 28
+      const grime = Math.max(0, finishNoise(x, y, 6, 53) - 0.62) * 140
+      const l = joint ? 104 : Math.max(0, base - grime)
+      r = l * 0.96 + tileTone * 8
+      g = l * 0.99
+      b = l * 1.01
+    } else if (kind === 'steel') {
+      const joint = edgeDist <= 1
+      const chamfer = edgeDist <= 4 ? 1 - edgeDist / 4 : 0
+      const brushed = finishNoise(x * 0.25, y * 1.8, 48, 61)
+      const mottle = finishNoise(x, y, 6, 67)
+      const corner = Math.hypot(Math.min(u, cell - 1 - u) - 9, Math.min(v, cell - 1 - v) - 9)
+      const bolt = corner < 4.2 ? Math.cos(corner / 4.2 * Math.PI / 2) : 0
+      const rust = Math.max(0, finishNoise(x, y, 5, 71) - 0.58) * Math.max(0, 1 - v / cell) * 170
+      h = joint ? 0.1 : 0.55 + chamfer * 0.08 + bolt * 0.24 + (brushed - 0.5) * 0.035
+      const panelTone = (finishHash(panelX, panelY, 73) - 0.5) * 14
+      const base = 205 + panelTone + (brushed - 0.5) * 24 + (mottle - 0.5) * 16
+      const l = joint ? 108 : bolt > 0.25 ? 92 + bolt * 112 : base
+      r = l + rust * 0.55
+      g = l - rust * 0.22
+      b = l - rust * 0.72
+    } else {
+      const joint = edgeDist <= 1
+      const chamfer = edgeDist <= 3 ? 1 - edgeDist / 3 : 0
+      const grain = finishNoise(x, y, 16, 81) * 0.5 + finishNoise(x, y, 64, 83) * 0.3 + finishNoise(x, y, 128, 87) * 0.2
+      const streak = finishNoise(x * 0.12, y * 0.45, 24, 89)
+      const pore = finishHash(x >> 1, y >> 1, 97) > 0.992 ? 1 : 0
+      const corner = Math.hypot(Math.min(u, cell - 1 - u) - 12, Math.min(v, cell - 1 - v) - 12)
+      const tie = corner < 5.5 ? Math.cos(corner / 5.5 * Math.PI / 2) : 0
+      const panelTone = (finishHash(panelX, panelY, 101) - 0.5) * 18
+      h = joint ? 0.12 : 0.55 + chamfer * 0.06 + (grain - 0.5) * 0.055 - tie * 0.22 - pore * 0.08
+      let l = joint ? 112 : 204 + panelTone + (grain - 0.5) * 48 + (streak - 0.5) * 26
+      l -= tie * 34 + pore * 26
+      // Faint warm water stains collect in the formwork noise valleys.
+      const stain = Math.max(0, finishNoise(x, y, 7, 107) - 0.55) * 65
+      r = l + stain * 0.42
+      g = l + stain * 0.16
+      b = l - stain * 0.35
+    }
+    const index = y * size + x
+    pixels[index * 4] = Math.max(0, Math.min(255, Math.round(r)))
+    pixels[index * 4 + 1] = Math.max(0, Math.min(255, Math.round(g)))
+    pixels[index * 4 + 2] = Math.max(0, Math.min(255, Math.round(b)))
+    pixels[index * 4 + 3] = 255
+    height[index] = h
   }
-  return tuneTexture(new T.DataTexture(pixels, size, size), { srgb: false, repeat: true })
+  const strength = kind === 'pool' ? 6.5 : kind === 'steel' ? 4.6 : 3.6
+  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)]
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength
+    const dy = (at(x, y + 1) - at(x, y - 1)) * strength
+    const len = Math.hypot(dx, dy, 1)
+    const index = (y * size + x) * 4
+    normalPixels[index] = Math.round((-dx / len * 0.5 + 0.5) * 255)
+    normalPixels[index + 1] = Math.round((-dy / len * 0.5 + 0.5) * 255)
+    normalPixels[index + 2] = Math.round((1 / len * 0.5 + 0.5) * 255)
+    normalPixels[index + 3] = 255
+  }
+  const result = {
+    map: tuneTexture(new T.DataTexture(pixels, size, size), { srgb: true, repeat: true }),
+    normal: tuneTexture(new T.DataTexture(normalPixels, size, size), { srgb: false, repeat: true }),
+  }
+  finishCache.set(kind, result)
+  return result
+}
+
+function finishMap(kind: FinishKind) {
+  return finishTextures(kind).map
+}
+
+function finishNormal(kind: FinishKind) {
+  return finishTextures(kind).normal
 }
 
 /** Single surface with two crossing wave directions. Dry tiled islands occlude it. */
@@ -182,6 +259,59 @@ function loadWarehouseProps(scene: T.Scene, pallets: ReadonlyArray<readonly [num
   })
 }
 
+/** Replace Level 4 procedural desks and crates with textured office props. */
+function loadOfficeProps(
+  scene: T.Scene,
+  props: ReadonlyArray<{ type: string; solid: readonly [number, number, number, number, number, number, string] }>,
+) {
+  if (typeof window === 'undefined') return Promise.resolve()
+  const jobs: Promise<unknown>[] = []
+  const add = (name: string, placement: Parameters<typeof placeProp>[2]) => {
+    jobs.push(placeProp(scene, `/artwork/level0/props/${name}.glb`, placement))
+  }
+  for (const { type, solid: [x, _y, z, w, h, d] } of props) {
+    const seed = Math.floor(hashInt(Math.floor(x * 131 + z * 17)) * 0x7fffffff)
+    if (type === 'desk') {
+      if (seed % 5 === 0) {
+        // Filing row and water cooler share the same footprint as a desk.
+        add('filing_cabinet', { x: x - 0.42, y: 0, z, ry: 0, scale: 1 })
+        add('filing_cabinet', { x: x - 0.02, y: 0, z, ry: 0, scale: 1 })
+        add('water_cooler', { x: x + 0.42, y: 0, z, ry: 0, scale: 1 })
+        continue
+      }
+      add('office_table', { x, y: 0, z, sx: w / 2.19, sy: h / 0.9, sz: d / 1.17 })
+      add(seed % 3 === 0 ? 'broken_crt_monitor' : 'on_crt_monitor', {
+        x: x - 0.3, y: h, z: z - 0.1, ry: 0, scale: 1.1,
+      })
+      add('keyboard', { x: x - 0.3, y: h, z: z + 0.16, ry: 0, scale: 0.62 })
+      add('computer_mouse', { x: x + 0.05, y: h, z: z + 0.18, ry: 0, scale: 1.1 })
+      add('stack_of_paper', { x: x + 0.46, y: h, z: z + 0.12, ry: -0.25, scale: 0.85 })
+      add('telephone', { x: x + 0.53, y: h, z: z - 0.12, ry: -0.28, scale: 1.05 })
+      if (seed % 2 === 0) add('computer_case', { x: x + 0.62, y: 0, z: z - 0.04, ry: 0, scale: 1 })
+      add('trash_can', { x: x - 0.58, y: 0, z: z + 0.12, ry: seed % 7 * 0.4, scale: 0.72 })
+      // The chair back can protrude 0.24 m into the player capsule margin without clipping.
+      add(seed % 4 === 0 ? 'broken_office_chair_1' : 'office_chair', {
+        x: x + 0.08, y: 0, z: z + 0.37, ry: seed % 4 === 0 ? 0.32 : (seed % 2 ? 0.12 : -0.08), scale: 0.9,
+      })
+    } else if (type === 'boxes') {
+      const s = 1.18
+      const step = 0.354
+      const stack: Array<[number, number, number, string, number]> = [
+        [-0.4, 0, 0.02, 'boxes', 0.05],
+        [0, 0, 0, 'damaged_boxes', -0.07],
+        [0.4, 0, 0.02, 'boxes', 0.03],
+        [-0.2, step, 0.01, 'boxes', -0.04],
+        [0.2, step, 0.01, 'damaged_boxes', 0.08],
+        [0.02, step * 2, 0.03, 'boxes', 0.11],
+      ]
+      for (const [ox, oy, oz, name, ry] of stack) {
+        add(name, { x: x + ox, y: oy, z: z + oz, ry, scale: s })
+      }
+    }
+  }
+  return Promise.all(jobs).then(() => undefined)
+}
+
 export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics) {
   const stage = activeWorld().stage
   if (!stage) throw new Error('Expected a campaign stage')
@@ -199,8 +329,9 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : pipes ? 0x081013 : office ? 0x101410 : 0x100b0a)
   scene.fog = new T.FogExp2(scene.background,
     pool ? 0.082 : warehouse ? 0.072 : pipes ? 0.078 : steel ? 0.085 : office ? 0.068 : 0.064)
-  const map = finishMap(pool, steel || pipes || office)
-  const normalMap = finishNormal(pool, steel || pipes || office)
+  const finishKind: FinishKind = pool ? 'pool' : steel || pipes || office ? 'steel' : 'concrete'
+  const map = finishMap(finishKind)
+  const normalMap = finishNormal(finishKind)
   const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
   const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : pipes ? 0x687c78 : office ? 0x8f9a92 : 0x4d4a4a)
   const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : pipes ? 0x3d4b4b : office ? 0x3c423d : 0x303235)
@@ -384,6 +515,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   }
   for (const { type, solid: [x, y, z, w, h, d] } of stage.props) {
     part(shadow, new T.PlaneGeometry(w + 0.24, d + 0.24).rotateX(-Math.PI / 2), x, 0.016, z)
+    if (office && typeof document !== 'undefined' && (type === 'desk' || type === 'boxes')) continue
     if (type === 'boxes' && warehouse) {
       palletSpots.push([x, z])
       continue
@@ -706,7 +838,9 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   }
   buildStageVisitor(scene, stage.id)
   const entity = buildEntity(scene, stage.wing, metrics)
-  const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots) : Promise.resolve()
+  const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots)
+    : office ? loadOfficeProps(scene, stage.props)
+      : Promise.resolve()
   let intensity = 1
   let flickerAt = -Infinity
   let lastTime = 0
