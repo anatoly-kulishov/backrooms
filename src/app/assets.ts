@@ -18,6 +18,7 @@ const mobileVariants = new Set([
   'furniture/sofa.glb',
   'furniture/table.glb',
 ].map(file => '/artwork/level0/' + file))
+for (const still of ['doorway', 'armchair', 'depth']) mobileVariants.add('/loading/' + still + '.webp')
 
 let useMobileAssets = false
 

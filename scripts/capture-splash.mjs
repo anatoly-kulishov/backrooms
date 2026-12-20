@@ -87,7 +87,7 @@ async function captureLoop(browser, base) {
     const ffmpeg = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
       '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(LOOP_FPS), '-i', '-',
-      '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p',
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p',
       '-movflags', '+faststart', '-an', mp4,
     ], { stdio: ['pipe', 'inherit', 'inherit'] })
     const closed = once(ffmpeg, 'close')

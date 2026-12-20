@@ -7,7 +7,7 @@ import { preview } from 'vite'
 const fps = 30
 const duration = 12
 const frames = fps * duration
-const outDir = 'public/media'
+const outDir = 'docs/media'
 const outFile = `${outDir}/chair-shot.mp4`
 
 await mkdir(outDir, { recursive: true })

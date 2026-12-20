@@ -17,7 +17,7 @@ import { parseFlag } from '../src/app/comfort'
 import { isBetterRun, parseRunRecord } from '../src/app/record'
 import { soundArrow } from '../src/app/sound-captions'
 import { createSoundCaptionView } from '../src/app/sound-caption-view'
-import { OPTIONAL_LOADING_LOOP, readCorePublic } from './helpers/precache'
+import { OPTIONAL_LOADING_LOOP, readCorePublic, readDeferredPublic } from './helpers/precache'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 
@@ -49,7 +49,7 @@ test('every changelog release has Russian and English highlights', () => {
 })
 
 test('offline precache covers every startup asset and all listed files exist', () => {
-  const entries = readCorePublic()
+  const entries = [...readCorePublic(), ...readDeferredPublic()]
   const listed = new Set(entries)
   assert.equal(listed.size, entries.length, 'duplicate precache URL')
   for (const path of listed) {
@@ -81,7 +81,7 @@ test('offline precache covers every startup asset and all listed files exist', (
       assert.ok(!listed.has(path), `${path} should stay out of the install precache`)
       continue
     }
-    assert.ok(listed.has(path), `${path} is missing from CORE_PUBLIC`)
+    assert.ok(listed.has(path), `${path} is missing from the precache lists`)
   }
 })
 
@@ -134,7 +134,7 @@ test('an installed PWA worker bypasses Telegram navigations and their assets', a
       clients: { get: async () => ({ url: `${origin}/?tg=1` }) },
     },
   }
-  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[]'), context)
+  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[]').replace('__DEFERRED__', '[]'), context)
   const dispatch = handlers.get('fetch')!
   let response: Promise<unknown> | undefined
   const respondWith = (value: Promise<unknown>) => { response = value }
@@ -150,7 +150,7 @@ test('a PWA navigation never replaces the cached shell with an uninstalled build
   const installed = new Response('installed shell')
   let online = true
   let written = false
-  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[{"url":"/"}]'), {
+  runInNewContext(readFileSync('tools/sw.js', 'utf8').replace('__PRECACHE__', '[{"url":"/"}]').replace('__DEFERRED__', '[]'), {
     URL,
     Request,
     fetch: async () => {
@@ -189,9 +189,11 @@ test('manifest icons and screenshots exist and service worker placeholders are w
   const sw = readFileSync('tools/sw.js', 'utf8')
   assert.ok(sw.includes('__VERSION__'))
   assert.ok(sw.includes('__PRECACHE__'))
+  assert.ok(sw.includes('__DEFERRED__'))
   const config = readFileSync('vite.config.ts', 'utf8')
   assert.ok(config.includes("replace('__VERSION__'"))
   assert.ok(config.includes("replace('__PRECACHE__'"))
+  assert.ok(config.includes("replace('__DEFERRED__'"))
   assert.ok(config.includes("add('/', sha256(readFileSync('index.html')))"))
 })
 

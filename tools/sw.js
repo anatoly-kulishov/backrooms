@@ -1,6 +1,7 @@
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
-const VERSIONED_PATHS = new Set(PRECACHE.map(entry => entry.url))
+const DEFERRED = __DEFERRED__
+const VERSIONED_PATHS = new Set([...PRECACHE, ...DEFERRED].map(entry => entry.url))
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -22,6 +23,10 @@ self.addEventListener('activate', event => {
 })
 
 self.addEventListener('message', event => {
+  if (event.data === 'cache-deferred') {
+    event.waitUntil(warmDeferred())
+    return
+  }
   if (event.data !== 'cache-audio-mp3' || !event.source?.url || isTelegram(new URL(event.source.url))) return
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION)
@@ -31,6 +36,18 @@ self.addEventListener('message', event => {
     }))
   })())
 })
+
+async function warmDeferred() {
+  const cache = await caches.open(VERSION)
+  const queue = DEFERRED.map(entry => entry.url)
+  const run = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      if (await cache.match(url, { ignoreVary: true })) continue
+      await cache.add(new Request(url, { cache: 'no-cache' })).catch(() => {})
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, run))
+}
 
 function isTelegram(url) {
   return url.pathname === '/tg' || url.pathname === '/tg/' || url.searchParams.get('tg') === '1' ||

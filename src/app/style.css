@@ -70,12 +70,15 @@
   scrollbar-color: var(--edge) transparent;
   scrollbar-width: thin;
 }
-html.telegram { --menu-poster: url('/mobile/loading/doorway.webp'); }
+html:is(.telegram, .touch) { --menu-poster: url('/mobile/loading/doorway.webp'); }
+@media (pointer: coarse) {
+  html { --menu-poster: url('/mobile/loading/doorway.webp'); }
+}
 html[data-level='level1'] {
   --menu-poster: url('/loading/freight.webp');
   --loading-poster: url('/loading/freight.webp');
 }
-html.telegram[data-level='level1'] {
+html:is(.telegram, .touch)[data-level='level1'] {
   --menu-poster: url('/mobile/loading/freight.webp');
   --loading-poster: url('/mobile/loading/freight.webp');
 }
@@ -83,7 +86,7 @@ html[data-level='poolrooms'] {
   --menu-poster: url('/loading/poolrooms.webp');
   --loading-poster: url('/loading/poolrooms.webp');
 }
-html.telegram[data-level='poolrooms'] {
+html:is(.telegram, .touch)[data-level='poolrooms'] {
   --menu-poster: url('/mobile/loading/poolrooms.webp');
   --loading-poster: url('/mobile/loading/poolrooms.webp');
 }
@@ -91,7 +94,7 @@ html[data-level='level2'] {
   --menu-poster: url('/loading/freight.webp');
   --loading-poster: url('/loading/freight.webp');
 }
-html.telegram[data-level='level2'] {
+html:is(.telegram, .touch)[data-level='level2'] {
   --menu-poster: url('/mobile/loading/freight.webp');
   --loading-poster: url('/mobile/loading/freight.webp');
 }
@@ -99,7 +102,7 @@ html[data-level='level3'] {
   --menu-poster: url('/loading/engine.webp');
   --loading-poster: url('/loading/engine.webp');
 }
-html.telegram[data-level='level3'] {
+html:is(.telegram, .touch)[data-level='level3'] {
   --menu-poster: url('/mobile/loading/engine.webp');
   --loading-poster: url('/mobile/loading/engine.webp');
 }

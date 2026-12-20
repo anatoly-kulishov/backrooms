@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { dressBeing } from '../src/level0/being.ts'
 
-const buf = readFileSync('public/artwork/level0/mannequiny.glb')
+const buf = readFileSync('artwork-src/level0/mannequiny.glb')
 const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
 
 const gltf = await new Promise<{ scene: T.Group }>((resolve, reject) => {

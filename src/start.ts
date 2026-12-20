@@ -1,4 +1,4 @@
-import { setMobileAssets } from './app/assets'
+import { level0Asset, setMobileAssets } from './app/assets'
 import { campaignSelection, dailySeed, newSeed, readCampaignProgress, selectCampaignRun, travelToLevel } from './app/campaign'
 import { bindCampaignView, levelLeads, levelName } from './app/campaign-view'
 import { bindChangelog } from './app/changelog-ui'
@@ -132,10 +132,13 @@ function setLoadProgress(stage: LoadStageId, percent: number) {
   renderLoadProgress()
 }
 
-function applySources(elements: Iterable<HTMLImageElement | HTMLSourceElement>) {
+function applySources(elements: Iterable<HTMLImageElement | HTMLSourceElement>, mobile = false) {
   for (const element of elements) {
-    if (element.dataset.src && !element.hasAttribute('src')) element.src = element.dataset.src
+    if (element.dataset.src && !element.hasAttribute('src')) element.src = level0Asset(element.dataset.src, mobile)
   }
+}
+function compactLoading() {
+  return telegram || root.classList.contains('touch')
 }
 
 function renderSplash() {
@@ -154,7 +157,7 @@ function renderSplash() {
       loop.pause()
       return
     }
-    applySources(pictures)
+    applySources(pictures, compactLoading())
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     if (!navigator.onLine || connection?.saveData) return
     // The pre-rendered loop is small enough to start with the splash instead
@@ -357,7 +360,7 @@ function launch() {
   loadStageId = 'prepare'
   loadPercent = 0
   setLoadProgress('prepare', 6)
-  applySources([pictures[0]])
+  applySources([pictures[0]], compactLoading())
   renderSplash()
   updateLaunch()
   if (!preparing) void prepare(mode)
@@ -380,6 +383,12 @@ function registerWebWorker() {
     }
     navigator.serviceWorker.addEventListener('controllerchange', workerSeed)
     workerSeed()
+    // Warm optional assets in the background so the menu stays instant and
+    // offline play is still ready once the browser is idle.
+    window.setTimeout(() => {
+      const worker = navigator.serviceWorker.controller ?? ready.active
+      worker?.postMessage('cache-deferred')
+    }, 2000)
   }).catch(reason => console.warn('Service worker unavailable', reason))
 }
 

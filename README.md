@@ -86,7 +86,7 @@ Open the address Vite prints and click **Start game**. The level starts as soon 
 
 Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu. During the intro, pause and choose **Skip intro** to leave the stockroom at once.
 
-Starting a level shows a loading screen with the current stage, progress bar, rotating tips and **Cancel**. Rendered stills crossfade in the background, then a pre-rendered five-second doorway loop plays while the level builds. The loop is disabled when reduced motion, **Reduce flashing** or Save-Data is enabled, or when the browser is offline.
+Starting a level shows a loading screen with the current stage, progress bar, rotating tips and **Cancel**. Rendered stills crossfade in the background, then a pre-rendered five-second doorway loop plays while the level builds. The loop is disabled when reduced motion, **Reduce flashing** or Save-Data is enabled, or when the browser is offline. On touch devices and in Telegram the splash uses lighter mobile stills and menu posters. The PWA installs only the app shell and first frame up front, then warms level models, textures and audio in the background after the menu opens.
 
 ### Settings
 

@@ -9,7 +9,7 @@ let dedicatedTelegram = false
 const sha256 = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex').slice(0, 16)
 
-/** Minimal public assets required for a complete first launch offline. */
+/** Shell and first-screen public assets installed synchronously. */
 const CORE_PUBLIC = [
   '/manifest.webmanifest',
   '/icons/favicon.svg',
@@ -21,6 +21,10 @@ const CORE_PUBLIC = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/loading/doorway.webp',
+]
+
+/** Optional assets warmed in the background after the menu is ready. */
+const DEFERRED_PUBLIC = [
   '/loading/freight.webp',
   '/loading/poolrooms.webp',
   '/loading/engine.webp',
@@ -63,7 +67,20 @@ function publicFiles(dir = 'public'): string[] {
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  build: { license: { fileName: 'THIRD-PARTY-NOTICES.md' } },
+  build: {
+    license: { fileName: 'THIRD-PARTY-NOTICES.md' },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30 },
+            { name: 'rapier', test: /node_modules[\\/]@dimforge[\\/]rapier3d-compat[\\/]/, priority: 20 },
+            { name: 'vendor', test: /node_modules[\\/]/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     {
       name: 'social-preview-urls',
@@ -99,12 +116,15 @@ export default defineConfig({
       generateBundle(_, bundle) {
         if (dedicatedTelegram) return
         const precache: Array<{ url: string; revision: string }> = []
+        const deferred: Array<{ url: string; revision: string }> = []
         const seen = new Set<string>()
-        const add = (url: string, revision: string) => {
+        const addTo = (list: Array<{ url: string; revision: string }>, url: string, revision: string) => {
           if (seen.has(url)) return
           seen.add(url)
-          precache.push({ url, revision })
+          list.push({ url, revision })
         }
+        const add = (url: string, revision: string) => addTo(precache, url, revision)
+        const addDeferred = (url: string, revision: string) => addTo(deferred, url, revision)
         // Vite emits HTML outside the JS/asset bundle, so add the shell here.
         add('/', sha256(readFileSync('index.html')))
         for (const [name, item] of Object.entries(bundle)) {
@@ -112,22 +132,28 @@ export default defineConfig({
           const source = item.type === 'asset' ? item.source : item.code
           const revision = sha256(typeof source === 'string' ? Buffer.from(source) : source)
           if (name === 'index.html') add('/', revision)
-          else add('/' + name, revision)
+          else if (/\.(?:css|woff2?)$/.test(name) || (item.type === 'chunk' && item.isEntry)) add('/' + name, revision)
+          else addDeferred('/' + name, revision)
         }
         for (const url of CORE_PUBLIC) {
           const file = join('public', url.slice(1))
           add(url, sha256(readFileSync(file)))
+        }
+        for (const url of DEFERRED_PUBLIC) {
+          const file = join('public', url.slice(1))
+          addDeferred(url, sha256(readFileSync(file)))
         }
         // Public PWA assets keep their URLs, but Telegram profiles never belong to its precache.
         const publicRevisions = Object.fromEntries(
           publicFiles().filter(file => !file.startsWith('mobile/'))
             .map(file => [file, sha256(readFileSync(join('public', file)))]),
         )
-        const versionHash = sha256(JSON.stringify({ precache, publicRevisions })).slice(0, 12)
+        const versionHash = sha256(JSON.stringify({ precache, deferred, publicRevisions })).slice(0, 12)
         const template = readFileSync('tools/sw.js', 'utf8')
         const source = template
           .replace('__VERSION__', `backrooms-${versionHash}`)
           .replace('__PRECACHE__', JSON.stringify(precache))
+          .replace('__DEFERRED__', JSON.stringify(deferred))
         this.emitFile({ type: 'asset', fileName: 'sw.js', source })
       },
     },
