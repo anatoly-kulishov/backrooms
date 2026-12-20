@@ -33,141 +33,203 @@
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
   <body>
-    <canvas id="view" aria-label="The Backrooms Level 0"></canvas>
-    <div id="grain" aria-hidden="true"></div>
-    <div id="aim" hidden></div>
-    <div id="hint" hidden></div>
-    <div id="notice" role="status" aria-live="polite" hidden></div>
-    <div id="caption" role="status" aria-live="polite" hidden></div>
-    <div class="sound-captions">
-      <div id="threat-caption" role="status" aria-live="polite" hidden></div>
-      <div id="sound-caption" role="status" aria-live="polite" hidden></div>
-    </div>
-    <div id="objective" role="status" aria-live="polite" hidden>
-      <span id="objective-current" hidden></span><span id="objective-count" hidden></span>
-      <div id="objective-waypoint" hidden aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6"/></svg>
-        <span id="waypoint-distance"></span>
-        <span id="waypoint-label"></span>
+    <div id="game" role="region" aria-label="The Backrooms">
+      <canvas id="view" aria-label="The Backrooms"></canvas>
+      <div id="grain" aria-hidden="true"></div>
+      <div id="aim" hidden aria-hidden="true"></div>
+      <div class="hud">
+        <div id="objective" hidden>
+          <div id="objective-current" role="status" hidden></div>
+          <div class="objective-progress">
+            <span id="objective-count" aria-live="polite" hidden></span>
+            <span id="objective-timer" role="timer" hidden></span>
+          </div>
+          <div id="objective-waypoint" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m-6 6 6-6 6 6"/></svg>
+            <span id="waypoint-distance"></span>
+            <span id="waypoint-label"></span>
+          </div>
+        </div>
+        <div class="sound-captions" aria-live="polite">
+          <div id="threat-caption" hidden></div>
+          <div id="sound-caption" hidden></div>
+        </div>
+        <div class="hud-feedback" aria-live="polite">
+          <div id="hint" hidden></div>
+          <div id="caption" hidden></div>
+          <div id="notice" hidden></div>
+        </div>
       </div>
     </div>
     <main inert aria-hidden="true" data-mode="title">
       <header class="topbar">
         <div class="build">
-          <i></i>
+          <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.5.12</span>
+            <span data-version-label>v0.5.13</span>
           </button>
         </div>
         <div class="volume">
           <div class="lang" role="group" aria-label="Language" data-i18n-aria="lang">
-            <button type="button" data-lang="en" aria-pressed="true">EN</button>
-            <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+            <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+            <button type="button" data-lang="ru" lang="ru" aria-pressed="false">RU</button>
           </div>
-          <button type="button" id="network-badge" class="network-badge" hidden aria-controls="settings-panel">
-            <i aria-hidden="true"></i>
+          <button type="button" id="network-badge" aria-haspopup="dialog" class="network-badge" hidden aria-controls="settings-panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M6 7a6 6 0 0 0 1 12h8M9 5a7 7 0 0 1 10 5 4.5 4.5 0 0 1 2 7"/></svg>
             <span id="network-badge-label"></span>
           </button>
-          <button type="button" id="settings-toggle" class="icon-button" aria-expanded="false" aria-controls="settings-panel" aria-label="Settings" data-i18n-aria="settings">
+          <button type="button" id="settings-toggle" aria-haspopup="dialog" class="icon-button" aria-expanded="false" aria-controls="settings-panel" aria-label="Settings" data-i18n-aria="settings">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 7h7M15 7h5M4 17h5M13 17h7M11 4v6M9 14v6" />
             </svg>
           </button>
-          <div id="settings-panel" class="settings-panel" hidden>
-            <div class="setting-row setting-profile">
-              <label for="player-name" data-i18n="playerName">Nickname</label>
-              <input id="player-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-i18n-aria="playerName" />
-              <small id="cloud-status" class="cloud-status" role="status"></small>
-              <button type="button" class="menu-action" id="cloud-sync" data-i18n="syncNow">Sync now</button>
+          <dialog id="settings-panel" class="settings-panel" aria-labelledby="settings-title" hidden>
+            <header class="dialog-head">
+              <h2 id="settings-title" data-i18n="settings">Settings</h2>
+              <button type="button" class="dialog-close" id="settings-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+            </header>
+            <div class="settings-grid">
+              <div class="settings-group">
+                <div class="setting-row setting-profile">
+                  <label for="player-name" data-i18n="playerName">Nickname</label>
+                  <input id="player-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-i18n-aria="playerName" />
+                  <small id="cloud-status" class="cloud-status" role="status"></small>
+                  <button type="button" class="menu-action" id="cloud-sync" data-i18n="syncNow">Sync now</button>
+                </div>
+                <label class="setting-row setting-toggle">
+                  <span data-i18n="sound">Sound</span>
+                  <span class="switch">
+                    <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound" data-i18n-aria="sound" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-volume">
+                  <span data-i18n="soundVolume">Sound volume</span>
+                  <span class="range-row">
+                    <input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound volume" data-i18n-aria="soundVolume" />
+                    <output id="volume-label" for="volume">80%</output>
+                  </span>
+                </label>
+                <label class="setting-row setting-volume setting-sensitivity">
+                  <span data-i18n="lookSensitivity">Look sensitivity</span>
+                  <span class="range-row">
+                    <input id="sensitivity" type="range" min="50" max="200" step="5" value="100" aria-label="Look sensitivity" data-i18n-aria="lookSensitivity" />
+                    <output id="sensitivity-label" for="sensitivity">100%</output>
+                  </span>
+                </label>
+              </div>
+              <div class="settings-group">
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="reduceFlashes">Reduce flashing</span>
+                    <small id="flashes-hint" data-i18n="flashesHint">Softens lamp, CRT and exposure flicker.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="flashes-toggle" type="checkbox" role="switch" aria-label="Reduce flashing" aria-describedby="flashes-hint" data-i18n-aria="reduceFlashes" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span data-i18n="soundCaptions">Sound captions</span>
+                  <span class="switch">
+                    <input id="captions-toggle" type="checkbox" role="switch" aria-label="Sound captions" data-i18n-aria="soundCaptions" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-quality">
+                  <span data-i18n="quality">Graphics</span>
+                  <select id="quality" aria-describedby="quality-hint">
+                    <option value="auto" data-i18n="qualityAuto">Auto</option>
+                    <option value="low" data-i18n="qualityLow">Low</option>
+                    <option value="balanced" data-i18n="qualityBalanced">Balanced</option>
+                    <option value="high" data-i18n="qualityHigh">High</option>
+                  </select>
+                </label>
+                <small id="quality-hint" data-i18n="qualityHint">Applies when the game loads.</small>
+                <button type="button" class="menu-action" id="quality-reload" hidden data-i18n="reloadGame">Reload</button>
+              </div>
             </div>
-            <label class="setting-row setting-toggle">
-              <span data-i18n="sound">Sound</span>
-              <span class="switch">
-                <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound" data-i18n-aria="sound" checked />
-                <span class="switch-track" aria-hidden="true"></span>
-              </span>
-            </label>
-            <label class="setting-row setting-volume">
-              <span data-i18n="soundVolume">Sound volume</span>
-              <span class="range-row">
-                <input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound volume" data-i18n-aria="soundVolume" />
-                <output id="volume-label" for="volume">80%</output>
-              </span>
-            </label>
-            <label class="setting-row setting-volume setting-sensitivity">
-              <span data-i18n="lookSensitivity">Look sensitivity</span>
-              <span class="range-row">
-                <input id="sensitivity" type="range" min="50" max="200" step="5" value="100" aria-label="Look sensitivity" data-i18n-aria="lookSensitivity" />
-                <output id="sensitivity-label" for="sensitivity">100%</output>
-              </span>
-            </label>
-            <label class="setting-row setting-toggle">
-              <span class="setting-copy">
-                <span data-i18n="reduceFlashes">Reduce flashing</span>
-                <small id="flashes-hint" data-i18n="flashesHint">Softens lamp, CRT and exposure flicker.</small>
-              </span>
-              <span class="switch">
-                <input id="flashes-toggle" type="checkbox" role="switch" aria-label="Reduce flashing" aria-describedby="flashes-hint" data-i18n-aria="reduceFlashes" />
-                <span class="switch-track" aria-hidden="true"></span>
-              </span>
-            </label>
-            <label class="setting-row setting-toggle">
-              <span data-i18n="soundCaptions">Sound captions</span>
-              <span class="switch">
-                <input id="captions-toggle" type="checkbox" role="switch" aria-label="Sound captions" data-i18n-aria="soundCaptions" checked />
-                <span class="switch-track" aria-hidden="true"></span>
-              </span>
-            </label>
-            <label class="setting-row setting-quality">
-              <span data-i18n="quality">Graphics</span>
-              <select id="quality" aria-describedby="quality-hint">
-                <option value="auto" data-i18n="qualityAuto">Auto</option>
-                <option value="low" data-i18n="qualityLow">Low</option>
-                <option value="balanced" data-i18n="qualityBalanced">Balanced</option>
-                <option value="high" data-i18n="qualityHigh">High</option>
-              </select>
-            </label>
-            <small id="quality-hint" data-i18n="qualityHint">Applies when the game loads.</small>
-            <button type="button" class="menu-action" id="quality-reload" hidden data-i18n="reloadGame">Reload</button>
-          </div>
+          </dialog>
         </div>
       </header>
       <div class="panel">
         <section>
           <div class="menu-layout">
             <div class="menu-main">
-              <p id="result-kicker" class="result-kicker" hidden></p>
-              <h1>THE BACKROOMS</h1>
-              <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
-              <p id="record-note" class="record-note" hidden></p>
-              <p class="touch-help" data-i18n="touchHelp">Drag the left side to move. Swipe on the right to look around.</p>
-              <div class="actions">
-                <button type="button" id="next-level" hidden>
-                  <span data-i18n="nextLevel">Next level</span>
-                  <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                    <path d="M1 11h22M14 2l9 9-9 9" />
-                  </svg>
-                </button>
-                <button id="play" disabled>
-                  <span data-play-label>Start game</span>
-                  <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                    <path d="M1 11h22M14 2l9 9-9 9" />
-                  </svg>
-                </button>
+              <div class="menu-copy">
+                <p id="result-kicker" class="result-kicker" hidden></p>
+                <h1><span>THE </span>BACKROOMS</h1>
+                <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
+                <p id="record-note" class="record-note" hidden></p>
+                <p id="selection-note" class="selection-note" hidden></p>
               </div>
-              <div class="secondary-actions">
-                <button type="button" class="menu-action" id="show-journal" aria-haspopup="dialog" aria-controls="journal" hidden data-i18n="journal">Journal</button>
-                <button type="button" class="menu-action" id="same-seed" hidden data-i18n="sameSeed">Replay seed</button>
-                <button type="button" class="menu-action" id="share-result" hidden data-i18n="shareRun">Copy run link</button>
-                <button type="button" class="menu-action" id="daily-run" hidden data-i18n="dailyRun">Daily run</button>
-                <button type="button" class="menu-action" id="export-report" hidden data-i18n="reportDownload">Save report</button>
-                <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels" data-i18n="levelChoose">Choose level</button>
-                <button type="button" class="menu-action" id="show-leaderboard" aria-haspopup="dialog" aria-controls="leaderboard" data-i18n="leaderboard">Records</button>
-                <button type="button" class="menu-action" id="continue-run" hidden data-i18n="continueRun">Continue run</button>
-                <button type="button" class="menu-action" id="new-run" hidden data-i18n="newRun">New run</button>
-                <button type="button" class="menu-action" id="show-controls" aria-haspopup="dialog" aria-controls="controls-onboard" data-i18n="controls">Controls</button>
-                <button type="button" class="menu-action" id="leave" hidden data-i18n="leave">Back to menu</button>
+              <div class="menu-options">
+                <div class="actions">
+                  <button type="button" id="next-level" hidden>
+                    <span data-i18n="nextLevel">Next level</span>
+                    <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                      <path d="M1 11h22M14 2l9 9-9 9" />
+                    </svg>
+                  </button>
+                  <button id="play" disabled>
+                    <span data-play-label>Start game</span>
+                    <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                      <path d="M1 11h22M14 2l9 9-9 9" />
+                    </svg>
+                  </button>
+                </div>
+                <button type="button" id="cancel-load" hidden data-i18n="cancelLoad">Cancel</button>
+                <div id="load-status" role="status" aria-live="polite"></div>
+                <div id="load-tip" class="load-tip" hidden></div>
+                <div id="error" role="alert"></div>
+                <div id="share-status" role="status"></div>
+                <div class="secondary-actions">
+                  <button type="button" class="menu-action" id="continue-run" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
+                    <span data-i18n="continueRun">Continue run</span>
+                  </button>
+                  <button type="button" class="menu-action" id="new-run" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                    <span data-i18n="newRun">New run</span>
+                  </button>
+                  <button type="button" class="menu-action" id="show-journal" aria-haspopup="dialog" aria-controls="journal" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 0 1 0-4h13V3H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13m-2-4v4M8 7h7"/></svg>
+                    <span data-i18n="journal">Journal</span>
+                  </button>
+                  <button type="button" class="menu-action" id="same-seed" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg>
+                    <span data-i18n="sameSeed">Replay seed</span>
+                  </button>
+                  <button type="button" class="menu-action" id="share-result" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+                    <span data-i18n="shareRun">Copy run link</span>
+                  </button>
+                  <button type="button" class="menu-action" id="daily-run" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>
+                    <span data-i18n="dailyRun">Daily run</span>
+                  </button>
+                  <button type="button" class="menu-action" id="export-report" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v4h16v-4M12 3v13m-5-5 5 5 5-5"/></svg>
+                    <span data-i18n="reportDownload">Save report</span>
+                  </button>
+                  <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+                    <span data-i18n="levelChoose">Choose level</span>
+                  </button>
+                  <button type="button" class="menu-action" id="show-leaderboard" aria-haspopup="dialog" aria-controls="leaderboard">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3c0 5 2 6 5 6m9-6h4c0 5-2 6-5 6m-4 2v6m-4 0h8"/></svg>
+                    <span data-i18n="leaderboard">Records</span>
+                  </button>
+                  <button type="button" class="menu-action" id="show-controls" aria-haspopup="dialog" aria-controls="controls-onboard">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1m-9 3h7"/></svg>
+                    <span data-i18n="controls">Controls</span>
+                  </button>
+                  <button type="button" class="menu-action" id="leave" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
+                    <span data-i18n="leave">Back to menu</span>
+                  </button>
+                </div>
               </div>
             </div>
             <aside id="run-summary" class="run-summary" hidden aria-labelledby="run-summary-title">
@@ -205,21 +267,17 @@
               <span class="credit-name">anatoly-kulishov</span>
             </a>
           </footer>
-          <button type="button" id="cancel-load" hidden data-i18n="cancelLoad">Cancel</button>
-          <div id="load-status" role="status" aria-live="polite"></div>
-          <div id="load-tip" class="load-tip" hidden></div>
-          <div id="error" role="alert"></div>
         </section>
       </div>
     </main>
     <dialog id="changelog" class="changelog" aria-labelledby="changelog-title" aria-describedby="changelog-hint">
       <div class="changelog-card">
-        <header class="changelog-head">
+        <header class="dialog-head">
           <div>
             <h2 id="changelog-title" data-i18n="changelogTitle">What's new</h2>
             <p id="changelog-hint" class="changelog-hint" data-i18n="changelogLead">Recent updates to The Backrooms.</p>
           </div>
-          <button type="button" id="changelog-close" class="changelog-close" data-i18n-aria="close" aria-label="Close">
+          <button type="button" id="changelog-close" class="dialog-close" data-i18n-aria="close" aria-label="Close">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path d="M3 3l12 12M15 3 3 15" />
             </svg>
@@ -230,39 +288,59 @@
     </dialog>
     <dialog id="journal" class="controls-card" aria-labelledby="journal-title">
       <div class="controls-card-body">
-        <h2 id="journal-title" data-i18n="journal">Journal</h2>
+        <header class="dialog-head">
+          <h2 tabindex="-1" id="journal-title" data-i18n="journal">Journal</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
         <p id="journal-empty" class="controls-card-goal" data-i18n="journalEmpty">New clues will appear here.</p>
         <ol id="journal-entries" class="journal-entries"></ol>
-        <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>
       </div>
     </dialog>
     <dialog id="levels" class="controls-card" aria-labelledby="levels-title">
       <div class="controls-card-body">
-        <h2 id="levels-title" data-i18n="levelChoose">Choose level</h2>
+        <header class="dialog-head">
+          <h2 id="levels-title" data-i18n="levelChoose">Choose level</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
         <ul id="level-list" class="level-list"></ul>
         <details id="campaign-collection" class="campaign-collection" hidden>
           <summary data-i18n="collection">Collection</summary>
           <ul id="collection-entries"></ul>
         </details>
-        <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>
       </div>
     </dialog>
     <dialog id="leaderboard" class="controls-card" aria-labelledby="leaderboard-title">
       <div class="controls-card-body">
-        <h2 id="leaderboard-title" data-i18n="leaderboard">Records</h2>
+        <header class="dialog-head">
+          <h2 id="leaderboard-title" data-i18n="leaderboard">Records</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
         <label class="leaderboard-pick">
           <span data-i18n="leaderboardLevel">Level</span>
           <select id="leaderboard-level"></select>
         </label>
         <div id="leaderboard-stats" class="leaderboard-stats" hidden></div>
-        <p id="leaderboard-status" class="controls-card-goal"></p>
+        <p id="leaderboard-status" class="controls-card-goal" role="status"></p>
+        <button type="button" id="leaderboard-retry" class="menu-action" data-i18n="retryLoad" hidden>Retry</button>
         <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
-        <form method="dialog"><button type="submit" class="controls-card-ok" data-i18n="close">Close</button></form>
+      </div>
+    </dialog>
+    <dialog id="replace-run" class="controls-card" aria-labelledby="replace-title" aria-describedby="replace-hint">
+      <div class="controls-card-body">
+        <h2 id="replace-title" data-i18n="replaceTitle"></h2>
+        <p id="replace-hint" class="controls-card-goal"></p>
+        <div class="actions">
+          <button type="button" id="replace-cancel" class="menu-action" data-i18n="cancelLoad" autofocus>Cancel</button>
+          <button type="button" id="replace-confirm" class="controls-card-ok" data-i18n="newRun">New run</button>
+        </div>
       </div>
     </dialog>
     <dialog id="controls-onboard" class="controls-card" aria-labelledby="controls-onboard-title">
       <div class="controls-card-body">
-        <h2 id="controls-onboard-title" data-i18n="onboardTitle">How to play</h2>
+        <header class="dialog-head">
+          <h2 tabindex="-1" id="controls-onboard-title" data-i18n="onboardTitle">How to play</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
         <ul class="controls-card-list">
           <li class="desktop-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span data-i18n="onboardMove">Move</span></li>
           <li class="desktop-only"><kbd data-i18n="mouseKey">Mouse</kbd><span data-i18n="onboardLook">Look around</span></li>
@@ -284,38 +362,38 @@
         <button type="button" id="controls-onboard-ok" class="controls-card-ok" data-i18n="onboardOk">Got it</button>
       </div>
     </dialog>
-    <div id="touch-controls" hidden>
+    <div id="touch-controls" role="region" data-i18n-aria="controls" hidden>
       <div class="tools">
         <button data-action="pause" aria-label="Pause" data-i18n-aria="pause">
-          <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg>
         </button>
         <button data-action="sound" aria-label="Sound" data-i18n-aria="sound" aria-pressed="true">
-          <svg viewBox="0 0 24 24">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M3 9h4l5-4v14l-5-4H3Z"/>
             <path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>
             <path class="mute" d="m16 10 5 5m0-5-5 5"/>
           </svg>
         </button>
       </div>
-      <div id="stick" aria-label="Move" data-i18n-aria="move">
-        <svg viewBox="0 0 24 24"><path d="m6 12 6-5 6 5m-12 5 6-5 6 5"/></svg>
+      <div id="stick" role="img" aria-label="Move" data-i18n-aria="move">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 12 6-5 6 5m-12 5 6-5 6 5"/></svg>
         <div></div>
       </div>
       <div class="abilities">
         <button data-action="jump" aria-label="Jump" data-i18n-aria="jump">
-          <svg viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg>
         </button>
         <button data-action="crouch" aria-label="Crouch" data-i18n-aria="crouch" aria-pressed="false">
-          <svg viewBox="0 0 24 24"><path d="M9 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 11l-2 5h5l2 3M12 12h4l2 5"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 11l-2 5h5l2 3M12 12h4l2 5"/></svg>
         </button>
-        <button data-action="use" aria-label="Use" data-i18n-aria="use" aria-disabled="true">
-          <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        <button data-action="use" aria-describedby="hint" aria-label="Use" data-i18n-aria="use" aria-disabled="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
         </button>
       </div>
     </div>
     <pre hidden></pre>
-    <div id="loading" role="status">
-      <div id="loading-tip" class="loading-tip" aria-live="polite"></div>
+    <div id="loading" role="region" data-i18n-aria="loading">
+      <div id="loading-tip" class="loading-tip"></div>
       <img class="loading-frame doorway" data-src="/loading/doorway.webp" alt="" fetchpriority="high" />
       <img class="loading-frame armchair" data-src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
       <img class="loading-frame ladder" data-src="/loading/ladder.webp" alt="" loading="lazy" decoding="async" />
@@ -339,14 +417,14 @@
           <span class="loading-level" id="loading-level"></span>
           <span class="loading-percent" id="loading-percent">0%</span>
         </div>
-        <div class="loading-stage" id="loading-stage"></div>
+        <div class="loading-stage" id="loading-stage" role="status"></div>
         <div class="loading-bar" id="loading-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading">
           <span id="loading-fill"></span>
         </div>
         <button type="button" id="loading-cancel" data-i18n="cancelLoad">Cancel</button>
       </div>
     </div>
-    <div id="rotate" role="status">
+    <dialog id="rotate" aria-labelledby="rotate-title">
       <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <g transform="rotate(-45 48 48)">
           <rect x="30" y="13" width="36" height="70" rx="6"/>
@@ -354,10 +432,10 @@
         </g>
         <path d="M8 54a40 40 0 0 0 34 34L32 78m10 10-13 3M88 42A40 40 0 0 0 54 8l10 10M54 8l13-3"/>
       </svg>
-      <h2 data-i18n="rotateTitle">Rotate your device</h2>
+      <h2 id="rotate-title" data-i18n="rotateTitle">Rotate your device</h2>
       <p data-i18n="rotateBody" data-i18n-html="br">Turn your screen sideways to play<br/>The Backrooms in landscape mode.</p>
       <button type="button" id="rotate-back" data-i18n="rotateBack">Back to menu</button>
-    </div>
+    </dialog>
     <script type="module" src="/src/start.ts"></script>
   </body>
 </html>

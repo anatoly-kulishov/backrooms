@@ -18,7 +18,7 @@ import { StandeeVoice, standeeInCell, loadStandeeModel } from './standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/i18n'
 import { reducedFlashes, soundCaptions } from '../app/comfort'
 import { hasEscaped } from '../app/record'
-import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed } from '../app/campaign'
+import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign'
 import { renderRunHUD, renderRunResult, onExportReport } from '../app/run-view'
 import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world'
@@ -1267,6 +1267,16 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function requestStart(mode: 'touch' | 'mouse', gestureUsed = false) {
     if (!active() || playing || pendingLock) return
+    // Returning to the title reset the scene. Reuse it only for its own saved map.
+    if (!started && document.documentElement.classList.contains('played')) {
+      const selected = campaignSelection()
+      const progress = selected.resume ? readCampaignProgress(selected.levelId) : undefined
+      if (!progress || progress.levelId !== world.levelId || progress.seed !== world.seed) {
+        travelToLevel(selected.levelId, selected.seed ?? newSeed(), selected.resume)
+        return
+      }
+      pendingRestore = progress
+    }
     status.textContent = ''
     dragMode = false
     if (!gestureUsed) audio.unlock()

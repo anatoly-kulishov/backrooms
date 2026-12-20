@@ -1,7 +1,6 @@
 import { t, type CopyKey } from './i18n'
 import type { CampaignLevel } from '../shared/run-report'
-
-const CONTROLS_SEEN = 'backrooms.controlsSeen'
+import { showDialog } from './dialogs'
 
 export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0'): CopyKey[] {
   const goal = { level0: 'loadingTipGoal', level1: 'stageLevel1', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
@@ -40,36 +39,9 @@ export function createTipRotator(
   }
 }
 
-export function bindControlsOnboarding(dialog: HTMLDialogElement, confirm: HTMLButtonElement) {
-  let shown = false
-  const remember = () => {
-    try {
-      localStorage.setItem(CONTROLS_SEEN, '1')
-    } catch {
-      /* Optional storage. */
-    }
-  }
-  confirm.addEventListener('click', () => {
-    remember()
-    dialog.close()
-  })
-  dialog.addEventListener('close', remember)
-  function show() {
-    if (dialog.open) return
-    shown = true
-    dialog.showModal()
-    confirm.focus({ preventScroll: true })
-  }
-  return {
-    show,
-    maybeShow() {
-      if (shown || dialog.open) return
-      try {
-        if (localStorage.getItem(CONTROLS_SEEN)) return
-      } catch {
-        /* Optional storage. */
-      }
-      show()
-    },
-  }
+export function bindControlsOnboarding() {
+  const dialog = document.querySelector<HTMLDialogElement>('#controls-onboard')!
+  const trigger = document.getElementById('show-controls')!
+  trigger.addEventListener('click', () => showDialog(dialog, trigger, document.getElementById('controls-onboard-title')!))
+  document.getElementById('controls-onboard-ok')!.addEventListener('click', () => dialog.close())
 }

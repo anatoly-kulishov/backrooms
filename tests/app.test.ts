@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
+import { copy } from '../src/app/i18n'
 import { isTelegramEntry } from '../src/app/telegram'
 import {
   clampLookSensitivity,
@@ -274,4 +275,18 @@ test('a sound caption retains priority through its full lifetime', () => {
   view.show('Steps', 1, 1, 2)
   view.render(1, true)
   assert.equal(element.textContent, 'Steps')
+})
+
+test('menu and HUD keys and placeholders exist in both languages', () => {
+  const keys = Object.keys(copy.en).sort() as Array<keyof typeof copy.en>
+  assert.deepEqual(Object.keys(copy.ru).sort(), keys)
+  const fields = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
+  for (const key of keys) {
+    assert.ok(copy.en[key].trim() && copy.ru[key].trim(), key)
+    assert.deepEqual(fields(copy.ru[key]), fields(copy.en[key]), key)
+  }
+  const html = readFileSync('index.html', 'utf8')
+  for (const [, key] of html.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)) {
+    assert.ok(Object.hasOwn(copy.en, key), key)
+  }
 })

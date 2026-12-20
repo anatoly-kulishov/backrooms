@@ -1,3 +1,4 @@
+import { showDialog } from './dialogs'
 import type { CampaignLevel, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../shared/run-report'
 import { clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from './campaign'
 import { queueRunSubmission } from './cloud'
@@ -43,7 +44,7 @@ export function stageTask(levelId: Exclude<CampaignLevel, 'level0'>, next: Pick<
   return stageGoals[levelId]
 }
 
-function time(seconds: number, precision = false) {
+export function runTime(seconds: number, precision = false) {
   const minutes = Math.floor(seconds / 60)
   const whole = Math.floor(seconds % 60)
   const clock = `${String(minutes).padStart(2, '0')}:${String(whole).padStart(2, '0')}`
@@ -76,10 +77,11 @@ export function renderRunHUD(next: RunHUD) {
     summary = power + Object.entries(devices).map(([id, name]) =>
       `${t(name)} ${next.stage?.active.includes(id) ? '✓' : '○'}`,
     ).join(' · ')
-    if (next.stage?.seconds !== undefined) {
-      summary += ` · ${tFormat('stageTimeLeft', { seconds: Math.max(0, Math.ceil(next.stage.seconds)) })}`
-    }
   }
+  const timer = document.getElementById('objective-timer')!
+  const seconds = next.stage?.seconds
+  timer.hidden = seconds === undefined
+  if (seconds !== undefined) show('objective-timer', tFormat('stageTimeLeft', { seconds: Math.max(0, Math.ceil(seconds)) }))
   show('objective-current', t(task))
   show('objective-count', summary)
   objective.dataset.state = next.phase === 'hunt' ? 'hunt'
@@ -95,20 +97,20 @@ function displayResult() {
   if (!result) return
   const list = document.getElementById('run-badges')!
   const number = new Intl.NumberFormat(getLang())
-  show('stat-time', time(result.elapsed, true))
+  show('stat-time', runTime(result.elapsed, true))
   show('stat-rooms', number.format(result.rooms))
   show('stat-events', number.format(result.events))
   show('stat-chases', number.format(result.chases))
   show('stat-escapes', number.format(result.escapes))
   show('stat-anomalies', number.format(result.anomalies))
-  show('stat-best', best ? time(best.elapsed, true) : t('resultNone'))
+  show('stat-best', best ? runTime(best.elapsed, true) : t('resultNone'))
   show('run-seed', tFormat('seedLabel', { seed: result.seed }))
   const signals = result.signals.map(signal => t(signalNames[signal])).join(' → ')
   show('run-signals', `${t('resultSignals')} · ${signals || t('resultNone')}`)
   document.getElementById('run-signals')!.hidden = result.levelId !== 'level0'
   const classic = result.levelId === 'level0' && readBestRun()
   document.getElementById('classic-record')!.hidden = !classic
-  if (classic) show('classic-record', tFormat('classicRecord', { time: time(classic.elapsed) }))
+  if (classic) show('classic-record', tFormat('classicRecord', { time: runTime(classic.elapsed) }))
   show('record-note', record ? t('newRecord') : '')
   list.replaceChildren(...result.badges.map(badge => {
     const element = document.createElement('li')
@@ -140,7 +142,7 @@ function displayJournal() {
     const line = document.createElement('li')
     const stamp = document.createElement('time')
     const text = document.createElement('span')
-    stamp.textContent = time(item.at)
+    stamp.textContent = runTime(item.at)
     const parts: string[] = [t(item.event)]
     if (item.place) parts.push(t(placeNames[item.place]))
     if (item.direction) parts.push(item.direction)
@@ -161,35 +163,39 @@ export function bindRunView() {
   const journal = document.querySelector<HTMLDialogElement>('#journal')!
   document.getElementById('show-journal')!.addEventListener('click', () => {
     displayJournal()
-    journal.showModal()
+    showDialog(journal, document.getElementById('show-journal')!, document.getElementById('journal-title')!)
   })
   document.addEventListener('backrooms:lang', () => {
     if (state) renderRunHUD(state)
     displayResult()
     if (journal.open) displayJournal()
   })
-  document.getElementById('share-result')!.addEventListener('click', async () => {
+  const share = document.getElementById('share-result')!
+  const status = document.getElementById('share-status')!
+  let clearStatus: number | undefined
+  document.addEventListener('backrooms:lang', () => status.replaceChildren())
+  share.addEventListener('click', async () => {
     if (!result) return
     const url = new URL(location.href)
     url.search = ''
     url.hash = ''
     url.searchParams.set('level', result.levelId)
     url.searchParams.set('seed', String(result.seed))
+    clearTimeout(clearStatus)
+    status.textContent = ''
     try {
       await navigator.clipboard.writeText(url.href)
+      status.textContent = t('shareCopied')
+      clearStatus = window.setTimeout(() => { status.textContent = '' }, 2400)
     } catch {
-      const field = document.createElement('textarea')
+      const field = document.createElement('input')
+      field.readOnly = true
       field.value = url.href
-      field.style.position = 'fixed'
-      field.style.opacity = '0'
-      document.body.append(field)
+      field.setAttribute('aria-label', t('shareRun'))
+      status.replaceChildren(t('shareManual'), field)
+      field.focus()
       field.select()
-      document.execCommand('copy')
-      field.remove()
     }
-    const button = document.getElementById('share-result')!
-    button.textContent = t('shareCopied')
-    window.setTimeout(() => { button.textContent = t('shareRun') }, 1800)
   })
 }
 

@@ -1,7 +1,9 @@
-import { t } from './i18n'
-import { campaignSelection, readCampaignProgress } from './campaign'
+import { bindDialogs, showDialog } from './dialogs'
+import { titleChoice } from './run-choice'
+import { t, tFormat } from './i18n'
+import { campaignSelection, dailySeed } from './campaign'
 import { levelLeads, levelName } from './campaign-view'
-import { currentRunResult, hasNextLevel } from './run-view'
+import { currentRunResult, hasNextLevel, runTime } from './run-view'
 
 export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 
@@ -11,7 +13,6 @@ const stageEndings = {
   level1: 'level1EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead',
 } as const
 let resumeOnRotate = false
-let previousFocus: HTMLElement | null = null
 
 function menu() {
   return document.querySelector('main')!
@@ -31,8 +32,19 @@ export function refreshMenuLabels() {
   const summary = menu().querySelector<HTMLElement>('#run-summary')
   const recordNote = menu().querySelector<HTMLElement>('#record-note')
   const nextLevel = menu().querySelector<HTMLButtonElement>('#next-level')!
-  const { levelId, resume } = campaignSelection()
-  const progress = readCampaignProgress(levelId)
+  const selection = campaignSelection()
+  const { levelId } = selection
+  const { progress, continuing, selectedSeed } = titleChoice(selection, root.classList.contains('played'))
+  const selectionNote = document.getElementById('selection-note')!
+  const day = selectedSeed === dailySeed()
+  selectionNote.hidden = mode !== 'title'
+  if (!selectionNote.hidden) {
+    selectionNote.textContent = continuing && progress
+      ? tFormat('checkpointNote', { time: runTime(progress.elapsed), seed: progress.seed })
+      : selectedSeed !== undefined
+        ? tFormat(day ? 'dailyNote' : 'seedLabel', { seed: selectedSeed })
+        : t(root.classList.contains('touch') ? 'touchHelp' : 'desktopHelp')
+  }
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
   if (mode === 'pause') {
@@ -45,8 +57,12 @@ export function refreshMenuLabels() {
     title.textContent = t(levelId === 'level0' ? 'endingTitle' : 'stageComplete')
     playLabel.textContent = t('newRun')
   } else {
-    title.textContent = levelId === 'level0' ? 'THE BACKROOMS' : levelName(levelId)
-    playLabel.textContent = t(resume && progress ? 'continueRun' : progress ? 'newRun' : 'enter')
+    if (levelId === 'level0') {
+      const prefix = document.createElement('span')
+      prefix.textContent = 'THE '
+      title.replaceChildren(prefix, 'BACKROOMS')
+    } else title.textContent = levelName(levelId)
+    playLabel.textContent = t(continuing ? 'continueRun' : 'enter')
   }
   if (kicker) {
     kicker.hidden = !finished
@@ -67,23 +83,25 @@ export function refreshMenuLabels() {
   document.getElementById('show-journal')!.hidden = mode === 'title'
   document.getElementById('show-levels')!.hidden = mode !== 'title'
   document.getElementById('show-leaderboard')!.hidden = mode !== 'title' && mode !== 'pause'
-  document.getElementById('continue-run')!.hidden = mode !== 'title' || !progress || resume
-  document.getElementById('new-run')!.hidden = mode !== 'title' || !resume
+  document.getElementById('continue-run')!.hidden = mode !== 'title' || !progress || continuing
+  document.getElementById('new-run')!.hidden = mode !== 'title' || !continuing
   document.getElementById('same-seed')!.hidden = !finished || !result
   const next = finished && hasNextLevel()
   nextLevel.hidden = !next
   menu().dataset.next = String(next)
   document.getElementById('export-report')!.hidden = mode === 'title' || (finished && !result)
   document.getElementById('share-result')!.hidden = !finished || !result
-  document.getElementById('daily-run')!.hidden = mode !== 'title'
+  document.getElementById('daily-run')!.hidden = mode !== 'title' || (day && !continuing)
 }
 
 export function setMenuMode(mode: MenuMode) {
   menu().dataset.mode = mode
+  document.getElementById('share-status')!.replaceChildren()
   refreshMenuLabels()
-  if (!menu().hidden && mode !== 'title') {
+  if (!menu().hidden) {
+    menu().scrollTop = 0
     const primary = menu().querySelector<HTMLButtonElement>('#next-level:not([hidden])') ?? playButton()
-    primary.focus({ preventScroll: true })
+    primary.focus()
   }
 }
 
@@ -97,20 +115,16 @@ export function isPortraitTouch() {
 
 export function askLandscape(autoStart = false) {
   resumeOnRotate = autoStart
-  const active = document.activeElement
-  previousFocus = active instanceof HTMLElement ? active : null
   root.classList.add('need-rotate')
-  document.querySelector<HTMLButtonElement>('#rotate-back')?.focus({ preventScroll: true })
+  showDialog(document.querySelector<HTMLDialogElement>('#rotate')!, playButton())
 }
 
 export function clearLandscapeAsk(restoreFocus = true) {
   resumeOnRotate = false
   root.classList.remove('need-rotate')
-  const restore = previousFocus?.isConnected
-    ? previousFocus
-    : menu().querySelector<HTMLButtonElement>('#play')
-  previousFocus = null
-  if (restoreFocus && !menu().hidden) restore?.focus({ preventScroll: true })
+  const dialog = document.querySelector<HTMLDialogElement>('#rotate')!
+  if (dialog.open) dialog.close()
+  if (restoreFocus && !menu().hidden) playButton().focus()
 }
 
 export function bindLeave(leave: () => void) {
@@ -118,58 +132,38 @@ export function bindLeave(leave: () => void) {
 }
 
 export function closeMenuChrome() {
-  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:not(#rotate)')
   if (dialog) {
     dialog.close()
-    return true
-  }
-  const settings = menu().querySelector<HTMLElement>('#settings-panel:not([hidden])')
-  const toggle = menu().querySelector<HTMLButtonElement>('#settings-toggle')
-  if (settings && toggle) {
-    toggle.click()
-    toggle.focus()
     return true
   }
   return false
 }
 
-/** Compact sound settings popover in the top bar. */
 export function bindMenuChrome() {
-  const toggle = menu().querySelector<HTMLButtonElement>('#settings-toggle')
-  const panel = menu().querySelector<HTMLElement>('#settings-panel')
-  const play = menu().querySelector<HTMLButtonElement>('#play')
-  if (!toggle || !panel) return
-  const close = () => {
-    if (panel.hidden) return
+  bindDialogs()
+  const toggle = document.getElementById('settings-toggle')!
+  const badge = document.getElementById('network-badge')!
+  const panel = document.querySelector<HTMLDialogElement>('#settings-panel')!
+  for (const opener of [toggle, badge]) {
+    opener.addEventListener('click', () => {
+      panel.hidden = false
+      toggle.setAttribute('aria-expanded', 'true')
+      badge.setAttribute('aria-expanded', 'true')
+      showDialog(panel, opener, document.getElementById('settings-close')!)
+    })
+  }
+  document.getElementById('settings-close')!.addEventListener('click', () => panel.close())
+  panel.addEventListener('close', () => {
     panel.hidden = true
     toggle.setAttribute('aria-expanded', 'false')
-  }
-  const open = () => {
-    panel.hidden = false
-    toggle.setAttribute('aria-expanded', 'true')
-  }
-  toggle.addEventListener('click', () => {
-    if (panel.hidden) open()
-    else close()
+    badge.setAttribute('aria-expanded', 'false')
+    if (document.activeElement === document.body) toggle.focus()
   })
-  document.addEventListener('pointerdown', event => {
-    const target = event.target as Node
-    if (!panel.hidden && !panel.contains(target) && !toggle.contains(target)) close()
-  })
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return
-    if (!panel.hidden) {
-      close()
-      toggle.focus()
-      return
-    }
-  })
-  play?.addEventListener('click', close)
 }
 
 /** First portrait Start game tap may start after the turn. Pause resume waits for a new tap. */
 export function bindLandscapeResume(start: () => void) {
-  document.querySelector('#rotate-back')?.addEventListener('click', () => clearLandscapeAsk())
   portrait.addEventListener('change', () => {
     if (portrait.matches || !root.classList.contains('need-rotate')) return
     const resume = resumeOnRotate
@@ -177,5 +171,3 @@ export function bindLandscapeResume(start: () => void) {
     if (resume && !menu().hidden) start()
   })
 }
-
-document.addEventListener('backrooms:lang', () => refreshMenuLabels())

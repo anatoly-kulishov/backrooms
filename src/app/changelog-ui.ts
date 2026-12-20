@@ -1,4 +1,5 @@
-import { localizedChangelog, upcomingChangelog } from './changelog'
+import { showDialog } from './dialogs'
+import { localizedChangelog } from './changelog'
 import { getLang, t } from './i18n'
 import { APP_VERSION_LABEL } from './version'
 
@@ -16,7 +17,7 @@ export function bindChangelog() {
   function render() {
     open!.setAttribute('aria-label', `${t('changelogOpen')}: ${APP_VERSION_LABEL}`)
     list!.replaceChildren(
-      ...[upcomingChangelog(), ...localizedChangelog(getLang())].map((release, index) => {
+      ...localizedChangelog(getLang()).map((release, index) => {
         const item = document.createElement('li')
         item.className = 'changelog-release'
 
@@ -46,30 +47,8 @@ export function bindChangelog() {
     )
   }
 
-  let returnFocus: HTMLElement | null = null
-
-  function show() {
-    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : open!
-    render()
-    if (typeof dialog!.showModal === 'function') dialog!.showModal()
-    else dialog!.setAttribute('open', '')
-    close?.focus()
-  }
-
-  function hide() {
-    if (dialog!.open) dialog!.close()
-    else dialog!.removeAttribute('open')
-  }
-
-  open.addEventListener('click', show)
-  close?.addEventListener('click', hide)
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog) hide()
-  })
-  dialog.addEventListener('close', () => {
-    returnFocus?.focus({ preventScroll: true })
-    returnFocus = null
-  })
+  open.addEventListener('click', () => showDialog(dialog, open, close ?? undefined))
+  close?.addEventListener('click', () => dialog.close())
   document.addEventListener('backrooms:lang', render)
   render()
 }

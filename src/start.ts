@@ -1,5 +1,5 @@
 import { setMobileAssets } from './app/assets'
-import { campaignSelection, newSeed, readCampaignProgress, travelToLevel } from './app/campaign'
+import { campaignSelection, dailySeed, newSeed, readCampaignProgress, selectCampaignRun, travelToLevel } from './app/campaign'
 import { bindCampaignView, levelLeads, levelName } from './app/campaign-view'
 import { bindChangelog } from './app/changelog-ui'
 import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
@@ -10,7 +10,9 @@ import { enterImmersive, leaveImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome, refreshMenuLabels } from './app/menu'
 import { bindControlsOnboarding, createTipRotator, deviceLoadingTips } from './app/onboarding'
 import { mark } from './app/ready'
-import { bindRunView } from './app/run-view'
+import { bindRunView, runTime } from './app/run-view'
+import { showDialog } from './app/dialogs'
+import { launchKey, titleChoice } from './app/run-choice'
 import { bindPreferenceControls, bindShellVolume } from './app/settings-ui'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
 import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './app/view'
@@ -45,8 +47,12 @@ const coarse = matchMedia('(pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const setTouch = (enabled: boolean) => root.classList.toggle('touch', enabled)
 setTouch(coarse.matches)
-coarse.addEventListener('change', () => { if (!menu.hidden) setTouch(coarse.matches) })
-play.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || (event.pointerType === '' && coarse.matches)))
+coarse.addEventListener('change', () => {
+  if (!menu.hidden) {
+    setTouch(coarse.matches)
+    updateLaunch()
+  }
+})
 root.classList.toggle('telegram', telegram)
 if (!telegram) {
   const manifest = document.createElement('link')
@@ -65,18 +71,16 @@ bindLeaderboardView()
 bindRunView()
 initCloud()
 const attachVolume = bindShellVolume()
-const levelId = campaignSelection().levelId
-root.dataset.level = levelId
-if (levelId !== 'level0') {
+let levelId = campaignSelection().levelId
+function syncLevel() {
+  root.dataset.level = levelId
   const goal = document.querySelector<HTMLElement>('#controls-onboard .controls-card-goal')!
-  goal.dataset.i18n = levelLeads[levelId]
-  goal.textContent = t(levelLeads[levelId])
+  const key = levelId === 'level0' ? 'onboardGoal' : levelLeads[levelId]
+  goal.dataset.i18n = key
+  goal.textContent = t(key)
 }
-const onboarding = bindControlsOnboarding(
-  document.querySelector<HTMLDialogElement>('#controls-onboard')!,
-  document.querySelector<HTMLButtonElement>('#controls-onboard-ok')!,
-)
-document.getElementById('show-controls')!.addEventListener('click', onboarding.show)
+syncLevel()
+bindControlsOnboarding()
 const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId))
 
 let context: AudioContext | undefined
@@ -85,6 +89,7 @@ let controller: Level0Controller | undefined
 let host: ReturnType<typeof connectTelegram> | undefined
 let hostActive = true
 let preparing = false
+let preparedRun: string | undefined
 let loaded = false
 let preparedQuality: QualityPreference | undefined
 let startupError: CopyKey | undefined
@@ -134,9 +139,13 @@ function renderSplash() {
   const show = Boolean(queued)
   root.classList.toggle('run-loading', show)
   menu.inert = show
+  if (show) menu.setAttribute('aria-hidden', 'true')
+  else menu.removeAttribute('aria-hidden')
+  loading.inert = !show
   if (show) {
     loading.hidden = false
     loading.classList.remove('leaving')
+    loadingCancel.focus({ preventScroll: true })
     if (reducedMotion.matches || reducedFlashes()) {
       loop.pause()
       return
@@ -198,10 +207,13 @@ function updateLaunch() {
   else loadingTips.stop()
   cancel.hidden = !queued
   play.setAttribute('aria-busy', String(!!queued))
-  if (startupError) error.textContent = t(startupError)
+  if (startupError) {
+    error.textContent = t(startupError)
+    play.setAttribute('aria-describedby', 'error')
+  } else play.removeAttribute('aria-describedby')
   if (queued) playLabel.textContent = t('loading')
   else if (reload) playLabel.textContent = t('reloadGame')
-  else if (startupError) playLabel.textContent = t('retryLoad')
+  else if (startupError && startupError !== 'checkpointChanged') playLabel.textContent = t('retryLoad')
   else if (readyToPlay && !readCampaignProgress(levelId)) playLabel.textContent = t('launchPlay')
   host?.setBusy(!!queued)
   syncQuality()
@@ -216,6 +228,10 @@ function cancelLaunch(keepImmersive = false) {
   }
   renderSplash()
   updateLaunch()
+  if (!keepImmersive) {
+    play.focus()
+    if (startupError) error.scrollIntoView({ block: 'nearest' })
+  }
 }
 
 function activity() {
@@ -229,7 +245,7 @@ host = telegram ? connectTelegram({
   active: active => { hostActive = active; activity() },
   back: () => {
     if (closeMenuChrome()) return
-    if (queued) { cancelLaunch(); play.focus({ preventScroll: true }); return }
+    if (queued) { cancelLaunch(); return }
     if (root.classList.contains('need-rotate')) { clearLandscapeAsk(); return }
     controller?.back()
   },
@@ -245,6 +261,7 @@ function gestureAudio() {
 
 async function prepare(mode: 'mouse' | 'touch') {
   preparing = true
+  if (!capture) preparedRun = launchKey()
   quality.disabled = true
   const requestedQuality = parseQuality(quality.value)
   let profile = initialQuality(telegram, mode === 'touch', requestedQuality)
@@ -267,6 +284,7 @@ async function prepare(mode: 'mouse' | 'touch') {
     setLoadProgress('engine', 22)
     mark('mode-import')
     const [{ Mixer }, { level0Main }] = await Promise.all([import('./app/audio'), import('./level0/main')])
+    if (preparedRun && preparedRun !== launchKey()) return
     setLoadProgress('world', 42)
     const mix = audio ?? attachVolume(() => new Mixer({ context, mode: telegram ? 'telegram' : 'browser' }))
     if (!audio) {
@@ -281,8 +299,10 @@ async function prepare(mode: 'mouse' | 'touch') {
       active: hostActive && !document.hidden,
       immersive: () => { if (!host?.immersive()) enterImmersive() },
       onMode(mode) {
-        if (mode === 'playing') mark('game-started')
-        else if (!telegram) leaveImmersive()
+        if (mode === 'playing') {
+          preparedRun = undefined
+          mark('game-started')
+        } else if (!telegram) leaveImmersive()
         host?.setMode(mode)
         updateLaunch()
       },
@@ -296,6 +316,10 @@ async function prepare(mode: 'mouse' | 'touch') {
     })
     loaded = true
     preparedQuality = requestedQuality
+    if (preparedRun && preparedRun !== launchKey()) {
+      refreshCampaign()
+      return
+    }
     const autoStart = !capture && queued !== undefined && hostActive && !document.hidden &&
       !document.querySelector('dialog[open], #settings-panel:not([hidden])')
     const requestedMode = queued
@@ -308,6 +332,7 @@ async function prepare(mode: 'mouse' | 'touch') {
     reload = true
   } finally {
     preparing = false
+    if (!loaded) preparedRun = undefined
     quality.disabled = false
     cancelLaunch()
     updateLaunch()
@@ -326,11 +351,6 @@ function launch() {
   gestureAudio()
   const mode = root.classList.contains('touch') ? 'touch' : 'mouse'
   if (loaded) {
-    if (menu.dataset.mode === 'title' && root.classList.contains('played')) {
-      const { resume, seed } = campaignSelection()
-      travelToLevel(levelId, resume && seed !== undefined ? seed : newSeed(), resume)
-      return
-    }
     controller?.requestStart(mode)
     return
   }
@@ -366,26 +386,82 @@ function registerWebWorker() {
   }).catch(reason => console.warn('Service worker unavailable', reason))
 }
 
-cancel.addEventListener('click', () => { cancelLaunch(); play.focus({ preventScroll: true }) })
-loadingCancel.addEventListener('click', () => { cancelLaunch(); play.focus({ preventScroll: true }) })
-document.getElementById('rotate-back')!.addEventListener('click', () => {
+cancel.addEventListener('click', () => cancelLaunch())
+loadingCancel.addEventListener('click', () => cancelLaunch())
+document.getElementById('rotate')!.addEventListener('close', () => {
+  if (!root.classList.contains('need-rotate')) return
+  clearLandscapeAsk()
   host?.cancelImmersive()
   if (!telegram) leaveImmersive()
+})
+document.getElementById('rotate-back')!.addEventListener('click', () => {
+  document.querySelector<HTMLDialogElement>('#rotate')!.close()
 })
 document.addEventListener('visibilitychange', activity)
 window.addEventListener('blur', () => window.setTimeout(() => { if (!document.hasFocus()) cancelLaunch() }, 0))
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented) return
   if (root.classList.contains('need-rotate')) {
+    event.preventDefault()
     clearLandscapeAsk()
     if (!telegram) leaveImmersive()
   } else if (queued && !closeMenuChrome()) {
     cancelLaunch()
-    play.focus({ preventScroll: true })
   }
 })
 document.addEventListener('backrooms:lang', () => { loadingTips.translate(); renderLoadProgress(); updateLaunch() })
-play.addEventListener('click', launch)
+function refreshCampaign() {
+  if (menu.hidden || menu.dataset.mode !== 'title') return
+  const selection = campaignSelection()
+  if (preparedRun && preparedRun !== launchKey(selection)) {
+    // A late sync can unlock the linked level or replace its checkpoint during import.
+    controller?.pause()
+    cancelLaunch()
+    startupError = 'checkpointChanged'
+    reload = loaded
+  }
+  if (selection.levelId !== levelId) {
+    levelId = selection.levelId
+    syncLevel()
+  }
+  if (!queued) updateLaunch()
+}
+window.addEventListener('backrooms:campaign', refreshCampaign)
+
+const replaceDialog = document.querySelector<HTMLDialogElement>('#replace-run')!
+const confirmReplace = document.getElementById('replace-confirm')!
+document.getElementById('replace-cancel')!.addEventListener('click', () => replaceDialog.close())
+
+function chooseRun(opener: HTMLElement) {
+  if (menu.dataset.mode !== 'title' || reload) return launch()
+  const selection = campaignSelection()
+  const played = root.classList.contains('played')
+  const { progress, continuing, selectedSeed } = titleChoice(selection, played)
+  const resume = Boolean(progress && (opener.id === 'continue-run' || (opener === play && continuing)))
+  const seed = resume ? progress?.seed : opener.id === 'daily-run' ? dailySeed()
+    : opener.id === 'new-run' ? newSeed() : selectedSeed
+  const changed = selection.seed !== seed || selection.resume !== resume
+  // A prepared scene belongs to a single map. Never start it under a different selection.
+  if ((preparedRun && preparedRun !== launchKey(selection)) || selection.levelId !== levelId || (played ? !resume : (preparing || loaded) && changed)) {
+    travelToLevel(selection.levelId, seed ?? newSeed(), resume)
+    return
+  }
+  function start() {
+    if (changed && seed !== undefined) selectCampaignRun(selection.levelId, seed, resume)
+    launch()
+  }
+  if (!progress || resume) return start()
+  document.getElementById('replace-hint')!.textContent = tFormat('replaceHint', { time: runTime(progress.elapsed) })
+  confirmReplace.onclick = () => {
+    replaceDialog.close()
+    start()
+  }
+  showDialog(replaceDialog, opener)
+}
+for (const button of [play, document.getElementById('continue-run')!, document.getElementById('new-run')!, document.getElementById('daily-run')!]) {
+  button.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || (event.pointerType === '' && coarse.matches)))
+  button.addEventListener('click', () => chooseRun(button))
+}
 
 mark('boot')
 loading.hidden = true
@@ -400,8 +476,6 @@ void afterPaint().then(() => {
   if (capture) {
     queued = 'mouse'
     void prepare('mouse')
-  } else if (!queued && !document.querySelector('dialog[open]')) {
-    onboarding.maybeShow()
   }
   if (!telegram) registerWebWorker()
 })

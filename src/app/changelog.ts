@@ -1,4 +1,4 @@
-import { getLang, t, type Lang } from './i18n'
+import type { Lang } from './i18n'
 
 export type ChangelogRelease = {
   /** Semver without `v`, must match package.json and release tags. */
@@ -8,6 +8,23 @@ export type ChangelogRelease = {
 
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
+  {
+    version: '0.5.13',
+    highlights: {
+      ru: [
+        'В меню можно сразу продолжить забег с контрольной точки. Перед заменой сохранения игра попросит подтверждение',
+        'На телефоне у подсказок и субтитров теперь есть место между кнопками управления. В машинном отделении оставшееся время видно отдельно',
+        'В рекордах можно посмотреть лучшее время на устройстве и повторить запрос, если таблица не загрузилась',
+        'Буква M в нике больше не выключает звук. Если браузер запретит копирование, ссылку на забег можно скопировать вручную',
+      ],
+      en: [
+        'Resume from your checkpoint right from the main menu. The game asks before replacing your save',
+        'On phones, hints and captions now fit between the controls. The Engine Room has a separate countdown',
+        'In Records, check your best time on this device or retry if the online leaderboard fails to load',
+        'Typing M in your nickname no longer mutes the game. If your browser blocks copying, you can copy the run link manually',
+      ],
+    },
+  },
   {
     version: '0.5.12',
     highlights: {
@@ -309,25 +326,6 @@ export type LocalizedChangelogRelease = {
   version: string
   label: string
   highlights: string[]
-}
-
-const upcomingHighlights: Record<Lang, string[]> = {
-  ru: [
-    'В Уровне 0 найдите два из трёх сигналов. Сведения о предмете и найденные подсказки остаются в журнале паузы.',
-    'После Уровня 0 последовательно открываются «Грузовой склад», «Пулрумс» и «Машинное отделение». Можно продолжить с сохранённой точки, начать новый забег или повторить сид.',
-    'И победа, и поражение показывают ход забега. В отчёт входят сигналы, погони, отрывы и аномалии.',
-    'Меню и настройки открываются до загрузки уровня. В режиме «Меньше мерцания» заставка остаётся статичной, а подсказки об угрозе и звуках вокруг показываются отдельно.',
-  ],
-  en: [
-    'Find two of three signals in Level 0. Check the pause journal for clues and items you have inspected.',
-    'After Level 0, unlock Freight Depot, Poolrooms and Engine Room in order. Continue from a saved point, start a fresh run or replay a seed.',
-    'Both outcomes show a run summary. Export a report with signals, chases, escapes and anomalies.',
-    'Open the menu and settings before the level loads. Reduce flashing keeps the loader still. Threats and surrounding sounds have separate captions.',
-  ],
-}
-
-export function upcomingChangelog(): LocalizedChangelogRelease {
-  return { version: 'upcoming', label: t('changelogNext'), highlights: upcomingHighlights[getLang()] }
 }
 
 export function localizedChangelog(lang: Lang): LocalizedChangelogRelease[] {

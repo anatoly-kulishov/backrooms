@@ -67,6 +67,7 @@ export function touchControls(actions: Actions) {
   }
 
   function pressAction(action: keyof Omit<Actions, 'look'>) {
+    if (action === 'use' && use?.getAttribute('aria-disabled') === 'true') return
     if (action === 'crouch') {
       toggleCrouch()
       return
@@ -127,6 +128,10 @@ export function touchControls(actions: Actions) {
   panel.addEventListener('pointerup', release)
   panel.addEventListener('pointercancel', release)
   panel.addEventListener('lostpointercapture', release)
+  // Space on a focused button should activate only that button, not jump as well.
+  panel.addEventListener('keydown', event => {
+    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) event.stopPropagation()
+  })
   // Keyboard and assistive activation arrives as click with detail 0.
   panel.addEventListener('click', e => {
     if (e.detail !== 0) return

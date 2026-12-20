@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { campaignSelection, readCampaignCollection, readCampaignProgress, rememberCampaignProgress, rememberCampaignRecord } from '../src/app/campaign'
+import { campaignSelection, mergeCampaignState, readCampaignCollection, readCampaignProgress, rememberCampaignProgress, rememberCampaignRecord } from '../src/app/campaign'
+import { launchKey, titleChoice } from '../src/app/run-choice'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'
@@ -85,4 +86,41 @@ test('collectibles survive slower and differently versioned runs', t => {
   assert.deepEqual(readCampaignCollection('level0'), {
     notes: ['signalStop', 'signalVoice', 'roomChanged', 'tuneMatched'], badges: ['unseen', 'runner', 'observer'],
   })
+})
+
+test('the title offers a checkpoint by default while preserving map links and explicit replays', t => {
+  campaignStorage(t)
+  assert.equal(titleChoice(selection('')).continuing, false)
+  rememberCampaignProgress(checkpoint)
+  assert.equal(titleChoice(selection('')).continuing, true)
+  assert.equal(titleChoice(selection('?seed=281&resume=1')).continuing, true)
+  assert.equal(titleChoice(selection('?seed=281')).continuing, false)
+  const link = selection('?seed=0')
+  assert.equal(titleChoice(link).selectedSeed, 0)
+  assert.equal(titleChoice(link).continuing, false)
+  const returned = titleChoice(link, true)
+  assert.equal(returned.continuing, true)
+  assert.equal(returned.selectedSeed, undefined)
+  assert.equal(returned.progress?.seed, 281)
+  assert.equal(titleChoice({ levelId: 'level1', seed: undefined, resume: false }).continuing, false)
+  rememberCampaignProgress({ ...checkpoint, version: GENERATOR_VERSION + 1 })
+  assert.equal(titleChoice(selection('')).continuing, false)
+})
+
+test('pending starts detect a late checkpoint or level unlock and ignore changes on other levels', t => {
+  campaignStorage(t)
+  const path = '?level=level1'
+  const before = launchKey(selection(path))
+  rememberCampaignProgress(checkpoint)
+  const saved = launchKey(selection(path))
+  assert.notEqual(saved, before)
+  rememberCampaignProgress({ ...checkpoint, elapsed: checkpoint.elapsed + 10 })
+  const newer = launchKey(selection(path))
+  assert.notEqual(newer, saved)
+  mergeCampaignState({ unlocked: 1, progress: { level1: { ...checkpoint, levelId: 'level1', seed: 714 } } })
+  const unlocked = launchKey(selection(path))
+  assert.notEqual(unlocked, newer)
+  assert.equal(titleChoice(selection(path)).progress?.seed, 714)
+  rememberCampaignProgress({ ...checkpoint, seed: 999 })
+  assert.equal(launchKey(selection(path)), unlocked)
 })

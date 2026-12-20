@@ -258,12 +258,16 @@ export function dailySeed(date = new Date()) {
   return (x ^ (x >>> 16)) >>> 0
 }
 
-export function travelToLevel(levelId: CampaignLevel, seed: number, resume = false) {
+export function selectCampaignRun(levelId: CampaignLevel, seed: number, resume = false) {
   const url = new URL(location.href)
   url.searchParams.set('level', levelId)
   url.searchParams.set('seed', String(seed))
   if (resume) url.searchParams.set('resume', '1')
   else url.searchParams.delete('resume')
   history.replaceState(history.state, '', url.href)
+}
+
+export function travelToLevel(levelId: CampaignLevel, seed: number, resume = false) {
+  selectCampaignRun(levelId, seed, resume)
   location.reload()
 }

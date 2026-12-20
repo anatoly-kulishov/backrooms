@@ -1,6 +1,7 @@
+import { showDialog } from './dialogs'
 import type { CampaignLevel } from '../shared/run-report'
-import { campaignLevels, campaignSelection, dailySeed, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
-import { t, type CopyKey } from './i18n'
+import { campaignLevels, campaignSelection, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
+import { t, tFormat, type CopyKey } from './i18n'
 import { badgeLabel, currentRunResult } from './run-view'
 
 const names: Record<CampaignLevel, CopyKey> = {
@@ -13,11 +14,15 @@ export function levelName(levelId: CampaignLevel) {
 }
 
 export function bindCampaignView() {
-  const { levelId } = campaignSelection()
   const levels = document.querySelector<HTMLDialogElement>('#levels')!
   const list = levels.querySelector('#level-list')!
   const collection = levels.querySelector<HTMLElement>('#campaign-collection')!
   const entries = collection.querySelector('#collection-entries')!
+
+  function selectLevel(level: CampaignLevel) {
+    const saved = readCampaignProgress(level)
+    travelToLevel(level, saved?.seed ?? newSeed(), Boolean(saved))
+  }
 
   function renderCollection() {
     const groups: HTMLLIElement[] = []
@@ -41,11 +46,13 @@ export function bindCampaignView() {
   }
 
   function renderLevels() {
-    list.replaceChildren(...campaignLevels.map(level => {
+    const { levelId } = campaignSelection()
+    list.replaceChildren(...campaignLevels.map((level, index) => {
       const item = document.createElement('li')
       const button = document.createElement('button')
       const unlocked = isLevelUnlocked(level)
       button.type = 'button'
+      button.dataset.level = level
       button.className = 'menu-action'
       button.disabled = !unlocked
       const name = document.createElement('span')
@@ -55,12 +62,12 @@ export function bindCampaignView() {
       detail.className = 'level-option-lead'
       detail.textContent = level === levelId ? t('levelCurrent')
         : unlocked ? t(levelLeads[level])
-          : `${t('levelLocked')} · ${t('levelLockedLead')}`
+          : tFormat('levelLockedLead', { level: levelName(campaignLevels[index - 1]) })
       button.replaceChildren(name, detail)
       if (level === levelId) button.setAttribute('aria-current', 'true')
       button.addEventListener('click', () => {
         if (level === levelId) levels.close()
-        else travelToLevel(level, newSeed())
+        else selectLevel(level)
       })
       item.append(button)
       return item
@@ -70,14 +77,8 @@ export function bindCampaignView() {
 
   document.getElementById('show-levels')!.addEventListener('click', () => {
     renderLevels()
-    levels.showModal()
+    showDialog(levels, document.getElementById('show-levels')!)
   })
-  document.getElementById('continue-run')!.addEventListener('click', () => {
-    const progress = readCampaignProgress(levelId)
-    if (progress) travelToLevel(levelId, progress.seed, true)
-  })
-  document.getElementById('new-run')!.addEventListener('click', () => travelToLevel(levelId, newSeed()))
-  document.getElementById('daily-run')!.addEventListener('click', () => travelToLevel(levelId, dailySeed()))
   document.getElementById('same-seed')!.addEventListener('click', () => {
     const result = currentRunResult()
     if (result) travelToLevel(result.levelId, result.seed)
@@ -85,7 +86,14 @@ export function bindCampaignView() {
   document.getElementById('next-level')!.addEventListener('click', () => {
     const result = currentRunResult()
     const next = result && nextCampaignLevel(result.levelId)
-    if (next && isLevelUnlocked(next)) travelToLevel(next, newSeed())
+    if (next && isLevelUnlocked(next)) selectLevel(next)
   })
-  document.addEventListener('backrooms:lang', () => { if (levels.open) renderLevels() })
+  function refreshLevels() {
+    if (!levels.open) return
+    const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.level : undefined
+    renderLevels()
+    if (focus) list.querySelector<HTMLButtonElement>(`[data-level="${focus}"]`)?.focus()
+  }
+  document.addEventListener('backrooms:lang', refreshLevels)
+  window.addEventListener('backrooms:campaign', refreshLevels)
 }
