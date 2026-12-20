@@ -9,6 +9,25 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.8.1',
+    highlights: {
+      ru: [
+        'Загрузочный экран показывает стартовую комнату склада и переходит в первый кадр пролога без рывка: луп, модели и шейдеры готовятся до конца загрузки',
+        'Склад и Уровень 0 получили текстурные CC BY пропсы: рабочее место, стеллажи, торговый автомат, папка M.E.G., станция ASYNC и кассета',
+        'Карты плитки, стали и бетона этапов стали детальнее, а столы, кресла, мониторы и коробки офиса на Уровне 4 переведены на текстурные модели',
+        'Модели кресел и картонного гостя сжаты без видимой потери качества, мобильные кадры загрузки стали легче, а установочный precache уменьшился',
+        'Картонный гость вернулся на прежнюю модель, процедурные модели и детали этапов поправлены',
+      ],
+      en: [
+        'The loading screen shows the stockroom start view and hands off to the first prologue frame without a jump: the loop, models and shaders are prepared before loading ends',
+        'The stockroom and Level 0 now use textured CC BY props: workstation, shelving, vending kiosk, M.E.G. dossier, ASYNC station and VHS tape',
+        'Stage tile, steel and concrete maps are sharper, and Level 4 office desks, chairs, monitors and crates use textured models',
+        'Chair and cardboard greeter models are compressed with no visible quality loss, mobile loading frames are lighter, and the install precache is smaller',
+        'The cardboard greeter is back on its original model, with procedural models and stage details cleaned up',
+      ],
+    },
+  },
+  {
     version: '0.8.0',
     highlights: {
       ru: [
