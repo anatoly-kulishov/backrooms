@@ -9,6 +9,27 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.8.0',
+    highlights: {
+      ru: [
+        'Новый уровень 4 «Заброшенный офис»: три щитка включают свет, вентиляцию и служебный лифт, а белая дверь открывает возвращение в меню кампании',
+        'Склад в начале Уровня 0 переработан: детальное рабочее место с CRT, клавиатурой и креслом, стеллажи, тумба под окном и окно с жалюзи; вся обстановка собрана процедурно',
+        'Настройки разбиты на четыре вкладки: «Профиль», «Аудио», «Игра» и «Графика». На десктопе вкладки расположены слева, высота окна не меняется при переключении',
+        'В «Профиле» появился сброс прогресса с подтверждением: очищает сохранения, рекорды и коллекцию, сохраняет настройки и возвращает следующий забег к прологу',
+        'В «Игре» можно включить метки маршрута на полу из синего скотча; по умолчанию они выключены, а дверь из скотча остаётся частью сюжета',
+        'Загрузочный экран сразу запускает анимированный луп, а для отладки добавлен режим /?dev=1 с прыжками по уровням, телепортами и живыми метриками',
+      ],
+      en: [
+        'New Level 4 Abandoned Office: three breakers power the lights, ventilation and service lift, and a white door returns you to the campaign menu',
+        'The Level 0 stockroom prologue was rebuilt with a detailed CRT workstation, keyboard and chair, shelving, a cabinet under the window and blinds; all props are procedural',
+        'Settings are split into four tabs: Profile, Audio, Gameplay and Graphics. On desktop the tabs sit on the left and the dialog keeps a stable height when switching',
+        'Profile now has Reset progress with confirmation: it clears saves, records and collection, keeps settings and starts the next run from the prologue again',
+        'Gameplay includes an optional Floor route marks switch for the blue tape chevrons; they are off by default and the blue tape door stays part of the story',
+        'The loading screen starts its animated doorway loop immediately, and /?dev=1 adds a developer panel with level jumps, teleports and live metrics',
+      ],
+    },
+  },
+  {
     version: '0.7.0',
     highlights: {
       ru: [
