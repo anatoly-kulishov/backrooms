@@ -19,6 +19,7 @@ const PACK_PROPS = {
   printer: 'Oxygen3D',
   recorder: 'Oxygen3D',
   stack_of_paper: 'Oxygen3D',
+  standing_mannequin: 'Oxygen3D',
   telephone: 'Oxygen3D',
   trash_can: 'Oxygen3D',
   vhs_tape: 'Oxygen3D',

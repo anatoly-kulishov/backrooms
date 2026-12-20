@@ -951,7 +951,7 @@ test('Being refuses to enter low crawl corridors even when the player is noisy i
   }
 })
 
-test('cardboard greeter stands in a free corner near the core and rarely in generated rooms', () => {
+test('greeter standee stands in a free corner near the core and rarely in generated rooms', () => {
   const fixed = standeeInCell(2, -1)
   assert.ok(fixed, 'expected the fixed greeter north of the core')
   assert.deepEqual(standeeInCell(2, -1), fixed)
@@ -1222,6 +1222,7 @@ test('furniture layer updates chunks incrementally and switches LOD by distance'
   assert.ok(meshes.some(mesh => !mesh.castShadow && mesh.count > 0))
   assert.ok(meshes.every(mesh => mesh.frustumCulled))
   assert.ok(meshes.every(mesh => mesh.geometry.getAttribute('aPbr')), 'furniture keeps per-vertex roughness/metalness')
+  assert.ok(meshes.every(mesh => mesh.geometry.getAttribute('aSurface')), 'furniture carries material-family detail ids')
   const furnitureMaterial = meshes[0].material
   assert.equal(typeof (furnitureMaterial as { onBeforeCompile?: unknown }).onBeforeCompile, 'function')
 

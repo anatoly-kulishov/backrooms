@@ -12,29 +12,35 @@ The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural T
 
 | Local files | Source | Author | License |
 |---|---|---|---|
-| `public/artwork/level0/props/{boxes,broken_crt_monitor,broken_office_chair_1,computer_case,computer_mouse,damaged_boxes,damaged_cardboard_pile,filing_cabinet,keyboard,office_chair,office_table,on_crt_monitor,printer,recorder,stack_of_paper,telephone,trash_can,vhs_tape,wall_cctv_camera,warning_sign_1,warning_sign_2,water_cooler}.glb` | [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) (`artwork-src/level0/backrooms_pack_vol2.glb`) | [Oxygen3D](https://sketchfab.com/oxygen3d) | CC BY 4.0 |
+| `public/artwork/level0/props/{boxes,broken_crt_monitor,broken_office_chair_1,computer_case,computer_mouse,damaged_boxes,damaged_cardboard_pile,filing_cabinet,keyboard,office_chair,office_table,on_crt_monitor,printer,recorder,stack_of_paper,standing_mannequin,telephone,trash_can,vhs_tape,wall_cctv_camera,warning_sign_1,warning_sign_2,water_cooler}.glb` | [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) (`artwork-src/level0/backrooms_pack_vol2.glb`) | [Oxygen3D](https://sketchfab.com/oxygen3d) | CC BY 4.0 |
 | `public/artwork/level0/props/worm_dossier.glb` | [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) (`artwork-src/level0/worm_dossier.glb`) | [NightmareBunny](https://sketchfab.com/NightMareBunny_Officiel) | CC BY 4.0 |
 | `public/artwork/level0/props/kiosk_machine.glb` | [Kiosk Machine - Retro Horror Vending Automat](https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f) (`artwork-src/level0/kiosk_machine.glb`) | [ZwiebelGames](https://sketchfab.com/ZwiebelGames) | CC BY 4.0 |
 
-Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`. The prologue, Level 0 lore station and Level 4 office stage load these models via `src/level0/prop-models.ts`; the player sees their procedural placeholders until the textured models arrive.
+Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`. The prologue, Level 0 lore station, Level 4 office stage and the Level 0 greeter mannequin load these models via `src/level0/prop-models.ts` and `src/level0/standee.ts`; the player sees their procedural placeholders until the textured models arrive.
 
 ## Level 0 textures
 
 | Local file | Source | License |
 |---|---|---|
-| `public/artwork/level0/backrooms-wall-diffuse.webp` | [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) Wallpaper 04 by @mvyasu, resized to 2048 and converted to WebP | CC BY 4.0 |
-| `public/artwork/level0/backrooms-wall-normal.webp` | same (NormalGL) | CC BY 4.0 |
-| `public/artwork/level0/backrooms-wall-roughness.webp` | same (Roughness) | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-diffuse.webp` | [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) Wallpaper 04 by @mvyasu, 2048 px WebP source in `artwork-src/level0/surfaces/yasu-wall-diffuse.webp`, processed by `scripts/build-level0-surfaces.py` with subtle age mottling and paper fibres | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-normal.webp` | same (NormalGL), source in `artwork-src/level0/surfaces/yasu-wall-normal.webp`, blended with faint paper grain by `scripts/build-level0-surfaces.py` | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-roughness.webp` | same (Roughness), source in `artwork-src/level0/surfaces/yasu-wall-roughness.webp`, smudge variation added by `scripts/build-level0-surfaces.py` | CC BY 4.0 |
 | `artwork-src/level0/backrooms-wall-diffuse.png` | [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (legacy spare) | CC0 1.0 |
 | `artwork-src/level0/backrooms-wall-normal.png` | same (legacy spare) | CC0 1.0 |
 | `artwork-src/level0/backrooms-carpet-diffuse.png` | same (spare) | CC0 1.0 |
 | `artwork-src/level0/backrooms-carpet-normal.png` | same (spare) | CC0 1.0 |
 | `artwork-src/level0/carpet011-color.jpg` | [ambientCG Carpet011](https://ambientcg.com/view?id=Carpet011) 1K | CC0 1.0 |
 | `artwork-src/level0/carpet011-normal.jpg` | same (NormalGL) | CC0 1.0 |
-| `public/artwork/level0/carpet011-color.webp` | WebP copy of the Carpet011 color map for the game | CC0 1.0 |
-| `public/artwork/level0/carpet011-normal.webp` | WebP copy of the Carpet011 normal map for the game | CC0 1.0 |
+| `artwork-src/level0/surfaces/ambientcg-carpet011-color.jpg` | same source copy used by `scripts/build-level0-surfaces.py` | CC0 1.0 |
+| `artwork-src/level0/surfaces/ambientcg-carpet011-normal.jpg` | same (NormalGL) source copy | CC0 1.0 |
+| `public/artwork/level0/carpet011-color.webp` | Carpet011 color map with subtle wear grading from `scripts/build-level0-surfaces.py` | CC0 1.0 |
+| `public/artwork/level0/carpet011-normal.webp` | Carpet011 normal map from `scripts/build-level0-surfaces.py` | CC0 1.0 |
+| `public/artwork/level0/carpet011-roughness.webp` | Pile roughness derived from luminance and fibre noise by `scripts/build-level0-surfaces.py` | project asset |
 | `artwork-src/level0/backrooms-ceiling-tile-diffuse.png` | amini-allight | CC0 1.0 |
-| `public/artwork/level0/backrooms-ceiling-tile-diffuse.webp` | WebP copy of the amini-allight ceiling tile for the game | CC0 1.0 |
+| `artwork-src/level0/surfaces/amini-ceiling-tile-diffuse.png` | same source copy used by `scripts/build-level0-surfaces.py` | CC0 1.0 |
+| `public/artwork/level0/backrooms-ceiling-tile-diffuse.webp` | amini-allight ceiling tile with subtle stain and fibre aging from `scripts/build-level0-surfaces.py` | CC0 1.0 |
+| `public/artwork/level0/backrooms-ceiling-tile-normal.webp` | Height-derived acoustic tile normal map from `scripts/build-level0-surfaces.py` | project asset |
+| `public/artwork/level0/backrooms-ceiling-tile-roughness.webp` | Acoustic tile roughness map from `scripts/build-level0-surfaces.py` | project asset |
 | `artwork-src/level0/backrooms-ceiling-light-diffuse.png` | same | CC0 1.0 |
 | `public/artwork/level0/bacteria_lifeform.glb` | [Bacteria_lifeform_backrooms](https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4) by timothyOculos | CC BY 4.0 |
 | `public/artwork/level0/armchair.glb` | [Backrooms movie armchair](https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed) by ilovedrywallyumm; built from `artwork-src/level0/armchair.glb` with near-lossless WebP for PNG textures, original JPEGs kept, textures capped at 1024 and meshopt geometry | CC BY 4.0 |
@@ -48,7 +54,7 @@ Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && py
 | `artwork-src/level0/mannequiny.glb` | [Mannequiny](https://opengameart.org/content/mannequiny-the-open-3d-mannequin) 0.4.0 (GDQuest / Luciano Muñoz et al.), spare, no longer loaded | CC BY 4.0 |
 | `artwork-src/level0/captain_clark.glb` | [Captain Clark](https://sketchfab.com/3d-models/captain-clark-e3d778bf4a7a4cf6a2360d53be60571e) by BALD_0S PLAYZ, scaled to 1.9 m, textures 512 px JPEG, animations Idle/Walk/Run/Kill/CWalk/CIdle kept, spare and not loaded | CC BY 4.0 |
 | `public/artwork/level0/window.glb` | [Window [Backrooms]](https://sketchfab.com/3d-models/window-backrooms-3168eac4cca9477e92c4dbc06d9d82f4) by SamelCookie, re-exported: backdrop box replaced by a thin wall plane, silhouettes flattened into the opening and clipped, window centred on X with sill at y = 0.91 and wall face at z = 0 | CC BY 4.0 |
-| `public/artwork/level0/caveman_cutout.glb` | [Backrooms Movie Caveman Cutout](https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae) by Larpsolete Gaming; built from `artwork-src/level0/caveman_cutout.glb` with near-lossless WebP textures, 512 px optimized export and meshopt geometry, used as the Level 0 greeter standee. Non-commercial license, do not ship in a monetized build without permission | CC BY-NC 4.0 |
+| `artwork-src/level0/caveman_cutout.glb` | [Backrooms Movie Caveman Cutout](https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae) by Larpsolete Gaming; unused source spare, no longer shipped or loaded. Non-commercial license, do not deploy without permission | CC BY-NC 4.0 |
 | `public/artwork/level0/mirrored_stop.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/field_case.glb` | `level0_props.zip` pack (user-supplied) | private project asset |
 | `public/artwork/level0/furniture/*.glb` | Generated by `blender/level0_furniture.py` (`blender/furniture.sh`) | project asset |
@@ -58,7 +64,7 @@ Full waiver text for amini pack: `public/artwork/level0/LICENSE-textures.txt`.
 
 Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt` and `public/artwork/level0/LICENSE-yasu-wallpaper.txt`.
 
-Caveman cutout attribution and non-commercial notice: `public/artwork/level0/ATTRIBUTION-caveman-cutout.txt`.
+Caveman cutout attribution and non-commercial notice (unused source spare): `artwork-src/level0/ATTRIBUTION-caveman-cutout.txt`.
 
 The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribution assets need author credit. Mannequiny stays in `artwork-src/` as a spare and is not loaded or deployed.
 
@@ -83,7 +89,7 @@ Freight Depot drains and ceiling drip pipes are project assets generated by `ble
 
 ## Commercial release checks
 
-The desktop and mobile copies of `caveman_cutout.glb` use CC BY-NC 4.0. Replace both files or get separate permission before commercial use.
+The Level 0 greeter now uses `standing_mannequin.glb` by Oxygen3D (CC BY 4.0). The non-commercial `caveman_cutout.glb` is no longer in `public/` or `public/mobile/`; it stays only in `artwork-src/level0/` as an unused source spare.
 
 `tools/voice-bank.mjs` generates the greeter recordings with Microsoft Edge neural TTS. This inventory does not document redistribution rights for those recordings. Check the terms for the intended release or replace the voice bank and its mobile copies.
 
@@ -129,8 +135,8 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
 - Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus procedural crates, outlet/switch plates in the starting room and stains in `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
-- Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). Far from the core, furniture gradually sinks, tilts and clips into walls.
-- Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`.
+- Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). The shader adds procedural wood grain, fabric weave, cardboard flutes, CRT scanlines and roughness variation per material family. Far from the core, furniture gradually sinks, tilts and clips into walls.
+- Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`. Run `python3 scripts/build-level0-surfaces.py` to regenerate the wall, carpet and ceiling maps from `artwork-src/level0/surfaces/`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.
 - Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms, office clusters, unlit cells, painted wall marks.
 - Wing + silhouette: `src/level0/wing.ts` seed 42, east of noclip exit.
@@ -142,8 +148,8 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 Run `python3 scripts/build-mobile.py` from the repository root. The verified toolchain is Python 3.14, Pillow 12.3 with WebP support, and FFmpeg 9.0.2 with libopus and libmp3lame. The script reads the original files and writes only to `public/mobile/`. The original licenses and attribution above still apply.
 
 - `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills plus 720 × 450 `freight.webp`, `poolrooms.webp` and `engine.webp` copies of the level posters.
-- `artwork/level0/` contains the three chairs, the caveman cutout and the 24 extracted pack props with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models. The caveman cutout is **CC BY-NC 4.0** in both versions. Get separate permission or replace both versions before commercial use.
+- `artwork/level0/` contains the three chairs and the 25 extracted CC BY pack props, including the standing mannequin greeter, with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models. The non-commercial caveman cutout is not shipped in either profile.
 - `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets.ts` selects these copies on mobile; the same source attributions apply.
-- Wall maps are capped at 768 px. Ceiling and carpet maps are capped at 512 px. Normal vectors are renormalized after resizing.
+- Wall maps are capped at 768 px. Ceiling and carpet color, normal and roughness maps are capped at 512 px. Normal vectors are renormalized after resizing.
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 52 effects and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.
 - Run `node --import tsx --test tests/mobile-assets.test.ts` to check model data, profile selection and audio fallback. After a codec or source change, decode both banks in a browser and compare each cue at its original offset, including the final cue.

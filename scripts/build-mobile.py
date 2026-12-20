@@ -56,7 +56,9 @@ if __name__ == '__main__':
     for poster in ['freight', 'poolrooms', 'engine']:
         texture(Path(f'loading/{poster}.webp'), 720, 75)
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',
-                     'backrooms-ceiling-tile-diffuse', 'carpet011-color', 'carpet011-normal']:
+                     'backrooms-ceiling-tile-diffuse', 'backrooms-ceiling-tile-normal',
+                     'backrooms-ceiling-tile-roughness', 'carpet011-color', 'carpet011-normal',
+                     'carpet011-roughness']:
         texture(LEVEL / (material + '.webp'), 768 if material.startswith('backrooms-wall') else 512,
                 86 if material.endswith('-normal') else 75)
     subprocess.run([sys.executable, str(ROOT / 'scripts' / 'optimize-models.py'), '--mobile'], check=True)

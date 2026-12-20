@@ -33,6 +33,7 @@ PROPS = {
     'printer': 'Printer',
     'recorder': 'Recorder',
     'stack_of_paper': 'Stack_Of_Paper',
+    'standing_mannequin': 'Standing_Mannequin',
     'telephone': 'Telephone',
     'trash_can': 'Trash_Can',
     'vhs_tape': 'VHS_Tape',

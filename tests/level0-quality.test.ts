@@ -238,6 +238,8 @@ test('inactive CRT screen emission is gated per instance and survives chunk relo
   }
   material.onBeforeCompile(shader)
   assert.match(String(shader.fragmentShader), /vGlow \* vPowered \* uFurnitureGlow/)
+  assert.match(String(shader.fragmentShader), /furnNoise/)
+  assert.match(String(shader.vertexShader), /vSurface = aSurface/)
 })
 
 test('far CRT power callback follows activation, toggles and cleanup', () => {

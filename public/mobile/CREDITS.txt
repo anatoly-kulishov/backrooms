@@ -1,11 +1,5 @@
 Mobile variants for The Backrooms
 
-Backrooms Movie Caveman Cutout by Larpsolete Gaming
-https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae
-CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/
-Optimized export with resized embedded textures, scaled and centered in game.
-Non-commercial use only.
-
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 The following models use resized embedded textures.
 
@@ -16,14 +10,14 @@ https://sketchfab.com/3d-models/backrooms-movie-ladderback-restaurant-chair-1ce6
 Backrooms Movie - Acurrate Chair Movie by estefannih7
 https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb
 
-Wallpaper 04 by @mvyasu, resized WebP with renormalized normal map.
+Wallpaper 04 by @mvyasu, resized WebP with renormalized normal map and surface maps.
 https://github.com/avbr1982-png/yasus-backrooms-materials
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
-Carpet011 by ambientCG, resized color and normal maps.
+Carpet011 by ambientCG, resized color, normal and roughness maps.
 https://ambientcg.com/view?id=Carpet011
-Ceiling tiles by amini-allight, resized WebP.
+Ceiling tiles by amini-allight, resized color, normal and roughness maps.
 https://github.com/amini-allight/backrooms-textures
 Creepy (CrEEP) by TokyoGeisha, 12-second mono excerpt with fades.
 https://opengameart.org/content/creepy

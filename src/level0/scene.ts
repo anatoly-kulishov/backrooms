@@ -263,7 +263,10 @@ export function buildLevel0(
   // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
   const floorMap = loadTexture('/artwork/level0/carpet011-color.webp', true)
   const floorNorm = loadTexture('/artwork/level0/carpet011-normal.webp', false)
+  const floorRough = loadTexture('/artwork/level0/carpet011-roughness.webp', false)
   const ceilMap = loadTexture('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
+  const ceilNorm = loadTexture('/artwork/level0/backrooms-ceiling-tile-normal.webp', false)
+  const ceilRough = loadTexture('/artwork/level0/backrooms-ceiling-tile-roughness.webp', false)
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
@@ -277,16 +280,20 @@ export function buildLevel0(
   const floorMat = new T.MeshStandardMaterial({
     map: floorMap,
     normalMap: floorNorm,
-    normalScale: new T.Vector2(0.55, 0.55),
+    normalScale: new T.Vector2(0.72, 0.72),
+    roughnessMap: floorRough,
     // Slight ochre so Carpet011 sits in the yellow Backrooms grade.
     color: '#e8d9a8',
-    roughness: 0.96,
+    roughness: 1,
     metalness: 0,
     dithering: true,
   })
   const ceilMat = new T.MeshStandardMaterial({
     map: ceilMap,
-    roughness: 0.86,
+    normalMap: ceilNorm,
+    normalScale: new T.Vector2(0.58, 0.58),
+    roughnessMap: ceilRough,
+    roughness: 1,
     metalness: 0,
     dithering: true,
     polygonOffset: true,
@@ -334,15 +341,19 @@ export function buildLevel0(
       floor: new T.MeshStandardMaterial({
         map: floorMap,
         normalMap: floorNorm,
-        normalScale: new T.Vector2(0.55, 0.55),
+        normalScale: new T.Vector2(0.72, 0.72),
+        roughnessMap: floorRough,
         color: region.floor,
-        roughness: 0.96,
+        roughness: 1,
         metalness: 0,
         dithering: true,
       }),
       ceiling: new T.MeshStandardMaterial({
         map: ceilMap,
-        roughness: 0.86,
+        normalMap: ceilNorm,
+        normalScale: new T.Vector2(0.58, 0.58),
+        roughnessMap: ceilRough,
+        roughness: 1,
         metalness: 0,
         color: region.ceiling,
         dithering: true,

@@ -147,7 +147,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     return undefined
   })
   const standeePromise = stage ? undefined : loadStandeeModel().catch(err => {
-    console.warn('Caveman cutout unavailable, keeping cardboard greeter', err)
+    console.warn('Greeter model unavailable, keeping cardboard standee', err)
   })
   await RAPIER.init()
   mark('physics')

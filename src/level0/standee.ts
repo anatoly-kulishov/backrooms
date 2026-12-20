@@ -47,7 +47,7 @@ export type StandeeSpot = {
   silent?: boolean
 }
 
-const STANDEE_MODEL_URL = '/artwork/level0/caveman_cutout.glb'
+const STANDEE_MODEL_URL = '/artwork/level0/props/standing_mannequin.glb'
 const STANDEE_HEIGHT = 2.15
 let standeePrototype: T.Object3D | undefined
 const CORNERS: ReadonlyArray<readonly [number, number]> = [
@@ -316,7 +316,7 @@ function makePrintTexture() {
   return tuneTexture(texture, { srgb: true, anisotropy: MODEL_ANISOTROPY })
 }
 
-/** Load the caveman cutout GLB once and normalize its scale, origin and facing. */
+/** Load the CC BY mannequin greeter once and normalize its scale, origin and facing. */
 export async function loadStandeeModel() {
   const gltf = await createGltfLoader().loadAsync(level0Asset(STANDEE_MODEL_URL))
   const model = prepareLevel0Model(gltf.scene)
@@ -327,10 +327,39 @@ export async function loadStandeeModel() {
   model.position.x -= center.x
   model.position.z -= center.z
   model.position.y -= box.min.y
+  const scaled = new T.Group()
+  scaled.add(model)
+  scaled.position.y = 0.04
+  scaled.scale.setScalar(STANDEE_HEIGHT / Math.max(0.001, size.y))
   const holder = new T.Group()
-  holder.name = 'caveman-cutout'
-  holder.add(model)
-  holder.scale.setScalar(STANDEE_HEIGHT / Math.max(0.001, size.y))
+  holder.name = 'mannequin-greeter'
+  holder.add(scaled)
+
+  // Floor plate and speaker box give the slim mannequin the same footprint as standeeSolid.
+  const dark = new T.MeshStandardMaterial({ color: '#1d1b17', roughness: 0.88, metalness: 0.08 })
+  const grilleMat = new T.MeshStandardMaterial({ color: '#11100d', roughness: 0.72, metalness: 0.18 })
+  const addPart = (geometry: T.BufferGeometry, material: T.Material, x: number, y: number, z: number) => {
+    const mesh = new T.Mesh(geometry, material)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    holder.add(mesh)
+    return mesh
+  }
+  addPart(new T.BoxGeometry(0.98, 0.045, 0.46), dark, 0, 0.022, 0.02)
+  addPart(new T.BoxGeometry(0.1, 0.045, 0.52), dark, 0, 0.024, -0.02)
+  addPart(new T.BoxGeometry(0.22, 0.28, 0.17), dark, 0.58, 0.14, 0.13)
+  const grille = addPart(new T.CylinderGeometry(0.078, 0.078, 0.012, 18), grilleMat, 0.58, 0.16, 0.22)
+  grille.rotation.x = Math.PI / 2
+  const led = addPart(
+    new T.SphereGeometry(0.018, 8, 6),
+    new T.MeshStandardMaterial({ color: '#4f1b12', emissive: '#b32714', emissiveIntensity: 0.4, roughness: 0.6 }),
+    0.63, 0.26, 0.22,
+  )
+  led.castShadow = false
+  const wire = addPart(new T.CylinderGeometry(0.008, 0.008, 0.44, 6), grilleMat, 0.37, 0.025, 0.18)
+  wire.rotation.z = Math.PI / 2
+  wire.rotation.y = 0.22
   holder.updateMatrixWorld(true)
   standeePrototype = holder
 }
@@ -341,7 +370,7 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   group.traverse(obj => {
     if (obj instanceof T.Mesh) obj.userData.sharedGeometry = true
   })
-  group.name = 'caveman-greeter'
+  group.name = 'mannequin-greeter'
   group.position.set(spot.x, 0, spot.z)
   group.rotation.y = spot.yaw
   group.rotation.z = (spot.variant - 1) * 0.006

@@ -74,6 +74,22 @@ function glowAttribute(count: number, lit: boolean) {
   return new T.BufferAttribute(data, 1, true)
 }
 
+/** Surface families: 0 plain, 1 wood, 2 fabric/velvet, 3 cardboard, 4 metal, 5 screen. */
+function surfaceFamily(name: string) {
+  if (name.includes('wood') || name.includes('leather')) return 1
+  if (name.includes('fabric') || name.includes('velvet')) return 2
+  if (name.includes('cardboard') || name.includes('tape') || name.includes('paper')) return 3
+  if (name.includes('metal') || name.includes('brass')) return 4
+  if (name.includes('screen')) return 5
+  return 0
+}
+
+function surfaceAttribute(count: number, family: number) {
+  const data = new Uint8Array(count)
+  data.fill(family)
+  return new T.BufferAttribute(data, 1, true)
+}
+
 /** Collapse a GLB model into one vertex-coloured geometry for instancing. */
 function bakeGeometry(root: T.Object3D) {
   root.updateMatrixWorld(true)
@@ -107,6 +123,7 @@ function bakeGeometry(root: T.Object3D) {
     source.setAttribute('color', new T.BufferAttribute(colors, 3))
     source.setAttribute('aPbr', pbrAttribute(position.count, roughness, metalness))
     source.setAttribute('aGlow', glowAttribute(position.count, glowing))
+    source.setAttribute('aSurface', surfaceAttribute(position.count, surfaceFamily(name)))
     parts.push(source)
   })
   if (!parts.length) throw new Error('Empty furniture model')
@@ -118,13 +135,14 @@ function bakeGeometry(root: T.Object3D) {
 }
 
 function withFurnitureAttributes(geometry: T.BufferGeometry) {
-  if (geometry.getAttribute('aPbr') && geometry.getAttribute('aGlow')) return geometry
+  if (geometry.getAttribute('aPbr') && geometry.getAttribute('aGlow') && geometry.getAttribute('aSurface')) return geometry
   const count = geometry.getAttribute('position').count
   const clone = geometry.clone()
   if (!clone.getAttribute('aPbr')) {
     clone.setAttribute('aPbr', pbrAttribute(count, FALLBACK_ROUGHNESS, FALLBACK_METALNESS))
   }
   if (!clone.getAttribute('aGlow')) clone.setAttribute('aGlow', glowAttribute(count, false))
+  if (!clone.getAttribute('aSurface')) clone.setAttribute('aSurface', surfaceAttribute(count, 0))
   return clone
 }
 
@@ -205,20 +223,62 @@ export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): F
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec2 aPbr;\nattribute float aGlow;\nattribute float aPowered;\nvarying vec2 vPbr;\nvarying float vGlow;\nvarying float vPowered;',
+        '#include <common>\nattribute vec2 aPbr;\nattribute float aGlow;\nattribute float aPowered;\nattribute float aSurface;\nvarying vec2 vPbr;\nvarying float vGlow;\nvarying float vPowered;\nvarying float vSurface;\nvarying vec3 vFurnPos;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvPbr = aPbr;\nvGlow = aGlow;\nvPowered = aPowered;',
+        '#include <begin_vertex>\nvPbr = aPbr;\nvGlow = aGlow;\nvPowered = aPowered;\nvSurface = aSurface;\nvFurnPos = position;',
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uFurnitureGlow;\nvarying vec2 vPbr;\nvarying float vGlow;\nvarying float vPowered;',
+        `#include <common>
+uniform float uFurnitureGlow;
+varying vec2 vPbr;
+varying float vGlow;
+varying float vPowered;
+varying float vSurface;
+varying vec3 vFurnPos;
+float furnHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float furnNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(furnHash(i), furnHash(i + vec3(1.0, 0.0, 0.0)), f.x),
+        mix(furnHash(i + vec3(0.0, 1.0, 0.0)), furnHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(furnHash(i + vec3(0.0, 0.0, 1.0)), furnHash(i + vec3(1.0, 0.0, 1.0)), f.x),
+        mix(furnHash(i + vec3(0.0, 1.0, 1.0)), furnHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float furnRough = clamp(vPbr.x, 0.08, 1.0);
+float furnGrain = 0.0;
+if (vSurface > 0.5 && vSurface < 1.5) {
+  float warp = furnNoise(vFurnPos * vec3(3.0, 11.0, 3.0)) - 0.5;
+  float lines = sin((vFurnPos.x + warp * 0.35 + vFurnPos.z * 0.15) * 46.0 + vFurnPos.y * 8.0);
+  furnGrain = (lines * 0.5 + 0.5) * 0.07 + furnNoise(vFurnPos * 24.0) * 0.04;
+} else if (vSurface > 1.5 && vSurface < 2.5) {
+  float weave = sin(vFurnPos.x * 240.0) * sin(vFurnPos.y * 240.0 + vFurnPos.z * 90.0);
+  furnGrain = (weave * 0.5 + 0.5) * 0.05 + furnNoise(vFurnPos * 18.0) * 0.045;
+} else if (vSurface > 2.5 && vSurface < 3.5) {
+  float flute = sin((vFurnPos.y + vFurnPos.z * 0.35) * 190.0);
+  furnGrain = (flute * 0.5 + 0.5) * 0.045 + furnNoise(vFurnPos * 20.0) * 0.05;
+} else if (vSurface > 4.5) {
+  float scan = sin(vFurnPos.y * 420.0) * 0.5 + 0.5;
+  furnGrain = scan * 0.1;
+}
+diffuseColor.rgb *= 1.0 - furnGrain * smoothstep(0.2, 0.75, furnRough);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor *= clamp(vPbr.x, 0.08, 1.0);',
+        '#include <roughnessmap_fragment>\nroughnessFactor *= clamp(vPbr.x, 0.08, 1.0) * (1.0 + (furnNoise(vFurnPos * 9.0 + 7.0) - 0.5) * 0.2);',
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -226,7 +286,7 @@ export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): F
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.11, 0.27, 0.18) * vGlow * vPowered * uFurnitureGlow;',
+        '#include <emissivemap_fragment>\nfloat furnScan = 0.84 + 0.16 * (sin(vFurnPos.y * 380.0) * 0.5 + 0.5);\ntotalEmissiveRadiance += vec3(0.11, 0.27, 0.18) * vGlow * vPowered * uFurnitureGlow * furnScan;',
       )
   }
   material.customProgramCacheKey = () => FURNITURE_PBR_KEY
