@@ -100,6 +100,8 @@ if __name__ == '__main__':
     for folder in [LEVEL, 'loading', 'audio']:
         (OUT / folder).mkdir(parents=True, exist_ok=True)
     texture(Path('loading/doorway.webp'), 1280, 72)
+    for poster in ['freight', 'poolrooms', 'engine']:
+        texture(Path(f'loading/{poster}.webp'), 720, 75)
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',
                      'backrooms-ceiling-tile-diffuse', 'carpet011-color', 'carpet011-normal']:
         texture(LEVEL / (material + '.webp'), 768 if material.startswith('backrooms-wall') else 512,

@@ -68,10 +68,13 @@ The desktop and mobile copies of `caveman_cutout.glb` use CC BY-NC 4.0. Replace 
 | `public/loading/armchair.webp` | Loading still | Movie armchair in the parlor cell, three-quarter front |
 | `public/loading/ladder.webp` | Loading still | Service ladder up to the dark ceiling niche |
 | `public/loading/depth.webp` | Loading still | Fluorescent colonnade and CRT in the procedural wing |
+| `public/loading/freight.webp` | Level 1 menu poster and loading backdrop | Freight Depot interior, 1600×1000 |
+| `public/loading/poolrooms.webp` | Level 37 menu poster and loading backdrop | Poolrooms flooded halls, 1600×1000 |
+| `public/loading/engine.webp` | Level 3 menu poster and loading backdrop | Engine Room machinery, 1600×1000 |
 | `public/loading/loop.mp4` | Loading loop (H.264) | 5 s seamless slow push on the doorway shot, 1920×1080, no audio |
 | `public/loading/loop.webm` | Loading loop (VP9) | Same loop, smaller; skipped for reduced motion and Save-Data |
 
-All loader frames are rendered in-engine. Movie stills used as composition references are not shipped.
+All loader frames and level posters are rendered in-engine. Movie stills used as composition references are not shipped. Mobile copies of the posters live in `public/mobile/loading/` at 720×450.
 
 Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer: `npm run splash` (needs `npm run build` first, or a dev server on :5173). Recapture the loop at 1920×1080: `npm run splash:loop`. Presets live in `src/level0/main.ts` (`?splashShot=<name>`, capture-only `shotScale`).
 
@@ -85,7 +88,7 @@ Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer
 |---|---|---|
 | `src/app/title.ogg` | [Creepy (CrEEP)](https://opengameart.org/content/creepy) by TokyoGeisha | CC0 1.0 |
 
-Loops on splash/menu. Stops on Enter so Level 0 is only ambience, footsteps, and heartbeat.
+Loops on splash and in the menu. Stops when a level starts, leaving ambience, footsteps, and heartbeat.
 
 ## Rejected / do not use without license check
 
@@ -111,7 +114,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 
 Run `python3 scripts/build-mobile.py` from the repository root. The verified toolchain is Python 3.14, Pillow 12.3 with WebP support, and FFmpeg 9.0.2 with libopus and libmp3lame. The script reads the original files and writes only to `public/mobile/`. The original licenses and attribution above still apply.
 
-- `loading/doorway.webp` is a 1280 × 720 copy of the title image.
+- `loading/` contains 1280 × 720 `doorway.webp` and 720 × 450 `freight.webp`, `poolrooms.webp` and `engine.webp` copies of the level posters.
 - `artwork/level0/` contains the three chairs and the caveman cutout with embedded textures capped at 512 px. Geometry, material bindings, alpha channels and author metadata are retained. The caveman cutout is **CC BY-NC 4.0** in both versions. Get separate permission or replace both versions before commercial use.
 - Wall maps are capped at 768 px. Ceiling and carpet maps are capped at 512 px. Normal vectors are renormalized after resizing.
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 52 effects and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.
