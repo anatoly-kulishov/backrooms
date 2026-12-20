@@ -4,6 +4,8 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 
 Source originals for Level 0 textures and unused spare models live in `artwork-src/level0/` outside `public/`, so they are not deployed. Runtime copies stay in `public/`.
 
+The real-world prologue stockroom (`src/level0/prologue.ts`) is built from procedural Three.js meshes and runtime canvas textures: concrete, walls, ceiling, cardboard, wood, CRT screen, poster, clock, window and signs. It adds no external art files.
+
 ## Level 0 textures
 
 | Local file | Source | License |
@@ -83,9 +85,9 @@ The desktop and mobile copies of `caveman_cutout.glb` use CC BY-NC 4.0. Replace 
 | `public/loading/poolrooms.webp` | Level 37 menu poster and loading backdrop | Poolrooms flooded halls, 1600×1000 |
 | `public/loading/engine.webp` | Level 3 menu poster and loading backdrop | Engine Room machinery, 1600×1000 |
 | `public/loading/loop.mp4` | Loading loop (H.264) | 5 s seamless slow push on the doorway shot, 1920×1080, no audio |
-| `public/loading/loop.webm` | Loading loop (VP9) | Same loop, smaller; skipped for reduced motion and Save-Data |
+| `public/loading/loop.webm` | Loading loop (VP9) | Same loop, smaller; starts with the loading overlay, skipped for reduced motion, Reduce flashing and Save-Data |
 
-All loader frames and level posters are rendered in-engine. Movie stills used as composition references are not shipped. Mobile copies of the posters live in `public/mobile/loading/` at 720×450.
+All loader frames and level posters are rendered in-engine. The loading loop is rendered from the `?splashShot=doorway` preset frame by frame, not recorded gameplay. Movie stills used as composition references are not shipped. Mobile copies of the posters live in `public/mobile/loading/` at 720×450.
 
 Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer: `npm run splash` (needs `npm run build` first, or a dev server on :5173). Recapture the loop at 1920×1080: `npm run splash:loop`. Presets live in `src/level0/main.ts` (`?splashShot=<name>`, capture-only `shotScale`).
 
@@ -128,6 +130,7 @@ Run `python3 scripts/build-mobile.py` from the repository root. The verified too
 
 - `loading/` contains 1280 × 720 `doorway.webp` and 720 × 450 `freight.webp`, `poolrooms.webp` and `engine.webp` copies of the level posters.
 - `artwork/level0/` contains the three chairs and the caveman cutout with embedded textures capped at 512 px. Geometry, material bindings, alpha channels and author metadata are retained. The caveman cutout is **CC BY-NC 4.0** in both versions. Get separate permission or replace both versions before commercial use.
+- `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets.ts` selects these copies on mobile; the same source attributions apply.
 - Wall maps are capped at 768 px. Ceiling and carpet maps are capped at 512 px. Normal vectors are renormalized after resizing.
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 52 effects and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.
 - Run `node --import tsx --test tests/mobile-assets.test.ts` to check model data, profile selection and audio fallback. After a codec or source change, decode both banks in a browser and compare each cue at its original offset, including the final cue.

@@ -13,14 +13,18 @@ Add them to `.env.local` for local development and to the Vercel project environ
 
 1. Create a Supabase project.
 2. Enable **Authentication > Providers > Anonymous sign-ins**.
-3. Link the project and apply the SQL migration with the Supabase CLI or paste it into the SQL editor:
+3. Link the project and apply the SQL migrations with the Supabase CLI or paste them into the SQL editor in filename order:
 
    ```sh
    supabase link --project-ref <project-ref>
    supabase db push
    ```
 
-   Migration file: `migrations/20261220000000_backrooms_cloud.sql`.
+   Migrations live in `migrations/`:
+   - `20261220000000_backrooms_cloud.sql`: base cloud schema, tables, RLS and leaderboard view.
+   - `20261221000000_level2.sql`: allows Level 2 in progress and runs.
+   - `20261222000000_level4.sql`: allows Level 4 in progress and runs.
+   - `20261223000000_reset.sql`: adds `reset_at` so a client reset hides older cloud saves and runs.
 
 4. Deploy the run validation function:
 
@@ -37,7 +41,7 @@ Without the environment variables the game stays fully local: `cloud.ts` does no
 Tables use the `backrooms_` prefix so they can share a project with other apps.
 
 - `backrooms_players`: anonymous player profile and editable display name.
-- `backrooms_campaign_state`: unlocked level index and collection.
+- `backrooms_campaign_state`: unlocked level index, collection and optional `reset_at` timestamp from the last client-side progress reset.
 - `backrooms_progress`: latest checkpoint per level, with payload and update time.
 - `backrooms_runs`: validated run history for all outcomes; the `backrooms_leaderboard_entries` view exposes verified escaped runs.
 
@@ -46,7 +50,8 @@ Row Level Security lets an authenticated player change only their own progress, 
 ## Client behavior
 
 - Anonymous session is created on the first online launch when cloud config is present; if the browser starts offline, sync waits for the `online` event.
-- Local storage stays the source of truth; sync merges remote progress by `updatedAt`, keeps the best record and unions the collection.
+- Local storage stays the source of truth; sync merges remote progress by `updatedAt`, keeps the best record and unions the collection. A client reset records `resetAt` locally and ignores cloud progress and runs created at or before it.
+- If the connected database has not applied `20261223000000_reset.sql` yet, the client detects the missing `reset_at` column (`42703`, `PGRST204` or a schema cache error) and continues syncing without it until the migration is applied.
 - Finished runs are queued in `backrooms.cloud.runs.v1` and submitted when online; escaped verified runs feed the board, all outcomes feed personal stats.
 - Settings edits the nickname and shows cloud sync state with a manual **Sync now** button.
 - The title menu **Records** button loads the top 10 per level and generator version, highlights your row, shows personal stats and lets you replay a row seed.

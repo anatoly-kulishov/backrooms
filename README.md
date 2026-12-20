@@ -84,7 +84,18 @@ Open the address Vite prints and click **Start game**. The level starts as soon 
 | F3 | Toggle debug readout |
 | Esc | Pause and release the mouse |
 
-Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu. **Found footage** and **Real-world intro** can be turned off in Settings. During the intro, pause and choose **Skip intro** to leave the stockroom at once.
+Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu. During the intro, pause and choose **Skip intro** to leave the stockroom at once.
+
+Starting a level shows a loading screen with the current stage, progress bar, rotating tips and **Cancel**. Rendered stills crossfade in the background, then a pre-rendered five-second doorway loop plays while the level builds. The loop is disabled when reduced motion, **Reduce flashing** or Save-Data is enabled, or when the browser is offline.
+
+### Settings
+
+Settings opens from the top bar and has four tabs: **Profile**, **Audio**, **Gameplay** and **Graphics**. On desktop the tabs sit on the left; on narrow screens they stay on top. The dialog keeps a stable height when switching tabs.
+
+- **Profile**: nickname, cloud sync status, **Sync now** and **Reset progress**. Reset clears checkpoints, unlocked levels, records and collection, keeps settings, clears the saved intro flag and returns the next run to the stockroom prologue.
+- **Audio**: sound, volume and sound captions.
+- **Gameplay**: look sensitivity, reduce flashing, found footage, real-world intro and **Floor route marks**. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
+- **Graphics**: quality preset. A change applies after reloading the game.
 
 To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus). Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uv` for `uvx edge-tts` and FFmpeg with libopus).
 
@@ -94,7 +105,7 @@ To rebuild streamed furniture models, run `npm run furniture` with Blender insta
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 
-Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migration and Edge Function described in [supabase/README.md](supabase/README.md). Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and the local save keeps working when Supabase is unreachable. When Supabase is unreachable, the top bar shows a **Local mode** badge (or **No network** when the browser is offline) and highlights Settings; selecting the badge opens the sync panel.
+Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migrations and Edge Function described in [supabase/README.md](supabase/README.md). Apply all files in `supabase/migrations/` in filename order. If an older database does not have the `reset_at` column yet, the client keeps syncing without it and falls back gracefully until the migration is applied. Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, **Records** shows top times with seed replay and personal run stats, and **Daily run** starts the current level with the UTC date seed. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and the local save keeps working when Supabase is unreachable. When Supabase is unreachable, the top bar shows a **Local mode** badge (or **No network** when the browser is offline) and highlights Settings; selecting the badge opens the sync panel.
 
 ## Stack
 
