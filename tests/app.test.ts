@@ -193,6 +193,15 @@ test('interface copy avoids en and em dashes', () => {
   assert.doesNotMatch(source, /[\u2013\u2014]/)
 })
 
+test('primary confirmation buttons keep dark text on hover and active', () => {
+  const css = readFileSync('src/app/style.css', 'utf8')
+  for (const state of ['hover', 'active']) {
+    const rule = css.match(new RegExp(`\\.controls-card-ok:enabled:${state}\\s*\\{([^}]+)\\}`))
+    assert.ok(rule, `missing .controls-card-ok:${state} rule`)
+    assert.match(rule[1], /color:\s*var\(--ink\)/, `primary button ${state} must keep ink text`)
+  }
+})
+
 test('interface copy keeps one label per meaning without exact duplicates', () => {
   const source = readFileSync('src/app/i18n.ts', 'utf8')
   const enStart = source.indexOf('  en: {')

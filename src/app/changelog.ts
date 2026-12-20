@@ -9,6 +9,17 @@ export type ChangelogRelease = {
 /** Newest first. Update on each release. */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.5.17',
+    highlights: {
+      ru: [
+        'При наведении текст кнопок подтверждения в окнах снова читается: тёмные буквы на светлой заливке',
+      ],
+      en: [
+        'Confirmation button text stays readable on hover: dark letters on the light fill',
+      ],
+    },
+  },
+  {
     version: '0.5.16',
     highlights: {
       ru: [

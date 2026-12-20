@@ -400,9 +400,11 @@ main:not([data-next='true']) #play:enabled, #next-level:enabled, .controls-card-
 }
 main:not([data-next='true']) #play:enabled:hover, #next-level:enabled:hover, .controls-card-ok:enabled:hover {
   background: var(--accent-lit);
+  color: var(--ink);
 }
 main:not([data-next='true']) #play:enabled:active, #next-level:enabled:active, .controls-card-ok:enabled:active {
   background: var(--accent-deep);
+  color: var(--ink);
 }
 .secondary-actions {
   gap: 8px;
