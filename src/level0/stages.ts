@@ -12,6 +12,7 @@ import { sampleLamps, worldUvMeters } from './scene'
 import { stageLabels } from './stage-run'
 import { buildEntity } from './wing'
 import { activeWorld, hashInt } from './world'
+import { buildStageVisitor } from './visitors'
 
 /** Repeating concrete formwork or glazed ceramic with recessed grout. */
 function finishMap(pool: boolean, steel: boolean) {
@@ -160,27 +161,29 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   if (!stage) throw new Error('Expected a campaign stage')
   const pool = stage.id === 'poolrooms'
   const warehouse = stage.id === 'level1'
+  const pipes = stage.id === 'level2'
   const steel = stage.id === 'level3'
-  const ambient = new T.HemisphereLight(pool ? 0x8fdfe8 : warehouse ? 0xc8ecff : 0xffd0a0,
-    pool ? 0x12343c : 0x8e8073, pool ? 0.62 : warehouse ? 0.85 : 0.72)
+  const ambient = new T.HemisphereLight(pool ? 0x8fdfe8 : warehouse ? 0xc8ecff : pipes ? 0x9fe3d8 : 0xffd0a0,
+    pool ? 0x12343c : pipes ? 0x1f3438 : 0x8e8073, pool ? 0.62 : warehouse ? 0.85 : pipes ? 0.68 : 0.72)
   scene.add(ambient)
-  scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : 0x100b0a)
-  scene.fog = new T.FogExp2(scene.background, pool ? 0.082 : warehouse ? 0.072 : steel ? 0.085 : 0.064)
-  const map = finishMap(pool, steel)
+  scene.background = new T.Color(pool ? 0x061318 : warehouse ? 0x1b2628 : pipes ? 0x081013 : 0x100b0a)
+  scene.fog = new T.FogExp2(scene.background, pool ? 0.082 : warehouse ? 0.072 : pipes ? 0.078 : steel ? 0.085 : 0.064)
+  const map = finishMap(pool, steel || pipes)
   const paint = (color: number, metalness = 0) => new T.MeshStandardMaterial({ color, metalness, roughness: 0.68 })
-  const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : 0x4d4a4a)
-  const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : 0x303235)
+  const wall = paint(pool ? 0xa8c6c4 : warehouse ? 0x9ba7ad : pipes ? 0x687c78 : 0x4d4a4a)
+  const floor = paint(pool ? 0x6f979a : warehouse ? 0x858681 : pipes ? 0x3d4b4b : 0x303235)
   wall.map = floor.map = map
   wall.roughness = pool ? 0.25 : 0.9
   const metal = paint(0x6f787a, 0.28)
-  const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : 0x9c3f20, 0.16)
+  const edge = paint(pool ? 0x0c5c66 : warehouse ? 0xf38b31 : pipes ? 0xc76a2e : 0x9c3f20, 0.16)
   const dark = paint(0x212529)
   const wood = paint(0xb8936e)
-  const enamel = paint(pool ? 0x6fb6bb : 0xffdaad, 0.06)
-  const safety = new T.MeshBasicMaterial({ color: pool ? 0x1f6f78 : warehouse ? 0xf6a34d : 0xe58c51 })
+  const enamel = paint(pool ? 0x6fb6bb : pipes ? 0x8ac9bb : 0xffdaad, 0.06)
+  const safety = new T.MeshBasicMaterial({ color: pool ? 0x1f6f78 : warehouse ? 0xf6a34d : pipes ? 0x64d6c8 : 0xe58c51 })
   const shadow = new T.MeshBasicMaterial({ color: 0x17140e, opacity: 0.42, transparent: true, depthWrite: false })
-  const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
-  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
+  const emission = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : 0xffc073 })
+  const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : pipes ? 0xa8f0df : 0xffc073 })
+  const steamMaterial = new T.MeshBasicMaterial({ color: 0xd9f6ef, transparent: true, opacity: 0.16, depthWrite: false })
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
   const batches = new Map<T.Material, T.BufferGeometry[]>()
   const palletSpots: Array<[number, number]> = []
@@ -204,6 +207,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     part(m, geo, x, y, z)
   }
   const shiftMeshes: T.Mesh[] = []
+  const steamClouds: Array<{ mesh: T.Mesh; baseY: number; phase: number; speed: number }> = []
   const doorClosedY: number[] = []
   for (const [x, y, z, w, h, d, finish] of stage.solids) {
     if (finish === 'prop') continue
@@ -260,7 +264,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     box(emission, x, CEILING - 0.165, z, 1.82, 0.03, pool ? 1.82 : 0.28)
     lamps.push({ x, z, y: CEILING - 0.2, state: 'lit' })
     if ((ix + iz) % 2 === 0) {
-      const light = new T.PointLight(pool ? 0x8fe4ec : warehouse ? 0xbfffea : 0xffc28d, 6, 9.5, 1.54)
+      const light = new T.PointLight(pool ? 0x8fe4ec : warehouse ? 0xbfffea : pipes ? 0xa9f2e2 : 0xffc28d, 6, 9.5, 1.54)
       light.position.set(x, CEILING - 0.32, z)
       lights.push(light)
       scene.add(light)
@@ -272,6 +276,37 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         box(dark, x, 2.75, z + side * 1.75, CELL, 0.045, 0.21)
       }
       for (let i = -4; i <= 4; i++) box(metal, x + i * 0.2, CEILING - 0.19, z, 0.018, 0.02, 0.3)
+    } else if (pipes) {
+      // Pipe Dreams: fat overhead mains, wall runs and handwheel valves.
+      for (const side of [-1, 1]) {
+        const main = new T.CylinderGeometry(0.19, 0.19, CELL, 14).rotateX(Math.PI / 2)
+        part(side > 0 ? edge : metal, main, x + side * 0.72, 2.74, z)
+        for (const dz of [-1.3, 1.3]) {
+          part(dark, new T.CylinderGeometry(0.23, 0.23, 0.1, 14).rotateX(Math.PI / 2), x + side * 0.72, 2.74, z + dz)
+          box(metal, x + side * 0.72, 2.96, z + dz, 0.08, 0.3, 0.08)
+        }
+        const thin = new T.CylinderGeometry(0.075, 0.075, CELL, 10).rotateZ(Math.PI / 2)
+        part(metal, thin, x, 2.52, z + side * 0.86)
+        const wallPipe = new T.CylinderGeometry(0.06, 0.06, CELL, 10).rotateX(Math.PI / 2)
+        part(edge, wallPipe, x + side * (CELL / 2 - WALL - 0.12), 1.92, z)
+      }
+      for (let i = -3; i <= 3; i++) {
+        box(dark, x + i * 0.24, CEILING - 0.2, z, 0.03, 0.045, 1.7)
+      }
+      for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const gx = x + dx * (CELL / 2 - WALL - 0.06)
+        const gz = z + dz * (CELL / 2 - WALL - 0.06)
+        box(dark, gx, 0.55, gz, dx ? 0.09 : 0.72, 0.3, dz ? 0.09 : 0.72)
+        for (let k = -2; k <= 2; k++) {
+          if (dx) box(metal, gx + dx * 0.05, 0.55 + k * 0.055, gz, 0.025, 0.03, 0.63)
+          else box(metal, gx, 0.55 + k * 0.055, gz + dz * 0.05, 0.63, 0.03, 0.025)
+        }
+      }
+      const wheel = x + 0.86, wz = z + 0.8
+      part(edge, new T.TorusGeometry(0.16, 0.028, 8, 18).rotateY(Math.PI / 2), wheel, 1.45, wz)
+      part(metal, new T.CylinderGeometry(0.03, 0.03, 0.38, 8).rotateX(Math.PI / 2), wheel, 1.45, wz - 0.15)
+      box(dark, wheel, 1.45, wz + 0.24, 0.46, 0.46, 0.18)
+      part(edge, new T.CylinderGeometry(0.06, 0.06, 0.45, 8), wheel, 1.45, wz + 0.34)
     } else if (steel) {
       for (const side of [-1, 1]) {
         const tube = new T.CylinderGeometry(0.135, 0.135, CELL, 12).rotateX(Math.PI / 2)
@@ -321,6 +356,29 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
           part(bay, labelGeometry(), x, 1.58, z + d / 2 + 0.014)
           part(bay, labelGeometry().rotateY(Math.PI), x, 1.58, z - d / 2 - 0.014)
         }
+      }
+    } else if (type === 'boiler') {
+      box(dark, x, 0.22, z, w * 0.92, 0.44, d * 0.9)
+      part(metal, new T.CylinderGeometry(0.54, 0.54, 1.55, 20), x - 0.22, 1.05, z)
+      part(edge, new T.CylinderGeometry(0.57, 0.57, 0.12, 20), x - 0.22, 0.5, z)
+      part(edge, new T.CylinderGeometry(0.57, 0.57, 0.12, 20), x - 0.22, 1.62, z)
+      part(dark, new T.SphereGeometry(0.54, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), x - 0.22, 1.8, z)
+      part(metal, new T.CylinderGeometry(0.14, 0.14, 0.5, 12), x - 0.22, 2.32, z)
+      part(edge, new T.TorusGeometry(0.19, 0.035, 8, 20).rotateY(Math.PI / 2), x + 0.5, 1.35, z + 0.4)
+      part(metal, new T.CylinderGeometry(0.035, 0.035, 0.42, 8).rotateX(Math.PI / 2), x + 0.5, 1.35, z + 0.25)
+      box(dark, x + 0.5, 1.35, z + 0.56, 0.5, 0.58, 0.16)
+      for (let i = 0; i < 4; i++) box(safety, x - 0.2, 0.72 + i * 0.23, z + 0.55, 0.62, 0.035, 0.03)
+      for (const side of [-1, 1]) {
+        const leg = new T.CylinderGeometry(0.07, 0.07, 1.1, 8)
+        part(metal, leg, x + 0.5, 1.02, z + side * 0.42)
+        part(edge, new T.CylinderGeometry(0.075, 0.075, 0.18, 8), x + 0.5, 1.32, z + side * 0.42)
+      }
+      for (let i = 0; i < 3; i++) {
+        const puff = new T.Mesh(new T.SphereGeometry(0.3 + i * 0.11, 10, 8), steamMaterial)
+        puff.position.set(x + 0.48 + (i % 2) * 0.14, 2.5 + i * 0.28, z - 0.1 + i * 0.12)
+        puff.scale.set(1.1, 0.72, 1.05)
+        scene.add(puff)
+        steamClouds.push({ mesh: puff, baseY: puff.position.y, phase: i * 0.8 + hashInt(Math.floor(x * 91 + z * 17)) * 5, speed: 0.35 + i * 0.06 })
       }
     } else if (type === 'machine') {
       box(dark, x, 0.2, z, w, 0.4, d)
@@ -566,6 +624,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     shiftCabinet.lastShift = time
     return { x: shiftCabinet.group.position.x, y: shiftCabinet.group.position.y, z: shiftCabinet.group.position.z }
   }
+  buildStageVisitor(scene, stage.id)
   const entity = buildEntity(scene, stage.wing, metrics)
   const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots) : Promise.resolve()
   let intensity = 1
@@ -596,7 +655,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       : 1
     for (const light of lights) {
       if (steel) light.color.setHex(urgent ? 0xff6a3d : 0xffc28d)
-      light.intensity = intensity * (1 - flicker) * (steel ? 10 : warehouse ? 9 : 4.5) * poolBreath * alarm
+      light.intensity = intensity * (1 - flicker) * (steel ? 10 : warehouse ? 9 : pipes ? 6.2 : 4.5) * poolBreath * alarm
     }
     if (steel) {
       ambient.intensity = urgent ? 0.55 + 0.17 * alarm : 0.72
@@ -610,6 +669,19 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       const ready = stage.isOn('gate') && stage.isOn('lift')
       exitGlow.color.set(ready ? 0x2dffb1 : stage.isOn('lift') ? 0xffb347 : 0xff6642)
       liftBeacon.color.copy(exitGlow.color)
+    }
+    if (pipes) {
+      ambient.intensity = 0.62 + 0.06 * Math.sin(time * 1.7)
+      emission.color.setHex(stage.isOn('exhaust') ? 0xa8f0df : 0x7dc4b6)
+      exitGlow.color.set(stage.isOn('valve') && stage.isOn('exhaust') ? 0x9fffe8 : 0xffb066)
+      const drift = reducedFlashes() ? 0 : time
+      for (const cloud of steamClouds) {
+        const rise = ((drift * cloud.speed + cloud.phase) % 1 + 1) % 1
+        cloud.mesh.position.y = cloud.baseY + rise * 1.1
+        cloud.mesh.scale.setScalar(0.7 + rise * 1.15)
+        const opacity = 0.1 + (1 - rise) * 0.12
+        ;(cloud.mesh.material as T.MeshBasicMaterial).opacity = stage.isOn('exhaust') ? opacity * 0.55 : opacity
+      }
     }
     if (water) {
       water.material.uniforms.seconds.value = reducedFlashes() ? 0 : time

@@ -156,7 +156,7 @@ test('an opaque cabinet blocks sight but the STOP control remains reachable', ()
 })
 
 test('campaign capsules reach every control, open the gates and walk to each exit', () => {
-  for (const id of ['level1', 'poolrooms', 'level3'] as const) {
+  for (const id of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
     for (const seed of [0, 1, 2, 3]) {
       const stage = configureWorld(id, seed).stage!
       const sim = new Motion(stage)

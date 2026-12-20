@@ -36,6 +36,18 @@
     <div id="game" role="region" aria-label="The Backrooms">
       <canvas id="view" aria-label="The Backrooms"></canvas>
       <div id="grain" aria-hidden="true"></div>
+      <div id="camcorder" hidden aria-hidden="true">
+        <div class="camcorder-top">
+          <span class="cam-rec"><i></i>REC</span>
+          <span class="cam-mode">SP</span>
+          <span class="cam-stamp">12 MAY 1996</span>
+        </div>
+        <div class="camcorder-bottom">
+          <span id="camcorder-time">00:00:00</span>
+          <span id="camcorder-battery" class="cam-battery"><i></i></span>
+        </div>
+        <div class="cam-tracking"></div>
+      </div>
       <div id="aim" hidden aria-hidden="true"></div>
       <div class="hud">
         <div id="objective" hidden>
@@ -67,7 +79,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.5.17</span>
+            <span data-version-label>v0.7.0</span>
           </button>
         </div>
         <div class="volume">
@@ -134,6 +146,26 @@
                   <span data-i18n="soundCaptions">Sound captions</span>
                   <span class="switch">
                     <input id="captions-toggle" type="checkbox" role="switch" aria-label="Sound captions" data-i18n-aria="soundCaptions" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="foundFootage">Found footage</span>
+                    <small id="footage-hint" data-i18n="footageHint">VHS overlay, timecode and handheld camera sway.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="footage-toggle" type="checkbox" role="switch" aria-label="Found footage" aria-describedby="footage-hint" data-i18n-aria="foundFootage" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="introToggle">Real-world intro</span>
+                    <small id="intro-hint" data-i18n="introHint">Start a fresh Level 0 run in the stockroom before the fall.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="intro-toggle" type="checkbox" role="switch" aria-label="Real-world intro" aria-describedby="intro-hint" data-i18n-aria="introToggle" checked />
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
@@ -225,6 +257,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1m-9 3h7"/></svg>
                     <span data-i18n="controls">Controls</span>
                   </button>
+                  <button type="button" class="menu-action" id="skip-prologue" hidden data-i18n="skipIntro">Skip intro</button>
                   <button type="button" class="menu-action" id="leave" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
                     <span data-i18n="leave">Back to menu</span>
@@ -293,6 +326,8 @@
           <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
         </header>
         <p id="journal-empty" class="controls-card-goal" data-i18n="journalEmpty">New clues will appear here.</p>
+        <h3 id="journal-lore-title" class="journal-section" data-i18n="journalLore" hidden>Found records</h3>
+        <ul id="journal-lore" class="journal-entries journal-records" hidden></ul>
         <ol id="journal-entries" class="journal-entries"></ol>
       </div>
     </dialog>
@@ -396,7 +431,6 @@
       <div id="loading-tip" class="loading-tip"></div>
       <img class="loading-frame doorway" data-src="/loading/doorway.webp" alt="" fetchpriority="high" />
       <img class="loading-frame armchair" data-src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
-      <img class="loading-frame ladder" data-src="/loading/ladder.webp" alt="" loading="lazy" decoding="async" />
       <img class="loading-frame depth" data-src="/loading/depth.webp" alt="" loading="lazy" decoding="async" />
       <video class="loading-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
         <source data-src="/loading/loop.webm" type="video/webm" />

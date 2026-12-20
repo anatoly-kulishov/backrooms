@@ -179,7 +179,7 @@ export class Level0Ambience {
     this.mix.loop(
       'hum',
       'interior',
-      live ? (pool ? 0.027 : dark ? 0.018 : 0.04) * (wet ? 1.15 : 1) : 0,
+      live ? (pool ? 0.027 : dark ? 0.016 : 0.032) * (wet ? 1.15 : 1) : 0,
       pool ? 0.62 : wet ? 0.86 : 0.91,
     )
     this.mix.loop('pool-air', 'liquid', live && pool ? 0.025 : 0, 0.44)

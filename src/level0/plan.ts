@@ -156,63 +156,6 @@ export const level0Spawn = { x: 0, y: 0, z: 0, yaw: Math.PI }
 /** Carpet stain landmark in the start room. */
 export const dampSpot = { x: -1.15, z: 1.4, radius: 0.55 }
 
-const VENT_WALL = 0.06
-
-/** Ceiling-mounted crawl duct from the start-room service ladder into cell (1,1). */
-export const level0Vent = {
-  floorY: 1.78,
-  ceilingY: 2.91,
-  wall: VENT_WALL,
-  entryX: 1.75,
-  entryWidth: 1.1,
-  x0: 1.25,
-  x1: 2.25,
-  entryZ: CELL / 2 - WALL,
-  zTurn: CELL / 2 + VENT_WALL,
-  exitX: 4.55,
-  zBack: CELL / 2 + VENT_WALL + 1,
-}
-
-export function level0VentSolids(): Solid[] {
-  const v = level0Vent
-  const slab = 0.08
-  const floorY = v.floorY - slab / 2
-  const ceilingY = v.ceilingY + slab / 2
-  const wallY = (v.floorY + v.ceilingY) / 2
-  const wallH = v.ceilingY - v.floorY
-  const box = (
-    x0: number,
-    x1: number,
-    z0: number,
-    z1: number,
-    y: number,
-    h: number,
-  ): Solid => [(x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, 'vent']
-  const xOuter = v.x0 - v.wall
-  const xFar = v.x1 + v.wall
-  const zNear = v.entryZ
-  const zFar = v.zBack + v.wall
-  const zSouth = v.zTurn - v.wall
-  return [
-    box(xOuter, xFar, zNear, zFar, floorY, slab),
-    box(xOuter, v.exitX, zSouth, zFar, floorY, slab),
-    box(xOuter, xFar, zNear, zFar, ceilingY, slab),
-    box(xOuter, v.exitX, zSouth, zFar, ceilingY, slab),
-    box(xOuter, v.x0, zNear, zFar, wallY, wallH),
-    box(xOuter, v.exitX, v.zBack, zFar, wallY, wallH),
-    box(v.x1, v.exitX, zSouth, v.zTurn, wallY, wallH),
-    box(v.x1, xFar, zNear, v.zTurn, wallY, wallH),
-  ]
-}
-
-export function inLevel0Vent(x: number, feetY: number, z: number) {
-  const v = level0Vent
-  if (feetY < v.floorY - 0.18 || feetY > v.ceilingY) return false
-  const inEntry = x >= v.x0 - 0.12 && x <= v.x1 + 0.12 && z >= v.entryZ - 0.1 && z <= v.zBack + 0.12
-  const inExit = x >= v.x0 - 0.12 && x <= v.exitX + 0.12 && z >= v.zTurn - 0.12 && z <= v.zBack + 0.12
-  return inEntry || inExit
-}
-
 /** Northern room containing the mirrored STOP signal. */
 export const northCell = worldCenter(0, 2)
 
@@ -258,41 +201,6 @@ function wallSeg(
   return [x, y, z, w, h, d, finish]
 }
 
-/** Split an axis-aligned wall solid around a rectangular opening. */
-function wallWithOpening(
-  solid: Solid,
-  along: 'x' | 'z',
-  from: number,
-  to: number,
-  bottom: number,
-  top: number,
-): Solid[] {
-  const [x, y, z, w, h, d, finish] = solid
-  const low = y - h / 2
-  const high = y + h / 2
-  const result: Solid[] = []
-  if (along === 'x') {
-    const start = x - w / 2
-    const end = x + w / 2
-    if (from > start + 1e-6) result.push([(start + from) / 2, y, z, from - start, h, d, finish])
-    if (end > to + 1e-6) result.push([(to + end) / 2, y, z, end - to, h, d, finish])
-    const mid = (from + to) / 2
-    const width = to - from
-    if (bottom > low + 1e-6) result.push([mid, (low + bottom) / 2, z, width, bottom - low, d, finish])
-    if (high > top + 1e-6) result.push([mid, (top + high) / 2, z, width, high - top, d, finish])
-  } else {
-    const start = z - d / 2
-    const end = z + d / 2
-    if (from > start + 1e-6) result.push([x, y, (start + from) / 2, w, h, from - start, finish])
-    if (end > to + 1e-6) result.push([x, y, (to + end) / 2, w, h, end - to, finish])
-    const mid = (from + to) / 2
-    const depth = to - from
-    if (bottom > low + 1e-6) result.push([x, (low + bottom) / 2, mid, w, bottom - low, depth, finish])
-    if (high > top + 1e-6) result.push([x, (top + high) / 2, mid, w, high - top, depth, finish])
-  }
-  return result
-}
-
 /**
  * Shared edges are owned by the north (+Z) and east (+X) cell only,
  * so linked rooms get a single doorway wall instead of a double wall.
@@ -319,20 +227,7 @@ export function level0Solids(): Solid[] {
     } else {
       const gapZ = cz + half
       solids.push(wallSeg(cx - (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
-      const returnWall = wallSeg(cx + (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall')
-      if (ix === 0 && iz === 0) {
-        const v = level0Vent
-        solids.push(...wallWithOpening(
-          returnWall,
-          'x',
-          v.entryX - v.entryWidth / 2,
-          v.entryX + v.entryWidth / 2,
-          v.floorY,
-          v.ceilingY,
-        ))
-      } else {
-        solids.push(returnWall)
-      }
+      solids.push(wallSeg(cx + (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
       // Lintel uses 'wall' finish so it keeps wallpaper, not a pale strip.
       solids.push(wallSeg(cx, CEILING - 0.28, gapZ - WALL / 2, DOOR, 0.56, WALL, 'wall'))
     }
@@ -364,20 +259,7 @@ export function level0Solids(): Solid[] {
       solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
     } else {
       const gapX = cx + half
-      const nearWall = wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall')
-      if (ix === 0 && iz === 1) {
-        const v = level0Vent
-        solids.push(...wallWithOpening(
-          nearWall,
-          'z',
-          v.zTurn,
-          v.zBack,
-          v.floorY,
-          v.ceilingY,
-        ))
-      } else {
-        solids.push(nearWall)
-      }
+      solids.push(wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
       solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
       solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
     }
@@ -389,7 +271,6 @@ export function level0Solids(): Solid[] {
     }
   }
 
-  solids.push(...level0VentSolids())
   return solids
 }
 

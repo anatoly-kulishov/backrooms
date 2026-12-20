@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0VentSolids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
+import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
+import { LEVEL0_GRAFFITI } from '../src/level0/graffiti'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
@@ -50,6 +51,7 @@ import { coreCell } from '../src/level0/plan'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/archetypes'
 import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/standee'
 import { Level0Ambience } from '../src/level0/ambience'
+import { buildPresenceMesh, presenceInCell } from '../src/level0/presences'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import type { Mixer } from '../src/app/audio'
 import voiceCues from '../src/app/greeter.json'
@@ -65,13 +67,12 @@ test('Level 0 solids include floors, walls and ceilings', () => {
   assert.ok(solids.filter(s => s[6] === 'wall').length >= 16)
 })
 
-test('layout includes shift walls, props, ventilation duct and procedural wing', () => {
+test('layout includes shift walls, props and procedural wing without ducts', () => {
   assert.equal(shiftWalls.length, 1)
   assert.equal(shiftWalls[0][6], 'shift')
   assert.ok(level0Wing.cells.length >= 4)
   assert.ok(level0PropSolids().length >= 3)
-  assert.equal(level0VentSolids().length, 8)
-  assert.ok(level0VentSolids().every(solid => solid[6] === 'vent'))
+  assert.equal(level0Solids().some(solid => solid[6] === 'vent'), false)
   assert.equal(
     level0Layout.length,
     level0Solids().length + shiftWalls.length + level0Wing.solids.length + level0PropSolids().length,
@@ -591,6 +592,41 @@ test('generated space mixes unlit and office cells', () => {
     }
   }
   assert.ok(dark && office, `dark=${dark} office=${office}`)
+})
+
+test('authored graffiti sits on one flat wall face and never crosses corners', () => {
+  const walls = level0Layout.filter(solid => solid[6] === 'wall')
+  for (const mark of LEVEL0_GRAFFITI) {
+    const nx = mark.axis === 'x' ? (mark.flip ? -1 : 1) : 0
+    const nz = mark.axis === 'z' ? (mark.flip ? -1 : 1) : 0
+    const minX = mark.x - (mark.axis === 'x' ? 0 : mark.w / 2)
+    const maxX = mark.x + (mark.axis === 'x' ? 0 : mark.w / 2)
+    const minZ = mark.z - (mark.axis === 'z' ? 0 : mark.w / 2)
+    const maxZ = mark.z + (mark.axis === 'z' ? 0 : mark.w / 2)
+    const minY = mark.y - mark.h / 2
+    const maxY = mark.y + mark.h / 2
+    const supportX = mark.x - nx * 0.01
+    const supportZ = mark.z - nz * 0.01
+    const backing = walls.some(([x, , z, w, h, d]) => {
+      const inside = mark.axis === 'x'
+        ? (Math.abs((nx > 0 ? x + w / 2 : x - w / 2) - supportX) < 1e-5 &&
+          minZ >= z - d / 2 - 1e-5 && maxZ <= z + d / 2 + 1e-5)
+        : (Math.abs((nz > 0 ? z + d / 2 : z - d / 2) - supportZ) < 1e-5 &&
+          minX >= x - w / 2 - 1e-5 && maxX <= x + w / 2 + 1e-5)
+      return inside && minY >= 0 && maxY <= h
+    })
+    assert.ok(backing, `graffiti at ${mark.x},${mark.z} needs a single backing wall face`)
+    const box = mark.axis === 'x'
+      ? [Math.min(supportX, supportX + nx * 0.04), Math.max(supportX, supportX + nx * 0.04), minY, maxY, minZ, maxZ]
+      : [minX, maxX, minY, maxY, Math.min(supportZ, supportZ + nz * 0.04), Math.max(supportZ, supportZ + nz * 0.04)]
+    for (const [x, y, z, w, h, d] of walls) {
+      const overlap =
+        Math.min(box[1], x + w / 2) - Math.max(box[0], x - w / 2) > 1e-5 &&
+        Math.min(box[3], y + h / 2) - Math.max(box[2], y - h / 2) > 1e-5 &&
+        Math.min(box[5], z + d / 2) - Math.max(box[4], z - d / 2) > 1e-5
+      assert.equal(overlap, false, `graffiti at ${mark.x},${mark.z} is buried in a wall`)
+    }
+  }
 })
 
 test('generated landmarks include damp carpet, arrows and stay still warnings', () => {
@@ -1303,4 +1339,24 @@ test('telemetry records frame, streaming and navigation samples', () => {
   assert.equal(snapshot.stream.lastFurnitureMs, 1.5)
   assert.equal(snapshot.nav.samples, 1)
   assert.equal(snapshot.loaded.furnitureLod, 2)
+})
+
+test('generated halls host rare facelings, smilers, hounds and skin-stealers outside the story route', () => {
+  const counts: Record<string, number> = {}
+  for (let x = -16; x <= 16; x++) {
+    for (let z = -16; z <= 16; z++) {
+      const spot = presenceInCell(x, z)
+      if (!spot) continue
+      assert.equal(coreCell(x, z), false, `presence in core cell ${x},${z}`)
+      assert.equal(corridorLow(x, z), false, `presence in low corridor ${x},${z}`)
+      assert.ok(Math.abs(spot.x - x * CELL) < CELL / 2)
+      assert.ok(Math.abs(spot.z - z * CELL) < CELL / 2)
+      const group = buildPresenceMesh(spot)
+      assert.ok(group.children.length >= 3)
+      counts[spot.kind] = (counts[spot.kind] ?? 0) + 1
+    }
+  }
+  for (const kind of ['faceling', 'smiler', 'hound', 'skin-stealer']) {
+    assert.ok((counts[kind] ?? 0) > 0, `expected at least one ${kind}`)
+  }
 })

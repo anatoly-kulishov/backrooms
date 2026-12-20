@@ -2,73 +2,80 @@ import * as T from 'three'
 import { CELL, DOOR, GATE_WIDTH, WALL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 
+export type GraffitiMark = {
+  paint: (c: CanvasRenderingContext2D, w: number, h: number) => void
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  axis: 'x' | 'z'
+  flip?: boolean
+}
+
+const HALF = CELL / 2
+const EPS = 0.01
+const stubCenter = (CELL + GATE_WIDTH) / 4
+const doorSegmentCenter = (HALF + DOOR / 2) / 2
+// Visible face of the start-room north wall east return: from the doorway jamb to the east corner.
+const startReturnCenter = (DOOR / 2 + HALF - WALL) / 2
+
+/** Sparse authored wall markings, kept inside a single flat wall face each. */
+export const LEVEL0_GRAFFITI: readonly GraffitiMark[] = [
+  {
+    paint: tally,
+    x: -HALF + WALL + EPS,
+    y: 1.55,
+    z: 0.85,
+    w: 0.7,
+    h: 0.55,
+    axis: 'x',
+  },
+  {
+    paint: noExit,
+    x: startReturnCenter,
+    y: 1.7,
+    z: HALF - WALL - EPS,
+    w: 1.1,
+    h: 0.45,
+    axis: 'z',
+    flip: true,
+  },
+  {
+    paint: arrowDown,
+    x: CELL * 1.5 - WALL - EPS,
+    y: 1.35,
+    z: CELL * 0.4,
+    w: 0.45,
+    h: 0.7,
+    axis: 'x',
+    flip: true,
+  },
+  {
+    paint: scribble,
+    // Keep clear of the perpendicular gateway return at the east corner.
+    x: CELL * 2 + stubCenter - 0.08,
+    y: 1.85,
+    z: -HALF + WALL + EPS,
+    w: 0.72,
+    h: 0.5,
+    axis: 'z',
+  },
+  {
+    paint: dontLook,
+    x: CELL * 4 + doorSegmentCenter,
+    y: 1.6,
+    z: CELL * 1.5 - WALL - EPS,
+    w: 1.2,
+    h: 0.4,
+    axis: 'z',
+    flip: true,
+  },
+]
+
 /** Sparse wall markings - tally, arrows, scribbled words. Canvas so no new assets. */
 export function buildLevel0Graffiti(scene: T.Scene) {
-  const HALF = CELL / 2
-  const EPS = 0.01
-  const stubCenter = (CELL + GATE_WIDTH) / 4
-  const doorSegmentCenter = (HALF + DOOR / 2) / 2
-  const marks: Array<{
-    paint: (c: CanvasRenderingContext2D, w: number, h: number) => void
-    x: number
-    y: number
-    z: number
-    w: number
-    h: number
-    axis: 'x' | 'z'
-    flip?: boolean
-  }> = [
-    {
-      paint: tally,
-      x: -HALF + WALL + EPS,
-      y: 1.55,
-      z: 0.85,
-      w: 0.7,
-      h: 0.55,
-      axis: 'x',
-    },
-    {
-      paint: noExit,
-      x: CELL * 0.55,
-      y: 1.7,
-      z: HALF - WALL - EPS,
-      w: 1.1,
-      h: 0.45,
-      axis: 'z',
-      flip: true,
-    },
-    {
-      paint: arrowDown,
-      x: CELL * 1.5 - WALL - EPS,
-      y: 1.35,
-      z: CELL * 0.4,
-      w: 0.45,
-      h: 0.7,
-      axis: 'x',
-      flip: true,
-    },
-    {
-      paint: scribble,
-      x: CELL * 2 + stubCenter,
-      y: 1.85,
-      z: -HALF + WALL + EPS,
-      w: 0.9,
-      h: 0.5,
-      axis: 'z',
-    },
-    {
-      paint: dontLook,
-      x: CELL * 4 + doorSegmentCenter,
-      y: 1.6,
-      z: CELL * 1.5 - WALL - EPS,
-      w: 1.2,
-      h: 0.4,
-      axis: 'z',
-      flip: true,
-    },
-  ]
-
-  for (const mark of marks) {
+  for (const mark of LEVEL0_GRAFFITI) {
     const tex = graffitiTexture(mark.paint, 512, Math.round(512 * (mark.h / mark.w)))
     const mat = new T.MeshStandardMaterial({
       map: tex,

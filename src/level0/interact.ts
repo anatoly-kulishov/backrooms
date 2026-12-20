@@ -7,6 +7,8 @@ import { stageLabels } from './stage-run'
 import { dialDisplay, Tuner } from './tuning'
 import { CELL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from './quality'
+import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, SURVIVOR, SURVIVOR_ID, TRUTH_LORE_IDS, loreInteractId } from './lore'
+import { stageNpc } from './visitors'
 
 export const STORY_CRT = 'story-crt'
 export const VOICE = 'story-voice'
@@ -14,7 +16,7 @@ export const STOP = 'switch-stop'
 
 export type InteractId = string
 export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
-export type InteractKind = 'radio' | 'crt' | 'switch' | 'device' | 'voice'
+export type InteractKind = 'radio' | 'crt' | 'switch' | 'device' | 'voice' | 'lore' | 'exit' | 'npc'
 export type FarCrtRequest = {
   id: InteractId
   x: number
@@ -216,9 +218,16 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   const showDial = !options.stage ? dialDisplay(radio, 0.16, 0.048, 0.067, 0.055, 0.102) : undefined
   const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, -0.02, 0.245, 0.243) : undefined
 
-  const spots: Spot[] = options.stage ? options.stage.actions.map(item => ({
-    ...item, kind: 'device', label: stageLabels[item.id], radius: 2.4,
-  })) : [
+  const stageVisitor = options.stage ? stageNpc(options.stage.id) : undefined
+  const spots: Spot[] = options.stage ? [
+    ...options.stage.actions.map(item => ({
+      ...item, kind: 'device' as const, label: stageLabels[item.id], radius: 2.4,
+    })),
+    ...(stageVisitor ? [{
+      id: stageVisitor.id, kind: 'npc' as const, label: 'talkSurvivor' as const,
+      x: stageVisitor.x, y: 1.35, z: stageVisitor.z, radius: stageVisitor.radius,
+    }] : []),
+  ] : [
     {
       id: 'radio',
       kind: 'radio',
@@ -251,6 +260,33 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
         faulty: item.faulty,
       }
     }),
+    ...LEVEL0_LORE.map((item): Spot => ({
+      id: loreInteractId(item.id),
+      kind: 'lore',
+      label: item.label,
+      x: item.x,
+      y: item.y,
+      z: item.z,
+      radius: item.radius,
+    })),
+    {
+      id: REALITY_EXIT_ID,
+      kind: 'exit',
+      label: 'useRealityExit',
+      x: REALITY_EXIT.x,
+      y: REALITY_EXIT.y,
+      z: REALITY_EXIT.z,
+      radius: REALITY_EXIT.radius,
+    },
+    {
+      id: SURVIVOR_ID,
+      kind: 'npc',
+      label: 'talkSurvivor',
+      x: SURVIVOR.x,
+      y: SURVIVOR.y,
+      z: SURVIVOR.z,
+      radius: SURVIVOR.radius,
+    },
   ]
   if (options.voice) spots.push({
     id: VOICE, kind: 'voice', label: 'useVoice', x: options.voice.x, y: 1.35,
@@ -302,6 +338,21 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       const known = state[id]
       state[id] = true
       return { id, kind: 'voice', on: true, cue: 'signal', message: known ? 'signalAlready' : 'signalVoice',
+        x: spot.x, y: spot.y, z: spot.z }
+    }
+    if (spot.kind === 'lore') {
+      const known = state[id] === true
+      state[id] = true
+      return { id, kind: 'lore', on: true, cue: known ? 'click' : 'signal',
+        message: known ? 'loreAlready' : 'loreFound', x: spot.x, y: spot.y, z: spot.z }
+    }
+    if (spot.kind === 'exit') {
+      const ready = TRUTH_LORE_IDS.every(loreId => state[loreInteractId(loreId)] === true)
+      return { id, kind: 'exit', on: ready, cue: 'click',
+        message: ready ? 'realityExit' : 'realityLocked', x: spot.x, y: spot.y, z: spot.z }
+    }
+    if (spot.kind === 'npc') {
+      return { id, kind: 'npc', on: true, cue: 'click', message: 'talkSurvivor',
         x: spot.x, y: spot.y, z: spot.z }
     }
     if (spot.kind === 'device') {
@@ -438,6 +489,9 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     state[VOICE] = false
     state.radio = false
     state.crt = false
+    for (const spot of spots) {
+      if (spot.kind === 'lore') state[spot.id] = false
+    }
     led.emissiveIntensity = 0.08
     crtLight.intensity = 0
     screen.emissiveIntensity = 0

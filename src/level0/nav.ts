@@ -1,4 +1,4 @@
-import { CELL, DOOR, GATE_WIDTH, WALL, cells as mainCells, level0Links, level0VentSolids } from './plan'
+import { CELL, DOOR, GATE_WIDTH, WALL, cells as mainCells, level0Links } from './plan'
 import {
   corridorAxis,
   corridorIsStraight,
@@ -17,7 +17,7 @@ import { activeWorld, edgeKey } from './world'
 
 import type { Solid } from '../shared/types'
 
-const CORE_PROPS = [...level0PropSolids(), ...level0VentSolids()]
+const CORE_PROPS = [...level0PropSolids()]
 const FURNITURE_MARGIN = 0.22
 const AGENT_RADIUS = 0.22
 /** Divides CELL exactly, so corridor centerlines and cell interiors stay on grid. */

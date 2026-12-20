@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { Level0Encounters, type EncounterEvent, crtInteractId } from '../src/level0/encounters'
+import { coreDistance, farAmbushCandidates, farTier } from '../src/level0/far'
 import { CELL, coreCell, dampSpot } from '../src/level0/plan'
 import {
   corridorLow,
@@ -26,6 +27,87 @@ test('surfaceAt keeps the start damp spot wet and generated carpet dry', () => {
   assert.equal(surfaceAt(12 * CELL, 12 * CELL), surfaceAt(12 * CELL, 12 * CELL))
 })
 
+test('far tiers grow with distance from the authored core', () => {
+  assert.equal(coreDistance(0, 0), 0)
+  assert.equal(coreDistance(10, 0), 5)
+  assert.equal(farTier(0, 0), 0)
+  assert.equal(farTier(8, 0), 0)
+  assert.equal(farTier(10, 0), 1)
+  assert.equal(farTier(13, 0), 2)
+  assert.equal(farTier(30, 30), 2)
+})
+
+test('far ambush candidates stay behind the player and respect filters', () => {
+  const px = 30 * CELL
+  const pz = 30 * CELL
+  const candidates = farAmbushCandidates(px, pz, { x: 0, z: -1 }, {
+    hidden: () => true,
+    allowed: () => true,
+  })
+  assert.ok(candidates.length > 8)
+  const first = candidates[0]
+  assert.ok(first.z > pz, 'behind the look direction is preferred')
+  const radius = Math.max(
+    Math.abs(first.ix - Math.round(px / CELL)),
+    Math.abs(first.iz - Math.round(pz / CELL)),
+  )
+  assert.ok(radius >= 4 && radius <= 6, `unexpected ambush radius ${radius}`)
+  assert.equal(farAmbushCandidates(px, pz, { x: 0, z: -1 }, {
+    hidden: () => true,
+    allowed: () => false,
+  }).length, 0)
+  assert.equal(farAmbushCandidates(px, pz, { x: 0, z: -1 }, {
+    hidden: () => false,
+    allowed: () => true,
+  }).length, 0)
+})
+
+test('leaving the core forces a near investigation and short far gaps', () => {
+  const encounters = new Level0Encounters({
+    random: () => 0,
+    reachable: () => true,
+    visible: () => false,
+  })
+  const core = { x: 0, z: 0 }
+  const far = { x: 10 * CELL, z: 0 }
+  encounters.update(0, core)
+  encounters.update(1, far)
+  assert.equal(encounters.update(8.9, far).started, undefined)
+  const first = encounters.update(9, far).started
+  assert.equal(first?.kind, 'investigate')
+  assert.ok(first)
+  const ended = encounters.update(first.until, far).ended
+  assert.equal(ended?.id, first.id)
+  assert.equal(encounters.update(first.until + 9.9, far).started, undefined)
+  const second = encounters.update(first.until + 10, far).started
+  assert.ok(second)
+  assert.notEqual(second.kind, 'crt')
+  assert.ok(second.startsAt - ended!.until >= 9.99, `far gap ${second.startsAt - ended!.until}`)
+  assert.ok(second.startsAt - ended!.until <= 15.01, `far gap ${second.startsAt - ended!.until}`)
+})
+
+test('deep halls shorten gaps further and keep CRT out of the director', () => {
+  const encounters = new Level0Encounters({
+    random: () => 0,
+    reachable: () => true,
+    visible: () => false,
+  })
+  const core = { x: 0, z: 0 }
+  const deep = { x: 15 * CELL, z: 0 }
+  encounters.update(0, core)
+  encounters.update(1, deep)
+  assert.equal(encounters.update(5.9, deep).started, undefined)
+  const first = encounters.update(6, deep).started
+  assert.equal(first?.kind, 'investigate')
+  assert.ok(first)
+  const ended = encounters.update(first.until, deep).ended
+  const next = encounters.update(first.until + 8, deep).started
+  assert.ok(next)
+  assert.notEqual(next.kind, 'crt')
+  assert.ok(next.startsAt - ended!.until >= 7.99)
+  assert.ok(next.startsAt - ended!.until <= 12.01)
+})
+
 test('ten minutes outside the core contains varied encounters with quiet gaps', () => {
   const encounters = new Level0Encounters({
     seed: 7,
@@ -34,6 +116,7 @@ test('ten minutes outside the core contains varied encounters with quiet gaps', 
     firstDelay: 5,
     minGap: 8,
     maxGap: 14,
+    farPressure: false,
   })
   const starts: EncounterEvent[] = []
   const ended: EncounterEvent[] = []
@@ -296,6 +379,7 @@ test('CRT selection stops at a confirmed candidate or the shared route budget', 
     const encounters = new Level0Encounters({
       random: () => 0.28,
       firstDelay: 0,
+      farPressure: false,
       reachable: (x, z) => {
         checked.push([x, z].join(','))
         return checked.length === acceptAt
@@ -317,6 +401,38 @@ test('inconclusive routes and low ducts cannot start a Being investigation', () 
   assert.equal(entity.investigate(1000 * CELL, 0, 0), false)
   assert.ok(corridorLow(-9, 0))
   assert.equal(entity.investigate(-9 * CELL, 0, 0), false)
+})
+
+test('far ambush relocates the Being off-screen and starts a reachable investigation', () => {
+  const entity = buildEntity(new Scene(), level0Wing)
+  entity.reset()
+  const px = 30 * CELL
+  const pz = 30 * CELL
+  const candidates = farAmbushCandidates(px, pz, { x: 0, z: -1 }, {
+    hidden: () => true,
+    allowed: (ix, iz) => !corridorLow(ix, iz),
+  })
+  let placed: (typeof candidates)[number] | undefined
+  for (const spot of candidates) {
+    if (entity.ambush(spot.x, spot.z, px, pz, 0, false)) {
+      placed = spot
+      break
+    }
+  }
+  assert.ok(placed, 'no reachable ambush candidate')
+  assert.ok(Math.hypot(entity.body.position.x - placed.x, entity.body.position.z - placed.z) < 1e-6)
+  const eye = new Vector3(px, 1.65, pz)
+  const look = new Vector3(0, 0, -1)
+  const startX = entity.body.position.x
+  const startZ = entity.body.position.z
+  let state = 'roam'
+  for (let i = 0; i < 60; i++) {
+    state = entity.update(eye, look, 1 / 60, i / 60, { player: { x: px, z: pz, speed: 0 } }).state
+  }
+  const moved = Math.hypot(entity.body.position.x - startX, entity.body.position.z - startZ)
+  assert.ok(state === 'investigate' || state === 'chase' || state === 'search')
+  assert.ok(moved > 1, `Being did not start moving after ambush: ${moved}`)
+  assert.equal(entity.ambush(-9 * CELL, 0, px, pz, 0, false), false, 'low duct must reject ambush')
 })
 
 test('long investigations cross the first doorway instead of immediately switching to search', () => {

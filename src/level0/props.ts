@@ -1,7 +1,7 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import type { Solid } from '../shared/types'
-import { CELL, CEILING, GATE_WIDTH, WALL, level0Vent } from './plan'
+import { CELL, CEILING, GATE_WIDTH, WALL } from './plan'
 import { tuneTexture } from './quality'
 
 /** Movie armchair in cell (1,1), clear of the north doorway. */
@@ -137,7 +137,6 @@ export function buildLevel0Props(scene: T.Scene) {
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
-  buildVentTrim(scene)
   scene.add(buildSunkChairFallback(plastic))
   buildLooseTile(scene)
   buildWallVent(scene, plastic, voidMat)
@@ -250,42 +249,6 @@ function buildSwitches(scene: T.Scene, onSettled?: () => void) {
   // Toggle plates beside a few doorways, above outlet height.
   for (const item of level0Switches) {
     placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
-  }
-}
-
-/** Metal rims around the start-room vent mouth and its room (1,1) exit. */
-function buildVentTrim(scene: T.Scene) {
-  const v = level0Vent
-  const steel = new T.MeshStandardMaterial({ color: '#a6aa9f', roughness: 0.45, metalness: 0.15 })
-  const add = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-    const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), steel)
-    mesh.position.set(x, y, z)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    scene.add(mesh)
-  }
-  const t = 0.055
-  const height = v.ceilingY - v.floorY
-  const midY = (v.floorY + v.ceilingY) / 2
-  const entryZ = v.entryZ - 0.015
-  add(v.entryWidth + 2 * t, t, 0.03, v.entryX, v.ceilingY + t / 2, entryZ)
-  add(v.entryWidth + 2 * t, t, 0.03, v.entryX, v.floorY - t / 2, entryZ)
-  add(t, height + 2 * t, 0.03, v.entryX - v.entryWidth / 2 - t / 2, midY, entryZ)
-  add(t, height + 2 * t, 0.03, v.entryX + v.entryWidth / 2 + t / 2, midY, entryZ)
-
-  const exitX = v.exitX + 0.015
-  const midZ = (v.zTurn + v.zBack) / 2
-  const width = v.zBack - v.zTurn
-  add(0.03, t, width + 2 * t, exitX, v.ceilingY + t / 2, midZ)
-  add(0.03, t, width + 2 * t, exitX, v.floorY - t / 2, midZ)
-  add(0.03, height + 2 * t, t, exitX, midY, v.zTurn - t / 2)
-  add(0.03, height + 2 * t, t, exitX, midY, v.zBack + t / 2)
-
-  // Panel seams on the exposed side and underside of the run in room (1,1).
-  const floorBottom = v.floorY - 0.08
-  for (const bandX of [3.15, 3.75, 4.35]) {
-    add(0.045, height + 2 * t, 0.025, bandX, midY, v.zBack + v.wall + 0.012)
-    add(0.045, 0.025, width + 2 * t, bandX, floorBottom - 0.012, midZ)
   }
 }
 

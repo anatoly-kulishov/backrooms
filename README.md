@@ -2,7 +2,7 @@
 
 By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 
-Four levels take you from yellow offices to a warehouse, flooded halls and a machine room. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. A successful escape from a chase gives you 20 seconds to regroup.
+Five levels take you from yellow offices to a warehouse, pipe halls, flooded rooms and a machine room. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. A successful escape from a chase gives you 20 seconds to regroup.
 
 ## Play locally
 
@@ -36,9 +36,26 @@ Once you have two signals, look away from the looping passage and leave it clear
 
 The third signal unlocks a bonus recording. With both devices on, use the radio to cycle through 88.3, 96.7 and 103.1 MHz. Match the symbol on the radio to the one on the TV. Pressing **Use** once more after the last station turns the radio off. Turn it back on before leaving.
 
+### Level 0 records and the white door
+
+Five optional records sit in the core and the far wing. Press **E** to collect them and read the texts in **Journal**:
+
+| Record | Where to look |
+| --- | --- |
+| M.E.G. notice | On the south wall of the starting room, left of the blue tape door. |
+| Almond water | On a low crate in the room east of the starting room. Drinking it softens your footsteps for 30 seconds. |
+| Wanderer's diary | On a crate in the south-east corner of the armchair room. |
+| VHS tape | On the crate in the east room. |
+| ASYNC field log | On the wall shelf in the north part of the far wing. |
+
+Mara waits by the east wall of the east room and explains the Being's habits. The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
+
+Every campaign stage has one survivor near the start with advice for its puzzle. Mara stays in Level 0, Sana watches the pipes and Eli, the Diver and Tomas wait on the other stages.
+
 | Next level | How to leave |
 | --- | --- |
 | Freight Depot | Only two lines can draw power at once. Switch off the lights, power the gate and keep the freight lift running. Walk into the lift. |
+| Pipe Dreams | Steam clouds hide the turns. Open the steam valve and the exhaust fan to vent the hall, then reach the gate. A survivor named Sana waits by the start room. |
 | Poolrooms | Water amplifies footsteps and the flooded halls cut off echoes. Use the dry islands to move quietly. Follow the current to the drain valve, open it and climb the stairs. |
 | Engine Room | Start the pump and ventilation in either order. The first switch starts a 60-second countdown. Running machinery masks footsteps. Look away from the airlock and clear the doors so they can open. Reach the exit before the timer expires or restart both circuits. |
 
@@ -65,7 +82,7 @@ Open the address Vite prints and click **Start game**. The level starts as soon 
 | F3 | Toggle debug readout |
 | Esc | Pause and release the mouse |
 
-Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu.
+Sound starts at your last volume, or 80% on first play. If the browser blocks autoplay, click the window or press **M**. Volume is in the main menu. **Found footage** and **Real-world intro** can be turned off in Settings. During the intro, pause and choose **Skip intro** to leave the stockroom at once.
 
 To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus). Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uv` for `uvx edge-tts` and FFmpeg with libopus).
 

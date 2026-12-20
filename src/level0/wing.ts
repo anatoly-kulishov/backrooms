@@ -129,11 +129,11 @@ export const CATCH_RADIUS = 0.95
 const WALK_SPEED = 1.25
 const SEARCH_SPEED = 2.75
 const LUNGE_SPEED = 5.6
-const VISION_RANGE = 15
-const VISION_DOT = 0.35
-const NEAR_SENSE = 1.5
+const VISION_RANGE = 16
+const VISION_DOT = 0.2
+const NEAR_SENSE = 2.2
 const STARE_HOLD = 1.5
-const ALERT_DELAY = 0.32
+const ALERT_DELAY = 0.22
 const LOSE_SIGHT = 1.8
 const WALK_NOISE = 6
 const SPRINT_NOISE = 16
@@ -161,6 +161,8 @@ export type EntityInput = {
     crouched?: boolean
     protected?: boolean
     noiseScale?: number
+    /** Almond water or other calm: scales the noise the Being can hear. */
+    mask?: number
     sealed?: boolean
   }
 }
@@ -554,6 +556,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
     const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
     const protectedNow = player?.protected === true
+    const jumped = player?.jumped === true
     const sees = !protectedNow && los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
 
     const toBeing = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
@@ -562,7 +565,6 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const watched = !protectedNow && los && flat < 12 && lookDot > 0.88 && facingPlayer > -0.15
     const peripheral = !protectedNow && los && flat < 10 && lookDot > 0.15 && lookDot < 0.55
 
-    const jumped = player?.jumped === true
     // Hearing follows real movement speed, not the held sprint key: crouch
     // sprint is capped at 2.8 m/s and must stay within walking noise.
     const running = player?.sprinting === true || speed > 6
@@ -573,7 +575,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         : speed > 0.45
           ? player?.crouched ? 2.5 : WALK_NOISE
           : 0
-    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1)
+    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1)
     const inNoiseRange = noiseRadius > 0 && flat <= noiseRadius
     const navStart = metrics && inNoiseRange ? performance.now() : 0
     const noisePath = inNoiseRange
@@ -606,7 +608,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       }
       if (sees) {
         spotTime += dt
-        if (spotTime >= (flat < 3.2 ? 0.14 : ALERT_DELAY) || flat <= NEAR_SENSE || stareHold >= STARE_HOLD) {
+        const alertDelay = flat <= 3.2 || (running && flat <= 9 && facingPlayer > 0.05)
+          ? 0.05
+          : flat <= 7 ? 0.14 : ALERT_DELAY
+        if (spotTime >= alertDelay || flat <= NEAR_SENSE || stareHold >= STARE_HOLD) {
           state = 'chase'
           lastKnown = { x: px, z: pz }
           lostSight = 0
@@ -621,7 +626,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           cue = 'chase'
         }
       } else {
-        spotTime = Math.max(0, spotTime - dt * 1.5)
+        spotTime = Math.max(0, spotTime - dt)
       }
       if (state !== 'chase' && watched && stareHold >= STARE_HOLD && flat < 9) {
         state = 'chase'
@@ -963,6 +968,43 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return { x: next[0] * CELL, z: next[1] * CELL }
   }
 
+  /** Move the Being to an off-screen cell and start a fresh investigation. */
+  function ambush(x: number, z: number, targetX: number, targetZ: number, time: number, sealed = false) {
+    if (dormant || caught || state === 'chase') return false
+    const from = nav.cellAt(x, z)
+    const to = nav.cellAt(targetX, targetZ)
+    if (investigationNav.routeExists(from, to, sealed, true, routeBudget) !== true) return false
+    reachCache = undefined
+    investigation = undefined
+    state = 'roam'
+    caught = false
+    body.position.set(x, 0, z)
+    anchorCell = from
+    patrolOrder = shuffledCells()
+    patrolIndex = 0
+    target = { x, z }
+    wait = 0
+    stateUntil = 0
+    lastKnown = undefined
+    lostSight = 0
+    windup = 0
+    lungeTime = 0
+    lungeCool = 0
+    lungeCount = 0
+    spotTime = 0
+    stareHold = 0
+    frozeNoted = false
+    searchPoints = []
+    searchIndex = 0
+    stride = 0
+    blockedTime = 0
+    reachTime = 0
+    stuckAnchor = { x, z }
+    resetStall()
+    quietTime = 0
+    return investigate(targetX, targetZ, time, sealed)
+  }
+
   /** Hide the Being completely until the level wakes it, optionally at a chosen ambush spot. */
   function setDormant(value: boolean, spawn?: NavPoint) {
     if (dormant === value) return
@@ -991,5 +1033,5 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return true
   }
 
-  return { body, update, reset, setDormant, canReach, investigate, dressedReady }
+  return { body, update, reset, setDormant, canReach, investigate, ambush, dressedReady }
 }

@@ -1,35 +1,17 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { CELL, CEILING, WALL, level0Vent } from './plan'
+import { CELL, WALL } from './plan'
 import { officeChair, parlorChair, placeSunkChair } from './props'
 import { prepareLevel0Model } from './quality'
 import type { Motion } from '../shared/motion'
 
 const loader = new GLTFLoader()
 
-/** Climbable service ladder in the start room, on the north wall's east return. */
-export const level0Ladder = {
-  x: level0Vent.entryX,
-  z: CELL / 2 - WALL - 0.54,
-  nx: 0,
-  nz: -1,
-  width: 0.512,
-  bottomY: 0.915,
-  topY: CEILING - 0.92,
-  topSpot: {
-    x: level0Vent.entryX,
-    y: level0Vent.floorY,
-    z: level0Vent.entryZ + 0.61,
-    crouch: true,
-  },
-}
-
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
-  const [stop, ladder, fieldCase, windowModel] = await Promise.all([
+  const [stop, fieldCase, windowModel] = await Promise.all([
     loader.loadAsync(level0Asset('/artwork/level0/mirrored_stop.glb')),
-    loader.loadAsync(level0Asset('/artwork/level0/service_ladder.glb')),
     loader.loadAsync(level0Asset('/artwork/level0/field_case.glb')),
     loader.loadAsync(level0Asset('/artwork/level0/window.glb')),
   ])
@@ -49,13 +31,6 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   fieldCase.scene.rotation.y = -0.42
   scene.add(fieldCase.scene)
   addBoxCollider(sim, fieldCase.scene)
-
-  // Service ladder on a solid north-wall return in the start room.
-  const northFace = CELL / 2 - WALL
-  prepareLevel0Model(ladder.scene)
-  ladder.scene.position.set(level0Ladder.x, 0.02, northFace - 0.2)
-  ladder.scene.rotation.y = Math.PI
-  scene.add(ladder.scene)
 
   // Four-pane window with a tall silhouette pressed against the glass, on the
   // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.

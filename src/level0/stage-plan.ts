@@ -6,13 +6,13 @@ export type StageId = Exclude<CampaignLevel, 'level0'>
 type Cell = [number, number]
 type Link = [number, number, number, number]
 export type StageAction = {
-  id: 'light' | 'lift' | 'gate' | 'drain' | 'pump' | 'fan'
+  id: 'light' | 'lift' | 'gate' | 'drain' | 'pump' | 'fan' | 'valve' | 'exhaust'
   x: number
   y: number
   z: number
   checkpoint: { x: number; y: number; z: number; yaw: number }
 }
-type Prop = { type: 'rack' | 'boxes' | 'pillar' | 'machine'; solid: Solid }
+type Prop = { type: 'rack' | 'boxes' | 'pillar' | 'machine' | 'boiler'; solid: Solid }
 
 function action(id: StageAction['id'], [ix, iz]: Cell): StageAction {
   const x = ix * CELL + 1.65
@@ -28,8 +28,9 @@ function sameLink([ax, az, bx, bz]: Link, x: number, z: number, nx: number, nz: 
 /** A service loop with two approaches to its controls. Only the exit spur is gated. */
 export function createStagePlan(id: StageId, seed: number) {
   const warehouse = id === 'level1'
+  const pipes = id === 'level2'
   const pool = id === 'poolrooms'
-  const doorWidth = pool ? 3.32 : warehouse ? 2.76 : 2.2
+  const doorWidth = pool ? 3.32 : warehouse ? 2.76 : pipes ? 2.48 : 2.2
   const start = { x: 0, y: 0, z: 0, yaw: Math.PI }
   const exit = { x: 2 * CELL, y: 0, z: 2 * CELL + 1.6 }
   const cells: Cell[] = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [2, 2]]
@@ -55,7 +56,8 @@ export function createStagePlan(id: StageId, seed: number) {
   const [a, b] = seed & 1 ? [east, north] : [north, east]
   const actions = warehouse
     ? [action('light', [1, 1]), action('gate', a), action('lift', b)]
-    : pool ? [action('drain', a)] : [action('pump', a), action('fan', b)]
+    : pipes ? [action('valve', a), action('exhaust', b)]
+      : pool ? [action('drain', a)] : [action('pump', a), action('fan', b)]
   const solids: Solid[] = [...gates]
   const props: Prop[] = []
   const hasCell = (x: number, z: number) => cells.some(([cx, cz]) => cx === x && cz === z)
@@ -77,10 +79,12 @@ export function createStagePlan(id: StageId, seed: number) {
     const type = pool ? 'pillar'
       : warehouse ? ((x + z + seed) % 2 === 0 ? 'pillar'
         : (x * 3 + z * 5 + seed) % 3 === 0 ? 'boxes' : 'rack')
-      : 'machine'
+        : pipes ? ((x + z + seed) % 3 === 0 ? 'pillar' : 'boiler')
+          : 'machine'
     const [w, h, d] = type === 'pillar' ? [warehouse ? 0.92 : 0.72, CEILING, warehouse ? 0.92 : 0.72]
       : type === 'rack' ? [1.32, 2.36, 0.78]
-        : type === 'boxes' ? [1.36, 1.32, 0.94] : [1.45, 1.72, 0.98]
+        : type === 'boxes' ? [1.36, 1.32, 0.94]
+          : type === 'boiler' ? [1.62, 2.02, 1.34] : [1.45, 1.72, 0.98]
     const solid: Solid = [cx - 1.74, h / 2, cz - 1.9, w, h, d, 'prop']
     props.push({ type, solid })
     solids.push(solid)

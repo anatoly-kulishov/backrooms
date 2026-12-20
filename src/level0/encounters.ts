@@ -1,4 +1,5 @@
 import { CELL, coreCell } from './plan'
+import { farTier, type FarTier } from './far'
 import {
   corridorLow,
   generatedCellKind,
@@ -52,6 +53,12 @@ export type EncounterOptions = {
   firstDelay?: number
   minGap?: number
   maxGap?: number
+  /** Distance-based pressure outside the authored core. Enabled by default. */
+  farPressure?: boolean
+  /** Quiet gap range in the far ring (4-7 cells from the core). */
+  farGap?: [number, number]
+  /** Quiet gap range in the deep generated halls (8+ cells from the core). */
+  deepGap?: [number, number]
 }
 
 export function crtInteractId(eventId: number) {
@@ -82,11 +89,16 @@ export class Level0Encounters {
   private readonly firstDelay: number
   private readonly minGap: number
   private readonly maxGap: number
+  private readonly farPressure: boolean
+  private readonly farGap: [number, number]
+  private readonly deepGap: [number, number]
   private nextAt: number
   private nextId = 1
   private active?: EncounterEvent
   private lastKind?: EncounterKind
   private lastCrtKey?: string
+  private lastTier?: FarTier
+  private forceInvestigate = false
   private readonly visited = new Map<string, CellCoord>()
   private readonly changed = new Map<string, [number, number, boolean]>()
 
@@ -100,11 +112,16 @@ export class Level0Encounters {
     this.firstDelay = options.firstDelay ?? 14
     this.minGap = options.minGap ?? 20
     this.maxGap = options.maxGap ?? 42
+    this.farPressure = options.farPressure ?? true
+    const customGap = options.minGap !== undefined || options.maxGap !== undefined
+    this.farGap = options.farGap ?? (customGap ? [this.minGap, this.maxGap] : [10, 15])
+    this.deepGap = options.deepGap ?? (customGap ? [this.minGap, this.maxGap] : [8, 12])
     this.nextAt = this.firstDelay
   }
 
-  private gap() {
-    return this.minGap + this.rand() * Math.max(0, this.maxGap - this.minGap)
+  private gap(tier: FarTier = 0) {
+    const [min, max] = tier >= 2 ? this.deepGap : tier === 1 ? this.farGap : [this.minGap, this.maxGap]
+    return min + this.rand() * Math.max(0, max - min)
   }
 
   changes() { return [...this.changed.values()] }
@@ -123,13 +140,19 @@ export class Level0Encounters {
     return true
   }
 
-  private startEvent(time: number, px: number, pz: number): EncounterEvent | undefined {
-    const kinds: EncounterKind[] = ['investigate', 'crt', 'blackout', 'changed']
+  private startEvent(time: number, px: number, pz: number, tier: FarTier): EncounterEvent | undefined {
+    const kinds: EncounterKind[] = tier > 0
+      ? ['investigate', 'blackout', 'changed']
+      : ['investigate', 'crt', 'blackout', 'changed']
     const offset = Math.floor(this.rand() * kinds.length) % kinds.length
-    const order = kinds
+    let order = kinds
       .map((_, i) => kinds[(offset + i) % kinds.length])
       .filter(kind => kind !== this.lastKind)
       .concat(this.lastKind ? [this.lastKind] : [])
+    if (tier > 0 && this.forceInvestigate && order.includes('investigate')) {
+      order = ['investigate', ...order.filter(kind => kind !== 'investigate')]
+      this.forceInvestigate = false
+    }
     // Bound the entire scheduling pass, including fallback kinds. Each query
     // can require its own route through a different part of the level.
     let remaining = 2
@@ -150,7 +173,7 @@ export class Level0Encounters {
       if (!event) continue
       this.lastKind = event.kind
       if (event.kind === 'crt') this.lastCrtKey = event.cell.join(',')
-      this.nextAt = event.until + this.gap()
+      this.nextAt = event.until + this.gap(tier)
       return event
     }
     return undefined
@@ -301,13 +324,23 @@ export class Level0Encounters {
         this.visited.set(key, [cellX, cellZ])
       }
     }
+    const tier = this.farPressure ? farTier(cellX, cellZ) : 0
+    if (this.farPressure) {
+      if (this.lastTier !== undefined && tier > this.lastTier) {
+        const delay = tier >= 2 ? 5 : 8
+        const base = this.active ? this.active.until : time
+        this.nextAt = Math.min(this.nextAt, base + delay)
+        if (tier > 0) this.forceInvestigate = true
+      }
+      this.lastTier = tier
+    }
     if (quiet || this.active || coreCell(cellX, cellZ)) {
       return { ended, active: this.active, quiet: !this.active }
     }
     if (time < this.nextAt) {
       return { ended, active: this.active, quiet: true }
     }
-    const event = this.startEvent(time, player.x, player.z)
+    const event = this.startEvent(time, player.x, player.z, tier)
     if (!event) {
       this.nextAt = time + 5 + this.rand() * 4
       return { ended, active: this.active, quiet: true }
@@ -363,7 +396,7 @@ export class Level0Encounters {
     const ended = this.active
     if (!ended) return undefined
     this.active = undefined
-    this.nextAt = time + this.gap()
+    this.nextAt = time + this.gap(this.lastTier ?? 0)
     return ended
   }
 
@@ -373,6 +406,8 @@ export class Level0Encounters {
     this.active = undefined
     this.lastKind = undefined
     this.lastCrtKey = undefined
+    this.lastTier = undefined
+    this.forceInvestigate = false
     this.visited.clear()
     if (!keepChanges) this.changed.clear()
     this.nextAt = now + this.firstDelay

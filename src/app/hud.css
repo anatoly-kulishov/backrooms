@@ -334,3 +334,130 @@ body:has(main:not([hidden])) .hud {
     margin-inline-start: 12px;
   }
 }
+
+/* Found-footage camcorder layer. HUD stays above it in DOM order. */
+#camcorder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  color: #f4f0dc;
+  font: 600 12px/1.2 var(--mono);
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 4px #000, 0 1px 2px #000;
+  mix-blend-mode: screen;
+}
+body:has(main:not([hidden])) #camcorder { display: none !important; }
+html:not(.found-footage) #camcorder { display: none !important; }
+#camcorder::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, #0000001c 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 48%, #00000059 100%);
+  mix-blend-mode: multiply;
+}
+#camcorder::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ff304010, transparent 18%, transparent 82%, #3aa0ff14);
+  mix-blend-mode: screen;
+  opacity: calc(0.55 + var(--cam-glitch, 0) * 0.45);
+}
+#camcorder.glitch::before {
+  background:
+    repeating-linear-gradient(to bottom, #0000002e 0 2px, transparent 2px 4px),
+    linear-gradient(180deg, transparent 0 34%, #ffffff24 34% 36%, transparent 36% 100%),
+    radial-gradient(ellipse at center, transparent 42%, #00000080 100%);
+  transform: translateY(var(--cam-roll, 0px));
+}
+#camcorder.hurt::after {
+  background:
+    linear-gradient(90deg, #ff304054, transparent 18%, transparent 82%, #3aa0ff38),
+    repeating-linear-gradient(to bottom, transparent 0 3px, #ff54421f 3px 5px);
+}
+#camcorder.glitch .cam-tracking { opacity: 0.62; animation-duration: 1.4s; }
+#camcorder.hurt .cam-tracking { opacity: 0.82; animation-duration: 0.7s; }
+#camcorder.hurt .cam-rec { color: #ffd6cc; }
+.camcorder-top, .camcorder-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+}
+.camcorder-top { top: 0; }
+.camcorder-bottom { bottom: 0; }
+.cam-rec { display: inline-flex; align-items: center; gap: 7px; color: #ffb3a4; }
+.cam-rec i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4633;
+  box-shadow: 0 0 8px #ff4633;
+  animation: cam-rec 1.2s steps(2, end) infinite;
+}
+.cam-mode, .cam-stamp { color: #f4f0dcb8; }
+.cam-battery {
+  position: relative;
+  width: 26px;
+  height: 12px;
+  border: 1.5px solid #f4f0dcc4;
+  border-radius: 2px;
+}
+.cam-battery::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 3px;
+  width: 2px;
+  height: 4px;
+  background: #f4f0dcc4;
+}
+.cam-battery i {
+  position: absolute;
+  inset: 2px;
+  width: 100%;
+  transform-origin: left center;
+  background: #f4f0dcc4;
+}
+#camcorder.low-battery .cam-battery {
+  border-color: #ff8e78;
+  animation: cam-rec 1.6s steps(2, end) infinite;
+}
+#camcorder.low-battery .cam-battery i { background: #ff7c66; }
+.cam-tracking {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 18%;
+  height: 7px;
+  background: linear-gradient(transparent, #ffffff30, #00000030, transparent);
+  opacity: 0.22;
+  animation: cam-track 7.3s linear infinite;
+}
+@keyframes cam-rec {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+@keyframes cam-track {
+  0% { transform: translateY(-20vh); opacity: 0; }
+  8% { opacity: 0.32; }
+  30% { transform: translateY(80vh); opacity: 0.18; }
+  60% { transform: translateY(40vh); opacity: 0; }
+  100% { transform: translateY(-20vh); opacity: 0; }
+}
+.touch .camcorder-top, .touch .camcorder-bottom { padding: 10px 14px; font-size: 10px; }
+.touch .cam-battery, .touch .cam-tracking { display: none; }
+html.reduce-flashes #camcorder .cam-rec i,
+html.reduce-flashes #camcorder .cam-tracking,
+html.reduce-flashes #camcorder.low-battery .cam-battery,
+html.reduce-flashes #grain { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  #camcorder .cam-rec i, #camcorder .cam-tracking, #camcorder.low-battery .cam-battery { animation: none; }
+}

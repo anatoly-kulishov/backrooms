@@ -1,7 +1,7 @@
 export type RunSignal = 'stop' | 'voice' | 'screen'
 export type RunPhase = 'intro' | 'explore' | 'hunt' | 'return' | 'rest'
-export type RunBadge = 'unseen' | 'explorer' | 'observer' | 'runner'
-export type CampaignLevel = 'level0' | 'level1' | 'poolrooms' | 'level3'
+export type RunBadge = 'unseen' | 'explorer' | 'observer' | 'runner' | 'returned'
+export type CampaignLevel = 'level0' | 'level1' | 'level2' | 'poolrooms' | 'level3'
 export const GENERATOR_VERSION = 1
 
 export const runLogEvents = [
@@ -9,13 +9,24 @@ export const runLogEvents = [
   'guideStop', 'guideVoice', 'guideScreen', 'guideReturn', 'guidePower',
   'stainClue', 'voiceReady', 'screenHum', 'chaseLost', 'firstCaught',
   'soundAlert', 'soundAttack', 'loopSeal', 'exitReady', 'roomChanged',
-  'stageLight', 'stageGate', 'stageLift', 'stageDrain', 'stagePump', 'stageFan',
-  'stageLevel1', 'stagePool', 'stageLevel3', 'stageTimeout', 'stageBlocked', 'stageReady',
+  'stageLight', 'stageGate', 'stageLift', 'stageDrain', 'stagePump', 'stageFan', 'stageValve', 'stageExhaust',
+  'stageLevel1', 'stageLevel2', 'stagePool', 'stageLevel3', 'stageTimeout', 'stageBlocked', 'stageReady',
   'stageCapacity', 'stageSwitchAway',
   'tuneMatched', 'tuneHint',
+  'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
 ] as const
 
 export type RunLogEvent = typeof runLogEvents[number]
+
+export const loreEntries = ['async-log', 'meg-notice', 'diary', 'vhs-tape', 'almond-water'] as const
+export type LoreEntryId = typeof loreEntries[number]
+export const loreLogEvents: Record<LoreEntryId, RunLogEvent> = {
+  'async-log': 'loreAsync',
+  'meg-notice': 'loreMeg',
+  'diary': 'loreDiary',
+  'vhs-tape': 'loreTape',
+  'almond-water': 'loreAlmond',
+}
 
 export type RunLogEntry = {
   at: number
@@ -34,6 +45,7 @@ export type RunHUD = {
   seed: number
   log: RunLogEntry[]
   stage?: { active: string[]; seconds?: number; ready?: boolean }
+  lore?: LoreEntryId[]
 }
 
 export type RunResult = RunHUD & {
@@ -49,4 +61,6 @@ export type RunResult = RunHUD & {
   escapes: number
   captures: number
   badges: RunBadge[]
+  /** True when the player took the white door back to reality instead of the blue tape door. */
+  realExit?: boolean
 }

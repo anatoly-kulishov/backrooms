@@ -87,6 +87,14 @@ html.telegram[data-level='poolrooms'] {
   --menu-poster: url('/mobile/loading/poolrooms.webp');
   --loading-poster: url('/mobile/loading/poolrooms.webp');
 }
+html[data-level='level2'] {
+  --menu-poster: url('/loading/freight.webp');
+  --loading-poster: url('/loading/freight.webp');
+}
+html.telegram[data-level='level2'] {
+  --menu-poster: url('/mobile/loading/freight.webp');
+  --loading-poster: url('/mobile/loading/freight.webp');
+}
 html[data-level='level3'] {
   --menu-poster: url('/loading/engine.webp');
   --loading-poster: url('/loading/engine.webp');
@@ -95,8 +103,8 @@ html.telegram[data-level='level3'] {
   --menu-poster: url('/mobile/loading/engine.webp');
   --loading-poster: url('/mobile/loading/engine.webp');
 }
-html:is([data-level='level1'], [data-level='poolrooms'], [data-level='level3']) #loading img.loading-frame,
-html:is([data-level='level1'], [data-level='poolrooms'], [data-level='level3']) #loading video.loading-loop {
+html:is([data-level='level1'], [data-level='level2'], [data-level='poolrooms'], [data-level='level3']) #loading img.loading-frame,
+html:is([data-level='level1'], [data-level='level2'], [data-level='poolrooms'], [data-level='level3']) #loading video.loading-loop {
   display: none;
 }
 html.shot main,
@@ -642,6 +650,11 @@ li::marker { color: var(--accent); }
 .journal-entries li { justify-content: start; align-items: start; padding-block: 12px; }
 .journal-entries time, .leaderboard-rank, .leaderboard-time { color: var(--accent); }
 .journal-entries li:first-child { border: 0; }
+.journal-records { margin-bottom: 16px; }
+.journal-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font: 600 13px/1.4 var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+.journal-records .journal-record { display: block; padding-block: 12px; }
+.journal-record strong { display: block; margin-bottom: 4px; color: var(--accent-lit); font: 600 14px/1.4 var(--mono); }
+.journal-record p { color: var(--muted); font-size: 14px; line-height: 1.55; }
 .leaderboard-pick, .setting-toggle {
   display: flex;
   gap: 12px;
@@ -773,39 +786,30 @@ select:hover, input[type='text']:enabled:hover { border-color: var(--accent); }
 }
 #loading .doorway { object-position: 50% 44%; }
 #loading .armchair { object-position: 50% 56%; }
-#loading .ladder { object-position: 50% 38%; }
 #loading .depth { object-position: 50% 48%; }
-/* 8s cycle: each still holds ~2s and crossfades into the next. */
+/* 6s cycle: each still holds ~2s and crossfades into the next. */
 #loading img.doorway {
-  animation: slide-one 8s linear infinite;
+  animation: slide-one 6s linear infinite;
 }
 #loading img.armchair {
-  animation: slide-two 8s linear infinite;
-}
-#loading img.ladder {
-  animation: slide-three 8s linear infinite;
+  animation: slide-two 6s linear infinite;
 }
 #loading img.depth {
-  animation: slide-four 8s linear infinite;
+  animation: slide-three 6s linear infinite;
 }
 @keyframes slide-one {
-  0%, 22% { opacity: 1; }
-  27%, 95% { opacity: 0; }
+  0%, 30% { opacity: 1; }
+  36%, 94% { opacity: 0; }
   100% { opacity: 1; }
 }
 @keyframes slide-two {
-  0%, 22% { opacity: 0; }
-  27%, 47% { opacity: 1; }
-  52%, 100% { opacity: 0; }
+  0%, 30% { opacity: 0; }
+  36%, 63% { opacity: 1; }
+  70%, 100% { opacity: 0; }
 }
 @keyframes slide-three {
-  0%, 47% { opacity: 0; }
-  52%, 72% { opacity: 1; }
-  77%, 100% { opacity: 0; }
-}
-@keyframes slide-four {
-  0%, 72% { opacity: 0; }
-  77%, 95% { opacity: 1; }
+  0%, 66% { opacity: 0; }
+  72%, 94% { opacity: 1; }
   100% { opacity: 0; }
 }
 #loading video.loading-loop {

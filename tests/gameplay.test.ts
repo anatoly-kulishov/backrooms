@@ -19,10 +19,11 @@ import { buildStage } from '../src/level0/stages'
 import { Level0Ambience } from '../src/level0/ambience'
 import type { Mixer } from '../src/app/audio'
 import { Motion } from '../src/shared/motion'
-import { addBoxCollider, level0Ladder } from '../src/level0/models'
+import { addBoxCollider } from '../src/level0/models'
 import { level0Wing, level0World } from '../src/level0/layout'
 import { CELL, shiftWalls } from '../src/level0/plan'
 import { createLevel0Nav } from '../src/level0/nav'
+import { stageNpc } from '../src/level0/visitors'
 
 await RAPIER.init()
 
@@ -141,7 +142,8 @@ test('story CRT remains off after an unrelated encounter CRT is cleaned up', () 
 test('hint timing, chase cooldown, first catch, resume and badges follow actual milestones', () => {
   const game = new Level0Run()
   const world = configureWorld('level0', 7)
-  assert.equal(game.protected, true)
+  assert.equal(game.phase, 'intro')
+  assert.equal(game.protected, false)
   game.tick(45)
   assert.equal(game.hint('guideStop'), 'guideStop')
   assert.equal(game.log.length, 0)
@@ -185,6 +187,35 @@ test('crouching reduces hearing to 2.5 m and protected players cannot start a ch
   assert.equal(listen(3, true, false).state, 'roam')
   assert.equal(listen(2.4, true, false).state, 'investigate')
   assert.equal(listen(0.4, false, true).state, 'roam')
+})
+
+test('almond water masking shortens the Being hearing radius', () => {
+  function listen(distance: number, mask: number) {
+    const being = buildEntity(new Scene(), level0Wing)
+    being.body.position.set(0, 0, 0)
+    const eye = new Vector3(distance, 1.02, 0)
+    return being.update(eye, new Vector3(1, 0, 0), 1 / 60, 0, {
+      player: { x: distance, z: 0, speed: 2.8, mask },
+    })
+  }
+  assert.equal(listen(4, 1).state, 'investigate')
+  assert.equal(listen(4, 0.45).state, 'roam')
+})
+
+test('Being catches a close runner crossing in front instead of missing them', () => {
+  const being = buildEntity(new Scene(), level0Wing)
+  being.body.position.set(0, 0, 0)
+  const eye = new Vector3(-2.4, 1.65, 0)
+  const look = new Vector3(1, 0, 0)
+  let result = being.update(eye, look, 1 / 60, 0, {
+    player: { x: -2.4, z: 0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
+  })
+  for (let i = 1; i < 5; i++) {
+    result = being.update(eye, look, 1 / 60, i / 60, {
+      player: { x: -2.4, z: 0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
+    })
+  }
+  assert.equal(result.chasing, true)
 })
 
 test('dormant Being stays hidden and silent until it wakes at an ambush point', () => {
@@ -247,6 +278,21 @@ test('warehouse HUD guides the power puzzle step by step', () => {
   assert.equal(stageTask('level1', { phase: 'explore', stage: wrongOrder.hud(0) }), 'stageLevel1FreeLift')
 })
 
+test('pipe dreams gate needs both the steam valve and the exhaust fan', () => {
+  const plan = createStagePlan('level2', 42)
+  const run = new StageRun(plan)
+  assert.equal(stageTask('level2', { phase: 'explore', stage: run.hud(0) }), 'stageLevel2')
+  const valve = plan.actions.find(action => action.id === 'valve')!
+  const exhaust = plan.actions.find(action => action.id === 'exhaust')!
+  assert.equal(run.use(valve, 1), 'stageValve')
+  run.updateGates([], () => false, () => {})
+  assert.equal(run.ready, false)
+  assert.equal(run.use(exhaust, 2), 'stageExhaust')
+  run.updateGates([], () => false, () => {})
+  assert.equal(run.ready, true)
+  assert.equal(stageTask('level2', { phase: 'explore', stage: run.hud(2) }), 'stageReady')
+})
+
 test('airlock doors wait for actors and sight, preserve the return path after timeout', () => {
   const machine = new StageRun(createStagePlan('level3', 42))
   machine.use(machine.plan.actions[0], 10)
@@ -273,7 +319,7 @@ test('airlock doors wait for actors and sight, preserve the return path after ti
 
 test('all stage switches can be operated from their checkpoints with the actual sight filter', () => {
   try {
-    for (const levelId of ['level1', 'poolrooms', 'level3'] as const) {
+    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
       for (const seed of [0, 1, 2, 3]) {
         const { stage } = configureWorld(levelId, seed)
         assert.ok(stage)
@@ -290,6 +336,31 @@ test('all stage switches can be operated from their checkpoints with the actual 
         }
         sim.world.free()
       }
+    }
+  } finally { configureWorld('level0', 42) }
+})
+
+test('every campaign stage has a reachable survivor with dialogue', () => {
+  try {
+    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3'] as const) {
+      const visitor = stageNpc(levelId)
+      assert.ok(visitor)
+      assert.ok(visitor.lines.length >= 3)
+      const { stage } = configureWorld(levelId, 42)
+      assert.ok(stage)
+      const interact = buildLevel0Interactables(new Scene(), { stage })
+      const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
+      const sim = new Motion(stage)
+      sim.warp({ x: visitor.x + 1.2, y: 0, z: visitor.z })
+      sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
+      const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
+      const look = new Vector3(visitor.x, 1.35, visitor.z).sub(eye).normalize()
+      assert.equal(
+        interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })),
+        visitor.id,
+        levelId,
+      )
+      sim.world.free()
     }
   } finally { configureWorld('level0', 42) }
 })
@@ -325,7 +396,6 @@ test('walk from spawn around the STOP mesh, toggle its switch and return to both
   }
   try {
     sim.setSolid(shiftWalls[0], false)
-    sim.addLadder(level0Ladder)
     await add('mirrored_stop', 0.25, CELL * 2 - 0.18, Math.PI)
     await add('field_case', 0.72, -CELL / 2 + 0.46, -0.42)
     sim.world.step()

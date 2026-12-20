@@ -1,8 +1,12 @@
 const FLASH_KEY = 'backrooms.reduceFlashes'
 const CAPTION_KEY = 'backrooms.soundCaptions'
+const FOOTAGE_KEY = 'backrooms.foundFootage'
+const INTRO_KEY = 'backrooms.intro'
 
 let flashesReduced = false
 let captionsOn = true
+let footageOn = true
+let introOn = true
 
 export function parseFlag(raw: string | null | undefined, fallback: boolean) {
   if (raw === '1' || raw === 'true') return true
@@ -18,17 +22,32 @@ export function soundCaptions() {
   return captionsOn
 }
 
+export function foundFootageEnabled() {
+  return footageOn
+}
+
+export function introEnabled() {
+  return introOn
+}
+
 export function loadComfortSettings() {
   const prefersReduced = typeof matchMedia === 'function' &&
     matchMedia('(prefers-reduced-motion: reduce)').matches
   try {
     flashesReduced = parseFlag(localStorage.getItem(FLASH_KEY), prefersReduced)
     captionsOn = parseFlag(localStorage.getItem(CAPTION_KEY), true)
+    footageOn = parseFlag(localStorage.getItem(FOOTAGE_KEY), true)
+    introOn = parseFlag(localStorage.getItem(INTRO_KEY), true)
   } catch {
     flashesReduced = prefersReduced
     captionsOn = true
+    footageOn = true
+    introOn = true
   }
-  return { reducedFlashes: flashesReduced, soundCaptions: captionsOn }
+  return {
+    reducedFlashes: flashesReduced, soundCaptions: captionsOn,
+    foundFootage: footageOn, intro: introOn,
+  }
 }
 
 export function setReducedFlashes(value: boolean) {
@@ -49,4 +68,24 @@ export function setSoundCaptions(value: boolean) {
     /* Optional storage. */
   }
   return captionsOn
+}
+
+export function setFoundFootage(value: boolean) {
+  footageOn = value
+  try {
+    localStorage.setItem(FOOTAGE_KEY, value ? '1' : '0')
+  } catch {
+    /* Optional storage. */
+  }
+  return footageOn
+}
+
+export function setIntroEnabled(value: boolean) {
+  introOn = value
+  try {
+    localStorage.setItem(INTRO_KEY, value ? '1' : '0')
+  } catch {
+    /* Optional storage. */
+  }
+  return introOn
 }

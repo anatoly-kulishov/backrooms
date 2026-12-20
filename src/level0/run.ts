@@ -1,5 +1,5 @@
 import type { CampaignProgress } from '../app/campaign'
-import type { CampaignLevel, RunBadge, RunHUD, RunLogEntry, RunLogEvent, RunPhase, RunResult, RunSignal } from '../shared/run-report'
+import { loreEntries, loreLogEvents, type CampaignLevel, type LoreEntryId, type RunBadge, type RunHUD, type RunLogEntry, type RunLogEvent, type RunPhase, type RunResult, type RunSignal } from '../shared/run-report'
 import { CELL } from './plan'
 import { generatedCellKind } from './procedural'
 
@@ -11,6 +11,14 @@ const signalNotes: Record<RunSignal, RunLogEvent> = {
   voice: 'signalVoice',
   screen: 'signalScreen',
 }
+const lorePlaces: Record<LoreEntryId, RunLogEntry['place']> = {
+  'async-log': 'wing',
+  'meg-notice': 'start',
+  diary: 'service',
+  'vhs-tape': 'service',
+  'almond-water': 'start',
+}
+export const truthLore: readonly LoreEntryId[] = ['async-log', 'meg-notice', 'vhs-tape']
 
 /** Debug position controls and capture scenes must leave the player's campaign intact. */
 export function runMode(params: URLSearchParams) {
@@ -54,6 +62,7 @@ export class Level0Run {
   private hintIndex = 0
   private away = 0
   readonly signals: RunSignal[] = []
+  readonly lore: LoreEntryId[] = []
   readonly log: RunLogEntry[] = []
 
   constructor(private readonly levelId: CampaignLevel = 'level0') {}
@@ -64,7 +73,7 @@ export class Level0Run {
     this.progressAt = this.restUntil = this.hintIndex = 0
     this.ready = this.announced = this.done = this.chasing = false
     this.rooms.clear()
-    this.log.length = this.signals.length = 0
+    this.log.length = this.signals.length = this.lore.length = 0
   }
 
   get seconds() { return this.elapsed }
@@ -76,7 +85,8 @@ export class Level0Run {
     return this.elapsed < 45 ? 'intro' : 'explore'
   }
 
-  get protected() { return this.phase === 'intro' || this.phase === 'rest' }
+  /** Only the short regroup window after an escape or a recovery keeps the Being away. */
+  get protected() { return this.phase === 'rest' }
 
   tick(seconds: number) {
     if (!this.done) this.elapsed += Math.max(0, seconds)
@@ -105,6 +115,14 @@ export class Level0Run {
     if (this.done || this.signals.includes(signal)) return false
     this.signals.push(signal)
     this.note(signalNotes[signal], signal === 'stop' ? 'north' : 'service')
+    this.progress()
+    return true
+  }
+
+  collectLore(id: LoreEntryId) {
+    if (this.done || this.lore.includes(id)) return false
+    this.lore.push(id)
+    this.note(loreLogEvents[id], lorePlaces[id])
     this.progress()
     return true
   }
@@ -165,7 +183,7 @@ export class Level0Run {
     return {
       elapsed: this.elapsed, captures: this.captures, chases: this.chases,
       escapes: this.escapes, distance: this.distance, events: this.events, anomalies: this.anomalies,
-      rooms: [...this.rooms], log: [...this.log],
+      rooms: [...this.rooms], log: [...this.log], lore: [...this.lore],
     }
   }
 
@@ -177,6 +195,7 @@ export class Level0Run {
     this.anomalies = saved.anomalies ?? 0
     this.distance = saved.distance ?? 0
     this.rooms = new Set(saved.rooms ?? [])
+    if (saved.lore) this.lore.splice(0, this.lore.length, ...saved.lore.filter(id => loreEntries.includes(id)))
     if (saved.log) this.log.splice(0, this.log.length, ...saved.log)
   }
 
@@ -213,22 +232,24 @@ export class Level0Run {
   }
 
   hud(world: RunWorld, sealed: boolean, radio: boolean, crt: boolean): RunHUD {
-    return { seed: world.seed, levelId: world.levelId, sealed, radio, crt, phase: this.chasing ? 'hunt' : this.phase === 'hunt' ? 'explore' : this.phase, signals: [...this.signals], log: [...this.log] }
+    return { seed: world.seed, levelId: world.levelId, sealed, radio, crt, phase: this.chasing ? 'hunt' : this.phase === 'hunt' ? 'explore' : this.phase, signals: [...this.signals], log: [...this.log], lore: [...this.lore] }
   }
 
-  report(world: RunWorld, hud: RunHUD, outcome: RunResult['outcome']): RunResult {
+  report(world: RunWorld, hud: RunHUD, outcome: RunResult['outcome'], realExit = false): RunResult {
     const badges: RunBadge[] = []
     if (outcome === 'escaped') {
       if (!this.chases && !this.captures) badges.push('unseen')
       if (this.signals.length === 3) badges.push('explorer')
       if (this.anomalies) badges.push('observer')
       if (this.escapes) badges.push('runner')
+      if (realExit) badges.push('returned')
     }
     return {
       ...hud, ...this.snapshot(), outcome, badges,
       levelId: world.levelId, version: world.version, difficulty: 'normal',
       chases: this.chases, escapes: this.escapes, captures: this.captures,
       distance: Math.round(this.distance * 10) / 10, anomalies: this.anomalies,
+      ...(realExit ? { realExit: true } : {}),
     }
   }
 }

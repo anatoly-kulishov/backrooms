@@ -10,7 +10,7 @@ export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 const root = document.documentElement
 const portrait = matchMedia('(orientation: portrait)')
 const stageEndings = {
-  level1: 'level1EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead',
+  level1: 'level1EndingLead', level2: 'level2EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead',
 } as const
 let resumeOnRotate = false
 
@@ -47,6 +47,7 @@ export function refreshMenuLabels() {
   }
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
+  const realExit = mode === 'complete' && result?.realExit === true
   if (mode === 'pause') {
     title.textContent = t('paused')
     playLabel.textContent = t('resume')
@@ -54,7 +55,7 @@ export function refreshMenuLabels() {
     title.textContent = t('found')
     playLabel.textContent = t('newRun')
   } else if (mode === 'complete') {
-    title.textContent = t(levelId === 'level0' ? 'endingTitle' : 'stageComplete')
+    title.textContent = t(realExit ? 'realityEndingTitle' : levelId === 'level0' ? 'endingTitle' : 'stageComplete')
     playLabel.textContent = t('newRun')
   } else {
     if (levelId === 'level0') {
@@ -69,7 +70,8 @@ export function refreshMenuLabels() {
     kicker.textContent = finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
   }
   if (tagline) {
-    tagline.textContent = mode === 'complete' ? t(levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
+    tagline.textContent = mode === 'complete'
+      ? t(realExit ? 'realityEndingLead' : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
       : mode === 'over' ? t('overLead')
         : t(levelLeads[levelId])
   }
@@ -82,6 +84,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-controls')!.hidden = finished
   document.getElementById('show-journal')!.hidden = mode === 'title'
   document.getElementById('show-levels')!.hidden = mode !== 'title'
+  document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
   document.getElementById('show-leaderboard')!.hidden = mode !== 'title' && mode !== 'pause'
   document.getElementById('continue-run')!.hidden = mode !== 'title' || !progress || continuing
   document.getElementById('new-run')!.hidden = mode !== 'title' || !continuing

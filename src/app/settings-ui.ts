@@ -1,4 +1,4 @@
-import { loadComfortSettings, setReducedFlashes, setSoundCaptions } from './comfort'
+import { loadComfortSettings, setFoundFootage, setIntroEnabled, setReducedFlashes, setSoundCaptions } from './comfort'
 import { loadLookSensitivity, setLookSensitivity } from './look'
 import { parseQuality, qualityPreference } from './view'
 import { t } from './i18n'
@@ -35,15 +35,26 @@ export function bindPreferenceControls() {
 
   const flashesToggle = document.querySelector<HTMLInputElement>('#flashes-toggle')!
   const captionsToggle = document.querySelector<HTMLInputElement>('#captions-toggle')!
+  const footageToggle = document.querySelector<HTMLInputElement>('#footage-toggle')!
+  const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
   const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
+  root.classList.toggle('found-footage', comfort.foundFootage)
   flashesToggle.checked = comfort.reducedFlashes
   captionsToggle.checked = comfort.soundCaptions
+  footageToggle.checked = comfort.foundFootage
+  introToggle.checked = comfort.intro
   flashesToggle.addEventListener('change', () => {
     root.classList.toggle('reduce-flashes', setReducedFlashes(flashesToggle.checked))
   })
   captionsToggle.addEventListener('change', () => {
     setSoundCaptions(captionsToggle.checked)
+  })
+  footageToggle.addEventListener('change', () => {
+    root.classList.toggle('found-footage', setFoundFootage(footageToggle.checked))
+  })
+  introToggle.addEventListener('change', () => {
+    setIntroEnabled(introToggle.checked)
   })
 }
 

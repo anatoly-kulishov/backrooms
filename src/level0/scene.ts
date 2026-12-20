@@ -26,6 +26,8 @@ import { level0Layout, level0Wing } from './layout'
 import { buildLevel0Props } from './props'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti } from './graffiti'
+import { buildLevel0Lore } from './lore'
+import { buildPresenceMesh, presenceInCell, type PresenceCue, type PresenceSpot } from './presences'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
 import { WORLD_ANISOTROPY, tuneTexture } from './quality'
@@ -370,15 +372,8 @@ export function buildLevel0(
       }),
     }
   }
-  const ventMat = new T.MeshStandardMaterial({
-    color: '#8d9288',
-    roughness: 0.58,
-    metalness: 0.12,
-    dithering: true,
-  })
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
-    if (key === 'vent') return ventMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
     const split = key.indexOf(':')
     if (split < 0) return wallMat
@@ -450,20 +445,15 @@ export function buildLevel0(
   for (const solid of level0Layout) {
     const [x, y, z, w, h, d, finish] = solid
     if (finish === 'prop') continue
-    const mat =
-      finish === 'floor' ? floorMat
-        : finish === 'ceiling' ? ceilMat
-          : finish === 'vent' ? ventMat
-            : wallMat
+    const mat = finish === 'floor' ? floorMat : finish === 'ceiling' ? ceilMat : wallMat
     const geo = new T.BoxGeometry(w, h, d)
     if (finish === 'floor') worldUvMeters(geo, FLOOR_TILE, FLOOR_TILE, x, y, z)
     else if (finish === 'ceiling') worldUvMeters(geo, CEIL_TILE, CEIL_TILE, x, y, z)
-    else if (finish !== 'vent') worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
+    else worldUvMeters(geo, WALL_TILE.u, WALL_TILE.v, x, y, z)
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
-    mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' ||
-      finish === 'noclip' || finish === 'vent'
-    mesh.castShadow = finish === 'shift' || finish === 'noclip' || finish === 'vent'
+    mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' || finish === 'noclip'
+    mesh.castShadow = finish === 'shift' || finish === 'noclip'
     if (finish === 'shift') {
       mesh.visible = false
       shiftMeshes.push(mesh)
@@ -502,6 +492,7 @@ export function buildLevel0(
     })
   }
   buildLevel0Graffiti(scene)
+  const lore = buildLevel0Lore(scene)
   const modelsReady = loadLevel0Models(scene, sim).catch(err => {
     console.warn('Level 0 prop models unavailable', err)
   })
@@ -588,9 +579,19 @@ export function buildLevel0(
     handles: number[]
     cells: Array<[number, number]>
     standees: StandeeSpot[]
+    presences: PresenceSpot[]
     lamps: LampPlacement[]
   }
   const chunks = new Map<string, Chunk>()
+  const presenceObjects = new Map<string, {
+    group: T.Group
+    spot: PresenceSpot
+    baseX: number
+    baseZ: number
+    lastTime: number
+    nextCue: number
+  }>()
+  const hiddenPresences = new Set<string>()
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
   let lastStream = ''
@@ -671,6 +672,7 @@ export function buildLevel0(
     const handles: number[] = []
     const chunkCells: Array<[number, number]> = []
     const chunkStandees: StandeeSpot[] = []
+    const chunkPresences: PresenceSpot[] = []
     const chunkMarks: GeneratedLandmark[] = []
     const chunkFurniture: GeneratedFurnitureItem[] = []
     const chunkLamps: LampPlacement[] = []
@@ -686,6 +688,8 @@ export function buildLevel0(
           chunkStandees.push(standee)
           if (sim) handles.push(sim.addSolid(standeeSolid(standee)))
         }
+        const presence = presenceInCell(ix, iz)
+        if (presence) chunkPresences.push(presence)
         const mark = generatedLandmark(ix, iz)
         if (mark) chunkMarks.push(mark)
         if (furnitureLayer) chunkFurniture.push(...generatedFurnitureLayout(ix, iz))
@@ -738,6 +742,14 @@ export function buildLevel0(
       })
       group.add(model)
     }
+    for (const spot of chunkPresences) {
+      const model = buildPresenceMesh(spot)
+      model.visible = !hiddenPresences.has(spot.key)
+      group.add(model)
+      presenceObjects.set(spot.key, {
+        group: model, spot, baseX: spot.x, baseZ: spot.z, lastTime: 0, nextCue: 0,
+      })
+    }
     scene.add(group)
     const chunk: Chunk = {
       key: chunkKey,
@@ -745,6 +757,7 @@ export function buildLevel0(
       handles,
       cells: chunkCells,
       standees: chunkStandees,
+      presences: chunkPresences,
       lamps: chunkLamps,
     }
     chunks.set(chunkKey, chunk)
@@ -759,6 +772,7 @@ export function buildLevel0(
   }
 
   function disposeChunk(chunk: Chunk) {
+    for (const spot of chunk.presences) presenceObjects.delete(spot.key)
     const furnitureStart = performance.now()
     furnitureLayer?.removeChunk(chunk.key)
     if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - furnitureStart)
@@ -1031,6 +1045,7 @@ export function buildLevel0(
     }
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(phase * 1.4))
     furnitureLayer?.pulse(phase)
+    lore.pulse(time)
     lampLayer.pulse(time, soften)
   }
 
@@ -1038,6 +1053,89 @@ export function buildLevel0(
     const list: StandeeSpot[] = []
     for (const chunk of chunks.values()) list.push(...chunk.standees)
     return list
+  }
+
+  /**
+   * Facelings and Smilers vanish when approached or stared at. Hounds follow
+   * noisy footsteps and lose a quiet crouched target. Skin-Stealers mimic a
+   * voice from the dark and vanish when cornered.
+   */
+  function updatePresences(
+    px: number,
+    pz: number,
+    lookX: number,
+    lookZ: number,
+    time = 0,
+    noise = 0,
+  ): PresenceCue[] {
+    const cues: PresenceCue[] = []
+    for (const [key, item] of presenceObjects) {
+      if (!item.group.visible) continue
+      const kind = item.spot.kind
+      const dx = item.group.position.x - px
+      const dz = item.group.position.z - pz
+      const dist = Math.hypot(dx, dz)
+      const dot = dist > 0.001 ? (dx * lookX + dz * lookZ) / dist : 1
+      if (kind === 'faceling' || kind === 'smiler') {
+        const hide = kind === 'faceling'
+          ? dist < 4.2
+          : dist < 3.6 || (dist < 15 && dot > 0.93)
+        if (!hide) continue
+        hiddenPresences.add(key)
+        item.group.visible = false
+        continue
+      }
+      const dt = Math.min(0.1, Math.max(0, time - item.lastTime))
+      item.lastTime = time
+      if (kind === 'hound') {
+        if (dist < 3.7) {
+          hiddenPresences.add(key)
+          item.group.visible = false
+          cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
+          continue
+        }
+        if (noise < 0.12 && dist < 10) {
+          // A still, crouched player breaks the trail.
+          hiddenPresences.add(key)
+          item.group.visible = false
+          continue
+        }
+        if (noise > 0.3 && dist < 18 && dt > 0) {
+          const step = Math.min(dist - 3.7, 1.65 * dt)
+          if (step > 0) {
+            item.group.position.x -= (dx / dist) * step
+            item.group.position.z -= (dz / dist) * step
+          }
+          item.group.rotation.y = Math.atan2(-dx, -dz)
+          if (dist < 9 && time >= item.nextCue) {
+            item.nextCue = time + 6
+            cues.push({ kind, cue: 'hunt', x: item.group.position.x, z: item.group.position.z })
+          }
+        }
+        continue
+      }
+      if (dist < 5.4) {
+        hiddenPresences.add(key)
+        item.group.visible = false
+        cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
+        continue
+      }
+      if (dist < 16 && dot < 0.35 && time >= item.nextCue) {
+        item.nextCue = time + 8
+        cues.push({ kind, cue: 'mimic', x: item.group.position.x, z: item.group.position.z })
+      }
+    }
+    return cues
+  }
+
+  function resetPresences() {
+    hiddenPresences.clear()
+    for (const item of presenceObjects.values()) {
+      item.group.visible = true
+      item.group.position.set(item.baseX, 0, item.baseZ)
+      item.lastTime = 0
+      item.nextCue = 0
+    }
   }
 
   function setCrtPower(x: number, _y: number, z: number, on: boolean) {
@@ -1065,6 +1163,8 @@ export function buildLevel0(
     lampEnvironment,
     setCrtPower,
     resetCrtPower,
+    updatePresences,
+    resetPresences,
   }
 }
 

@@ -1,12 +1,14 @@
-import { GENERATOR_VERSION, runLogEvents, type CampaignLevel, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
+import { GENERATOR_VERSION, loreEntries, runLogEvents, type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
 
-export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'poolrooms', 'level3']
+export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'level2', 'poolrooms', 'level3']
+const ORDER_VERSION = 2
 const STORAGE = 'backrooms.campaign.v1'
 const collectibleNotes = new Set<RunLogEvent>([
   'signalStop', 'signalVoice', 'signalScreen', 'stainClue', 'voiceReady', 'screenHum',
   'roomChanged', 'stageReady', 'tuneMatched',
+  'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
 ])
-const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer', 'runner']
+const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer', 'runner', 'returned']
 
 export type CampaignProgress = {
   levelId: CampaignLevel
@@ -19,6 +21,7 @@ export type CampaignProgress = {
   switches?: string[]
   state?: number[]
   signals?: RunSignal[]
+  lore?: LoreEntryId[]
   sealed?: boolean
   radio?: boolean
   crt?: boolean
@@ -35,6 +38,7 @@ export type CampaignProgress = {
 
 export type CampaignData = {
   version: 1
+  order?: number
   unlocked: number
   progress: Partial<Record<CampaignLevel, CampaignProgress>>
   records: Record<string, RunResult>
@@ -48,7 +52,7 @@ export type CampaignCloudState = {
   collection?: Partial<Record<CampaignLevel, { notes: RunLogEvent[]; badges: RunBadge[] }>>
 }
 
-const blank = (): CampaignData => ({ version: 1, unlocked: 0, progress: {}, records: {}, collection: {} })
+const blank = (): CampaignData => ({ version: 1, order: ORDER_VERSION, unlocked: 0, progress: {}, records: {}, collection: {} })
 let memory = blank()
 
 function read(): CampaignData {
@@ -62,8 +66,14 @@ function read(): CampaignData {
     if (!data) return memory
     if (data.version === 1 && Number.isInteger(data.unlocked) && data.unlocked! >= 0 &&
         data.unlocked! < campaignLevels.length && data.progress && data.records) {
+      const order = (data as Partial<CampaignData> & { order?: number }).order
+      // Version 1 saves were written before Level 2 existed. Keep the same
+      // unlocked levels when the new stage is inserted before Poolrooms.
+      const unlocked = order === ORDER_VERSION ? data.unlocked!
+        : data.unlocked! <= 1 ? data.unlocked!
+          : Math.min(campaignLevels.length - 1, data.unlocked! + 1)
       memory = {
-        version: 1, unlocked: data.unlocked!, progress: data.progress, records: data.records,
+        version: 1, unlocked, order: ORDER_VERSION, progress: data.progress, records: data.records,
         collection: data.collection ?? {},
       }
     }
@@ -115,6 +125,8 @@ export function isCampaignProgress(progress: CampaignProgress | undefined, level
       typeof progress.checkpoint !== 'string' || !Number.isFinite(progress.elapsed) || progress.elapsed < 0 ||
       (progress.signals !== undefined && (!Array.isArray(progress.signals) ||
         !progress.signals.every(signal => signal === 'stop' || signal === 'voice' || signal === 'screen'))) ||
+      (progress.lore !== undefined && (!Array.isArray(progress.lore) ||
+        !progress.lore.every(id => loreEntries.includes(id)))) ||
       (progress.switches !== undefined && (!Array.isArray(progress.switches) ||
         !progress.switches.every(id => typeof id === 'string'))) ||
       (progress.state !== undefined && (!Array.isArray(progress.state) || !progress.state.every(Number.isFinite))) ||
@@ -174,7 +186,7 @@ export function mergeCampaignState(remote: CampaignCloudState) {
     if (merged !== collection) collection[level] = merged[level]
   }
   const unlocked = Math.max(current.unlocked, Math.min(campaignLevels.length - 1, Math.max(0, Math.floor(remote.unlocked ?? 0))))
-  write({ version: 1, unlocked, progress, records, collection })
+  write({ version: 1, order: ORDER_VERSION, unlocked, progress, records, collection })
 }
 
 export function readCampaignProgress(levelId: CampaignLevel) {

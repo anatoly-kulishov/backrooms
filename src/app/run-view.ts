@@ -1,5 +1,5 @@
 import { showDialog } from './dialogs'
-import type { CampaignLevel, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../shared/run-report'
+import type { CampaignLevel, LoreEntryId, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../shared/run-report'
 import { clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from './campaign'
 import { queueRunSubmission } from './cloud'
 import { getLang, t, tFormat, type CopyKey } from './i18n'
@@ -7,13 +7,21 @@ import { readBestRun } from './record'
 
 const signalNames: Record<RunSignal, CopyKey> = { stop: 'signalStop', voice: 'signalVoice', screen: 'signalScreen' }
 const badgeNames: Record<RunBadge, CopyKey> = {
-  unseen: 'badgeUnseen', explorer: 'badgeExplorer', observer: 'badgeObserver', runner: 'badgeRunner',
+  unseen: 'badgeUnseen', explorer: 'badgeExplorer', observer: 'badgeObserver', runner: 'badgeRunner', returned: 'badgeReturned',
 }
 export function badgeLabel(badge: RunBadge) { return t(badgeNames[badge]) }
 const placeNames = { start: 'placeStart', north: 'placeNorth', service: 'placeService', wing: 'placeWing' } as const
-const stageGoals = { level1: 'stageLevel1', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
+const loreCopy: Record<LoreEntryId, { title: CopyKey; body: CopyKey }> = {
+  'async-log': { title: 'loreAsyncTitle', body: 'loreAsyncBody' },
+  'meg-notice': { title: 'loreMegTitle', body: 'loreMegBody' },
+  diary: { title: 'loreDiaryTitle', body: 'loreDiaryBody' },
+  'vhs-tape': { title: 'loreTapeTitle', body: 'loreTapeBody' },
+  'almond-water': { title: 'loreAlmondTitle', body: 'loreAlmondBody' },
+}
+const stageGoals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
 const stageDevices: Record<Exclude<CampaignLevel, 'level0'>, Record<string, CopyKey>> = {
   level1: { light: 'stageLight', gate: 'stageGate', lift: 'stageLift' },
+  level2: { valve: 'stageValve', exhaust: 'stageExhaust' },
   poolrooms: { drain: 'stageDrain' },
   level3: { pump: 'stagePump', fan: 'stageFan' },
 }
@@ -138,6 +146,21 @@ export function currentRunResult() { return result }
 function displayJournal() {
   const list = document.getElementById('journal-entries')!
   const entries = state?.log ?? []
+  const records = (state?.lore ?? []).map(id => {
+    const item = loreCopy[id]
+    const line = document.createElement('li')
+    line.className = 'journal-record'
+    const title = document.createElement('strong')
+    title.textContent = t(item.title)
+    const body = document.createElement('p')
+    body.textContent = t(item.body)
+    line.append(title, body)
+    return line
+  })
+  const recordList = document.getElementById('journal-lore')!
+  const recordTitle = document.getElementById('journal-lore-title')!
+  recordList.replaceChildren(...records)
+  recordList.hidden = recordTitle.hidden = records.length === 0
   const entry = (item: RunLogEntry) => {
     const line = document.createElement('li')
     const stamp = document.createElement('time')
@@ -150,7 +173,7 @@ function displayJournal() {
     line.append(stamp, text)
     return line
   }
-  document.getElementById('journal-empty')!.hidden = entries.length > 0
+  document.getElementById('journal-empty')!.hidden = entries.length > 0 || records.length > 0
   list.replaceChildren(...entries.map(entry))
 }
 

@@ -3,7 +3,7 @@ import type { CampaignLevel } from '../shared/run-report'
 import { showDialog } from './dialogs'
 
 export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0'): CopyKey[] {
-  const goal = { level0: 'loadingTipGoal', level1: 'stageLevel1', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
+  const goal = { level0: 'loadingTipGoal', level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
   if (touch) return ['loadingTipTouch', 'loadingTipTouchUse', goal[levelId]]
   return telegram
     ? ['loadingTipMove', 'loadingTipTelegram', 'loadingTipUse', goal[levelId]]

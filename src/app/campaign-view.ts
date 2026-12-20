@@ -5,9 +5,9 @@ import { t, tFormat, type CopyKey } from './i18n'
 import { badgeLabel, currentRunResult } from './run-view'
 
 const names: Record<CampaignLevel, CopyKey> = {
-  level0: 'level0Name', level1: 'level1Name', poolrooms: 'poolroomsName', level3: 'level3Name',
+  level0: 'level0Name', level1: 'level1Name', level2: 'level2Name', poolrooms: 'poolroomsName', level3: 'level3Name',
 }
-export const levelLeads = { level0: 'tagline', level1: 'level1Lead', poolrooms: 'poolroomsLead', level3: 'level3Lead' } as const
+export const levelLeads = { level0: 'tagline', level1: 'level1Lead', level2: 'level2Lead', poolrooms: 'poolroomsLead', level3: 'level3Lead' } as const
 
 export function levelName(levelId: CampaignLevel) {
   return t(names[levelId])

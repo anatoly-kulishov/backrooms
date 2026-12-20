@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { campaignSelection, mergeCampaignState, readCampaignCollection, readCampaignProgress, rememberCampaignProgress, rememberCampaignRecord } from '../src/app/campaign'
+import { campaignSelection, isLevelUnlocked, mergeCampaignState, readCampaignCollection, readCampaignProgress, rememberCampaignProgress, rememberCampaignRecord } from '../src/app/campaign'
 import { launchKey, titleChoice } from '../src/app/run-choice'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
@@ -123,4 +123,15 @@ test('pending starts detect a late checkpoint or level unlock and ignore changes
   assert.equal(titleChoice(selection(path)).progress?.seed, 714)
   rememberCampaignProgress({ ...checkpoint, seed: 999 })
   assert.equal(launchKey(selection(path)), unlocked)
+})
+
+test('legacy saves keep Poolrooms unlocked after Level 2 is inserted', t => {
+  const { values } = campaignStorage(t)
+  values.set(STORAGE, JSON.stringify({ version: 1, unlocked: 2, progress: {}, records: {} }))
+  assert.equal(isLevelUnlocked('level2'), true)
+  assert.equal(isLevelUnlocked('poolrooms'), true)
+  assert.equal(isLevelUnlocked('level3'), false)
+  assert.equal(campaignSelection(new URL('https://backrooms.example/?level=poolrooms')).levelId, 'poolrooms')
+  values.set(STORAGE, JSON.stringify({ version: 1, unlocked: 1, progress: {}, records: {} }))
+  assert.equal(isLevelUnlocked('level2'), false)
 })

@@ -5,10 +5,10 @@ import type { StageAction, StagePlan } from './stage-plan'
 
 export const stageLabels = {
   light: 'stageLight', gate: 'stageGate', lift: 'stageLift', drain: 'stageDrain',
-  pump: 'stagePump', fan: 'stageFan',
+  pump: 'stagePump', fan: 'stageFan', valve: 'stageValve', exhaust: 'stageExhaust',
 } as const
 
-const goals = { level1: 'stageLevel1', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
+const goals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3' } as const
 
 /** Shared electrical controls, with level-specific rules and no rendering dependencies. */
 export class StageRun {
@@ -24,6 +24,7 @@ export class StageRun {
     if (gates.some((_, i) => isClosed(i))) return false
     if (id === 'level1') return isOn('gate') && isOn('lift')
     if (id === 'poolrooms') return isOn('drain')
+    if (id === 'level2') return isOn('valve') && isOn('exhaust')
     return isOn('pump') && isOn('fan')
   }
 
@@ -91,7 +92,7 @@ export class StageRun {
     force = false,
   ) {
     const { id, isOn, gates, isClosed, setGate } = this.plan
-    const controls = id === 'level1' ? ['gate'] : id === 'poolrooms' ? ['drain'] : ['pump', 'fan']
+    const controls = id === 'level1' ? ['gate'] : id === 'level2' ? ['valve', 'exhaust'] : id === 'poolrooms' ? ['drain'] : ['pump', 'fan']
     for (const [index, gate] of gates.entries()) {
       const closed = !isOn(controls[index])
       if (!force) {
