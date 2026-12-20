@@ -33,8 +33,9 @@ const CORE_PUBLIC = [
   '/artwork/level0/carpet011-color.webp',
   '/artwork/level0/carpet011-normal.webp',
   '/artwork/level0/backrooms-ceiling-tile-diffuse.webp',
-  '/artwork/level0/outlet.webp',
-  '/artwork/level0/switch.webp',
+  '/artwork/level0/outlet-detail.webp',
+  '/artwork/level0/switch-detail.webp',
+  '/artwork/level0/stain.webp',
   '/artwork/level0/bacteria_lifeform.glb',
   '/artwork/level0/caveman_cutout.glb',
   '/artwork/level0/furniture/boxes.glb',
@@ -54,6 +55,7 @@ const CORE_PUBLIC = [
   '/artwork/level0/window.glb',
   '/artwork/level1/drain.glb',
   '/artwork/level1/leak_pipe.glb',
+  '/artwork/level1/pallet_stack.glb',
 ]
 
 function publicFiles(dir = 'public'): string[] {

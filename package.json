@@ -25,6 +25,8 @@
     "voices": "node --import tsx tools/voice-bank.mjs",
     "splash:loop": "node scripts/capture-splash.mjs --loop",
     "furniture": "sh blender/furniture.sh",
+    "stages": "sh blender/stages.sh",
+    "props": "python3 scripts/build-prop-textures.py",
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs"
   },
   "dependencies": {

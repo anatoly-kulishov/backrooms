@@ -2105,6 +2105,9 @@ html.telegram.run-loading #loading {
   background: #e4e6a812;
   box-shadow: inset 2px 0 0 var(--accent);
 }
+.leaderboard-entries li:nth-child(1) .leaderboard-rank { color: #ffd66b; }
+.leaderboard-entries li:nth-child(2) .leaderboard-rank { color: #d9e0e6; }
+.leaderboard-entries li:nth-child(3) .leaderboard-rank { color: #d69a68; }
 .leaderboard-entries .leaderboard-rank,
 .leaderboard-entries time {
   color: var(--accent);

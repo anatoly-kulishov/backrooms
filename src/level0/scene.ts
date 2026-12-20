@@ -388,7 +388,7 @@ export function buildLevel0(
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
-  const outletMap = loadTexture('/artwork/level0/outlet.webp', true)
+  const outletMap = loadTexture('/artwork/level0/outlet-detail.webp', true)
   const outletMat = new T.MeshStandardMaterial({
     map: outletMap,
     alphaTest: 0.35,
@@ -412,19 +412,26 @@ export function buildLevel0(
   }
 
   // Landmark damp patch floating just above the carpet in the start room.
+  const stainMap = loadTexture('/artwork/level0/stain.webp', true)
+  const stainGeometry = new T.PlaneGeometry(dampSpot.radius * 2.9, dampSpot.radius * 2.9)
+  stainGeometry.rotateX(-Math.PI / 2)
+  stainGeometry.rotateY(0.45)
   const stain = new T.Mesh(
-    new T.CircleGeometry(dampSpot.radius, 28),
+    stainGeometry,
     new T.MeshStandardMaterial({
-      color: '#5a4828',
+      map: stainMap,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.86,
       roughness: 1,
       metalness: 0,
       depthWrite: false,
+      alphaTest: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   )
-  stain.rotation.x = -Math.PI / 2
-  stain.position.set(dampSpot.x, 0.01, dampSpot.z)
+  stain.position.set(dampSpot.x, 0.011, dampSpot.z)
   scene.add(stain)
 
   scene.background = new T.Color('#16140e')

@@ -21,6 +21,12 @@ PALETTE = {
     "grime": ("#2f3433", 0.95, 0.0),
     "rust": ("#8d4d2f", 0.9, 0.15),
     "hazard": ("#c27a32", 0.7, 0.1),
+    "wood": ("#8d6d46", 0.82, 0.0),
+    "woodDark": ("#5f482d", 0.88, 0.0),
+    "cardboard": ("#9c8151", 0.94, 0.0),
+    "cardboardDark": ("#7d653e", 0.96, 0.0),
+    "tape": ("#c2a977", 0.78, 0.0),
+    "wrap": ("#b8c2be", 0.34, 0.04),
 }
 MATS = {}
 
@@ -167,5 +173,34 @@ def build_leak_pipe():
     export("leak_pipe")
 
 
+def build_pallet_stack():
+    reset()
+    # Pallet: three runners, cross boards and top deck.
+    for x in (-0.58, 0, 0.58):
+        box("Pallet runner", (x, 0.06, 0), (0.1, 0.12, 0.9), "woodDark", bevel=0.01)
+    for z in (-0.38, -0.13, 0.13, 0.38):
+        box("Pallet cross", (0, 0.145, z), (1.3, 0.035, 0.15), "wood", bevel=0.008)
+    for z in (-0.39, -0.13, 0.13, 0.39):
+        box("Pallet deck", (0, 0.19, z), (1.34, 0.045, 0.14), "wood", bevel=0.008)
+    # Cartons stacked on the pallet.
+    for x in (-0.33, 0.33):
+        box("Carton", (x, 0.48, 0), (0.61, 0.54, 0.78), "cardboard", bevel=0.02)
+        box("Carton tape", (x, 0.755, 0), (0.07, 0.008, 0.79), "tape", bevel=0.002)
+        for sx in (-1, 1):
+            box("Carton flap", (x + sx * 0.15, 0.755, 0), (0.29, 0.012, 0.77),
+                "cardboardDark", bevel=0.004)
+    box("Top carton", (0.04, 0.99, -0.02), (0.7, 0.42, 0.7), "cardboard", bevel=0.02)
+    box("Top carton tape", (0.04, 1.205, -0.02), (0.075, 0.008, 0.71), "tape", bevel=0.002)
+    for sx in (-1, 1):
+        box("Top flap", (0.04 + sx * 0.17, 1.205, -0.02), (0.34, 0.012, 0.69),
+            "cardboardDark", bevel=0.004)
+    # Shrink wrap bands curled over the stack.
+    for z in (-0.37, 0.37):
+        box("Wrap band", (0, 0.69, z), (1.29, 0.96, 0.018), "wrap", bevel=0.004)
+    box("Wrap top", (0, 1.22, -0.02), (0.74, 0.012, 0.75), "wrap", bevel=0.004)
+    export("pallet_stack")
+
+
 build_drain()
 build_leak_pipe()
+build_pallet_stack()

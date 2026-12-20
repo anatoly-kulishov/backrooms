@@ -118,15 +118,7 @@ export function buildLevel0Props(scene: T.Scene) {
   const wood = new T.MeshStandardMaterial({ color: '#c4a86a', roughness: 0.55, metalness: 0.08 })
   const velvet = new T.MeshStandardMaterial({ color: '#4a2a5a', roughness: 0.85, metalness: 0 })
   const base = new T.MeshStandardMaterial({ color: '#9a8f6e', roughness: 0.9, metalness: 0 })
-  const stainMat = new T.MeshStandardMaterial({
-    color: '#4a3a22',
-    transparent: true,
-    opacity: 0.38,
-    roughness: 1,
-    metalness: 0,
-    depthWrite: false,
-  })
-
+  const settleStain = trackLoad()
   // Collision boxes for chairs are physics-only; crates keep matching visuals.
   for (const solid of level0PropSolids()) {
     const [x, y, z, w, h, d] = solid
@@ -148,64 +140,10 @@ export function buildLevel0Props(scene: T.Scene) {
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
   buildBaseboards(scene, base)
-  buildStains(scene, stainMat)
+  scene.add(buildSunkChairFallback(plastic))
   buildLooseTile(scene)
   buildWallVent(scene, plastic, voidMat)
-  buildLooseProps(scene, plastic, cardboard, wood, voidMat)
   return Promise.all(plateLoads).then(() => undefined)
-}
-
-/**
- * Liminal clutter: some furniture sinks into walls or floors as in the film,
- * while loose floor props stay clear of textures.
- */
-function buildLooseProps(
-  scene: T.Scene,
-  plastic: T.MeshStandardMaterial,
-  cardboard: T.MeshStandardMaterial,
-  wood: T.MeshStandardMaterial,
-  voidMat: T.MeshStandardMaterial,
-) {
-  scene.add(buildSunkChairFallback(plastic))
-  // Cardboard box resting on the floor near the east corridor.
-  {
-    const box = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 0.4), cardboard)
-    box.position.set(CELL * 2.15, 0.2, CELL * 0.7)
-    box.rotation.y = 0.6
-    scene.add(box)
-  }
-  // Fallen pipe lying on the carpet in the north room, clear of the west wall.
-  {
-    const pipe = new T.Mesh(new T.CylinderGeometry(0.04, 0.045, 1.4, 6), voidMat)
-    pipe.position.set(-1.75, 0.05, CELL * 1.63)
-    pipe.rotation.z = Math.PI / 2
-    pipe.rotation.y = 0.2
-    scene.add(pipe)
-  }
-  // Drawer unit clipped into east wall of cell (0,1).
-  {
-    const cabinet = new T.Mesh(new T.BoxGeometry(0.7, 0.85, 0.45), wood)
-    cabinet.position.set(CELL / 2 - 0.08, 0.25, CELL * 0.9)
-    cabinet.rotation.y = -0.12
-    scene.add(cabinet)
-  }
-  // Fluorescent tube fallen on the carpet, not buried in it.
-  {
-    const tube = new T.Mesh(
-      new T.CylinderGeometry(0.035, 0.035, 1.3, 8),
-      new T.MeshStandardMaterial({
-        color: '#e8f0d8',
-        emissive: '#c8d8a0',
-        emissiveIntensity: 0.15,
-        roughness: 0.4,
-        metalness: 0.1,
-      }),
-    )
-    tube.rotation.z = Math.PI / 2
-    tube.position.set(CELL * 0.3, 0.04, CELL * 1.35)
-    tube.rotation.y = 0.4
-    scene.add(tube)
-  }
 }
 
 /** Ornate high-back chair - wrong furniture in a yellow void (Kane beat). */
@@ -300,7 +238,7 @@ function placeWallPlate(
 }
 
 function buildOutlets(scene: T.Scene, onSettled?: () => void) {
-  const mat = wallPlate('/artwork/level0/outlet.webp', onSettled)
+  const mat = wallPlate('/artwork/level0/outlet-detail.webp', onSettled)
   const plates: Array<[number, number, number, 0 | 1]> = [
     // [x, y, z, axis] axis 0 = face ±Z, 1 = face ±X. Each sits on a solid wall return, never in an opening.
     [dampSpot.x - 0.85, 0.42, CELL / 2 - WALL / 2 - 0.02, 0],
@@ -313,7 +251,7 @@ function buildOutlets(scene: T.Scene, onSettled?: () => void) {
 }
 
 function buildSwitches(scene: T.Scene, onSettled?: () => void) {
-  const mat = wallPlate('/artwork/level0/switch.webp', onSettled)
+  const mat = wallPlate('/artwork/level0/switch-detail.webp', onSettled)
   // Toggle plates beside a few doorways, above outlet height.
   for (const item of level0Switches) {
     placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
@@ -339,21 +277,6 @@ function buildBaseboards(scene: T.Scene, mat: T.MeshStandardMaterial) {
   }
 }
 
-function buildStains(scene: T.Scene, stainMat: T.MeshStandardMaterial) {
-  for (const [x, z, r] of [
-    [CELL * 1.15, CELL * 0.4, 0.4],
-    [CELL * 0.2, CELL * 1.55, 0.48],
-    [CELL * 2.1, -CELL * 0.2, 0.32],
-    [CELL * 1.6, CELL * 1.5, 0.28],
-    [-0.4, CELL * 0.9, 0.35],
-  ] as const) {
-    const blot = new T.Mesh(new T.CircleGeometry(r, 22), stainMat)
-    blot.rotation.x = -Math.PI / 2
-    blot.position.set(x, 0.012, z)
-    scene.add(blot)
-  }
-}
-
 function buildLooseTile(scene: T.Scene) {
   const tile = new T.Mesh(
     new T.BoxGeometry(0.62, 0.03, 0.62),
@@ -366,10 +289,24 @@ function buildLooseTile(scene: T.Scene) {
 }
 
 function buildWallVent(scene: T.Scene, plastic: T.MeshStandardMaterial, voidMat: T.MeshStandardMaterial) {
-  const frame = new T.Mesh(new T.BoxGeometry(0.55, 0.35, 0.04), plastic)
-  frame.position.set(CELL / 2 - 0.02, 2.35, CELL * 2 - WALL / 2 - 0.03)
-  const grate = new T.Mesh(new T.BoxGeometry(0.44, 0.24, 0.02), voidMat)
-  grate.position.copy(frame.position)
-  grate.position.z -= 0.02
-  scene.add(frame, grate)
+  const x = CELL / 2 - 0.02
+  const y = 2.35
+  const z = CELL * 2 - WALL / 2 - 0.03
+  const frame = new T.Mesh(new T.BoxGeometry(0.58, 0.38, 0.035), plastic)
+  frame.position.set(x, y, z)
+  const recess = new T.Mesh(new T.BoxGeometry(0.46, 0.27, 0.02), voidMat)
+  recess.position.set(x, y, z - 0.022)
+  scene.add(frame, recess)
+  for (let i = -3; i <= 3; i++) {
+    const slat = new T.Mesh(new T.BoxGeometry(0.46, 0.028, 0.022), plastic)
+    slat.position.set(x, y + i * 0.036, z - 0.034)
+    slat.rotation.x = -0.32
+    scene.add(slat)
+  }
+  for (const [sx, sy] of [[-0.26, 0.16], [0.26, 0.16], [-0.26, -0.16], [0.26, -0.16]] as const) {
+    const bolt = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.02, 8), voidMat)
+    bolt.rotation.x = Math.PI / 2
+    bolt.position.set(x + sx, y + sy, z - 0.025)
+    scene.add(bolt)
+  }
 }

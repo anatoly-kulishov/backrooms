@@ -66,7 +66,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-controls')!.hidden = finished
   document.getElementById('show-journal')!.hidden = mode === 'title'
   document.getElementById('show-levels')!.hidden = mode !== 'title'
-  document.getElementById('show-leaderboard')!.hidden = mode !== 'title'
+  document.getElementById('show-leaderboard')!.hidden = mode !== 'title' && mode !== 'pause'
   document.getElementById('continue-run')!.hidden = mode !== 'title' || !progress || resume
   document.getElementById('new-run')!.hidden = mode !== 'title' || !resume
   document.getElementById('same-seed')!.hidden = !finished || !result

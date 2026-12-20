@@ -71,7 +71,7 @@ To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (
 
 `npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally.
 
-To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains and leak pipes are rebuilt with `blender/stages.sh`.
+To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`.
 
 Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md).
 

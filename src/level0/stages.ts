@@ -124,14 +124,15 @@ const WAREHOUSE_DRAINS: ReadonlyArray<readonly [number, number, number]> = [
   [2 * CELL + 0.95, CELL + 0.15, 0.15],
 ]
 
-/** Load Freight Depot drains and overhead drip pipes without blocking level tests. */
-function loadWarehouseProps(scene: T.Scene) {
+/** Load Freight Depot drains, drip pipes and pallet stacks without blocking level tests. */
+function loadWarehouseProps(scene: T.Scene, pallets: ReadonlyArray<readonly [number, number]>) {
   if (typeof window === 'undefined') return Promise.resolve()
   const loader = new GLTFLoader()
   return Promise.all([
     loader.loadAsync('/artwork/level1/drain.glb'),
     loader.loadAsync('/artwork/level1/leak_pipe.glb'),
-  ]).then(([drain, pipe]) => {
+    loader.loadAsync('/artwork/level1/pallet_stack.glb'),
+  ]).then(([drain, pipe, pallet]) => {
     const add = (source: T.Group, x: number, z: number, rotation: number) => {
       const model = source.clone(true)
       model.position.set(x, 0, z)
@@ -148,6 +149,7 @@ function loadWarehouseProps(scene: T.Scene) {
       add(drain.scene, x, z, rotation)
       add(pipe.scene, x, z, rotation)
     }
+    for (const [x, z] of pallets) add(pallet.scene, x, z, 0)
   }).catch(error => {
     console.warn('Warehouse props unavailable', error)
   })
@@ -181,6 +183,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   const exitGlow = new T.MeshBasicMaterial({ color: pool ? 0xbfe8e6 : warehouse ? 0x87ffcc : 0xffc073 })
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
   const batches = new Map<T.Material, T.BufferGeometry[]>()
+  const palletSpots: Array<[number, number]> = []
   const usedSides = new Set<string>()
   function takeClosedSide(ix: number, iz: number, prefer = 0) {
     const closed = closedSides(stage!.wing.links, ix, iz)
@@ -299,6 +302,10 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   }
   for (const { type, solid: [x, y, z, w, h, d] } of stage.props) {
     part(shadow, new T.PlaneGeometry(w + 0.24, d + 0.24).rotateX(-Math.PI / 2), x, 0.016, z)
+    if (type === 'boxes' && warehouse) {
+      palletSpots.push([x, z])
+      continue
+    }
     if (type === 'pillar') {
       box(wall, x, y, z, w, h, d)
       box(edge, x, 0.34, z, w + 0.012, 0.15, d + 0.012)
@@ -560,7 +567,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     return { x: shiftCabinet.group.position.x, y: shiftCabinet.group.position.y, z: shiftCabinet.group.position.z }
   }
   const entity = buildEntity(scene, stage.wing, metrics)
-  const modelReady = warehouse ? loadWarehouseProps(scene) : Promise.resolve()
+  const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots) : Promise.resolve()
   let intensity = 1
   let flickerAt = -Infinity
   let lastTime = 0
