@@ -61,7 +61,7 @@ export const level0Switches: readonly Level0Switch[] = [
   { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.55, axis: 1, cell: [0, 0] },
   { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.55, axis: 1, cell: [0, 1] },
   { id: 'switch-start-west-faulty', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.18, z: CELL * 0.32, axis: 1, cell: [0, 0], faulty: true },
-  { id: 'switch-stop', x: (CELL + GATE_WIDTH) / 4, y: 1.22, z: CELL * 2.5 - WALL / 2 - 0.02, axis: 0, cell: [0, 1] },
+  { id: 'switch-stop', x: (CELL + GATE_WIDTH) / 4, y: 1.22, z: CELL * 2.5 - WALL / 2 - 0.02, axis: 0, cell: [0, 2] },
 ]
 
 /** Final room-side position of a wall plate after moving it off the wall face. */
@@ -138,7 +138,6 @@ export function buildLevel0Props(scene: T.Scene) {
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
   scene.add(buildSunkChairFallback(plastic))
-  buildWallVent(scene, plastic, voidMat)
   return Promise.all(plateLoads).then(() => undefined)
 }
 
@@ -248,28 +247,5 @@ function buildSwitches(scene: T.Scene, onSettled?: () => void) {
   // Toggle plates beside a few doorways, above outlet height.
   for (const item of level0Switches) {
     placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
-  }
-}
-
-function buildWallVent(scene: T.Scene, plastic: T.MeshStandardMaterial, voidMat: T.MeshStandardMaterial) {
-  const x = CELL / 2 - 0.02
-  const y = 2.35
-  const z = CELL * 2 - WALL / 2 - 0.03
-  const frame = new T.Mesh(new T.BoxGeometry(0.58, 0.38, 0.035), plastic)
-  frame.position.set(x, y, z)
-  const recess = new T.Mesh(new T.BoxGeometry(0.46, 0.27, 0.02), voidMat)
-  recess.position.set(x, y, z - 0.022)
-  scene.add(frame, recess)
-  for (let i = -3; i <= 3; i++) {
-    const slat = new T.Mesh(new T.BoxGeometry(0.46, 0.028, 0.022), plastic)
-    slat.position.set(x, y + i * 0.036, z - 0.034)
-    slat.rotation.x = -0.32
-    scene.add(slat)
-  }
-  for (const [sx, sy] of [[-0.26, 0.16], [0.26, 0.16], [-0.26, -0.16], [0.26, -0.16]] as const) {
-    const bolt = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.02, 8), voidMat)
-    bolt.rotation.x = Math.PI / 2
-    bolt.position.set(x + sx, y + sy, z - 0.025)
-    scene.add(bolt)
   }
 }

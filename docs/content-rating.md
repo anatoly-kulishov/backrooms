@@ -17,7 +17,7 @@ Facts about the current build for completing platform age and content questionna
 - Loading videos are skipped for reduced motion, **Reduce flashing** and Save-Data.
 - Sound and volume can be changed in **Settings > Audio** or muted in one click with the speaker button or `M`.
 - Sound captions are enabled by default and describe nearby threats and events.
-- The greeter speaks synthesized, gibberish speaker lines; captions carry the meaning in English or Russian.
+- The greeter speaks recorded welcome lines in many languages; captions carry the meaning in English or Russian.
 - The intro prologue can be skipped in Pause and disabled in **Settings > Gameplay > Real-world intro**.
 
 ## Data and online features

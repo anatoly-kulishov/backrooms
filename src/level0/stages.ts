@@ -1125,9 +1125,9 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry,
     triggerFlicker: (time: number) => { flickerAt = time },
     entity, stream: idle, standees: () => [],
-    shadows: idle, setShadowSize: idle, modelsReady: entity.dressedReady,
+    shadows: idle, setShadowSize: idle, setBlackoutDim: idle, modelsReady: entity.dressedReady,
     assetsReady: Promise.all([entity.dressedReady, modelReady]).then(() => undefined),
-    setBlackout: idle, alterCell: () => false, resetAlterations: idle,
+    setBlackout: idle, blackedOut: () => false, alterCell: () => false, resetAlterations: idle,
     lampEnvironment: (x: number, z: number, sight: Parameters<typeof sampleLamps>[3]) =>
       sampleLamps(intensity > 0.35 ? lamps : [], x, z, sight),
     setCrtPower: () => false, resetCrtPower: () => false,

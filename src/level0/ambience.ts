@@ -36,7 +36,8 @@ export class Level0Ambience {
 
   /** Brief silence on noclip - the hum drops out, then returns. */
   cut(untilTime: number) {
-    this.muteUntil = untilTime
+    this.muteUntil = Math.max(this.muteUntil, untilTime)
+    this.nextDistant = Math.max(this.nextDistant, untilTime + 2)
   }
 
   /** Clear pacing after restart so sounds and heartbeat start from zero. */

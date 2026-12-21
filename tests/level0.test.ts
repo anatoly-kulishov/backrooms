@@ -1115,9 +1115,14 @@ test('closed wall blocks capture even within catch radius', () => {
   const look = new Vector3(1, 0, 0)
   // Enter chase inside the start room first.
   entity.body.position.set(0, 0, 0)
-  const started = entity.update(eye, look, 1 / 60, 0, {
+  let started = entity.update(eye, look, 1 / 60, 0, {
     player: { x: 1.2, z: 0, speed: 0 },
   })
+  for (let i = 1; i < 4; i++) {
+    started = entity.update(eye, look, 1 / 60, 0, {
+      player: { x: 1.2, z: 0, speed: 0 },
+    })
+  }
   assert.equal(started.state, 'chase')
   // Now place the pair on opposite sides of the closed south wall, 0.85 m apart.
   entity.body.position.set(0, 0, -2.1)
@@ -1157,9 +1162,14 @@ test('crawl entrance follows explicit capture rule', () => {
   entity.body.position.set(nx * CELL, 0, nz * CELL)
   const visibleEye = new Vector3(boundary + direction * 1.3, 1.65, z)
   const look = new Vector3(0, 0, 1)
-  const started = entity.update(visibleEye, look, 1 / 60, 0, {
+  let started = entity.update(visibleEye, look, 1 / 60, 0, {
     player: { x: boundary + direction * 1.3, z, speed: 0 },
   })
+  for (let i = 1; i < 4; i++) {
+    started = entity.update(visibleEye, look, 1 / 60, 0, {
+      player: { x: boundary + direction * 1.3, z, speed: 0 },
+    })
+  }
   assert.equal(started.state, 'chase')
   // Player centre is 5 cm inside the low crawl passage; the Being stays outside.
   entity.body.position.set(boundary + direction * 0.85, 0, z)

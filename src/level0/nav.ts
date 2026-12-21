@@ -1,4 +1,4 @@
-import { CELL, DOOR, GATE_WIDTH, WALL, cells as mainCells, level0Links } from './plan'
+import { CELL, WALL, cells as mainCells, level0Links } from './plan'
 import {
   corridorAxis,
   corridorIsStraight,
@@ -6,7 +6,6 @@ import {
   generatedCellKind,
   generatedFurniture,
   generatedInteriorObstacles,
-  isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
 } from './procedural'
@@ -90,11 +89,13 @@ export function createLevel0Nav(
   wingLinks: readonly NavLink[],
   options: Level0NavOptions = {},
 ) {
-  const stage = activeWorld().stage
+  const { stage, core } = activeWorld()
   const cells: NavCell[] = stage?.wing.cells ?? [...mainCells, ...wingCells]
   const coreSet = new Set(cells.map(([x, z]) => cellKey(x, z)))
   const linkSet = new Set(
-    [...level0Links, ...wingLinks].map(([ax, az, bx, bz]) => edgeKey(ax, az, bx, bz)),
+    [...level0Links, ...wingLinks]
+      .filter(edge => core.opening(...edge).width > 0)
+      .map(edge => edgeKey(...edge)),
   )
   const allowCell = options.allowCell
   const sightCell = options.sightCell
@@ -132,15 +133,9 @@ export function createLevel0Nav(
     if (stage) return { x: midX, z: midZ, half: stage.doorWidth / 2 }
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
-    if (aCore && bCore) return { x: midX, z: midZ, half: DOOR / 2 }
-    if (aCore || bCore) {
-      return {
-        x: midX,
-        z: midZ,
-        half: isFullyOpenEdge(a[0], a[1], b[0], b[1]) ? CELL / 2 : GATE_WIDTH / 2,
-      }
-    }
-    const { width, offset } = level0EdgeOpening(a[0], a[1], b[0], b[1])
+    const { width, offset } = aCore && bCore
+      ? core.opening(...a, ...b)
+      : level0EdgeOpening(...a, ...b)
     const alongX = a[0] !== b[0]
     return {
       x: midX + (alongX ? 0 : offset),
@@ -214,7 +209,7 @@ export function createLevel0Nav(
     const key = cellKey(ix, iz)
     let list = obstacleCache.get(key)
     if (!list) {
-      list = generatedInteriorObstacles(ix, iz)
+      list = coreCell(ix, iz) ? core.obstacles(ix, iz) : generatedInteriorObstacles(ix, iz)
       remember(obstacleCache, key, list)
     }
     return list
@@ -834,6 +829,7 @@ export function createLevel0Nav(
     nextWaypoint,
     hasSight,
     isWalkable,
+    pointFree,
     canStep,
     clampPoint,
     depenetrate,

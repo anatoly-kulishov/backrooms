@@ -2,12 +2,17 @@ import { t, type CopyKey } from './i18n'
 import type { CampaignLevel } from '../shared/run-report'
 import { showDialog } from './dialogs'
 
-export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0'): CopyKey[] {
-  const goal = { level0: 'loadingTipGoal', level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4' } as const
-  if (touch) return ['loadingTipTouch', 'loadingTipTouchUse', goal[levelId]]
+const levelGoalTips: Record<CampaignLevel, CopyKey> = {
+  level0: 'loadingTipGoal', level1: 'stageLevel1', level2: 'stageLevel2',
+  poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4',
+}
+
+export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0', survival = false): CopyKey[] {
+  const goal: CopyKey = survival ? 'loadingTipSurvival' : levelGoalTips[levelId]
+  if (touch) return ['loadingTipTouch', 'loadingTipTouchUse', goal]
   return telegram
-    ? ['loadingTipMove', 'loadingTipTelegram', 'loadingTipUse', goal[levelId]]
-    : ['loadingTipMove', 'loadingTipUse', goal[levelId]]
+    ? ['loadingTipMove', 'loadingTipTelegram', 'loadingTipUse', goal]
+    : ['loadingTipMove', 'loadingTipUse', goal]
 }
 
 /** Rotate short loading tips without owning the element lifecycle. */

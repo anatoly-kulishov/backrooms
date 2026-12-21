@@ -46,6 +46,7 @@ export type RunHUD = {
   log: RunLogEntry[]
   stage?: { active: string[]; seconds?: number; ready?: boolean }
   lore?: LoreEntryId[]
+  survival?: boolean
 }
 
 export type RunResult = RunHUD & {
@@ -63,4 +64,6 @@ export type RunResult = RunHUD & {
   badges: RunBadge[]
   /** True when the player took the white door back to reality instead of the blue tape door. */
   realExit?: boolean
+  /** Endless procedural run: separate best time, no campaign records or progression. */
+  survival?: boolean
 }

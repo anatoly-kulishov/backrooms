@@ -224,9 +224,15 @@ test('Being stops to listen after losing sight before starting the search', () =
   const being = buildEntity(new Scene(), level0Wing)
   being.body.position.set(0, 0, 0)
   const look = new Vector3(1, 0, 0)
-  const started = being.update(new Vector3(1.2, 1.65, 0), look, 1 / 60, 0, {
+  const closeEye = new Vector3(1.2, 1.65, 0)
+  let started = being.update(closeEye, look, 1 / 60, 0, {
     player: { x: 1.2, z: 0, speed: 0 },
   })
+  for (let i = 1; i < 4; i++) {
+    started = being.update(closeEye, look, 1 / 60, 0, {
+      player: { x: 1.2, z: 0, speed: 0 },
+    })
+  }
   assert.equal(started.state, 'chase')
   // Move the player behind the closed south wall so the Being loses sight.
   const player = { x: 0, z: -2.95, speed: 0 }

@@ -1,22 +1,9 @@
 import { GENERATOR_VERSION, type CampaignLevel } from '../shared/run-report'
+import { createCorePlan, edgeKey, hashInt } from './core'
 import { createStagePlan } from './stage-plan'
 
 export type WorldCell = readonly [number, number]
-export { GENERATOR_VERSION }
-
-export function edgeKey(ax: number, az: number, bx: number, bz: number) {
-  return ax < bx || (ax === bx && az < bz)
-    ? `${ax},${az}-${bx},${bz}`
-    : `${bx},${bz}-${ax},${az}`
-}
-
-export function hashInt(n: number) {
-  let x = n | 0
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x ^= x >>> 16
-  return (x >>> 0) / 4294967296
-}
+export { GENERATOR_VERSION, edgeKey, hashInt }
 
 // Each candidate has a standing-height path independent of optional furniture,
 // encounters and the shifting doorway between (1,0) and (1,1).
@@ -50,6 +37,7 @@ export function createWorld(levelId: CampaignLevel, seed: number, version = GENE
   }
   return {
     levelId, seed: normalized, version, salt,
+    core: createCorePlan(normalized),
     alteredCells: new Set<string>(),
     stage: levelId === 'level0' ? undefined : createStagePlan(levelId, normalized),
     greeter: GREETER, storyCrt: route[route.length - 1], route,

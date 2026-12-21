@@ -1,5 +1,10 @@
 import type { Solid } from '../shared/types'
 
+export type CorePlan = {
+  opening(ax: number, az: number, bx: number, bz: number): { width: number; offset: number }
+  obstacles(ix: number, iz: number): Solid[]
+}
+
 /** One grid cell, center-to-center. */
 export const CELL = 5.4
 export const WALL = 0.16
@@ -130,22 +135,6 @@ export function coreCell(ix: number, iz: number) {
   return coreKeys.has((ix + CORE_BIAS) * CORE_SPAN + (iz + CORE_BIAS))
 }
 
-function cellKey(x: number, z: number) {
-  return `${x},${z}`
-}
-
-function hasCell(x: number, z: number) {
-  return cells.some(([cx, cz]) => cx === x && cz === z)
-}
-
-function linked(ax: number, az: number, bx: number, bz: number) {
-  return level0Links.some(
-    ([x0, z0, x1, z1]) =>
-      (x0 === ax && z0 === az && x1 === bx && z1 === bz) ||
-      (x0 === bx && z0 === bz && x1 === ax && z1 === az),
-  )
-}
-
 function worldCenter(ix: number, iz: number) {
   return { x: ix * CELL, z: iz * CELL }
 }
@@ -201,77 +190,52 @@ function wallSeg(
   return [x, y, z, w, h, d, finish]
 }
 
-/**
- * Shared edges are owned by the north (+Z) and east (+X) cell only,
- * so linked rooms get a single doorway wall instead of a double wall.
- */
-export function level0Solids(): Solid[] {
+/** The lower-coordinate room owns each shared wall, including the wing entrance. */
+export function roomSolids(
+  rooms: readonly [number, number][],
+  links: readonly [number, number, number, number][],
+  core?: CorePlan,
+): Solid[] {
   const solids: Solid[] = []
   const half = CELL / 2
-  const open = DOOR / 2
-  const yWall = WALL_H / 2
-  const set = new Set(cells.map(([x, z]) => cellKey(x, z)))
-
-  for (const [ix, iz] of cells) {
-    const { x: cx, z: cz } = worldCenter(ix, iz)
+  for (const [ix, iz] of rooms) {
+    const cx = ix * CELL, cz = iz * CELL
     solids.push([cx, -0.08, cz, CELL, 0.16, CELL, 'floor'])
-    // Thin slab below wall tops; walls bury their bright box-tops inside it.
     solids.push([cx, CEILING - 0.02, cz, CELL, 0.08, CELL, 'ceiling'])
-
-    // North (+Z)
-    if (!hasCell(ix, iz + 1)) {
-      if (isLevel0Gateway(ix, iz, ix, iz + 1)) solids.push(...wideOpeningSolids(ix, iz, 0, 1))
-      else solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
-    } else if (!linked(ix, iz, ix, iz + 1)) {
-      solids.push(wallSeg(cx, yWall, cz + half - WALL / 2, CELL, WALL_H, WALL, 'wall'))
-    } else {
-      const gapZ = cz + half
-      solids.push(wallSeg(cx - (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
-      solids.push(wallSeg(cx + (half + open) / 2, yWall, gapZ - WALL / 2, half - open, WALL_H, WALL, 'wall'))
-      // Lintel uses 'wall' finish so it keeps wallpaper, not a pale strip.
-      solids.push(wallSeg(cx, CEILING - 0.28, gapZ - WALL / 2, DOOR, 0.56, WALL, 'wall'))
-    }
-
-    // South (-Z): outer boundary only
-    if (!set.has(cellKey(ix, iz - 1))) {
-      if (ix === 0 && iz === 0) {
+    if (core) solids.push(...core.obstacles(ix, iz))
+    for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const nx = ix + dx, nz = iz + dz
+      if ((dx < 0 || dz < 0) && coreCell(nx, nz)) continue
+      if (ix === 0 && iz === 0 && dz === -1) {
         const side = (CELL - NOCLIP_WIDTH) / 2
-        solids.push(wallSeg(cx - (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
-        solids.push(wallSeg(cx + (NOCLIP_WIDTH + side) / 2, yWall, cz - half + WALL / 2, side, WALL_H, WALL, 'wall'))
+        for (const sign of [-1, 1]) {
+          solids.push([sign * (NOCLIP_WIDTH + side) / 2, WALL_H / 2, noclipWall[2], side, WALL_H, WALL, 'wall'])
+        }
         solids.push(noclipWall)
-      } else if (isLevel0Gateway(ix, iz, ix, iz - 1)) {
-        solids.push(...wideOpeningSolids(ix, iz, 0, -1))
-      } else {
-        solids.push(wallSeg(cx, yWall, cz - half + WALL / 2, CELL, WALL_H, WALL, 'wall'))
+        continue
+      }
+      if (isLevel0Gateway(ix, iz, nx, nz)) {
+        solids.push(...wideOpeningSolids(ix, iz, dx, dz))
+        continue
+      }
+      const linked = links.some(([x, z, a, b]) =>
+        (x === ix && z === iz && a === nx && b === nz) || (x === nx && z === nz && a === ix && b === iz))
+      const door = linked ? core?.opening(ix, iz, nx, nz) ?? { width: DOOR, offset: 0 } : undefined
+      if (!door?.width) {
+        solids.push([cx + dx * (half - WALL / 2), WALL_H / 2, cz + dz * (half - WALL / 2),
+          dx ? WALL : CELL, WALL_H, dz ? WALL : CELL, 'wall'])
+      } else if (door.width < CELL) {
+        solids.push(...wideOpeningSolids(ix, iz, dx, dz, door.width, door.offset))
       }
     }
-
-    // East (+X). Cell (2,1) opens into the procedural wing.
-    if (ix === 2 && iz === 1) {
-      const gapX = cx + half
-      solids.push(wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
-      solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
-      solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
-    } else if (!hasCell(ix + 1, iz)) {
-      if (isLevel0Gateway(ix, iz, ix + 1, iz)) solids.push(...wideOpeningSolids(ix, iz, 1, 0))
-      else solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
-    } else if (!linked(ix, iz, ix + 1, iz)) {
-      solids.push(wallSeg(cx + half - WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
-    } else {
-      const gapX = cx + half
-      solids.push(wallSeg(gapX - WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
-      solids.push(wallSeg(gapX - WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'))
-      solids.push(wallSeg(gapX - WALL / 2, CEILING - 0.28, cz, WALL, 0.56, DOOR, 'wall'))
-    }
-
-    // West (-X): outer boundary only
-    if (!set.has(cellKey(ix - 1, iz))) {
-      if (isLevel0Gateway(ix, iz, ix - 1, iz)) solids.push(...wideOpeningSolids(ix, iz, -1, 0))
-      else solids.push(wallSeg(cx - half + WALL / 2, yWall, cz, WALL, WALL_H, CELL, 'wall'))
-    }
   }
-
   return solids
+}
+
+export const wingEntrance: [number, number, number, number] = [2, 1, 3, 1]
+
+export function level0Solids(core?: CorePlan): Solid[] {
+  return roomSolids(cells, [...level0Links, wingEntrance], core)
 }
 
 /** Solid that seals the shifting doorway. Disabled until the loop fires. */

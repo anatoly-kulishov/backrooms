@@ -4,6 +4,7 @@ import { loadComfortSettings, setFoundFootage, setIntroEnabled, setNavigationMod
 import { showDialog } from './dialogs'
 import { loadLookSensitivity, setLookSensitivity } from './look'
 import { clearBestRun } from './record'
+import { clearSurvivalBest } from './survival'
 import { parseQuality, qualityPreference } from './view'
 import { t } from './i18n'
 import { rememberSessionMute, sessionMuted } from './sound-preferences'
@@ -124,6 +125,7 @@ export function bindProgressReset() {
   confirm.addEventListener('click', () => {
     resetCampaignProgress()
     clearBestRun()
+    clearSurvivalBest()
     clearCloudQueue()
     try {
       sessionStorage.removeItem('backrooms.introDone')
@@ -134,6 +136,7 @@ export function bindProgressReset() {
     url.searchParams.delete('level')
     url.searchParams.delete('seed')
     url.searchParams.delete('resume')
+    url.searchParams.delete('survival')
     const state = { ...history.state }
     delete state.backroomsCampaign
     history.replaceState(state, '', url.href)

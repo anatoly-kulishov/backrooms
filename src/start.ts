@@ -20,14 +20,23 @@ import { createPlatformAdapter } from './app/platform'
 import { bindPlatformCampaignSync } from './app/platform-saves'
 import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './app/view'
 import { Mixer } from './app/audio'
+import { consumeSurvivalAuto, isSurvival, leaveSurvival, survivalSeed, survivalUrl, travelToSurvival } from './app/survival'
 import type { Level0Controller } from './level0/main'
 
 const url = new URL(location.href)
 const root = document.documentElement
 const platform = createPlatformAdapter()
+const survival = isSurvival(url.searchParams)
+if (survival && survivalSeed(url) === undefined) {
+  const seeded = survivalUrl(url)
+  history.replaceState(history.state, '', seeded.href)
+  url.href = seeded.href
+}
+const autoSurvival = survival ? consumeSurvivalAuto() : false
 const telegram = platform.id === 'standalone' && isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
 const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
 root.dataset.platform = platform.id
+root.dataset.survival = String(survival)
 const externalLinksAllowed = platform.supportsExternalLinks && !telegram
 root.classList.toggle('no-external-links', !externalLinksAllowed)
 if (!externalLinksAllowed) document.querySelector('.menu-credit')?.remove()
@@ -93,17 +102,17 @@ const attachVolume = bindShellVolume()
 // run starts so the first menu gesture can unlock and resume its AudioContext.
 const audio = attachVolume(() => new Mixer({ mode: telegram ? 'telegram' : 'browser' }))
 let platformPaused = false
-let levelId = campaignSelection().levelId
+let levelId = survival ? 'level0' : campaignSelection().levelId
 function syncLevel() {
   root.dataset.level = levelId
   const goal = document.querySelector<HTMLElement>('#controls-onboard .controls-card-goal')!
-  const key = levelId === 'level0' ? 'onboardGoal' : levelLeads[levelId]
+  const key = survival ? 'survivalLead' : levelId === 'level0' ? 'onboardGoal' : levelLeads[levelId]
   goal.dataset.i18n = key
   goal.textContent = t(key)
 }
 syncLevel()
 bindControlsOnboarding()
-const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId))
+const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId, survival))
 
 let controller: Level0Controller | undefined
 let host: ReturnType<typeof connectTelegram> | undefined
@@ -132,7 +141,7 @@ let loadStageId: LoadStageId = 'prepare'
 let loadPercent = 0
 
 function renderLoadProgress() {
-  loadingLevel.textContent = levelName(levelId)
+  loadingLevel.textContent = survival ? t('survival') : levelName(levelId)
   loadingStage.textContent = t(loadStageKeys[loadStageId])
   loadingPercent.textContent = `${loadPercent}%`
   loadingFill.style.width = `${loadPercent}%`
@@ -224,7 +233,8 @@ qualityReload.addEventListener('click', () => location.reload())
 function updateLaunch() {
   refreshMenuLabels()
   const readyToPlay = loaded && !root.classList.contains('played') && menu.dataset.mode === 'title'
-  loadStatus.textContent = queued ? tFormat('loadingLevel', { level: levelName(levelId) })
+  loadStatus.textContent = queued
+    ? tFormat('loadingLevel', { level: survival ? t('survival') : levelName(levelId) })
     : readyToPlay && !menu.hidden ? t('launchReady') : ''
   loadTip.hidden = !queued
   if (queued) loadingTips.start()
@@ -238,7 +248,9 @@ function updateLaunch() {
   if (queued) playLabel.textContent = t('loading')
   else if (reload) playLabel.textContent = t('reloadGame')
   else if (startupError && startupError !== 'checkpointChanged') playLabel.textContent = t('retryLoad')
-  else if (readyToPlay && !readCampaignProgress(levelId)) playLabel.textContent = t('launchPlay')
+  else if (readyToPlay && (survival || !readCampaignProgress(levelId))) {
+    playLabel.textContent = t(survival ? 'survivalStart' : 'launchPlay')
+  }
   host?.setBusy(!!queued)
   syncQuality()
 }
@@ -285,9 +297,13 @@ function gestureAudio() {
   audio.unlock()
 }
 
+function currentRunKey(selection = campaignSelection()) {
+  return (survival ? 's:' : '') + launchKey(selection)
+}
+
 async function prepare(mode: 'mouse' | 'touch') {
   preparing = true
-  if (!capture) preparedRun = launchKey()
+  if (!capture) preparedRun = currentRunKey()
   quality.disabled = true
   const requestedQuality = parseQuality(quality.value)
   let profile = initialQuality(telegram, mode === 'touch', requestedQuality)
@@ -310,7 +326,7 @@ async function prepare(mode: 'mouse' | 'touch') {
     setLoadProgress('engine', 22)
     mark('mode-import')
     const { level0Main } = await import('./level0/main')
-    if (preparedRun && preparedRun !== launchKey()) return
+    if (preparedRun && preparedRun !== currentRunKey()) return
     setLoadProgress('world', 42)
     const mix = audio
     void mix.load().then(() => workerSeed?.())
@@ -342,7 +358,7 @@ async function prepare(mode: 'mouse' | 'touch') {
     })
     loaded = true
     preparedQuality = requestedQuality
-    if (preparedRun && preparedRun !== launchKey()) {
+    if (preparedRun && preparedRun !== currentRunKey()) {
       refreshCampaign()
       return
     }
@@ -368,7 +384,7 @@ async function prepare(mode: 'mouse' | 'touch') {
 function launch() {
   if (reload) { location.reload(); return }
   if (queued || !hostActive || document.hidden) return
-  if (menu.dataset.mode === 'complete' || menu.dataset.mode === 'over') {
+  if (!survival && (menu.dataset.mode === 'complete' || menu.dataset.mode === 'over')) {
     travelToLevel(campaignSelection().levelId, newSeed())
     return
   }
@@ -443,9 +459,9 @@ document.addEventListener('keydown', event => {
 })
 document.addEventListener('backrooms:lang', () => { loadingTips.translate(); renderLoadProgress(); updateLaunch() })
 function refreshCampaign() {
-  if (menu.hidden || menu.dataset.mode !== 'title') return
+  if (survival || menu.hidden || menu.dataset.mode !== 'title') return
   const selection = campaignSelection()
-  if (preparedRun && preparedRun !== launchKey(selection)) {
+  if (preparedRun && preparedRun !== currentRunKey(selection)) {
     // A late sync can unlock the linked level or replace its checkpoint during import.
     controller?.pause()
     cancelLaunch()
@@ -465,6 +481,7 @@ const confirmReplace = document.getElementById('replace-confirm')!
 document.getElementById('replace-cancel')!.addEventListener('click', () => replaceDialog.close())
 
 function chooseRun(opener: HTMLElement) {
+  if (survival) return launch()
   if (menu.dataset.mode !== 'title' || reload) return launch()
   const selection = campaignSelection()
   const played = root.classList.contains('played')
@@ -474,7 +491,7 @@ function chooseRun(opener: HTMLElement) {
     : opener.id === 'new-run' ? newSeed() : selectedSeed
   const changed = selection.seed !== seed || selection.resume !== resume
   // A prepared scene belongs to a single map. Never start it under a different selection.
-  if ((preparedRun && preparedRun !== launchKey(selection)) || selection.levelId !== levelId || (played ? !resume : (preparing || loaded) && changed)) {
+  if ((preparedRun && preparedRun !== currentRunKey(selection)) || selection.levelId !== levelId || (played ? !resume : (preparing || loaded) && changed)) {
     travelToLevel(selection.levelId, seed ?? newSeed(), resume)
     return
   }
@@ -494,6 +511,16 @@ for (const button of [play, document.getElementById('continue-run')!, document.g
   button.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || (event.pointerType === '' && coarse.matches)))
   button.addEventListener('click', () => chooseRun(button))
 }
+const survivalButton = document.getElementById('survival')!
+survivalButton.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || (event.pointerType === '' && coarse.matches)))
+survivalButton.addEventListener('click', () => {
+  if (survival || menu.dataset.mode !== 'title' || reload || queued) return
+  gestureAudio()
+  travelToSurvival()
+})
+document.getElementById('leave')!.addEventListener('click', () => {
+  if (survival) leaveSurvival()
+})
 
 mark('boot')
 loading.hidden = true
@@ -501,6 +528,7 @@ menu.inert = false
 menu.removeAttribute('aria-hidden')
 play.disabled = false
 updateLaunch()
+root.classList.add('menu-ready')
 void afterPaint().then(() => {
   mark('shell-menu-ready')
   mark('menu-ready')
@@ -519,4 +547,5 @@ void afterPaint().then(() => {
     } catch { /* Optional session storage. */ }
     if (devPlay) play.click()
   }
+  if (autoSurvival && !reload) play.click()
 })

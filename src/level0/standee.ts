@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { getLang } from '../app/i18n'
+import { getLang, t } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
 import { activeWorld } from './world'
@@ -547,7 +547,7 @@ export class StandeeVoice {
       const lang = getLang()
       const translation = greeting.translation[lang]
       this.caption = translation && translation !== greeting.text
-        ? `${greeting.text} · ${translation}`
+        ? `${t('voiceOriginal')}: ${greeting.text}\n${t('voiceTranslation')}: ${translation}`
         : greeting.text
       this.captionUntil = time + Math.max(2.05, duration)
       this.nextSpeakAt = time + Math.max(2.35, duration + 0.35)

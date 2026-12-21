@@ -59,6 +59,8 @@ export type EncounterOptions = {
   farGap?: [number, number]
   /** Quiet gap range in the deep generated halls (8+ cells from the core). */
   deepGap?: [number, number]
+  /** Allow temporary blackouts in the authored core so the player's room can go dark. */
+  coreBlackouts?: boolean
 }
 
 export function crtInteractId(eventId: number) {
@@ -92,7 +94,9 @@ export class Level0Encounters {
   private readonly farPressure: boolean
   private readonly farGap: [number, number]
   private readonly deepGap: [number, number]
+  private readonly coreBlackouts: boolean
   private nextAt: number
+  private pressure = 0
   private nextId = 1
   private active?: EncounterEvent
   private lastKind?: EncounterKind
@@ -116,12 +120,14 @@ export class Level0Encounters {
     const customGap = options.minGap !== undefined || options.maxGap !== undefined
     this.farGap = options.farGap ?? (customGap ? [this.minGap, this.maxGap] : [10, 15])
     this.deepGap = options.deepGap ?? (customGap ? [this.minGap, this.maxGap] : [8, 12])
+    this.coreBlackouts = options.coreBlackouts ?? false
     this.nextAt = this.firstDelay
   }
 
   private gap(tier: FarTier = 0) {
     const [min, max] = tier >= 2 ? this.deepGap : tier === 1 ? this.farGap : [this.minGap, this.maxGap]
-    return min + this.rand() * Math.max(0, max - min)
+    const scale = 1 - 0.65 * this.pressure
+    return (min + this.rand() * Math.max(0, max - min)) * scale
   }
 
   changes() { return [...this.changed.values()] }
@@ -152,6 +158,10 @@ export class Level0Encounters {
     if (tier > 0 && this.forceInvestigate && order.includes('investigate')) {
       order = ['investigate', ...order.filter(kind => kind !== 'investigate')]
       this.forceInvestigate = false
+    }
+    if (this.pressure >= 0.3) {
+      const anomalies = order.filter(kind => kind === 'blackout' || kind === 'changed')
+      if (anomalies.length) order = [...anomalies, ...order.filter(kind => kind !== 'blackout' && kind !== 'changed')]
     }
     // Bound the entire scheduling pass, including fallback kinds. Each query
     // can require its own route through a different part of the level.
@@ -279,14 +289,18 @@ export class Level0Encounters {
       for (let dz = -1; dz <= 1; dz++) {
         const ix = originX + dx
         const iz = originZ + dz
-        if (this.reserved?.(ix, iz) || coreCell(ix, iz)) continue
-        const lampsLit = generatedLampPattern(ix, iz).offsets.some(([, , state]) => state !== 'dead')
+        const core = coreCell(ix, iz)
+        if (this.reserved?.(ix, iz) || (core && !this.coreBlackouts)) continue
+        const lampsLit = core || generatedLampPattern(ix, iz).offsets.some(([, , state]) => state !== 'dead')
         if (!lampsLit) continue
         candidates.push([ix, iz])
       }
     }
     if (!candidates.length) return undefined
-    const first = candidates[Math.floor(this.rand() * candidates.length) % candidates.length]
+    // Kill the lights where the player stands first, so the event is felt.
+    const here = candidates.find(([ix, iz]) => ix === originX && iz === originZ)
+    const pool = here ? [here] : candidates
+    const first = pool[Math.floor(this.rand() * pool.length) % pool.length]
     cells.push(first)
     const connected = candidates.filter(
       cell =>
@@ -306,7 +320,8 @@ export class Level0Encounters {
   }
 
   /** Advance encounter scheduling. Player position is in world metres. */
-  update(time: number, player: { x: number; z: number }, quiet = false): EncounterTick {
+  update(time: number, player: { x: number; z: number }, quiet = false, pressure = 0): EncounterTick {
+    this.pressure = Math.max(0, Math.min(1, pressure))
     let ended: EncounterEvent | undefined
     if (this.active && time >= this.active.until) {
       ended = this.active
@@ -336,6 +351,11 @@ export class Level0Encounters {
     }
     if (quiet || this.active || coreCell(cellX, cellZ)) {
       return { ended, active: this.active, quiet: !this.active }
+    }
+    if (this.pressure > 0) {
+      const maxWait = (tier >= 2 ? this.deepGap[1] : tier === 1 ? this.farGap[1] : this.maxGap) *
+        (1 - 0.65 * this.pressure)
+      if (this.nextAt > time + maxWait) this.nextAt = time + maxWait
     }
     if (time < this.nextAt) {
       return { ended, active: this.active, quiet: true }

@@ -2,6 +2,29 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.1',
+    highlights: {
+      ru: [
+        'В главном меню появился режим «Выживание»: бесконечный забег по сгенерированным залам Уровня 0 без сигналов и выхода. Лучшее время хранится отдельно, а со временем Существо и аномалии наступают чаще',
+        'Уровень 0 теперь меняется от seed к seed: проёмы, перегородки и колонны в опорных комнатах и восточном крыле зависят от карты, а seed 42 сохраняет прежнюю планировку',
+        'Существо подкрадывается: перед появлением слышны стук или скрежет с подписями, рядом с игроком оно может уронить свет, а на близком расстоянии прерывает передышку после погони',
+        'Свет и тени переработаны: стены и мебель отбрасывают тени, теневой источник следует за ближайшей лампой, при затмении и первом появлении Существа зал заметно темнеет',
+        'В прологе окно закрыто жалюзи, а служебная дверь распахивается, когда игрок подходит к ней',
+        'Картонный гость говорит записанные приветствия на 14 языках, в субтитрах показаны оригинал и перевод',
+        'Переработана сетка кнопок главного меню и паузы, в паузе появилась кнопка «Начать уровень заново», а ссылка на GitHub переехала в верхнюю панель',
+      ],
+      en: [
+        'The title menu gained Survival: an endless run through generated Level 0 halls with no signals and no exit. Best time is stored separately, and the Being and anomalies close in faster over time',
+        'Level 0 now changes from seed to seed: openings, partitions and pillars in the core rooms and east wing follow the map, while seed 42 keeps the reference layout',
+        'The Being stalks with audible knocks or scraping and captions before it appears, can make the lights flicker near the player and interrupts the post-chase break at close range',
+        'Lighting and shadows were reworked: walls and furniture cast shadows, the shadow source follows the nearest lamp, and blackouts and the first Being sighting dim the room',
+        'The prologue window has closed blinds, and the service door swings open as the player approaches',
+        'The cardboard greeter speaks recorded greetings in 14 languages, with original and translation lines in captions',
+        'The title and pause menu button grid was reworked, Pause gained Restart level, and the GitHub credit moved to the top bar',
+      ],
+    },
+  },
+  {
     version: '0.9.0',
     highlights: {
       ru: [

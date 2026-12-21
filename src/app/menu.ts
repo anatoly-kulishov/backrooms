@@ -4,6 +4,7 @@ import { t, tFormat } from './i18n'
 import { campaignSelection, dailySeed } from './campaign'
 import { levelLeads, levelName } from './campaign-view'
 import { currentRunResult, hasNextLevel, runTime } from './run-view'
+import { isSurvival, readSurvivalBest } from './survival'
 
 export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 
@@ -42,16 +43,20 @@ export function refreshMenuLabels() {
   const nextLevel = menu().querySelector<HTMLButtonElement>('#next-level')!
   const selection = campaignSelection()
   const { levelId } = selection
+  const survival = isSurvival(new URL(location.href).searchParams)
   const { progress, continuing, selectedSeed } = titleChoice(selection, root.classList.contains('played'))
   const selectionNote = document.getElementById('selection-note')!
   const day = selectedSeed === dailySeed()
-  selectionNote.hidden = mode !== 'title'
+  const survivalBest = survival ? readSurvivalBest() : undefined
+  selectionNote.hidden = mode !== 'title' || (survival && !survivalBest)
   if (!selectionNote.hidden) {
-    selectionNote.textContent = continuing && progress
-      ? tFormat('checkpointNote', { time: runTime(progress.elapsed) })
-      : day && selectedSeed !== undefined
-        ? tFormat('dailyNote', { seed: selectedSeed })
-        : t(root.classList.contains('touch') ? 'touchHelp' : 'desktopHelp')
+    selectionNote.textContent = survival
+      ? tFormat('survivalNote', { time: runTime(survivalBest!.elapsed) })
+      : continuing && progress
+        ? tFormat('checkpointNote', { time: runTime(progress.elapsed) })
+        : day && selectedSeed !== undefined
+          ? tFormat('dailyNote', { seed: selectedSeed })
+          : t(root.classList.contains('touch') ? 'touchHelp' : 'desktopHelp')
   }
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
@@ -62,7 +67,7 @@ export function refreshMenuLabels() {
     playLabel.textContent = t('resume')
   } else if (mode === 'over') {
     title.textContent = t('found')
-    playLabel.textContent = t('newRun')
+    playLabel.textContent = t(survival ? 'tryAgain' : 'newRun')
   } else if (mode === 'complete') {
     title.textContent = t(realExit ? 'realityEndingTitle' : levelId === 'level0' ? 'endingTitle' : 'stageComplete')
     playLabel.textContent = t('newRun')
@@ -72,12 +77,12 @@ export function refreshMenuLabels() {
       prefix.textContent = 'THE '
       title.replaceChildren(prefix, 'BACKROOMS')
     } else title.textContent = levelName(levelId)
-    playLabel.textContent = t(continuing ? 'continueRun' : 'enter')
+    playLabel.textContent = t(survival ? 'survivalStart' : continuing ? 'continueRun' : 'enter')
   }
   if (kicker) {
     kicker.hidden = !finished && mode !== 'pause'
     kicker.textContent = mode === 'pause'
-      ? (prologue ? t('prologueName') : levelName(levelId))
+      ? (prologue ? t('prologueName') : survival ? t('survival') : levelName(levelId))
       : finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
   }
   const objective = [
@@ -85,12 +90,14 @@ export function refreshMenuLabels() {
     document.getElementById('objective-count')?.textContent?.trim(),
   ].filter(Boolean).join(' · ')
   if (tagline) {
-    tagline.textContent = mode === 'pause'
-      ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
-      : mode === 'complete'
-        ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
-        : mode === 'over' ? t('overLead')
-          : t(levelLeads[levelId])
+    tagline.textContent = survival
+      ? mode === 'over' ? t('survivalOverLead') : mode === 'pause' ? t('survivalLead') : t('survivalLead')
+      : mode === 'pause'
+        ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
+        : mode === 'complete'
+          ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
+          : mode === 'over' ? t('overLead')
+            : t(levelLeads[levelId])
   }
   const pauseMeta = document.getElementById('pause-meta')!
   pauseMeta.hidden = mode !== 'pause' || pauseSeconds === undefined
@@ -99,24 +106,26 @@ export function refreshMenuLabels() {
   }
   if (summary) summary.hidden = !finished
   if (recordNote) recordNote.hidden = !finished || !recordNote.textContent
-  if (leave) leave.hidden = mode === 'title'
+  if (leave) leave.hidden = mode === 'title' && !survival
   const build = menu().querySelector<HTMLElement>('.build > span')
   if (build) build.textContent = mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
-  document.getElementById('run-details')!.hidden = !finished || !result
+  document.getElementById('run-details')!.hidden = !finished || !result || Boolean(result?.survival)
   document.getElementById('show-controls')!.hidden = finished
-  document.getElementById('show-journal')!.hidden = mode === 'title'
-  document.getElementById('show-levels')!.hidden = mode !== 'title'
-  document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
-  document.getElementById('show-leaderboard')!.hidden = mode !== 'title' && mode !== 'pause'
-  document.getElementById('continue-run')!.hidden = mode !== 'title' || !progress || continuing
-  document.getElementById('new-run')!.hidden = mode !== 'title' || !continuing
-  document.getElementById('same-seed')!.hidden = !finished || !result
+  document.getElementById('show-journal')!.hidden = mode === 'title' || survival
+  document.getElementById('show-levels')!.hidden = mode !== 'title' || survival
+  document.getElementById('restart-level')!.hidden = mode !== 'pause' || survival
+  document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || survival || !root.classList.contains('in-prologue')
+  document.getElementById('show-leaderboard')!.hidden = (mode !== 'title' && mode !== 'pause') || survival
+  document.getElementById('continue-run')!.hidden = mode !== 'title' || survival || !progress || continuing
+  document.getElementById('new-run')!.hidden = mode !== 'title' || survival || !continuing
+  document.getElementById('same-seed')!.hidden = !finished || !result || survival
+  document.getElementById('survival')!.hidden = survival || mode !== 'title'
   const next = finished && hasNextLevel()
   nextLevel.hidden = !next
   menu().dataset.next = String(next)
-  document.getElementById('export-report')!.hidden = !finished || !result
-  document.getElementById('share-result')!.hidden = !finished || !result
-  document.getElementById('daily-run')!.hidden = mode !== 'title' || (day && !continuing)
+  document.getElementById('export-report')!.hidden = !finished || !result || survival
+  document.getElementById('share-result')!.hidden = !finished || !result || survival
+  document.getElementById('daily-run')!.hidden = mode !== 'title' || survival || (day && !continuing)
 }
 
 export function setMenuMode(mode: MenuMode) {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-level="level0">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -12,10 +12,10 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>The Backrooms</title>
     <meta name="author" content="Anatoly Kulishov" />
-    <meta name="description" content="The Backrooms by Anatoly Kulishov. Level 0 - fluorescent hum, wrong geometry." />
+    <meta name="description" content="The Backrooms by Anatoly Kulishov. It hears your steps: crouch, break line of sight and escape the yellow halls." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="The Backrooms" />
-    <meta property="og:description" content="Level 0. Fluorescent hum. Wrong geometry." />
+    <meta property="og:description" content="It hears your steps. Crouch, break line of sight and escape the yellow halls." />
     <meta property="og:url" content="https://backrooms-rose.vercel.app/" />
     <meta property="og:image" content="/src/app/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -50,6 +50,14 @@
       </div>
       <div id="aim" hidden aria-hidden="true"></div>
       <div class="hud">
+        <div id="survival-hud" hidden>
+          <span class="survival-label" data-i18n="statTime">Run time</span>
+          <strong id="survival-time" role="timer">00:00</strong>
+          <span class="survival-best">
+            <span class="survival-label" data-i18n="statBest">Best time</span>
+            <span id="survival-best-value">00:00</span>
+          </span>
+        </div>
         <div id="objective" hidden>
           <div class="objective-head">
             <span id="objective-current" role="status" hidden></span>
@@ -79,10 +87,15 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.0</span>
+            <span data-version-label>v0.9.1</span>
           </button>
         </div>
         <div class="volume">
+          <a class="credit menu-credit" href="https://github.com/anatoly-kulishov" target="_blank" rel="noopener noreferrer" aria-label="GitHub: anatoly-kulishov">
+            <svg class="credit-mark" viewBox="0 0 16 16" aria-hidden="true">
+              <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.6 7.6 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+            </svg>
+          </a>
           <div class="lang" role="group" aria-label="Language" data-i18n-aria="lang">
             <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
             <button type="button" data-lang="ru" lang="ru" aria-pressed="false">RU</button>
@@ -247,9 +260,9 @@
                       <path d="M1 11h22M14 2l9 9-9 9" />
                     </svg>
                   </button>
-                  <button type="button" class="menu-action" id="leave" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
-                    <span data-i18n="leave">Back to menu</span>
+                  <button type="button" id="survival" hidden>
+                    <span data-i18n="survival">Survival</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2"/></svg>
                   </button>
                 </div>
                 <button type="button" id="cancel-load" hidden data-i18n="cancelLoad">Cancel</button>
@@ -258,6 +271,10 @@
                 <div id="error" role="alert"></div>
                 <div id="share-status" role="status"></div>
                 <div class="secondary-actions">
+                  <button type="button" class="menu-action" id="restart-level" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg>
+                    <span data-i18n="restartLevel">Restart level</span>
+                  </button>
                   <button type="button" class="menu-action" id="continue-run" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
                     <span data-i18n="continueRun">Continue run</span>
@@ -302,6 +319,10 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
                     <span data-i18n="skipIntro">Skip intro</span>
                   </button>
+                  <button type="button" class="menu-action" id="leave" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6m-2-7h13m-5-5 5 5-5 5"/></svg>
+                    <span data-i18n="leave">Back to menu</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -318,11 +339,11 @@
                 </div>
               </div>
               <dl id="run-stats" class="run-stats">
-                <div><dt data-i18n="statRooms">Rooms visited</dt><dd id="stat-rooms">0</dd></div>
-                <div><dt data-i18n="statEvents">Events survived</dt><dd id="stat-events">0</dd></div>
-                <div><dt data-i18n="statChases">Chases</dt><dd id="stat-chases">0</dd></div>
-                <div><dt data-i18n="statEscapes">Escapes</dt><dd id="stat-escapes">0</dd></div>
-                <div><dt data-i18n="statAnomalies">Anomalies</dt><dd id="stat-anomalies">0</dd></div>
+                <div data-stat="rooms"><dt data-i18n="statRooms">Rooms visited</dt><dd id="stat-rooms">0</dd></div>
+                <div data-stat="events"><dt data-i18n="statEvents">Events survived</dt><dd id="stat-events">0</dd></div>
+                <div data-stat="chases"><dt data-i18n="statChases">Chases</dt><dd id="stat-chases">0</dd></div>
+                <div data-stat="escapes"><dt data-i18n="statEscapes">Escapes</dt><dd id="stat-escapes">0</dd></div>
+                <div data-stat="anomalies"><dt data-i18n="statAnomalies">Anomalies</dt><dd id="stat-anomalies">0</dd></div>
               </dl>
               <div id="run-details" hidden>
                 <p id="run-signals" class="run-detail"></p>
@@ -331,14 +352,6 @@
               <ul id="run-badges" class="run-badges"></ul>
             </aside>
           </div>
-          <footer class="menu-credit">
-            <a class="credit" href="https://github.com/anatoly-kulishov" target="_blank" rel="noopener noreferrer" aria-label="GitHub: anatoly-kulishov">
-              <svg class="credit-mark" viewBox="0 0 16 16" aria-hidden="true">
-                <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.6 7.6 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
-              </svg>
-              <span class="credit-name">anatoly-kulishov</span>
-            </a>
-          </footer>
         </section>
       </div>
     </main>
@@ -486,7 +499,7 @@
       </div>
     </div>
     <pre hidden></pre>
-    <div id="loading" role="region" data-i18n-aria="loading">
+    <div id="loading" role="region" data-i18n-aria="loading" hidden>
       <div id="loading-tip" class="loading-tip"></div>
       <img class="loading-frame stockroom" data-src="/loading/stockroom.webp" alt="" fetchpriority="high" />
       <img class="loading-frame armchair" data-src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />

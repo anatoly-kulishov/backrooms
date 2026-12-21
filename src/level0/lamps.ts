@@ -29,11 +29,12 @@ export type LampPlacement = {
   state: LampState
   scale?: number
 }
+type LampDip = { x: number; z: number; amount: number }
 export type LampLayer = {
   setChunk(key: string, items: readonly LampPlacement[], fade?: boolean): void
   removeChunk(key: string): void
   count(): number
-  pulse(time: number, reduced?: boolean): void
+  pulse(time: number, reduced?: boolean, dip?: LampDip): void
 }
 
 const CAPACITY = 1024
@@ -144,27 +145,39 @@ type MeshEntries = {
 export function createLampLayer(scene: T.Scene): LampLayer {
   const lampTime = { value: 0 }
   const fadeClock = { value: 0 }
+  const lampDip = { value: new T.Vector3() }
   function flickerMaterial(material: T.MeshStandardMaterial, amplitude: number) {
     material.onBeforeCompile = shader => {
       shader.uniforms.uLampTime = lampTime
       shader.uniforms.uFadeClock = fadeClock
+      shader.uniforms.uLampDip = lampDip
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute float aFlicker;\nvarying float vFlicker;\nattribute vec4 aFade;\nvarying vec4 vFade;',
+          `#include <common>
+          attribute float aFlicker;
+          varying float vFlicker;
+          attribute vec4 aFade;
+          varying vec4 vFade;
+          uniform vec3 uLampDip;
+          varying float vLampDip;`,
         )
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlicker = aFlicker; vFade = aFade;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vFlicker = aFlicker;
+          vFade = aFade;
+          vLampDip = distance(instanceMatrix[3].xz, uLampDip.xy) < 2.5 ? uLampDip.z : 0.;`)
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uLampTime;\nvarying float vFlicker;\nuniform float uFadeClock;\nvarying vec4 vFade;',
+          '#include <common>\nuniform float uLampTime;\nvarying float vFlicker;\nuniform float uFadeClock;\nvarying vec4 vFade;\nvarying float vLampDip;',
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
            float lampFlicker = 1.0 + sin(uLampTime * (5.5 + vFlicker * 3.5) + vFlicker * 37.0) * ${amplitude.toFixed(3)} + sin(uLampTime * (17.0 + vFlicker * 11.0) + vFlicker * 11.0) * ${(amplitude * 0.35).toFixed(3)};
            totalEmissiveRadiance *= max(0.35, lampFlicker);
-           totalEmissiveRadiance = mix(vFade.rgb, totalEmissiveRadiance, smoothstep(0., 0.6, uFadeClock - vFade.w));`,
+           totalEmissiveRadiance = mix(vFade.rgb, totalEmissiveRadiance, smoothstep(0., 0.6, uFadeClock - vFade.w));
+           totalEmissiveRadiance *= 1. - vLampDip;`,
         )
     }
     material.customProgramCacheKey = () => `lamp-flicker-${amplitude}`
@@ -367,7 +380,9 @@ export function createLampLayer(scene: T.Scene): LampLayer {
     return bodies.entries.length
   }
 
-  function pulse(seconds: number, reduced = false) {
+  function pulse(seconds: number, reduced = false, dip?: LampDip) {
+    if (dip && !reduced) lampDip.value.set(dip.x, dip.z, dip.amount)
+    else lampDip.value.z = 0
     const time = reduced ? 0 : seconds
     fadeClock.value = seconds
     lampTime.value = time

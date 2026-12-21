@@ -2,7 +2,7 @@
 
 By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 
-Five levels take you from yellow offices to a warehouse, pipe halls, flooded rooms and a machine room. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. A successful escape from a chase gives you 20 seconds to regroup.
+Five levels take you from yellow offices to a warehouse, pipe halls, flooded rooms and a machine room. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. It knocks or scrapes in the dark before it appears and can make the lights flicker nearby. A successful escape from a chase gives you a short regroup window, and it gets interrupted if the Being reaches you again.
 
 ## Play locally
 
@@ -38,6 +38,10 @@ Once you have two signals, look away from the looping passage and leave it clear
 
 The third signal unlocks a bonus recording. With both devices on, use the radio to cycle through 88.3, 96.7 and 103.1 MHz. Match the symbol on the radio to the one on the TV. Pressing **Use** once more after the last station turns the radio off. Turn it back on before leaving.
 
+### Survival
+
+**Survival** in the title menu starts an endless run in the generated Level 0 halls. There are no signals, objectives or exit: keep moving, break line of sight and stay out of the Being. Pressure rises over three minutes, so encounters and chases come closer together and the regroup window after an escape shortens. The best time is stored separately from campaign records and cleared by **Reset progress**. The run URL keeps `?survival=1&seed=<n>`, and the results screen shows run time, rooms and chases.
+
 ### Level 0 records and the white door
 
 Five optional records sit in the core and the far wing. Press **E** to collect them and read the texts in **Journal**:
@@ -50,7 +54,7 @@ Five optional records sit in the core and the far wing. Press **E** to collect t
 | VHS tape | On the crate in the east room. |
 | ASYNC field log | On the wall shelf in the north part of the far wing. |
 
-The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Every campaign stage also has a white return door on the west wall of the room left of the start; it opens once the stage equipment is running. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
+The greeter speaks recorded greeting lines in 14 languages. When the language differs from the caption language, the subtitle shows the original line and its translation. The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Every campaign stage also has a white return door on the west wall of the room left of the start; it opens once the stage equipment is running. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
 
 Every campaign stage has one survivor near the start with advice for its puzzle. Sana watches the pipes; Eli, the Diver, Tomas and Vera wait on the other stages.
 
@@ -63,7 +67,7 @@ Every campaign stage has one survivor near the start with advice for its puzzle.
 
 ### Progress and results
 
-Each win unlocks the next level. **Choose level** revisits unlocked levels. **Replay seed** starts the same layout again. **New run** changes the seed. A seed fixes the layout for a generator version. The Being still reacts to how you play.
+Each win unlocks the next level. **Choose level** revisits unlocked levels. **Replay seed** starts the same layout again. **New run** changes the seed. A seed fixes the layout for a generator version, including doorways, partitions and pillars in the Level 0 core rooms and east wing; seed 42 keeps the reference layout. The Being still reacts to how you play.
 
 The game stores checkpoints and records in the browser. **Continue run** restores the last safe position, device states, journal and elapsed play time. Loading gives you a 20-second break from pursuit. If a new generator version cannot load a checkpoint, you keep your unlocked levels and past records. Before your first win, the first capture in a run returns you to the latest signal or the starting room. A second capture ends that run.
 
@@ -92,12 +96,12 @@ Starting a level shows a loading screen with the current stage, progress bar, ro
 
 Settings opens from the top bar and has four tabs: **Profile**, **Audio**, **Gameplay** and **Graphics**. On desktop the tabs sit on the left; on narrow screens they stay on top. The dialog keeps a stable height when switching tabs.
 
-- **Profile**: nickname, cloud sync status, **Sync now** and **Reset progress**. Reset clears checkpoints, unlocked levels, records and collection, keeps settings, clears the saved intro flag and returns the next run to the stockroom prologue.
+- **Profile**: nickname, cloud sync status, **Sync now** and **Reset progress**. Reset clears checkpoints, unlocked levels, records, the Survival best time and collection, keeps settings, clears the saved intro flag and returns the next run to the stockroom prologue.
 - **Audio**: sound, volume and sound captions.
 - **Gameplay**: look sensitivity, reduce flashing, found footage, real-world intro, **Navigation hints** and **Floor route marks**. Navigation hints can be **Full**, **Objective only** or **No hints**. Full mode keeps the objective, spoken clues and a wall-aware waypoint that follows the walkable route; Objective only hides the waypoint and spoken clues, and No hints hides the objective card. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
 - **Graphics**: quality preset. A change applies after reloading the game.
 
-To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus). Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (project-owned synthesis in Node plus FFmpeg with libopus; it also refreshes the mobile copies).
+To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus). Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).
 
 `npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching. The release checklist and platform build commands live in [docs/release-checklist.md](docs/release-checklist.md).
 

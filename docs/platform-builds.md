@@ -37,7 +37,7 @@ With `VITE_BASE=./` Vite emits relative `./assets/...` links, the build rewrites
 | Platform SDK adapter | localStorage | Yandex Games SDK v2 | VK Bridge | CrazyGames SDK v3 |
 | Campaign save mirror | localStorage | Yandex player data + localStorage fallback | VK storage + localStorage fallback | SDK data + localStorage fallback |
 
-The GitHub credit in the menu footer is removed from the HTML during platform builds and hidden at runtime through `html.no-external-links`. No Telegram bot, donation or third-party links exist in the game UI.
+The GitHub credit in the top bar is removed from the HTML during platform builds and hidden at runtime through `html.no-external-links`. No Telegram bot, donation or third-party links exist in the game UI.
 
 ## PlatformAdapter
 

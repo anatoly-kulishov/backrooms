@@ -57,7 +57,7 @@ export class Level0Run {
   private chasing = false
   private chases = 0
   private escapes = 0
-  private restUntil = 0
+  private rest?: { until: number; reason: 'escape' | 'recovery' }
   private progressAt = 0
   private hintIndex = 0
   private away = 0
@@ -65,12 +65,13 @@ export class Level0Run {
   readonly lore: LoreEntryId[] = []
   readonly log: RunLogEntry[] = []
 
-  constructor(private readonly levelId: CampaignLevel = 'level0') {}
+  constructor(private readonly levelId: CampaignLevel = 'level0', private readonly survival = false) {}
 
   reset() {
     this.elapsed = this.distance = this.events = this.anomalies = 0
     this.captures = this.chases = this.escapes = this.away = 0
-    this.progressAt = this.restUntil = this.hintIndex = 0
+    this.progressAt = this.hintIndex = 0
+    this.rest = undefined
     this.ready = this.announced = this.done = this.chasing = false
     this.rooms.clear()
     this.log.length = this.signals.length = this.lore.length = 0
@@ -79,14 +80,19 @@ export class Level0Run {
   get seconds() { return this.elapsed }
 
   get phase(): RunPhase {
-    if (this.elapsed < this.restUntil) return 'rest'
+    if (this.protected) return 'rest'
     if (this.signals.length >= 2) return 'return'
     if (this.signals.length || this.elapsed >= 120) return 'hunt'
     return this.elapsed < 45 ? 'intro' : 'explore'
   }
 
-  /** Only the short regroup window after an escape or a recovery keeps the Being away. */
-  get protected() { return this.phase === 'rest' }
+  get protection() { return this.rest && this.elapsed < this.rest.until ? this.rest.reason : undefined }
+  get protected() { return this.protection !== undefined }
+
+  /** Close contact can interrupt a chase cooldown, but not a respawn or a loaded save. */
+  breakChaseRest() {
+    if (this.rest?.reason === 'escape') this.rest = undefined
+  }
 
   tick(seconds: number) {
     if (!this.done) this.elapsed += Math.max(0, seconds)
@@ -147,7 +153,7 @@ export class Level0Run {
     this.captures = captures
     for (const signal of signals) this.collect(signal)
     this.progress()
-    this.restUntil = this.elapsed + 20
+    this.rest = { until: this.elapsed + 20, reason: 'recovery' }
   }
 
   recordEvent(anomaly = false) {
@@ -156,7 +162,7 @@ export class Level0Run {
     if (anomaly) this.anomalies++
   }
 
-  chase(active: boolean) {
+  chase(active: boolean, rest = 20) {
     if (this.done || active === this.chasing) return
     this.chasing = active
     if (active) {
@@ -164,7 +170,7 @@ export class Level0Run {
       this.note('soundAlert')
     } else {
       this.escapes++
-      this.restUntil = this.elapsed + 20
+      this.rest = { until: this.elapsed + rest, reason: 'escape' }
       this.note('chaseLost')
     }
   }
@@ -174,7 +180,7 @@ export class Level0Run {
     this.chasing = false
     this.captures++
     if (!firstPlay || this.captures > 1) return false
-    this.restUntil = this.elapsed + 20
+    this.rest = { until: this.elapsed + 20, reason: 'recovery' }
     this.note('firstCaught')
     return true
   }
@@ -232,7 +238,12 @@ export class Level0Run {
   }
 
   hud(world: RunWorld, sealed: boolean, radio: boolean, crt: boolean): RunHUD {
-    return { seed: world.seed, levelId: world.levelId, sealed, radio, crt, phase: this.chasing ? 'hunt' : this.phase === 'hunt' ? 'explore' : this.phase, signals: [...this.signals], log: [...this.log], lore: [...this.lore] }
+    return {
+      seed: world.seed, levelId: world.levelId, sealed, radio, crt,
+      phase: this.chasing ? 'hunt' : this.phase === 'hunt' ? 'explore' : this.phase,
+      signals: [...this.signals], log: [...this.log], lore: [...this.lore],
+      ...(this.survival ? { survival: true } : {}),
+    }
   }
 
   report(world: RunWorld, hud: RunHUD, outcome: RunResult['outcome'], realExit = false): RunResult {
@@ -250,6 +261,7 @@ export class Level0Run {
       chases: this.chases, escapes: this.escapes, captures: this.captures,
       distance: Math.round(this.distance * 10) / 10, anomalies: this.anomalies,
       ...(realExit ? { realExit: true } : {}),
+      ...(this.survival ? { survival: true } : {}),
     }
   }
 }

@@ -1,31 +1,42 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import { createGltfLoader } from './gltf'
-import type { Solid } from '../shared/types'
 import { BEING_RADIUS, fitCreature } from './being'
-import { CELL, CEILING, WALL, WALL_H, coreCell, isLevel0Gateway, wideOpeningSolids, wingCells } from './plan'
+import { CELL, coreCell, level0Spawn, roomSolids, wingCells, wingEntrance } from './plan'
+import { createCorePlan, hashInt } from './core'
 import { createLevel0Nav, type NavCell, type NavPoint } from './nav'
 import type { Level0Metrics } from './metrics'
 import { activeWorld } from './world'
-import { corridorLow } from './procedural'
+import { corridorLow, generatedCellKind } from './procedural'
 import { prepareLevel0Model } from './quality'
 
-/** Deterministic 0..1 from integer seed. */
-function rand(seed: number) {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453
-  return x - Math.floor(x)
+/** Start beyond sight range, sometimes on the opposite side of the main rooms. */
+function beingHome(seed: number, cells: NavCell[], links: [number, number, number, number][]): NavCell {
+  if (seed === 42) return [5, 1]
+  const east = cells[Math.floor(hashInt(seed ^ 0x683da41b) * cells.length)]
+  // Generated rooms depend on the active world. Standalone wing previews use the east wing.
+  if (seed !== activeWorld().seed || hashInt(seed ^ 0x51637f9d) < 0.53) return east
+  const nav = createLevel0Nav(cells, links, {
+    radius: BEING_RADIUS, obstacleMargin: BEING_RADIUS, furnitureMargin: BEING_RADIUS,
+    allowCell: (x, z) => !corridorLow(x, z),
+  })
+  const candidates: NavCell[] = [[-3, 1], [-3, 2], [-2, 3], [-1, 3], [1, 3], [1, 4], [3, -2], [4, -1]]
+  const start = Math.floor(hashInt(seed ^ 0x2d531a43) * candidates.length)
+  for (let i = 0; i < candidates.length; i++) {
+    const cell = candidates[(start + i) % candidates.length]
+    if (activeWorld().storyIndex(...cell) !== undefined || generatedCellKind(...cell) === 'corridor') continue
+    const point = { x: cell[0] * CELL, z: cell[1] * CELL }
+    if (nav.hasSight(level0Spawn, point) || !nav.pointFree(point.x, point.z, false)) continue
+    if (nav.routeExists(cell, [0, 0], true, true, 96)) return cell
+  }
+  return east
 }
 
-/**
- * Small procedural wing east of cell (2,1) - same modules, varied openings.
- * Keeps the hand-authored 8 rooms intact; extends only past the noclip exit.
- */
-export function buildWing(seed = 42) {
-  // Cells relative to the main grid. (3,1) attaches to existing (2,1).
-  // Two loops around (5,1): every wing room has at least two exits.
+export function buildWing(seed = activeWorld().seed) {
+  const core = seed === activeWorld().seed ? activeWorld().core : createCorePlan(seed)
   const cells = wingCells.map(([x, z]) => [x, z] as [number, number])
   const linkPairs: [number, number, number, number][] = [
-    [2, 1, 3, 1],
+    wingEntrance,
     [3, 1, 4, 1],
     [4, 1, 5, 1],
     [4, 1, 4, 0],
@@ -35,93 +46,16 @@ export function buildWing(seed = 42) {
     [4, 2, 5, 2],
     [5, 2, 5, 1],
   ]
-  const links = new Set(linkPairs.map(([ax, az, bx, bz]) =>
-    ax < bx || (ax === bx && az < bz) ? `${ax},${az}-${bx},${bz}` : `${bx},${bz}-${ax},${az}`,
-  ))
-
-  const half = CELL / 2
-  const open = 1.55 / 2
-  const yWall = WALL_H / 2
-  const set = new Set(cells.map(([x, z]) => `${x},${z}`))
-  set.add('2,1')
-
-  function linked(ax: number, az: number, bx: number, bz: number) {
-    const key = ax < bx || (ax === bx && az < bz) ? `${ax},${az}-${bx},${bz}` : `${bx},${bz}-${ax},${az}`
-    return links.has(key)
-  }
-
-  const solids: Solid[] = []
-  for (const [ix, iz] of cells) {
-    const cx = ix * CELL
-    const cz = iz * CELL
-    solids.push([cx, -0.08, cz, CELL, 0.16, CELL, 'floor'])
-    solids.push([cx, CEILING - 0.02, cz, CELL, 0.08, CELL, 'ceiling'])
-
-    const edges: { dx: number; dz: number; neighbor: [number, number]; outer: boolean }[] = [
-      { dx: 0, dz: 1, neighbor: [ix, iz + 1], outer: !set.has(`${ix},${iz + 1}`) },
-      { dx: 0, dz: -1, neighbor: [ix, iz - 1], outer: !set.has(`${ix},${iz - 1}`) },
-      { dx: 1, dz: 0, neighbor: [ix + 1, iz], outer: !set.has(`${ix + 1},${iz}`) },
-      { dx: -1, dz: 0, neighbor: [ix - 1, iz], outer: !set.has(`${ix - 1},${iz}`) },
-    ]
-
-    for (const edge of edges) {
-      const [nx, nz] = edge.neighbor
-      const openDoor = !edge.outer && linked(ix, iz, nx, nz)
-      // Shared edges owned by east (+X) / north (+Z) cell only.
-      if (!edge.outer && (edge.dx < 0 || edge.dz < 0)) continue
-      if (edge.outer && isLevel0Gateway(ix, iz, nx, nz)) {
-        solids.push(...wideOpeningSolids(ix, iz, edge.dx, edge.dz))
-        continue
-      }
-      if (edge.outer || !openDoor) {
-        if (edge.dx !== 0) {
-          solids.push([
-            cx + edge.dx * (half - WALL / 2),
-            yWall,
-            cz,
-            WALL,
-            WALL_H,
-            CELL,
-            'wall',
-          ])
-        } else {
-          solids.push([
-            cx,
-            yWall,
-            cz + edge.dz * (half - WALL / 2),
-            CELL,
-            WALL_H,
-            WALL,
-            'wall',
-          ])
-        }
-      } else if (edge.dx !== 0) {
-        const gapX = cx + edge.dx * half
-        solids.push([gapX - edge.dx * WALL / 2, yWall, cz - (half + open) / 2, WALL, WALL_H, half - open, 'wall'])
-        solids.push([gapX - edge.dx * WALL / 2, yWall, cz + (half + open) / 2, WALL, WALL_H, half - open, 'wall'])
-        solids.push([gapX - edge.dx * WALL / 2, CEILING - 0.28, cz, WALL, 0.56, 1.55, 'wall'])
-      } else {
-        const gapZ = cz + edge.dz * half
-        solids.push([cx - (half + open) / 2, yWall, gapZ - edge.dz * WALL / 2, half - open, WALL_H, WALL, 'wall'])
-        solids.push([cx + (half + open) / 2, yWall, gapZ - edge.dz * WALL / 2, half - open, WALL_H, WALL, 'wall'])
-        solids.push([cx, CEILING - 0.28, gapZ - edge.dz * WALL / 2, 1.55, 0.56, WALL, 'wall'])
-      }
-    }
-  }
-
-  const entity = {
-    x: 5 * CELL + (rand(seed + 9) - 0.5) * 1.2,
-    z: CELL + (rand(seed + 11) - 0.5) * 1.4,
-    homeX: 5 * CELL,
-    homeZ: CELL,
-  }
-
-  return { cells, solids, entity, seed, links: linkPairs }
+  const links = linkPairs.filter(edge => core.opening(...edge).width > 0)
+  const solids = roomSolids(cells, links, core)
+  const [ix, iz] = beingHome(seed, cells, links)
+  const homeX = ix * CELL, homeZ = iz * CELL
+  return { cells, solids, entity: { x: homeX, z: homeZ, homeX, homeZ }, seed, links }
 }
 
 export type Wing = ReturnType<typeof buildWing>
 
-export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'mimic' | 'chase'
+export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'mimic' | 'chase' | 'knock' | 'scrape'
 export type EntityState = 'roam' | 'investigate' | 'listen' | 'search' | 'chase'
 
 export const CHASE_SPEED = 4.35
@@ -131,7 +65,7 @@ const SEARCH_SPEED = 2.75
 const LUNGE_SPEED = 5.6
 const VISION_RANGE = 16
 const VISION_DOT = 0.2
-const NEAR_SENSE = 2.2
+const NEAR_SENSE = 4
 const STARE_HOLD = 1.5
 const ALERT_DELAY = 0.22
 const LOSE_SIGHT = 1.8
@@ -146,7 +80,6 @@ const REACH_RANGE = 3
 const REACH_DELAY = 0.45
 const REACH_WINDUP = 0.6
 const STALL_TIME = 1.2
-const QUIET_PATROL_AFTER = 24
 
 export type EntityInput = {
   player?: {
@@ -162,6 +95,7 @@ export type EntityInput = {
     jumped?: boolean
     crouched?: boolean
     protected?: boolean
+    chaseRest?: boolean
     noiseScale?: number
     /** Almond water or other calm: scales the noise the Being can hear. */
     mask?: number
@@ -182,6 +116,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   // chase unlock generated cells so the Being can actually reach the player.
   let anchorCell: NavCell = [Math.round(wing.entity.x / CELL), Math.round(wing.entity.z / CELL)]
   const stage = activeWorld().stage
+  const quietPatrolAfter = stage ? 24 : 15 + hashInt(wing.seed ^ 0x1534e1b5) * 14
+  let patrolDraw = 0
+  const patrolRoll = () => stage ? Math.random() : hashInt(wing.seed ^ Math.imul(++patrolDraw, 0x51e46c91))
   const highCell = (x: number, z: number) => stage ? stage.wing.cells.some(([ix, iz]) => ix === x && iz === z) : !corridorLow(x, z)
   let state: EntityState = 'roam'
   function allowedCell(x: number, z: number) {
@@ -203,12 +140,30 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   })
   const authoredCells = new Set(nav.cells.map(([x, z]) => `${x},${z}`))
   const authoredList = nav.cells.map(([x, z]) => [x, z] as NavCell)
+  // Lift only the grazing edges in shadow. The mesh still writes depth and receives fog.
+  const alertRim = { value: 0 }
+  function shadeBeing(material: T.Material) {
+    if (!(material instanceof T.MeshStandardMaterial)) return
+    material.onBeforeCompile = shader => {
+      shader.uniforms.uBeingAlert = alertRim
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uBeingAlert;')
+        .replace('#include <opaque_fragment>', `
+          float rim = 1.0 - smoothstep(0.0, 0.6, abs(dot(normal, geometryViewDir)));
+          rim *= 1.0 - smoothstep(6.0, 18.0, length(vViewPosition));
+          vec3 edge = mix(vec3(0.065, 0.055, 0.038), vec3(0.19, 0.085, 0.045), uBeingAlert);
+          outgoingLight = max(outgoingLight, edge * rim);
+          #include <opaque_fragment>`)
+    }
+    material.customProgramCacheKey = () => 'being-rim'
+  }
   const mat = new T.MeshStandardMaterial({
     color: '#191812',
     emissive: '#000000',
     roughness: 0.91,
     metalness: 0,
   })
+  shadeBeing(mat)
 
   const body = new T.Group()
   const placeholder = new T.Group()
@@ -244,6 +199,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       placeholder.clear()
       placeholder.add(model)
       fitCreature(model)
+      model.traverse(obj => {
+        if (!(obj instanceof T.Mesh)) return
+        for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) shadeBeing(material)
+      })
       body.userData.dressed = true
       useGlb = true
     }).catch(err => console.warn('Being mesh unavailable, keeping placeholder', err))
@@ -298,6 +257,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let stallTime = 0
   let quietTime = 0
   let twitch = 0
+  let nextPaceChange = 4 + patrolRoll() * 5
+  let hurryUntil = 0
 
   function nearbyCellsAt(x: number, z: number, radius: number, authoredOnly = false): NavCell[] {
     const cx = Math.round(x / CELL)
@@ -316,6 +277,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   function shuffledCells() {
     let list = nearbyCellsAt(body.position.x, body.position.z, 3, true)
     if (!list.length) {
+      list = nearbyCellsAt(body.position.x, body.position.z, 3)
+        .filter(([x, z]) => allowedCell(x, z))
+    }
+    if (!list.length) {
       let nearest = nav.cells[0]
       let best = Infinity
       for (const cell of nav.cells) {
@@ -328,7 +293,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       list = [nearest]
     }
     for (let i = list.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
+      const j = Math.floor(patrolRoll() * (i + 1))
       ;[list[i], list[j]] = [list[j], list[i]]
     }
     return list
@@ -381,8 +346,15 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   }
 
   function nextPatrolPoint(steer?: NavPoint) {
-    if (steer && quietTime >= QUIET_PATROL_AFTER) {
+    if (steer && quietTime >= quietPatrolAfter) {
       quietTime = 0
+      if (!coreCell(anchorCell[0], anchorCell[1])) {
+        const around = nearbyCellsAt(steer.x, steer.z, 4).filter(([x, z]) => allowedCell(x, z))
+        if (around.length) {
+          const pick = around[Math.floor(Math.random() * around.length)]
+          return cellPoint(pick)
+        }
+      }
       return nearestAuthoredPoint(steer)
     }
     if (patrolIndex >= patrolOrder.length) {
@@ -430,7 +402,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     wallShadow.visible = !dormant
     body.position.set(wing.entity.homeX, 0, wing.entity.homeZ)
     anchorCell = [Math.round(wing.entity.homeX / CELL), Math.round(wing.entity.homeZ / CELL)]
+    patrolDraw = 0
     patrolOrder = shuffledCells()
+    nextPaceChange = 4 + patrolRoll() * 5
+    hurryUntil = 0
     patrolIndex = 0
     target = nextPatrolPoint()
     wait = 0
@@ -459,6 +434,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     quietTime = 0
     twitch = 0
     placeholder.rotation.set(0, 0, 0)
+    alertRim.value = 0
     placeholder.position.y = 0
     placeholder.scale.set(1, 1, 1)
     ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0
@@ -563,7 +539,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingZ = Math.cos(yaw)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
     const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
-    const protectedNow = player?.protected === true
+    const brokeRest = player?.chaseRest === true && !player.protected && los && flat < NEAR_SENSE
+    const protectedNow = player?.protected === true || (player?.chaseRest === true && !brokeRest)
     const jumped = player?.jumped === true
     const sees = !protectedNow && los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
 
@@ -595,6 +572,28 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     if (sees || heard || state !== 'roam') quietTime = 0
     else quietTime += dt
 
+    // Out of sight, the Being may stop to listen or hurry along its existing
+    // route. A sound never gives it the player's location or a free attack.
+    if (!stage && !protectedNow && state === 'roam' && !heard && !sees) {
+      nextPaceChange -= dt
+      if (nextPaceChange <= 0 && !los && flat > 4 && flat < 20) {
+        nextPaceChange = 13 + patrolRoll() * 15
+        nextMimicAt = Math.max(nextMimicAt, time + 7)
+        resetStall()
+        if (patrolRoll() < 0.5) {
+          cue = 'knock'
+          wait = 2 + patrolRoll() * 2.5
+        } else {
+          cue = 'scrape'
+          if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.5) {
+            target = nextPatrolPoint()
+          }
+          wait = 0.45
+          hurryUntil = time + 2.6 + patrolRoll() * 2.2
+        }
+      }
+    } else hurryUntil = 0
+
     whisperCool = Math.max(0, whisperCool - dt)
     if (state === 'roam' && cue === undefined && time >= nextMimicAt && flat > 7 && flat < 26 && !protectedNow) {
       // From the dark it copies a human voice to pull the player closer.
@@ -621,10 +620,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       }
       if (sees) {
         spotTime += dt
-        const alertDelay = flat <= 3.2 || (running && flat <= 9 && facingPlayer > 0.05)
-          ? 0.05
-          : flat <= 7 ? 0.14 : ALERT_DELAY
-        if (spotTime >= alertDelay || flat <= NEAR_SENSE || stareHold >= STARE_HOLD) {
+        const alertDelay = flat <= NEAR_SENSE ? 0.05 : flat <= 7 ? 0.14 : ALERT_DELAY
+        if (spotTime >= alertDelay || stareHold >= STARE_HOLD) {
           state = 'chase'
           lastKnown = { x: px, z: pz }
           lostSight = 0
@@ -867,11 +864,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         desiredYaw = yaw + Math.sin(time * 0.9) * dt * 0.8
         turnRate = 2
       } else if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.5) {
-        wait = 1.2 + Math.random() * 2.4
+        wait = time < hurryUntil ? 0 : 1.2 + patrolRoll() * 2.4
         target = nextPatrolPoint({ x: px, z: pz })
         resetStall()
       } else {
-        const move = walkToward(target, WALK_SPEED, sealed, dt)
+        const move = walkToward(target, time < hurryUntil ? 2.25 : WALK_SPEED, sealed, dt)
         if (!move.routed || stalled(dt)) {
           target = nextPatrolPoint({ x: px, z: pz })
           resetStall()
@@ -902,6 +899,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const cadence = state === 'chase' ? 7.2 : alert ? 4.1 : 1.5
     const lungeK = lungeTime > 0 ? 1 : 0
     const windupK = windup > 0 ? 1 - windup / 0.45 : 0
+    alertRim.value = Math.sin(Math.PI * windupK)
     const reachK = reachTime > 0 ? 1 - reachTime / REACH_WINDUP : 0
     const twitchK = twitch > 0 ? Math.sin((0.3 - twitch) * 55) * (twitch / 0.3) : 0
     const baseLean = state === 'chase' ? 0.1 : alert ? 0.055 : 0.028
@@ -943,7 +941,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       m.opacity = Math.max(0, m.opacity - dt * 1.2)
     }
 
-    return { dist: flat, cue, chasing: state === 'chase', caught: false, state }
+    return { dist: flat, cue, chasing: state === 'chase', caught: false, state, brokeRest }
   }
 
   // Investigation can leave the patrol area, but cannot go through low ducts.
@@ -1044,6 +1042,23 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     target = nextPatrolPoint()
   }
 
+  /** Move the Being to a generated-hall anchor and rebuild its patrol there. */
+  function place(x: number, z: number) {
+    if (dormant) {
+      dormant = false
+    }
+    reset()
+    body.visible = true
+    wallShadow.visible = true
+    body.position.set(x, 0, z)
+    anchorCell = nav.cellAt(x, z)
+    patrolOrder = shuffledCells()
+    patrolIndex = 0
+    target = nextPatrolPoint()
+    resetStall()
+    return true
+  }
+
   /** Send the Being toward a reachable procedural noise without teleporting it. */
   function investigate(x: number, z: number, time: number, sealed = false) {
     if (dormant || state === 'chase' || caught) return false
@@ -1061,5 +1076,5 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return true
   }
 
-  return { body, update, reset, setDormant, canReach, investigate, ambush, dressedReady }
+  return { body, update, reset, setDormant, place, canReach, investigate, ambush, dressedReady }
 }

@@ -715,11 +715,12 @@ export class Mixer {
   }
 
   /** Descending scream and sub-bass hit when the Being spots or strikes the player. */
-  beingShriek(position: SoundPoint, intensity = 1, occluded = false) {
+  beingShriek(position: SoundPoint, intensity = 1, occluded = false, minGain = 0) {
     const ctx = this.ctx, input = this.input
     if (!ctx || !input || !this.playing || intensity < 0.01) return
     const { gain, pan } = spatial(this.listener, this.yaw, position)
-    const volume = gain * intensity * 1.7
+    // At the edge of vision spatial gain reaches zero. Keep the initial alert audible.
+    const volume = Math.max(minGain, gain) * intensity * 1.7
     if (volume < 0.008) return
     const now = ctx.currentTime
     const panner = ctx.createStereoPanner()
@@ -788,7 +789,8 @@ export class Mixer {
     const ctx = this.ctx, input = this.input
     if (!ctx || !input || !this.playing || intensity < 0.01) return
     const { gain, pan } = spatial(this.listener, this.yaw, position)
-    const volume = Math.min(0.8, gain * intensity * 1.35) * (occluded ? 0.72 : 1)
+    // Ease distance falloff so approaching footsteps stand out without raising the close-up peak.
+    const volume = Math.min(0.8, gain ** 0.8 * intensity * 1.35) * (occluded ? 0.72 : 1)
     if (volume < 0.006) return
     const now = ctx.currentTime
     const panner = ctx.createStereoPanner()

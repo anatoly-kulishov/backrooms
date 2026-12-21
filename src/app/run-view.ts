@@ -4,6 +4,7 @@ import { clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCamp
 import { queueRunSubmission } from './cloud'
 import { getLang, t, tFormat, type CopyKey } from './i18n'
 import { readBestRun } from './record'
+import { readSurvivalBest, saveSurvivalBest } from './survival'
 
 const signalNames: Record<RunSignal, CopyKey> = { stop: 'signalStop', voice: 'signalVoice', screen: 'signalScreen' }
 const badgeNames: Record<RunBadge, CopyKey> = {
@@ -29,7 +30,7 @@ const stageDevices: Record<Exclude<CampaignLevel, 'level0'>, Record<string, Copy
 
 let state: RunHUD | undefined
 let result: RunResult | undefined
-let best: RunResult | undefined
+let bestElapsed: number | undefined
 let record = false
 
 function show(id: string, value: string) {
@@ -65,6 +66,10 @@ export function runTime(seconds: number, precision = false) {
 export function renderRunHUD(next: RunHUD) {
   state = next
   const objective = document.getElementById('objective')!
+  if (next.survival) {
+    objective.hidden = true
+    return
+  }
   const current = document.getElementById('objective-current')!
   const count = document.getElementById('objective-count')!
   let task: CopyKey
@@ -112,26 +117,45 @@ function displayResult() {
   show('stat-chases', number.format(result.chases))
   show('stat-escapes', number.format(result.escapes))
   show('stat-anomalies', number.format(result.anomalies))
-  show('stat-best', best ? runTime(best.elapsed, true) : t('resultNone'))
+  show('stat-best', bestElapsed !== undefined ? runTime(bestElapsed, true) : t('resultNone'))
+  const survival = Boolean(result.survival)
+  const statRows = typeof document.querySelectorAll === 'function'
+    ? document.querySelectorAll<HTMLElement>('#run-stats [data-stat]')
+    : []
+  for (const row of statRows) {
+    row.hidden = survival && row.dataset.stat !== 'rooms' && row.dataset.stat !== 'chases'
+  }
   const signals = result.signals.map(signal => t(signalNames[signal])).join(' → ')
   show('run-signals', `${t('resultSignals')} · ${signals || t('resultNone')}`)
-  document.getElementById('run-signals')!.hidden = result.levelId !== 'level0'
-  const classic = result.levelId === 'level0' && readBestRun()
+  document.getElementById('run-signals')!.hidden = result.levelId !== 'level0' || survival
+  const classic = !survival && result.levelId === 'level0' && readBestRun()
   document.getElementById('classic-record')!.hidden = !classic
   if (classic) show('classic-record', tFormat('classicRecord', { time: runTime(classic.elapsed) }))
   show('record-note', record ? t('newRecord') : '')
-  list.replaceChildren(...result.badges.map(badge => {
+  list.hidden = survival
+  list.replaceChildren(...(survival ? [] : result.badges.map(badge => {
     const element = document.createElement('li')
     element.textContent = badgeLabel(badge)
     return element
-  }))
+  })))
 }
 
 export function renderRunResult(value: RunResult, persist = true) {
   result = value
   state = value
+  if (value.survival) {
+    const saved = persist ? saveSurvivalBest({
+      elapsed: value.elapsed,
+      rooms: value.rooms,
+      chases: value.chases,
+    }) : undefined
+    bestElapsed = (saved?.best ?? readSurvivalBest())?.elapsed
+    record = saved?.isRecord ?? false
+    displayResult()
+    return
+  }
   const saved = persist ? rememberCampaignRecord(value) : undefined
-  best = saved?.best
+  bestElapsed = saved?.best?.elapsed
   record = saved?.isRecord ?? false
   if (persist && value.outcome === 'escaped') {
     clearCampaignProgress(value.levelId)
@@ -189,6 +213,7 @@ function displayJournal() {
 }
 
 export function hasNextLevel() {
+  if (result?.survival) return false
   const next = result?.outcome === 'escaped' && nextCampaignLevel(result.levelId)
   return Boolean(next && isLevelUnlocked(next))
 }

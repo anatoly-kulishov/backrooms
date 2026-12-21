@@ -23,7 +23,7 @@ import { createFurnitureLayer, type FurnitureAssets } from './furniture'
 import { createLampLayer, type LampPlacement } from './lamps'
 import type { Level0Metrics } from './metrics'
 import { createLevel0Nav } from './nav'
-import { level0Layout, level0Wing } from './layout'
+import { currentLayout } from './layout'
 import { buildLevel0Props } from './props'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
@@ -33,7 +33,7 @@ import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from 
 import { buildEntity } from './wing'
 import { generatedNoclipInCell } from './noclip'
 import { WORLD_ANISOTROPY, tuneTexture } from './quality'
-import { activeWorld } from './world'
+import { activeWorld, hashInt } from './world'
 
 const loader = new T.TextureLoader()
 
@@ -191,7 +191,8 @@ let lightWorld: ReturnType<typeof activeWorld> | undefined
 export function reachableLightCells(cx: number, cz: number, sealed: boolean) {
   if (!lightNav || lightWorld !== activeWorld()) {
     lightWorld = activeWorld()
-    lightNav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+    const { wing } = currentLayout()
+    lightNav = createLevel0Nav(wing.cells, wing.links)
   }
   const start = `${cx},${cz}`
   const seen = new Set<string>([start])
@@ -251,6 +252,7 @@ export function buildLevel0(
   metrics?: Level0Metrics,
   deferChairs = false,
 ) {
+  const { solids: level0Layout, wing: level0Wing } = currentLayout()
   const textureLoads: Promise<void>[] = []
   const loadTexture = (url: string, srgb: boolean) => {
     let settle!: () => void
@@ -400,11 +402,23 @@ export function buildLevel0(
 
   scene.background = new T.Color('#16140e')
   scene.fog = new T.FogExp2(0x16140e, 0.038)
-  scene.add(new T.AmbientLight(0xfff2c8, 0.28))
+  const AMBIENT_INTENSITY = 0.2
+  const ambient = new T.AmbientLight(0xfff2c8, AMBIENT_INTENSITY)
+  scene.add(ambient)
+  let blackoutDim = 0
 
   // One cached overhead key casts furniture, prop and Being shadows without
-  // the cost of shadow maps on every fluorescent point light.
-  const shadowKey = new T.DirectionalLight(0xfff0c8, 0.32)
+  // the cost of shadow maps on every fluorescent point light. It follows the
+  // nearest working ceiling fixture so wall shadows match the room lights.
+  const SHADOW_REACH = 9
+  const SHADOW_INTENSITY = 0.24
+  const shadowKey = new T.DirectionalLight(0xfff0c8, SHADOW_INTENSITY)
+  let shadowTargetIntensity = SHADOW_INTENSITY
+  /** Scale the fill light and shadow key while a local blackout is active. */
+  function setBlackoutDim(value: number) {
+    blackoutDim = Math.max(0, Math.min(1, value))
+    ambient.intensity = AMBIENT_INTENSITY * (1 - 0.9 * blackoutDim)
+  }
   function setShadowSize(size: number) {
     shadowKey.castShadow = size > 0
     const shadow = shadowKey.shadow
@@ -413,23 +427,43 @@ export function buildLevel0(
     shadow.map = null
     if (size) shadow.mapSize.set(size, size)
   }
-  shadowKey.shadow.camera.left = -14
-  shadowKey.shadow.camera.right = 14
-  shadowKey.shadow.camera.top = 14
-  shadowKey.shadow.camera.bottom = -14
+  shadowKey.shadow.camera.left = -SHADOW_REACH
+  shadowKey.shadow.camera.right = SHADOW_REACH
+  shadowKey.shadow.camera.top = SHADOW_REACH
+  shadowKey.shadow.camera.bottom = -SHADOW_REACH
   shadowKey.shadow.camera.near = 0.5
-  shadowKey.shadow.camera.far = 36
+  shadowKey.shadow.camera.far = 26
   shadowKey.shadow.bias = -0.0004
   shadowKey.shadow.normalBias = 0.035
   shadowKey.shadow.radius = 2
   shadowKey.shadow.camera.updateProjectionMatrix()
   scene.add(shadowKey, shadowKey.target)
   function shadows(px: number, pz: number) {
-    shadowKey.position.set(px - 3.5, 12, pz - 2.5)
-    shadowKey.target.position.set(px, 0, pz)
+    let anchor: { x: number; y: number; z: number; state: LampState } | undefined
+    let best = SHADOW_REACH
+    const consider = (lamp: LampPlacement) => {
+      if (lamp.state === 'dead') return
+      const dist = Math.hypot(lamp.x - px, lamp.z - pz)
+      if (dist >= best) return
+      best = dist
+      anchor = lamp
+    }
+    for (const lamp of coreLamps) consider(lamp)
+    for (const chunk of chunks.values()) {
+      for (const lamp of chunk.lamps) consider(lamp)
+    }
+    if (anchor) {
+      shadowTargetIntensity = SHADOW_INTENSITY * (anchor.state === 'dim' ? 0.45 : 1)
+      shadowKey.position.set(anchor.x - 1.6, anchor.y + 4.6, anchor.z - 1.1)
+      shadowKey.target.position.set(anchor.x, 0, anchor.z)
+    } else {
+      shadowTargetIntensity = SHADOW_INTENSITY * 0.08
+      shadowKey.position.set(px - 1.6, CEILING + 4.6, pz - 1.1)
+      shadowKey.target.position.set(px, 0, pz)
+    }
     shadowKey.target.updateMatrixWorld()
+    shadowKey.updateMatrixWorld()
   }
-  shadows(0, 0)
 
   const shiftMeshes: T.Mesh[] = []
 
@@ -444,7 +478,7 @@ export function buildLevel0(
     const mesh = new T.Mesh(geo, mat)
     mesh.position.set(x, y, z)
     mesh.receiveShadow = finish === 'floor' || finish === 'wall' || finish === 'shift' || finish === 'noclip'
-    mesh.castShadow = finish === 'shift' || finish === 'noclip'
+    mesh.castShadow = finish === 'wall' || finish === 'shift' || finish === 'noclip'
     if (finish === 'shift') {
       mesh.visible = false
       shiftMeshes.push(mesh)
@@ -550,7 +584,7 @@ export function buildLevel0(
     const cz = iz * CELL
     const anchor = fixtureLight(coreLampOffsets(ix, iz), cx, cz, ix * 7 + iz * 13)
     const dim = anchor?.dim ?? true
-    const base = anchor ? (dim ? 0.38 : 1.05) : 0
+    const base = anchor ? (dim ? 0.28 : 0.82) : 0
     if (!anchor || base <= 0) continue
     coreLights.set(`${ix},${iz}`, {
       ix,
@@ -578,14 +612,29 @@ export function buildLevel0(
     lamps: LampPlacement[]
   }
   const chunks = new Map<string, Chunk>()
-  const presenceObjects = new Map<string, {
+  type PresenceObject = {
     group: T.Group
     spot: PresenceSpot
     baseX: number
     baseZ: number
     lastTime: number
     nextCue: number
-  }>()
+    materials: T.Material[]
+    fade?: { start: number; duration: number; lift: number }
+  }
+  const presenceObjects = new Map<string, PresenceObject>()
+  const PRESENCE_FADE: Record<PresenceSpot['kind'], number> = {
+    faceling: 0.75,
+    smiler: 0.6,
+    hound: 0.45,
+    'skin-stealer': 0.75,
+  }
+  const PRESENCE_LIFT: Record<PresenceSpot['kind'], number> = {
+    faceling: 0.14,
+    smiler: 0.22,
+    hound: 0.05,
+    'skin-stealer': 0.14,
+  }
   const hiddenPresences = new Set<string>()
   const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
   const builtEmpty = new Set<string>()
@@ -597,6 +646,21 @@ export function buildLevel0(
   const peelMaterial = new T.MeshBasicMaterial({
     color: '#17130d', transparent: true, opacity: 0.58, depthWrite: false, side: T.DoubleSide,
   })
+
+  function presenceMaterials(root: T.Object3D) {
+    const materials = new Set<T.Material>()
+    root.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      const list = Array.isArray(object.material) ? object.material : [object.material]
+      for (const material of list) {
+        if (!material) continue
+        // Marked once at build time so the first dissolve does not recompile shaders.
+        material.transparent = true
+        materials.add(material)
+      }
+    })
+    return [...materials]
+  }
 
   function coreLampPlacements(): LampPlacement[] {
     const list: LampPlacement[] = []
@@ -617,6 +681,7 @@ export function buildLevel0(
   const coreLampStart = performance.now()
   lampLayer.setChunk(CORE_LAMPS_KEY, coreLamps)
   metrics?.recordLampUpdate(performance.now() - coreLampStart)
+  shadows(0, 0)
 
   function cellLampPlacements(ix: number, iz: number): LampPlacement[] {
     const low = corridorLow(ix, iz)
@@ -727,7 +792,7 @@ export function buildLevel0(
         const family = key.split(':')[0]
         const mesh = new T.Mesh(merged, chunkMaterial(key))
         mesh.receiveShadow = family === 'floor' || family === 'wall' || family === 'ceiling' || key === 'metal'
-        mesh.castShadow = false
+        mesh.castShadow = family === 'wall' || key === 'metal'
         group.add(mesh)
       }
     }
@@ -755,7 +820,13 @@ export function buildLevel0(
       model.visible = !hiddenPresences.has(spot.key)
       group.add(model)
       presenceObjects.set(spot.key, {
-        group: model, spot, baseX: spot.x, baseZ: spot.z, lastTime: 0, nextCue: 0,
+        group: model,
+        spot,
+        baseX: spot.x,
+        baseZ: spot.z,
+        lastTime: 0,
+        nextCue: 0,
+        materials: presenceMaterials(model),
       })
     }
     scene.add(group)
@@ -850,7 +921,7 @@ export function buildLevel0(
           y: corridorLow(ix, iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35,
           z: anchor.z,
           dim,
-          base: dim ? 0.38 : 1.05,
+          base: dim ? 0.28 : 0.82,
         })
       }
     }
@@ -885,6 +956,10 @@ export function buildLevel0(
       light.distance = cell.dim ? 7 : 9.5
       if (!soften || lastPulse === 0) light.intensity = cell.base
     }
+  }
+
+  function blackedOut(ix: number, iz: number) {
+    return blackouts.has(`${ix},${iz}`)
   }
 
   function setBlackout(
@@ -1040,17 +1115,57 @@ export function buildLevel0(
     if (changed) updateLoadedMetrics()
   }
 
+  // Give a nearby Being one chance per interval to disturb the player's circuit.
+  // Use the light propagation graph so a sealed wall can block the disturbance.
+  let dipIndex = 0, nextDip = 0
+  let dip: { key: string; x: number; z: number; start: number; amount: number } | undefined
+  function beingLights(time: number, px: number, pz: number, sealed: boolean) {
+    if (time < nextDip || reducedFlashes()) return false
+    const being = entity.body.position
+    if (Math.hypot(px - being.x, pz - being.z) > 11) return false
+    const ix = Math.round(px / CELL), iz = Math.round(pz / CELL)
+    const key = `${ix},${iz}`
+    if (!lightKeys.includes(key) || blackouts.has(key) || alteredCells.has(key)) return false
+    const nearby = reachableLightCells(ix, iz, sealed)
+    if (!nearby.has(`${Math.round(being.x / CELL)},${Math.round(being.z / CELL)}`)) {
+      nextDip = time + 0.5
+      return false
+    }
+    const n = level0Wing.seed ^ Math.imul(++dipIndex, 0x37b13acd)
+    nextDip = time + 13 + hashInt(n ^ 0x43f71b) * 13
+    if (hashInt(n) >= 0.4) return false
+    dip = { key, x: ix * CELL, z: iz * CELL, start: time, amount: 0 }
+    return true
+  }
+
+  function resetBeingLights() {
+    dipIndex = nextDip = 0
+    dip = undefined
+  }
+
   function pulse(time: number) {
     const soften = reducedFlashes()
+    if (dip) {
+      const age = time - dip.start
+      if (soften || age >= 0.76 || blackouts.has(dip.key)) dip = undefined
+      else {
+        const first = Math.max(0, 1 - Math.abs(age - 0.14) / 0.14)
+        const second = Math.max(0, 1 - Math.abs(age - 0.55) / 0.21)
+        dip.amount = 0.88 * first + 0.68 * second
+      }
+    }
     const phase = soften ? 0 : time
     const blend = soften ? 1 - Math.exp(-Math.min(0.1, Math.max(time - lastPulse, 0)) * 6) : 1
     lastPulse = time
     let refit = false
+    const lightDim = 1 - 0.65 * blackoutDim
     for (let i = 0; i < lightPool.length; i++) {
       const light = lightPool[i]
-      light.intensity += (lightTargets[i] - light.intensity) * blend
+      const voltage = dip && lightKeys[i] === dip.key ? 1 - dip.amount : 1
+      light.intensity += (lightTargets[i] * lightDim * voltage - light.intensity) * blend
       if (lightKeys[i] && !lightTargets[i] && light.intensity <= 0.01) refit = true
     }
+    shadowKey.intensity += (shadowTargetIntensity * (1 - 0.85 * blackoutDim) - shadowKey.intensity) * blend
     if (refit && lastStream) {
       const [x, z] = lastStream.split(',').map(Number)
       updateLightPool(x, z)
@@ -1059,13 +1174,27 @@ export function buildLevel0(
     trailMesh.visible = routeHintsEnabled()
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
-    lampLayer.pulse(time, soften)
+    lampLayer.pulse(time, soften, dip)
   }
 
   function standees() {
     const list: StandeeSpot[] = []
     for (const chunk of chunks.values()) list.push(...chunk.standees)
     return list
+  }
+
+  function beginPresenceFade(key: string, item: PresenceObject, time: number) {
+    if (hiddenPresences.has(key)) return
+    hiddenPresences.add(key)
+    const kind = item.spot.kind
+    item.fade = { start: time, duration: PRESENCE_FADE[kind], lift: PRESENCE_LIFT[kind] }
+    // A short fluorescent dip covers the dissolve without touching blacked-out cells.
+    if (reducedFlashes() || (dip && time - dip.start < 0.76)) return
+    const ix = Math.round(item.group.position.x / CELL)
+    const iz = Math.round(item.group.position.z / CELL)
+    const cellKey = `${ix},${iz}`
+    if (blackouts.has(cellKey) || alteredCells.has(cellKey)) return
+    dip = { key: cellKey, x: item.group.position.x, z: item.group.position.z, start: time, amount: 0 }
   }
 
   /**
@@ -1087,6 +1216,20 @@ export function buildLevel0(
       item.mesh.visible = Math.hypot(item.x - px, item.z - pz) <= 26
     }
     for (const [key, item] of presenceObjects) {
+      if (item.fade) {
+        // Dissolve upward into the light instead of popping out on one frame.
+        const fade = item.fade
+        const raw = Math.max(0, Math.min(1, (time - fade.start) / fade.duration))
+        const eased = raw * raw * (3 - 2 * raw)
+        const opacity = 1 - eased
+        for (const material of item.materials) material.opacity = opacity
+        item.group.position.y = eased * fade.lift
+        if (raw >= 1) {
+          item.fade = undefined
+          item.group.visible = false
+        }
+        continue
+      }
       const kind = item.spot.kind
       const dx = item.group.position.x - px
       const dz = item.group.position.z - pz
@@ -1100,23 +1243,20 @@ export function buildLevel0(
           ? dist < 4.2
           : dist < 3.6 || (dist < 15 && dot > 0.93)
         if (!hide) continue
-        hiddenPresences.add(key)
-        item.group.visible = false
+        beginPresenceFade(key, item, time)
         continue
       }
       const dt = Math.min(0.1, Math.max(0, time - item.lastTime))
       item.lastTime = time
       if (kind === 'hound') {
         if (dist < 3.7) {
-          hiddenPresences.add(key)
-          item.group.visible = false
+          beginPresenceFade(key, item, time)
           cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
           continue
         }
         if (noise < 0.12 && dist < 10) {
           // A still, crouched player breaks the trail.
-          hiddenPresences.add(key)
-          item.group.visible = false
+          beginPresenceFade(key, item, time)
           continue
         }
         if (noise > 0.3 && dist < 18 && dt > 0) {
@@ -1134,8 +1274,7 @@ export function buildLevel0(
         continue
       }
       if (dist < 5.4) {
-        hiddenPresences.add(key)
-        item.group.visible = false
+        beginPresenceFade(key, item, time)
         cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
         continue
       }
@@ -1152,6 +1291,9 @@ export function buildLevel0(
     for (const item of presenceObjects.values()) {
       item.group.visible = true
       item.group.position.set(item.baseX, 0, item.baseZ)
+      item.group.rotation.y = item.spot.yaw
+      item.fade = undefined
+      for (const material of item.materials) material.opacity = 1
       item.lastTime = 0
       item.nextCue = 0
     }
@@ -1174,9 +1316,11 @@ export function buildLevel0(
     standees,
     shadows,
     setShadowSize,
+    setBlackoutDim,
     modelsReady,
     assetsReady,
     setBlackout,
+    blackedOut,
     alterCell,
     resetAlterations,
     lampEnvironment,
@@ -1184,6 +1328,8 @@ export function buildLevel0(
     resetCrtPower,
     updatePresences,
     resetPresences,
+    beingLights,
+    resetBeingLights,
   }
 }
 
