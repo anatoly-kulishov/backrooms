@@ -1,7 +1,7 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createGltfLoader } from './gltf'
+import { createGltfLoader } from '../engine/render/gltf'
 import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { furnitureTypes, type GeneratedFurnitureItem, type GeneratedFurnitureType } from './procedural'

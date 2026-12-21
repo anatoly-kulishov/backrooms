@@ -1,47 +1,51 @@
 import type { RunLogEvent } from '../shared/run-report'
 import type { Solid } from '../shared/types'
+import { levelMeta } from '../app/level-registry'
 import { CELL, type GateOccupant } from './plan'
 import type { StageAction, StagePlan } from './stage-plan'
+import { stageContent, type StageActionId } from './stage-content'
 
 export const stageLabels = {
   light: 'stageLight', gate: 'stageGate', lift: 'stageLift', drain: 'stageDrain',
   pump: 'stagePump', fan: 'stageFan', valve: 'stageValve', exhaust: 'stageExhaust',
 } as const
 
-const goals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4' } as const
-
-/** Shared electrical controls, with level-specific rules and no rendering dependencies. */
+/** Shared electrical controls driven by the stage content table. */
 export class StageRun {
   private deadline?: number
-  constructor(readonly plan: StagePlan) {}
+  private readonly rules
+
+  constructor(readonly plan: StagePlan) {
+    this.rules = stageContent(plan.id)
+  }
 
   get guide(): RunLogEvent {
-    return this.ready ? 'stageReady' : goals[this.plan.id]
+    if (this.ready) return 'stageReady'
+    const meta = levelMeta(this.plan.id)
+    return meta.kind === 'stage' ? meta.goal : 'stageReady'
   }
 
   get ready() {
-    const { id, isOn, isClosed, gates } = this.plan
+    const { isOn, isClosed, gates } = this.plan
     if (gates.some((_, i) => isClosed(i))) return false
-    if (id === 'level1') return isOn('gate') && isOn('lift')
-    if (id === 'poolrooms') return isOn('drain')
-    if (id === 'level2') return isOn('valve') && isOn('exhaust')
-    if (id === 'level4') return isOn('light') && isOn('fan') && isOn('lift')
-    return isOn('pump') && isOn('fan')
+    return this.rules.required.every(id => isOn(id))
   }
 
   get masking() {
-    return this.plan.id === 'level3' && this.deadline !== undefined
+    return this.rules.timerSeconds !== undefined && this.deadline !== undefined
   }
 
   get started() {
-    return this.plan.id === 'level1'
-      ? this.plan.isOn('gate')
+    return this.rules.toggles
+      ? this.plan.isOn(this.rules.gateControls[0])
       : this.plan.actions.some(a => this.plan.isOn(a.id))
   }
 
   noiseScale(x: number, z: number) {
-    if (this.plan.id === 'poolrooms') return this.plan.isWet(x, z) ? 1.65 : 0.3
-    return this.masking ? 0.4 : 1
+    if (this.rules.surfaceNoise) {
+      return this.plan.isWet(x, z) ? this.rules.surfaceNoise.wet : this.rules.surfaceNoise.dry
+    }
+    return this.masking ? (this.rules.maskedNoise ?? 1) : 1
   }
 
   hud(now: number) {
@@ -57,23 +61,30 @@ export class StageRun {
   }
 
   restore(state: number[] | undefined, now: number) {
-    const { actions, setPower, id } = this.plan
+    const { actions, setPower } = this.plan
+    const capacity = this.rules.powerCapacity
     const saved = state?.length === actions.length + 1 && state.slice(0, -1).every(n => n === 0 || n === 1)
-      && (id !== 'level1' || state.slice(0, -1).filter(Boolean).length <= 2)
+      && (capacity === undefined || state.slice(0, -1).filter(Boolean).length <= capacity)
+    const defaultOn = new Set(this.rules.defaultOn)
     for (const [index, action] of actions.entries()) {
-      setPower(action.id, saved ? !!state[index] : id === 'level1' && action.id !== 'gate')
+      setPower(action.id, saved ? !!state[index] : defaultOn.has(action.id))
     }
-    this.deadline = id === 'level3' && this.started ? now + Math.min(60, Math.max(0, state?.at(-1) ?? 0)) : undefined
+    this.deadline = this.rules.timerSeconds !== undefined && this.started
+      ? now + Math.min(this.rules.timerSeconds, Math.max(0, state?.at(-1) ?? 0))
+      : undefined
   }
 
   use(action: StageAction, now: number): RunLogEvent {
-    const { id, isOn, setPower, actions } = this.plan
+    const { isOn, setPower, actions } = this.plan
     const key = action.id
-    if (id === 'level1') {
-      if (!isOn(key) && actions.filter(a => isOn(a.id)).length >= 2) return 'stageCapacity'
+    if (this.rules.toggles) {
+      const capacity = this.rules.powerCapacity
+      if (!isOn(key) && capacity !== undefined && actions.filter(a => isOn(a.id)).length >= capacity) {
+        return 'stageCapacity'
+      }
       setPower(key, !isOn(key))
     } else {
-      if (id === 'level3') this.deadline ??= now + 60
+      if (this.rules.timerSeconds !== undefined) this.deadline ??= now + this.rules.timerSeconds
       setPower(key, true)
     }
     return stageLabels[key]
@@ -93,7 +104,7 @@ export class StageRun {
     force = false,
   ) {
     const { id, isOn, gates, isClosed, setGate } = this.plan
-    const controls = id === 'level1' ? ['gate'] : id === 'level2' ? ['valve', 'exhaust'] : id === 'poolrooms' ? ['drain'] : id === 'level4' ? ['fan', 'lift'] : ['pump', 'fan']
+    const controls: readonly StageActionId[] = this.rules.gateControls
     for (const [index, gate] of gates.entries()) {
       const closed = !isOn(controls[index])
       if (!force) {
@@ -101,7 +112,7 @@ export class StageRun {
         const [gx, , gz, width, , depth] = gate
         if (occupants.some(({ x, z, radius }) =>
           Math.abs(x - gx) < width / 2 + radius && Math.abs(z - gz) < depth / 2 + radius)) continue
-        if (id === 'level3') {
+        if (this.rules.timerSeconds !== undefined) {
           if (closed && occupants.some(({ x, z }) => z > 1.5 * CELL - 0.65 && x > (index + 0.5) * CELL - 0.65)) continue
           if (visible(gx, gz, width, depth)) continue
         }

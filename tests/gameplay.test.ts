@@ -16,10 +16,11 @@ import { configureWorld } from '../src/level0/world'
 import { createStagePlan } from '../src/level0/stage-plan'
 import { StageRun } from '../src/level0/stage-run'
 import { buildEntity, LISTEN_TIME } from '../src/level0/wing'
+import { BASE_BEING_HABIT, beingHabit } from '../src/level0/being-habits'
 import { buildStage } from '../src/level0/stages'
 import { Level0Ambience } from '../src/level0/ambience'
 import type { Mixer } from '../src/app/audio'
-import { Motion } from '../src/shared/motion'
+import { Motion } from '../src/engine/physics/character'
 import { addBoxCollider } from '../src/level0/models'
 import { level0Wing, level0World } from '../src/level0/layout'
 import { CELL, shiftWalls } from '../src/level0/plan'
@@ -202,6 +203,54 @@ test('almond water masking shortens the Being hearing radius', () => {
   }
   assert.equal(listen(4, 1).state, 'investigate')
   assert.equal(listen(4, 0.45).state, 'roam')
+})
+
+test('Being habits follow stage machinery, steam, water and office lights', () => {
+  assert.deepEqual(beingHabit(), BASE_BEING_HABIT)
+  assert.equal(beingHabit({ stage: 'level0', lit: true, wet: true }).id, 'default')
+
+  const quietFreight = beingHabit({ stage: 'level1', masking: false })
+  const busyFreight = beingHabit({ stage: 'level1', masking: true })
+  assert.equal(quietFreight.hearingScale, 1)
+  assert.ok(busyFreight.hearingScale < quietFreight.hearingScale)
+  assert.ok(busyFreight.searchTime > quietFreight.searchTime)
+
+  const steam = beingHabit({ stage: 'level2', steam: true })
+  const vented = beingHabit({ stage: 'level2', steam: false })
+  assert.ok(steam.visionRange < vented.visionRange)
+  assert.ok(steam.visionDot > vented.visionDot)
+
+  const dryPool = beingHabit({ stage: 'poolrooms', wet: false })
+  const wetPool = beingHabit({ stage: 'poolrooms', wet: true })
+  assert.ok(wetPool.loseSight > dryPool.loseSight)
+  assert.ok(wetPool.listenTime > dryPool.listenTime)
+  assert.ok(wetPool.searchTime > dryPool.searchTime)
+  assert.ok(wetPool.searchCells > dryPool.searchCells)
+
+  const quietEngine = beingHabit({ stage: 'level3', masking: false })
+  const busyEngine = beingHabit({ stage: 'level3', masking: true })
+  assert.ok(busyEngine.loseSight < quietEngine.loseSight)
+  assert.ok(busyEngine.listenTime < quietEngine.listenTime)
+
+  const litOffice = beingHabit({ stage: 'level4', lit: true })
+  const darkOffice = beingHabit({ stage: 'level4', lit: false })
+  assert.ok(litOffice.visionRange > BASE_BEING_HABIT.visionRange)
+  assert.ok(darkOffice.visionRange < BASE_BEING_HABIT.visionRange)
+  assert.ok(litOffice.alertDelay < darkOffice.alertDelay)
+})
+
+test('warehouse machinery masks walking footsteps for the Being', () => {
+  function listen(masking: boolean) {
+    const being = buildEntity(new Scene(), level0Wing)
+    being.body.position.set(0, 0, 0)
+    const eye = new Vector3(4, 1.02, 0)
+    return being.update(eye, new Vector3(1, 0, 0), 1 / 60, 0, {
+      environment: { stage: 'level1', masking },
+      player: { x: 4, z: 0, speed: 2.8 },
+    })
+  }
+  assert.equal(listen(false).state, 'investigate')
+  assert.equal(listen(true).state, 'roam')
 })
 
 test('Being catches a close runner crossing in front instead of missing them', () => {

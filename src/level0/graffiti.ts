@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { CELL, DOOR, GATE_WIDTH, NOCLIP_WIDTH, WALL } from './plan'
-import { MODEL_ANISOTROPY, tuneTexture } from './quality'
+import { MODEL_ANISOTROPY, tuneTexture } from '../engine/render/materials'
 
 type Random = () => number
 type Point = readonly [number, number]
@@ -431,8 +431,50 @@ function whiteDoor(c: CanvasRenderingContext2D, w: number, h: number, rand: Rand
   underline(c, w * 0.2, w * 0.86, h * 0.93, h * 0.026, 0.62, rand)
 }
 
+function megRules(c: CanvasRenderingContext2D, w: number, h: number, rand: Random) {
+  scrawlBlock(c, ['M.E.G. RULE', 'DO NOT RUN'], { x: w * 0.05, y: h * 0.08, w: w * 0.9, h: h * 0.74 }, rand, {
+    alpha: 0.78,
+    weight: 0.1,
+    lineGap: 0.27,
+  })
+  underline(c, w * 0.16, w * 0.84, h * 0.92, h * 0.025, 0.62, rand)
+}
+
+function asyncThreshold(c: CanvasRenderingContext2D, w: number, h: number, rand: Random) {
+  inkStroke(c, [
+    [w * 0.04, h * 0.08], [w * 0.96, h * 0.08], [w * 0.96, h * 0.92],
+    [w * 0.04, h * 0.92], [w * 0.04, h * 0.08],
+  ], w * 0.018, 0.55, rand)
+  scrawlBlock(c, ['ASYNC', 'THRESHOLD 04'], { x: w * 0.08, y: h * 0.14, w: w * 0.84, h: h * 0.7 }, rand, {
+    alpha: 0.8,
+    weight: 0.105,
+    lineGap: 0.26,
+  })
+}
+
 /** Sparse authored wall markings, kept inside a single flat wall face each. */
 export const LEVEL0_GRAFFITI: readonly GraffitiMark[] = [
+  {
+    id: 'meg-rules',
+    paint: megRules,
+    x: -HALF + WALL + EPS,
+    y: 1.62,
+    z: -0.95,
+    w: 0.95,
+    h: 0.62,
+    axis: 'x',
+  },
+  {
+    id: 'async-threshold',
+    paint: asyncThreshold,
+    x: 4 * CELL + 1.65,
+    y: 1.62,
+    z: HALF - WALL - EPS,
+    w: 1.15,
+    h: 0.58,
+    axis: 'z',
+    flip: true,
+  },
   {
     id: 'day-nine',
     paint: daysTally,
@@ -568,6 +610,15 @@ const GENERATED_WARNINGS: readonly (readonly [string, string])[] = [
   ['IT HEARS YOU', 'WALK SOFT'],
   ['STAY LOW', "DON'T MOVE"],
   ["DON'T RUN", 'STAY CALM'],
+  ['IT COPIES', 'VOICES'],
+  ['KILL THE LIGHT', 'IT SEES YOU'],
+  ['COUNT THE', 'DOORS'],
+  ['NO-CLIP', 'WAS A DOOR'],
+  ['ALMOND WATER', 'HELPS'],
+  ['M.E.G. SAYS', 'STAY CALM'],
+  ['ASYNC 04', 'THEY LIED'],
+  ['I HEARD IT', 'IN THE WALLS'],
+  ['THIS IS NOT', 'A ROOM'],
 ]
 
 export const GENERATED_WARNING_COUNT = GENERATED_WARNINGS.length

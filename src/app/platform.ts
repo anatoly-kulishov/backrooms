@@ -1,12 +1,21 @@
 import {
   currentPlatformId,
+  platformSupportsAds,
   platformSupportsCloud,
   platformSupportsExternalLinks,
+  platformSupportsTelegram,
   type PlatformId,
 } from './platform-config'
 
 export type { PlatformId } from './platform-config'
 export type AdType = 'interstitial' | 'rewarded'
+
+export type PlatformCapabilities = {
+  externalLinks: boolean
+  cloud: boolean
+  telegram: boolean
+  ads: boolean
+}
 
 export interface AdCallbacks {
   onOpen?: () => void
@@ -18,6 +27,8 @@ export interface PlatformAdapter {
   readonly id: PlatformId
   readonly supportsExternalLinks: boolean
   readonly supportsCloud: boolean
+  /** Capability flags for gameplay code; no platform id checks outside adapters. */
+  readonly capabilities: PlatformCapabilities
 
   init(): Promise<void>
   gameplayReady(): void
@@ -71,6 +82,14 @@ export class LocalStorageAdapter implements PlatformAdapter {
   readonly id: PlatformId = 'standalone'
   readonly supportsExternalLinks = platformSupportsExternalLinks('standalone')
   readonly supportsCloud = platformSupportsCloud('standalone')
+  get capabilities(): PlatformCapabilities {
+    return {
+      externalLinks: platformSupportsExternalLinks(this.id),
+      cloud: platformSupportsCloud(this.id),
+      telegram: platformSupportsTelegram(this.id),
+      ads: platformSupportsAds(this.id),
+    }
+  }
   private pauseListeners = new Set<(paused: boolean) => void>()
   private lifecycleBound = false
 

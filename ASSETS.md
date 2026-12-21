@@ -22,9 +22,9 @@ Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && py
 
 | Local file | Source | License |
 |---|---|---|
-| `public/artwork/level0/backrooms-wall-diffuse.webp` | [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) Wallpaper 04 by @mvyasu, 2048 px WebP source in `artwork-src/level0/surfaces/yasu-wall-diffuse.webp`, processed by `scripts/build-level0-surfaces.py` with subtle age mottling and paper fibres | CC BY 4.0 |
-| `public/artwork/level0/backrooms-wall-normal.webp` | same (NormalGL), source in `artwork-src/level0/surfaces/yasu-wall-normal.webp`, blended with faint paper grain by `scripts/build-level0-surfaces.py` | CC BY 4.0 |
-| `public/artwork/level0/backrooms-wall-roughness.webp` | same (Roughness), source in `artwork-src/level0/surfaces/yasu-wall-roughness.webp`, smudge variation added by `scripts/build-level0-surfaces.py` | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-diffuse.webp` / `.ktx2` | [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) Wallpaper 04 by @mvyasu, 2048 px WebP source in `artwork-src/level0/surfaces/yasu-wall-diffuse.webp`, processed by `scripts/build-level0-surfaces.py` with subtle age mottling and paper fibres; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-normal.webp` / `.ktx2` | same (NormalGL), source in `artwork-src/level0/surfaces/yasu-wall-normal.webp`, blended with faint paper grain by `scripts/build-level0-surfaces.py`; KTX2/Basis UASTC from `scripts/build-ktx2.py` | CC BY 4.0 |
+| `public/artwork/level0/backrooms-wall-roughness.webp` / `.ktx2` | same (Roughness), source in `artwork-src/level0/surfaces/yasu-wall-roughness.webp`, smudge variation added by `scripts/build-level0-surfaces.py`; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | CC BY 4.0 |
 | `artwork-src/level0/backrooms-wall-diffuse.png` | [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (legacy spare) | CC0 1.0 |
 | `artwork-src/level0/backrooms-wall-normal.png` | same (legacy spare) | CC0 1.0 |
 | `artwork-src/level0/backrooms-carpet-diffuse.png` | same (spare) | CC0 1.0 |
@@ -33,14 +33,14 @@ Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && py
 | `artwork-src/level0/carpet011-normal.jpg` | same (NormalGL) | CC0 1.0 |
 | `artwork-src/level0/surfaces/ambientcg-carpet011-color.jpg` | same source copy used by `scripts/build-level0-surfaces.py` | CC0 1.0 |
 | `artwork-src/level0/surfaces/ambientcg-carpet011-normal.jpg` | same (NormalGL) source copy | CC0 1.0 |
-| `public/artwork/level0/carpet011-color.webp` | Carpet011 color map with subtle wear grading from `scripts/build-level0-surfaces.py` | CC0 1.0 |
-| `public/artwork/level0/carpet011-normal.webp` | Carpet011 normal map from `scripts/build-level0-surfaces.py` | CC0 1.0 |
-| `public/artwork/level0/carpet011-roughness.webp` | Pile roughness derived from luminance and fibre noise by `scripts/build-level0-surfaces.py` | project asset |
+| `public/artwork/level0/carpet011-color.webp` / `.ktx2` | Carpet011 color map with subtle wear grading from `scripts/build-level0-surfaces.py`; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | CC0 1.0 |
+| `public/artwork/level0/carpet011-normal.webp` / `.ktx2` | Carpet011 normal map from `scripts/build-level0-surfaces.py`; KTX2/Basis UASTC from `scripts/build-ktx2.py` | CC0 1.0 |
+| `public/artwork/level0/carpet011-roughness.webp` / `.ktx2` | Pile roughness derived from luminance and fibre noise by `scripts/build-level0-surfaces.py`; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | project asset |
 | `artwork-src/level0/backrooms-ceiling-tile-diffuse.png` | amini-allight | CC0 1.0 |
 | `artwork-src/level0/surfaces/amini-ceiling-tile-diffuse.png` | same source copy used by `scripts/build-level0-surfaces.py` | CC0 1.0 |
-| `public/artwork/level0/backrooms-ceiling-tile-diffuse.webp` | amini-allight ceiling tile with subtle stain and fibre aging from `scripts/build-level0-surfaces.py` | CC0 1.0 |
-| `public/artwork/level0/backrooms-ceiling-tile-normal.webp` | Height-derived acoustic tile normal map from `scripts/build-level0-surfaces.py` | project asset |
-| `public/artwork/level0/backrooms-ceiling-tile-roughness.webp` | Acoustic tile roughness map from `scripts/build-level0-surfaces.py` | project asset |
+| `public/artwork/level0/backrooms-ceiling-tile-diffuse.webp` / `.ktx2` | amini-allight ceiling tile with subtle stain and fibre aging from `scripts/build-level0-surfaces.py`; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | CC0 1.0 |
+| `public/artwork/level0/backrooms-ceiling-tile-normal.webp` / `.ktx2` | Height-derived acoustic tile normal map from `scripts/build-level0-surfaces.py`; KTX2/Basis UASTC from `scripts/build-ktx2.py` | project asset |
+| `public/artwork/level0/backrooms-ceiling-tile-roughness.webp` / `.ktx2` | Acoustic tile roughness map from `scripts/build-level0-surfaces.py`; KTX2/Basis ETC1S from `scripts/build-ktx2.py` | project asset |
 | `artwork-src/level0/backrooms-ceiling-light-diffuse.png` | same | CC0 1.0 |
 | `public/artwork/level0/bacteria_lifeform.glb` | [Bacteria_lifeform_backrooms](https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4) by timothyOculos | CC BY 4.0 |
 | `public/artwork/level0/armchair.glb` | [Backrooms movie armchair](https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed) by ilovedrywallyumm; built from `artwork-src/level0/armchair.glb` with near-lossless WebP for PNG textures, original JPEGs kept, textures capped at 1024 and meshopt geometry | CC BY 4.0 |
@@ -65,6 +65,8 @@ Yasu wallpaper attribution and license text: `public/artwork/level0/ATTRIBUTION-
 
 The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribution assets need author credit. Mannequiny stays in `artwork-src/` as a spare and is not loaded or deployed.
 
+The mobile copies in `public/mobile/artwork/level0/` use the same KTX2/Basis path with smaller source maps. The runtime Basis transcoder in `public/basis/` comes from Three.js (`basis_transcoder.js`, `basis_transcoder.wasm`, Basis Universal, Apache License 2.0).
+
 ## Campaign environments
 
 `src/level0/stage-plan.ts` defines the rooms and collision geometry. `src/level0/stages.ts` builds the following project assets in Three.js.
@@ -76,7 +78,7 @@ The Being is the Bacteria lifeform mesh, scaled to 2.46 m. Sketchfab CC Attribut
 
 All three levels share the existing Being model. Keep its credit in `public/artwork/level0/ATTRIBUTION-sketchfab.txt`.
 
-Freight Depot drains and ceiling drip pipes are project assets generated by `blender/stage_props.py` (`blender/stages.sh`):
+Freight Depot and campaign-stage props are project assets generated by `blender/stage_props.py` (`blender/stages.sh`). Wall props (`breaker_box.glb`, `pressure_gauge.glb`, `fire_extinguisher.glb`, `lifebuoy.glb`) sit on stage walls near the start and controls; their origin lies on the wall plane and their front faces local +Z. Floor props with matching colliders (`barrel.glb`, `pallet_jack.glb`, `lockers.glb`) are placed by `src/level0/stage-plan.ts` in closed-side corners of stage rooms, away from checkpoints, controls and exits.
 
 | Local file | Role | Notes |
 |---|---|---|
@@ -149,6 +151,6 @@ Run `python3 scripts/build-mobile.py` from the repository root. The verified too
 - `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills plus 720 × 450 `freight.webp`, `poolrooms.webp` and `engine.webp` copies of the level posters.
 - `artwork/level0/` contains the three chairs and the 24 extracted pack props with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models.
 - `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets.ts` selects these copies on mobile; the same source attributions apply.
-- Wall maps are capped at 768 px. Ceiling and carpet color, normal and roughness maps are capped at 512 px. Normal vectors are renormalized after resizing.
+- Wall maps are capped at 768 px. Ceiling and carpet color, normal and roughness maps are capped at 512 px. Normal vectors are renormalized after resizing. The same batches are encoded as KTX2/Basis files (ETC1S for color/roughness, UASTC for normals) by `python3 scripts/build-ktx2.py`, which needs KTX-Software 4.4+ (`ktx` or `KTX_BIN`).
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 52 effects and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.
 - Run `node --import tsx --test tests/mobile-assets.test.ts` to check model data, profile selection and audio fallback. After a codec or source change, decode both banks in a browser and compare each cue at its original offset, including the final cue.

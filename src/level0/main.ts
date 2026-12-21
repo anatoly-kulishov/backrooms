@@ -1,23 +1,25 @@
 import * as T from 'three'
-import RAPIER from '@dimforge/rapier3d-compat'
-import type { Mixer } from '../app/audio'
-import { Motion, PLAYER_RADIUS, dt } from '../shared/motion'
+import type { Cue, DistantSound, Mixer } from '../app/audio'
+import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/character'
 import { spatial } from '../shared/audio'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './plan'
 import { BEING_RADIUS } from './being'
-import { applyEnvironment, setTextureAnisotropyLimit } from './quality'
-import { createPostFX } from './post'
+import { applyEnvironment, setTextureAnisotropyLimit } from '../engine/render/materials'
+import { createPostFX } from '../engine/render/post'
+import { configureShadowMap, createGameCamera, createRenderer } from '../engine/render/renderer'
+import { configureKtx2 } from '../engine/render/textures'
+import { KeyState } from '../engine/input/keyboard'
 import { generatedNoclipHit } from './noclip'
 import { loadChairModels } from './models'
 import { currentLayout } from './layout'
 import { StageRun, stageLabels } from './stage-run'
-import { buildLevel0 } from './scene'
+import { levelDefinition } from './level-definitions'
 import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
 import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './interact'
 import { StandeeVoice, standeeInCell } from './standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/i18n'
-import { foundFootageEnabled, introEnabled, navigationHints, reducedFlashes, soundCaptions } from '../app/comfort'
+import { cameraSwayEnabled, foundFootageEnabled, introEnabled, navigationHints, practiceMode, reducedFlashes, soundCaptions } from '../app/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/found-footage'
 import { hasEscaped } from '../app/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign'
@@ -34,8 +36,9 @@ import { haptic } from '../app/telegram'
 import { enterImmersive } from '../app/immersive'
 import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, setPauseTime, type MenuMode } from '../app/menu'
 import { mark } from '../app/ready'
-import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../app/view'
-import { lookSensitivity } from '../app/look'
+import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../engine/render/quality'
+import { fieldOfViewSetting, invertLookY, lookSensitivity } from '../app/look'
+import { bindActionCode, keyActionForCode, loadKeyBindings, type KeyAction } from '../app/keybindings'
 import { touchControls } from '../app/touch'
 import { createLevel0Metrics } from './metrics'
 import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounters'
@@ -61,6 +64,7 @@ const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
 const objective = document.querySelector<HTMLElement>('#objective')!
 const survivalHud = document.querySelector<HTMLElement>('#survival-hud')!
+const practiceBadge = document.querySelector<HTMLElement>('#practice-badge')!
 const survivalTime = document.querySelector<HTMLElement>('#survival-time')!
 const survivalBestValue = document.querySelector<HTMLElement>('#survival-best-value')!
 const objectiveWaypoint = document.querySelector<HTMLElement>('#objective-waypoint')!
@@ -74,6 +78,22 @@ const debug = document.querySelector('pre')!
 const camcorder = document.querySelector<HTMLElement>('#camcorder')!
 const camcorderTime = document.querySelector<HTMLElement>('#camcorder-time')!
 const camcorderBattery = document.querySelector<HTMLElement>('#camcorder-battery i')!
+const STAGE_BEDS: Partial<Record<string, { cue: Cue; volume: number; rate: number }>> = {
+  level1: { cue: 'depot', volume: 0.075, rate: 0.9 },
+  level2: { cue: 'pipes', volume: 0.07, rate: 0.95 },
+  poolrooms: { cue: 'poolhall', volume: 0.065, rate: 0.86 },
+  level3: { cue: 'engine', volume: 0.08, rate: 0.9 },
+  level4: { cue: 'office', volume: 0.06, rate: 0.92 },
+}
+
+const STAGE_EVENTS: Partial<Record<string, readonly DistantSound[]>> = {
+  level1: ['knock', 'door', 'scrape'],
+  level2: ['knock', 'buzz', 'scrape'],
+  poolrooms: ['door'],
+  level3: ['knock', 'door', 'scrape'],
+  level4: ['buzz', 'door'],
+}
+
 function lookDir(pitch: number, yaw: number) {
   return new T.Vector3(0, 0, -1).applyEuler(new T.Euler(pitch, yaw, 0, 'YXZ'))
 }
@@ -114,7 +134,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const survival = isSurvival(params)
   const telegram = runtime?.telegram ?? false
   let quality = runtime?.quality ?? initialQuality(telegram, document.documentElement.classList.contains('touch'))
-  const { capture, persist: saveResults } = runMode(params)
+  const mode = runMode(params)
+  const capture = mode.capture
+  const saveResults = mode.persist
   const persist = saveResults && !survival
   const selection = campaignSelection()
   const saved = !survival && selection.resume ? readCampaignProgress(selection.levelId) : undefined
@@ -155,7 +177,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
   })
-  await RAPIER.init()
+  await initPhysics()
   mark('physics')
   runtime?.onLoadStage?.('physics')
   const sim = new Motion(stage ?? currentLayout().motion, survival ? spawn : undefined)
@@ -164,11 +186,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   const scene = new T.Scene()
+  const baseExposure = stage ? 1.15 : 1.03
+  const renderer = createRenderer(canvas, quality, { context: runtime?.context, exposure: baseExposure })
+  configureKtx2(renderer)
+  const antialias = renderer.getContext().getContextAttributes()?.antialias
   const furniture = await furniturePromise
   const metrics = createLevel0Metrics()
-  const built = stage
-    ? (await import('./stages')).buildStage(scene, sim, metrics)
-    : buildLevel0(scene, sim, furniture, metrics, deferChairs)
+  const definition = levelDefinition(world.levelId)
+  const built = await definition.build({ scene, sim, metrics, furniture, deferChairs })
   const {
     shiftMeshes,
     pulse,
@@ -180,7 +205,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     setBlackoutDim,
     assetsReady,
     setBlackout,
-    blackedOut,
+    dimmedOut,
     alterCell,
     resetAlterations,
     lampEnvironment,
@@ -196,7 +221,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let devGod = false
   let devBeingOff = false
   let devEntityState = 'roam'
-  const beingDormant = () => devBeingOff || (machines?.plan.id === 'level1' && !machines.started)
+  const beingDormant = () => practiceMode() || devBeingOff || (machines?.plan.id === 'level1' && !machines.started)
   let beingWasDormant = beingDormant()
   entity.setDormant(beingWasDormant)
   function survivalBeingPoint() {
@@ -236,21 +261,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     stop: () => audio.stopSpeech(),
   })
 
-  const renderer = new T.WebGLRenderer({ canvas, context: runtime?.context, antialias: quality !== 'low' })
-  const antialias = renderer.getContext().getContextAttributes()?.antialias
   function configureShadows() {
-    const size = profiles[quality].shadowSize
-    setShadowSize(size)
-    renderer.shadowMap.enabled = size > 0
-    renderer.shadowMap.type = T.PCFShadowMap
-    renderer.shadowMap.autoUpdate = false
-    renderer.shadowMap.needsUpdate = size > 0
+    setShadowSize(configureShadowMap(renderer, profiles[quality].shadowSize))
   }
   configureShadows()
-  const baseExposure = stage ? 1.15 : 1.03
-  renderer.outputColorSpace = T.SRGBColorSpace
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = baseExposure
   const envBase = stage ? 0.42 : 0.2
   const environment = quality !== 'low' ? applyEnvironment(renderer, scene, envBase) : undefined
   let blackoutDim = 0
@@ -262,10 +276,17 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const lightDim = () => Math.max(blackoutDim, sightingDim, hintDim)
   const envIntensity = (next: Quality) =>
     next === 'low' ? 0 : envBase * (next === 'balanced' ? 0.75 : 1)
-      * (1 - Math.max(0.9 * blackoutDim, 0.7 * lightDim()))
+      * (1 - Math.max(0.55 * blackoutDim, 0.7 * lightDim()))
   const setEnvironmentQuality = (next: Quality) =>
     environment?.setIntensity(envIntensity(next))
-  const camera = new T.PerspectiveCamera(72, 1, 0.04, 60)
+  const camera = createGameCamera()
+  const syncFieldOfView = () => {
+    const next = fieldOfViewSetting()
+    if (Math.abs(camera.fov - next) < 0.001) return
+    camera.fov = next
+    camera.updateProjectionMatrix()
+  }
+  syncFieldOfView()
   const post = quality === 'high' ? createPostFX(renderer, scene, camera) : undefined
   runtime?.onLoadStage?.('scene')
   if (survival) stream(spawn.x, spawn.z)
@@ -273,7 +294,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   for (let i = 0; i < 3 && !sim.grounded; i++)
     sim.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false })
 
-  const keys = new Set<string>()
+  loadKeyBindings()
+  const keys = new KeyState()
   let yaw = 0,
     pitch = -0.05,
     playing = false,
@@ -289,13 +311,29 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextShadow = 0,
     nextTelemetry = 0,
     nextRadioNoise = 0
-  let nextFarHint = 0, nextFarHunt = 0, nextDrip = 0
+  let nextFarHint = 0, nextFarHunt = 0, nextDrip = 0, nextStageEvent = 0
   let lastFarTier: FarTier = 0
   let calmUntil = 0, talkIndex = 0, lastCamcorderSecond = -1, hurtUntil = 0
   let prologueActive = false
   let prologue: ReturnType<typeof createPrologue> | undefined
   const root = document.documentElement
   root.classList.toggle('survival-mode', survival)
+  let practiceUsed = practiceMode()
+  const practiceActive = () => {
+    if (practiceMode()) practiceUsed = true
+    return practiceUsed
+  }
+  function syncPracticeUi() {
+    const activePractice = practiceMode()
+    if (activePractice) practiceUsed = true
+    root.classList.toggle('practice-mode', activePractice)
+    if (practiceBadge.hidden === activePractice) practiceBadge.hidden = !activePractice
+  }
+  syncPracticeUi()
+  document.addEventListener('backrooms:comfort', () => {
+    syncPracticeUi()
+    syncBeing(time)
+  })
   let survivalHudSecond = -1
   let survivalBest = readSurvivalBest()?.elapsed
   let seenLandmark = false,
@@ -472,7 +510,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function saveProgress() {
-    if (!persist || over || !started) return
+    if (!persist || practiceActive() || over || !started) return
     const { levelId, seed, version } = world
     rememberCampaignProgress({
       levelId, seed, version, ...run.saveStats(), checkpoint, sealed,
@@ -587,7 +625,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     environment?.setIntensity(envIntensity(quality))
     run.finish()
     report = run.report(world, hud(), outcome, realExit)
-    renderRunResult(report, saveResults)
+    renderRunResult(report, saveResults && !practiceActive())
     if (survival) survivalBest = readSurvivalBest()?.elapsed
   }
 
@@ -742,7 +780,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function cleanupEncounter(event: EncounterEvent | undefined) {
     if (!event) return
-    if (event.kind === 'blackout') setBlackout(event.cells, false, curr.x, curr.z)
+    if (event.kind === 'blackout') setBlackout(event.cells, false, curr.x, curr.z, 'event')
     else if (event.kind === 'crt') interact.deactivateFarCrt(crtInteractId(event.id))
   }
 
@@ -770,7 +808,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       })
       if (gain > 0.01) audio.distant('whisper', 0.75 * gain, pan)
     } else if (event.kind === 'blackout') {
-      setBlackout(event.cells, true, curr.x, curr.z)
+      setBlackout(event.cells, true, curr.x, curr.z, 'event')
       const { gain, pan } = spatial(eye, yaw, {
         x: event.cell[0] * CELL,
         y: 2.4,
@@ -819,9 +857,29 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   applyResize()
   window.addEventListener('resize', resize)
   window.visualViewport?.addEventListener('resize', resize)
+  let resizeObserver: ResizeObserver | undefined
+  if (typeof ResizeObserver === 'function') {
+    resizeObserver = new ResizeObserver(() => resize())
+    try {
+      resizeObserver.observe(canvas, { box: 'device-pixel-content-box' as ResizeObserverBoxOptions })
+    } catch {
+      resizeObserver.observe(canvas)
+    }
+  }
 
   // Dev: ?splashShot=<name> frames, ?being=1 stands in the wing looking at the entity.
   const telemetry = params.has('telemetry')
+  const gl = renderer.getContext()
+  function drainGlErrors() {
+    let errors = 0
+    for (let i = 0; i < 8; i++) {
+      const code = gl.getError()
+      if (code === gl.NO_ERROR) break
+      errors++
+      if (code === gl.OUT_OF_MEMORY) console.warn('[backrooms] WebGL OUT_OF_MEMORY')
+    }
+    if (errors) metrics.recordGlErrors(errors)
+  }
   function snapshot() {
     return {
       ...metrics.snapshot(), quality, active: active(), playing, antialias,
@@ -1301,7 +1359,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function look(dx: number, dy: number) {
     const scale = lookSensitivity() * 0.002
     yaw -= dx * scale
-    pitch = T.MathUtils.clamp(pitch - dy * scale, -1.45, 1.45)
+    pitch = T.MathUtils.clamp(pitch - (invertLookY() ? -dy : dy) * scale, -1.45, 1.45)
   }
 
   function pause() {
@@ -1356,7 +1414,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     menu.hidden = false
     aim.hidden = true
     // A terminal capture ends this run. Only the first recovery keeps its checkpoint.
-    if (persist) clearCampaignProgress(world.levelId)
+    if (persist && !practiceActive()) clearCampaignProgress(world.levelId)
     closeRun('caught')
     setMode('over')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -1405,6 +1463,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function restartRun() {
+    practiceUsed = practiceMode()
     over = false
     prologueActive = false
     survivalHud.hidden = true
@@ -1504,7 +1563,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function restartLevel() {
     if (menu.hidden) return
-    if (persist) clearCampaignProgress(world.levelId)
+    if (persist && !practiceActive()) clearCampaignProgress(world.levelId)
     setFreeLook(false)
     restartRun()
     requestStart(root.classList.contains('touch') ? 'touch' : 'mouse')
@@ -1566,10 +1625,30 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     pendingLock = true
     // A cold Mini App load has already consumed the original click.
     if (telegram && gestureUsed) return lockError()
+    requestPointerLock()
+  }
+
+  function requestPointerLock() {
+    // Raw mouse input keeps look speed independent of the OS pointer acceleration.
     try {
-      canvas.requestPointerLock()?.catch(lockError)
+      const result = canvas.requestPointerLock({ unadjustedMovement: true })
+      if (result) result.catch(error => {
+        if (error instanceof DOMException && error.name === 'NotSupportedError' && pendingLock) {
+          try {
+            canvas.requestPointerLock()?.catch(lockError)
+          } catch {
+            lockError()
+          }
+        } else {
+          lockError()
+        }
+      })
     } catch {
-      lockError()
+      try {
+        canvas.requestPointerLock()?.catch(lockError)
+      } catch {
+        lockError()
+      }
     }
   }
   if (!runtime) play.onclick = () => requestStart(document.documentElement.classList.contains('touch') ? 'touch' : 'mouse')
@@ -1666,7 +1745,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function startPlaying() {
     const retry = over
     if (over) {
-      if (persist) clearCampaignProgress(world.levelId)
+      if (persist && !practiceActive()) clearCampaignProgress(world.levelId)
       restartRun()
     }
     playing = true
@@ -1761,11 +1840,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     contextLost = true
+    metrics.recordContextLost()
     refreshActivity()
     status.textContent = t('webglLost')
   })
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false
+    metrics.recordContextRestored()
     configureShadows()
     nextShadow = 0
     status.textContent = ''
@@ -1803,17 +1884,24 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       pause()
       return
     }
-    if (e.code === 'KeyE' && !e.repeat) {
+    const action = keyActionForCode(e.code)
+    if (action === 'use' && !e.repeat) {
       useNearby()
       return
     }
     keys.add(e.code)
-    if (e.code === 'Space' && !e.repeat) jump = true
+    if (action === 'jump' && !e.repeat) jump = true
   })
-  window.addEventListener('keyup', e => keys.delete(e.code))
+  window.addEventListener('keyup', e => keys.release(e.code))
   document.addEventListener('contextmenu', e => e.preventDefault())
 
-  const down = (key: string) => Number(keys.has(key))
+  const actionDown = (action: KeyAction) => {
+    if (keys.has(bindActionCode(action))) return 1
+    const bound = bindActionCode(action)
+    if (action === 'sprint' && bound === 'ShiftLeft' && keys.has('ShiftRight')) return 1
+    if (action === 'crouch' && bound === 'KeyC' && (keys.has('ControlLeft') || keys.has('ControlRight'))) return 1
+    return 0
+  }
 
   let renderedPlay = false
   let objectiveShown = ''
@@ -2020,8 +2108,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (encounterTick.started) encounterStarted = startEncounter(encounterTick.started, eye)
     activeEncounter = encounterTick.started && !encounterStarted ? undefined : encounterTick.active
     if (activeEncounter) noticeEvent(activeEncounter)
-    const blackoutTarget = blackedOut(cellX, cellZ) ? 1 : 0
-    const blackoutStep = 1 - Math.exp(-8 * Math.max(0.001, Math.min(0.1, frameDt)))
+    const blackoutTarget = dimmedOut(cellX, cellZ) ? 1 : 0
+    const blackoutStep = 1 - Math.exp(-2.5 * Math.max(0.001, Math.min(0.1, frameDt)))
     blackoutDim += (blackoutTarget - blackoutDim) * blackoutStep
     const sightingTarget = time < sightingUntil ? 1 : 0
     const sightingRate = sightingTarget > sightingDim ? (reducedFlashes() ? 6 : 26) : 1.3
@@ -2074,9 +2162,22 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
     }
     if (machines?.masking) audio.loop('engines', 'reactor', 0.22, 0.88)
+    const bed = stage ? STAGE_BEDS[stage.id] : undefined
+    if (bed) audio.loop('stage-bed', bed.cue, bed.volume, bed.rate)
+    if (stage) {
+      if (nextStageEvent === 0) nextStageEvent = time + 7 + Math.random() * 6
+      else if (time >= nextStageEvent) {
+        nextStageEvent = time + 12 + Math.random() * 15
+        const kinds = STAGE_EVENTS[stage.id]
+        if (kinds?.length) {
+          const kind = kinds[Math.floor(Math.random() * kinds.length)]
+          audio.distant(kind, 0.28 + Math.random() * 0.24, (Math.random() - 0.5) * 1.4)
+        }
+      }
+    }
     const exitPulse = run.exitReady && !reducedFlashes() ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
     const dim = lightDim()
-    exposureTarget = baseExposure - Math.max(blackoutDim * 0.42, dim * 0.22)
+    exposureTarget = baseExposure - Math.max(blackoutDim * 0.24, dim * 0.22)
       + (locallyLit || dim > 0.5 ? 0 : 0.08) + (wet ? 0.015 : 0) + exitPulse
     if (activeEncounter?.kind === 'crt') {
       const id = crtInteractId(activeEncounter.id)
@@ -2177,6 +2278,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function frame(now: number) {
     frameId = undefined
     if (!active()) return
+    syncFieldOfView()
     if (playing || !started || chairShot) scheduleFrame()
     if (!playing && started && !redraw && !chairShot) return
     const elapsed = Math.max(0, now - previousTime)
@@ -2217,10 +2319,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       return
     }
     redraw = false
-    const forward = down('KeyW') - down('KeyS') + touch.motion.forward
-    const right = down('KeyD') - down('KeyA') + touch.motion.right
-    const sprint = touch.motion.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')
-    const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight') || touch.motion.crouch
+    const forward = actionDown('forward') - actionDown('back') + touch.motion.forward
+    const right = actionDown('right') - actionDown('left') + touch.motion.right
+    const sprint = touch.motion.sprint || Boolean(actionDown('sprint'))
+    const crouch = Boolean(actionDown('crouch')) || touch.motion.crouch
     let simulated = 0
     playerJumped = false
     playerSprinting = false
@@ -2228,7 +2330,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (!playing) return
       const frameSeconds = Math.min(0.1, elapsed / 1000)
       time += frameSeconds
-      const sway = foundFootageEnabled()
+      const sway = foundFootageEnabled() && cameraSwayEnabled()
         ? handheldSway(time, 0, reducedFlashes())
         : { yaw: 0, pitch: 0, roll: 0 }
       const result = prologue!.update(camera, {
@@ -2251,8 +2353,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       const frameSeconds = Math.min(0.05, elapsed / 1000)
       if (dragMode && (edgeLookX || edgeLookY)) {
         const edgeScale = lookSensitivity()
+        const edgeY = invertLookY() ? -edgeLookY : edgeLookY
         yaw -= edgeLookX * 2.2 * edgeScale * frameSeconds
-        pitch = T.MathUtils.clamp(pitch - edgeLookY * 1.5 * edgeScale * frameSeconds, -1.45, 1.45)
+        pitch = T.MathUtils.clamp(pitch - edgeY * 1.5 * edgeScale * frameSeconds, -1.45, 1.45)
       }
       run.tick(elapsed / 1000)
       lag += Math.min(0.1, elapsed / 1000)
@@ -2297,7 +2400,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const alpha = playing ? lag / dt : 1
     const eye = prev.clone().lerp(curr, alpha)
     eye.y += sim.eyeOffset
-    const sway = foundFootageEnabled()
+    const sway = foundFootageEnabled() && cameraSwayEnabled()
       ? handheldSway(time, Math.min(1, playerSpeed / 4), reducedFlashes())
       : { yaw: 0, pitch: 0, roll: 0 }
     camera.position.copy(eye)
@@ -2380,7 +2483,17 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         nextRadioNoise = time + 1.4
       }
       syncBeing(time)
+      const environment = stage ? {
+        stage: stage.id,
+        wet: stage.isWet(curr.x, curr.z),
+        lit: stage.isOn('light'),
+        steam: stage.isOn('valve') && !stage.isOn('exhaust'),
+        masking: stage.id === 'level3'
+          ? machines?.masking === true
+          : stage.id === 'level1' && (stage.isOn('gate') || stage.isOn('lift')),
+      } : undefined
       const entityState = entity.update(eye, look, simulated, time, {
+        environment,
         player: {
           x: curr.x,
           z: curr.z,
@@ -2543,7 +2656,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         ].join('\n')
       }
     }
-    pulse(time, Boolean(machines?.masking))
+    definition.update(built, time, Boolean(machines?.masking))
     interact.update(time)
     let focused: ReturnType<typeof interact.target>
     if (playing && !over && !survival) {
@@ -2582,6 +2695,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       triangles: renderer.info.render.triangles,
     })
     if (telemetry && playing && time >= nextTelemetry) {
+      drainGlErrors()
       console.info('[backrooms] metrics', snapshot())
       nextTelemetry = time + 5
     }
@@ -2737,6 +2851,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         calls: perf.render.calls,
         triangles: perf.render.triangles,
         chunks: perf.loaded.chunks,
+        contextLost: perf.render.contextLost,
+        glErrors: perf.render.glErrors,
       },
       signals: stage ? undefined : [...run.signals],
       sealed: stage ? undefined : sealed,

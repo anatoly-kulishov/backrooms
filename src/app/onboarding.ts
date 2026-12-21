@@ -1,14 +1,11 @@
 import { t, type CopyKey } from './i18n'
 import type { CampaignLevel } from '../shared/run-report'
 import { showDialog } from './dialogs'
-
-const levelGoalTips: Record<CampaignLevel, CopyKey> = {
-  level0: 'loadingTipGoal', level1: 'stageLevel1', level2: 'stageLevel2',
-  poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4',
-}
+import { markSafetyNoticeSeen, safetyNoticeSeen } from './comfort'
+import { levelMeta } from './level-registry'
 
 export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0', survival = false): CopyKey[] {
-  const goal: CopyKey = survival ? 'loadingTipSurvival' : levelGoalTips[levelId]
+  const goal: CopyKey = survival ? 'loadingTipSurvival' : levelMeta(levelId).goal
   if (touch) return ['loadingTipTouch', 'loadingTipTouchUse', goal]
   return telegram
     ? ['loadingTipMove', 'loadingTipTelegram', 'loadingTipUse', goal]
@@ -42,6 +39,22 @@ export function createTipRotator(
       timer = undefined
     },
   }
+}
+
+/** Store-required content and photosensitivity notice shown once per device. */
+export function bindSafetyNotice() {
+  const dialog = document.querySelector<HTMLDialogElement>('#safety-notice')
+  const ok = document.querySelector<HTMLButtonElement>('#safety-ok')
+  const title = document.querySelector<HTMLElement>('#safety-title')
+  if (!dialog || !ok || safetyNoticeSeen()) return
+  dialog.addEventListener('cancel', event => event.preventDefault())
+  ok.addEventListener('click', () => {
+    markSafetyNoticeSeen()
+    dialog.close()
+  })
+  if (dialog.open) return
+  dialog.showModal()
+  title?.focus({ preventScroll: true })
 }
 
 export function bindControlsOnboarding() {

@@ -13,6 +13,8 @@ export type StageAction = {
   checkpoint: { x: number; y: number; z: number; yaw: number }
 }
 type Prop = { type: 'rack' | 'boxes' | 'pillar' | 'machine' | 'boiler' | 'desk'; solid: Solid }
+export type StageDecorKind = 'barrel' | 'pallet_jack' | 'lockers'
+export type StageDecor = { kind: StageDecorKind; x: number; z: number; ry: number; solid: Solid }
 
 function action(id: StageAction['id'], [ix, iz]: Cell): StageAction {
   const x = ix * CELL + 1.65
@@ -62,6 +64,47 @@ export function createStagePlan(id: StageId, seed: number) {
         : pool ? [action('drain', a)] : [action('pump', a), action('fan', b)]
   const solids: Solid[] = [...gates]
   const props: Prop[] = []
+  const decor: StageDecor[] = []
+  const decorKinds: readonly StageDecorKind[] = warehouse ? ['pallet_jack', 'barrel']
+    : pipes ? ['barrel', 'barrel']
+      : pool ? []
+        : office ? ['lockers']
+          : ['barrel', 'barrel', 'lockers']
+  const actionCells = new Set(actions.map(item => `${Math.round(item.x / CELL)},${Math.round(item.z / CELL)}`))
+  const decorCells = cells.filter(([x, z]) =>
+    !(x === 0 && z === 0) && !(x === 2 && z === 2) && !actionCells.has(`${x},${z}`) &&
+    // Keep the white return door and the warehouse service door and lockers clear.
+    !(x === 0 && z === 1) && !(warehouse && x === 2 && z === 0))
+  const wallNormals: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+  const usedDecorCells = new Set<string>()
+  decorKinds.forEach((kind, index) => {
+    for (let step = 0; step < decorCells.length; step++) {
+      const cell = decorCells[(index + seed + step) % decorCells.length]
+      const key = cell.join(',')
+      if (usedDecorCells.has(key)) continue
+      const [ix, iz] = cell
+      const closed = wallNormals.filter(([dx, dz]) =>
+        !links.some(link => sameLink(link, ix, iz, ix + dx, iz + dz)))
+      if (!closed.length) continue
+      const [dx, dz] = closed[(seed + index) % closed.length]
+      const cx = ix * CELL, cz = iz * CELL
+      const clearance = kind === 'lockers' ? 0.235 : kind === 'barrel' ? 0.33 : 0.32
+      const x = cx + dx * (CELL / 2 - WALL - clearance)
+      const z = cz + dz * (CELL / 2 - WALL - clearance)
+      const ry = kind === 'pallet_jack'
+        ? (dx ? (dx > 0 ? Math.PI / 2 : -Math.PI / 2) : 0)
+        : Math.atan2(-dx, -dz)
+      const solid: Solid = kind === 'lockers'
+        ? [x, 0.91, z, dx ? 0.45 : 1.8, 1.82, dx ? 1.8 : 0.45, 'prop']
+        : kind === 'barrel'
+          ? [x, 0.45, z, 0.6, 0.9, 0.6, 'prop']
+          : [x, 0.36, z, dx ? 0.6 : 1.55, 0.72, dx ? 1.55 : 0.6, 'prop']
+      decor.push({ kind, x, z, ry, solid })
+      solids.push(solid)
+      usedDecorCells.add(key)
+      break
+    }
+  })
   const hasCell = (x: number, z: number) => cells.some(([cx, cz]) => cx === x && cz === z)
   for (const [x, z] of cells) {
     const cx = x * CELL, cz = z * CELL
@@ -114,7 +157,7 @@ export function createStagePlan(id: StageId, seed: number) {
       Math.abs(x - ix * CELL) <= 1.5 && Math.abs(z - iz * CELL) <= 1.5)
   }
   return {
-    id, start, exit, solids, props, actions, gates, islands, isWet, doorWidth, localFloors: true,
+    id, start, exit, solids, props, decor, actions, gates, islands, isWet, doorWidth, localFloors: true,
     wing: { cells, links, solids, seed, entity: { ...home, homeX: home.x, homeZ: home.z } },
     setPower(key: string, on: boolean) { power.set(key, on) },
     isOn(key: string) { return power.get(key) === true },

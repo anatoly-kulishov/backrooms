@@ -9,7 +9,7 @@ import {
   generatedCellStyle,
   generatedFurnitureLayout,
 } from './procedural'
-import { MODEL_ANISOTROPY, tuneTexture } from './quality'
+import { MODEL_ANISOTROPY, tuneTexture } from '../engine/render/materials'
 
 export type Greeting = {
   code: string

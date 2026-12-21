@@ -14,7 +14,7 @@ import { CELL } from '../src/level0/plan'
 import { FURNITURE_HALF, furnitureTypes } from '../src/level0/procedural'
 import { litByLocalLamps } from '../src/level0/scene'
 import { level0Switches, wallPlatePoint } from '../src/level0/props'
-import { MODEL_ANISOTROPY, prepareLevel0Model, tuneMaterial, tuneTexture } from '../src/level0/quality'
+import { MODEL_ANISOTROPY, prepareModel, tuneMaterial, tuneTexture } from '../src/engine/render/materials'
 
 test('surface textures share color space, filtering and anisotropy rules', () => {
   const map = tuneTexture(new Texture(), { srgb: true, anisotropy: 16, repeat: true })
@@ -57,7 +57,7 @@ test('material and imported model preparation normalizes PBR settings and shadow
   inner.castShadow = false
   inner.receiveShadow = false
   root.add(inner)
-  prepareLevel0Model(root)
+  prepareModel(root)
   assert.equal(inner.castShadow, true)
   assert.equal(inner.receiveShadow, true)
   const sharedMap = shared.map!
@@ -173,7 +173,7 @@ test('Being GLB fits its height, floor contact and navigation radius', async () 
   const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(data as ArrayBuffer, '', resolve, reject)
   })
-  const model = prepareLevel0Model(gltf.scene)
+  const model = prepareModel(gltf.scene)
   const holder = new Group()
   holder.add(model)
   fitCreature(model)

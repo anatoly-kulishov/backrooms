@@ -17,6 +17,7 @@ import {
 } from '../src/level0/furniture'
 import { createLevel0Metrics } from '../src/level0/metrics'
 import { createLevel0Nav } from '../src/level0/nav'
+import { BEING_RADIUS } from '../src/level0/being'
 import {
   CRAWL_HEIGHT,
   FORCED_EDGE_CACHE_LIMIT,
@@ -51,7 +52,8 @@ import { coreCell } from '../src/level0/plan'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/archetypes'
 import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/standee'
 import { Level0Ambience } from '../src/level0/ambience'
-import { buildPresenceMesh, presenceInCell } from '../src/level0/presences'
+import { buildPresenceMesh, presenceInCell, stagePresence } from '../src/level0/presences'
+import { presenceRoute } from '../src/level0/presence-ai'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import type { Mixer } from '../src/app/audio'
 import voiceCues from '../src/app/greeter.json'
@@ -772,6 +774,51 @@ test('Being routes out of the sofa pocket toward the east doorway', () => {
   }
 })
 
+test('Being has a walkable route past the parlor armchair from the north doorway', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    radius: BEING_RADIUS,
+    furnitureMargin: BEING_RADIUS * 0.75,
+    obstacleMargin: BEING_RADIUS * 0.85,
+  })
+  const north = { x: CELL, z: 7.92 }
+  const south = { x: 5.2, z: 4 }
+  assert.equal(nav.pointFree(north.x, north.z, false), true)
+  assert.equal(nav.pointFree(south.x, south.z, false), true)
+  const route = nav.waypoints(north, south, false)
+  assert.ok(route && route.length > 0, 'no route around the armchair')
+  let cursor = north
+  for (const point of route) {
+    assert.equal(nav.isWalkable(cursor, point, false), true, `blocked from ${cursor.x},${cursor.z} to ${point.x},${point.z}`)
+    cursor = point
+  }
+})
+
+test('Being leaves the north doorway and reaches a player behind the parlor armchair', () => {
+  const being = buildEntity(new Scene(), level0Wing)
+  being.body.position.set(CELL, 0, 7.8)
+  const player = { x: 5.2, z: 4 }
+  const eye = new Vector3(player.x, 1.65, player.z)
+  const look = new Vector3(-1, 0, 0)
+  let caught = false
+  let moved = 0
+  let prevX = being.body.position.x
+  let prevZ = being.body.position.z
+  for (let i = 0; i < 60 * 12; i++) {
+    const result = being.update(eye, look, 1 / 60, i / 60, {
+      player: { ...player, speed: i < 30 ? 4.5 : 0, sprinting: i < 30 },
+    })
+    moved += Math.hypot(being.body.position.x - prevX, being.body.position.z - prevZ)
+    prevX = being.body.position.x
+    prevZ = being.body.position.z
+    if (result.caught) {
+      caught = true
+      break
+    }
+  }
+  assert.ok(moved > 2, `Being moved only ${moved.toFixed(2)} m`)
+  assert.equal(caught, true, 'Being stayed stuck behind the armchair')
+})
+
 test('Being walks around the sofa and pillar instead of freezing in front of them', () => {
   const entity = buildEntity(new Scene(), level0Wing)
   // Pillar hall (0,-1): sofa blocks the straight line, the Being still faces the player.
@@ -1376,6 +1423,57 @@ test('telemetry records frame, streaming and navigation samples', () => {
   assert.equal(snapshot.stream.lastFurnitureMs, 1.5)
   assert.equal(snapshot.nav.samples, 1)
   assert.equal(snapshot.loaded.furnitureLod, 2)
+})
+
+test('presence route follows open generated edges and skips authored core cells', () => {
+  assert.deepEqual(presenceRoute([6, 6], [6, 6]), [])
+  assert.equal(presenceRoute([0, 0], [6, 6]), undefined)
+  assert.equal(presenceRoute([6, 6], [0, 0]), undefined)
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+  let checked = 0
+  for (let x = 5; x <= 10 && checked === 0; x++) {
+    for (let z = 5; z <= 10 && checked === 0; z++) {
+      if (coreCell(x, z)) continue
+      for (const [dx, dz] of dirs) {
+        const nx = x + dx
+        const nz = z + dz
+        if (coreCell(nx, nz) || !isLevel0EdgeOpen(x, z, nx, nz)) continue
+        const route = presenceRoute([x, z], [nx, nz])
+        assert.ok(route && route.length >= 1, 'open neighbour must be reachable')
+        assert.deepEqual(route.at(-1), [nx, nz])
+        for (const cell of route) assert.equal(coreCell(cell[0], cell[1]), false)
+        let ax = x
+        let az = z
+        for (const [bx, bz] of route) {
+          assert.equal(isLevel0EdgeOpen(ax, az, bx, bz), true, `closed edge ${ax},${az} -> ${bx},${bz}`)
+          ax = bx
+          az = bz
+        }
+        checked++
+        break
+      }
+    }
+  }
+  assert.ok(checked > 0, 'expected an open generated edge to test')
+  const long = presenceRoute([30, 30], [30, 31], 2)
+  assert.equal(long, undefined, 'node budget stops long searches')
+})
+
+test('each campaign stage gets one ambient presence away from the start room', () => {
+  const expected = {
+    level1: 'hound', level2: 'smiler', poolrooms: 'faceling', level3: 'skin-stealer', level4: 'faceling',
+  } as const
+  for (const [level, kind] of Object.entries(expected)) {
+    const spot = stagePresence(level as keyof typeof expected)
+    assert.ok(spot, level)
+    assert.equal(spot.kind, kind)
+    const ix = Math.round(spot.x / CELL)
+    const iz = Math.round(spot.z / CELL)
+    assert.ok(ix !== 0 || iz !== 0, `${level}: presence must not spawn in the start room`)
+    assert.ok(Math.abs(spot.x - ix * CELL) < CELL / 2 && Math.abs(spot.z - iz * CELL) < CELL / 2)
+    assert.ok(buildPresenceMesh(spot).children.length >= 3)
+  }
+  assert.equal(stagePresence('level0'), undefined)
 })
 
 test('generated halls host rare facelings, smilers, hounds and skin-stealers outside the story route', () => {

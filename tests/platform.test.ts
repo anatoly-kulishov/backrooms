@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import {
+  platformSupportsAds,
   platformSupportsCloud,
   platformSupportsExternalLinks,
   platformSupportsTelegram,
@@ -8,6 +9,7 @@ import {
 } from '../src/app/platform-config'
 import { createPlatformAdapter, LocalStorageAdapter, normalizeLanguage, type PlatformAdapter } from '../src/app/platform'
 import { bindPlatformCampaignSync } from '../src/app/platform-saves'
+import { AD_COOLDOWN_MS, AdScheduler } from '../src/app/ads'
 import { readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress } from '../src/app/campaign'
 import { GENERATOR_VERSION } from '../src/shared/run-report'
 
@@ -41,6 +43,58 @@ function memoryStorage(t: TestContext, failures = false) {
   return values
 }
 
+test('interstitial ads are capped by cooldown, persisted and skipped on standalone', async () => {
+  const values = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) },
+  }
+  let clock = 1_000_000
+  let shown = 0
+  const caps = { externalLinks: false, cloud: false, telegram: false, ads: true }
+  const store = {
+    capabilities: caps,
+    showInterstitial: async () => { shown++; return true },
+  } as unknown as Parameters<AdScheduler['showInterstitial']>[0]
+  const standalone = {
+    capabilities: { ...caps, ads: false, externalLinks: true, cloud: true, telegram: true },
+    showInterstitial: async () => { shown++; return true },
+  } as typeof store
+
+  const ads = new AdScheduler({ now: () => clock, storage })
+  assert.equal(await ads.showInterstitial(standalone), false)
+  assert.equal(shown, 0)
+  assert.equal(await ads.showInterstitial(store), true)
+  assert.equal(shown, 1)
+  assert.equal(await ads.showInterstitial(store), false, 'second result inside the cooldown is skipped')
+  assert.equal(shown, 1)
+
+  clock += AD_COOLDOWN_MS - 1
+  assert.equal(await ads.showInterstitial(store), false)
+  clock += 1
+  const reloaded = new AdScheduler({ now: () => clock, storage })
+  assert.equal(await reloaded.showInterstitial(store), true, 'cooldown survives reload via session storage')
+  assert.equal(shown, 2)
+})
+
+test('failed or unfilled ads still consume the cooldown slot', async () => {
+  const values = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) },
+  }
+  let clock = 500_000
+  let calls = 0
+  const store = {
+    capabilities: { externalLinks: false, cloud: false, telegram: false, ads: true },
+    showInterstitial: async () => { calls++; return false },
+  } as unknown as Parameters<AdScheduler['showInterstitial']>[0]
+  const ads = new AdScheduler({ now: () => clock, storage })
+  assert.equal(await ads.showInterstitial(store), false)
+  assert.equal(await ads.showInterstitial(store), false)
+  assert.equal(calls, 1)
+})
+
 test('platform flag resolves known targets and defaults to standalone', () => {
   assert.equal(resolvePlatform(undefined), 'standalone')
   assert.equal(resolvePlatform(''), 'standalone')
@@ -56,6 +110,8 @@ test('platform flag resolves known targets and defaults to standalone', () => {
   }
   assert.equal(platformSupportsCloud('standalone'), true)
   assert.equal(platformSupportsTelegram('standalone'), true)
+  assert.equal(platformSupportsAds('standalone'), false)
+  for (const id of ['yandex', 'vk', 'crazygames'] as const) assert.equal(platformSupportsAds(id), true)
 })
 
 test('factory returns adapters with platform capabilities', () => {
@@ -177,6 +233,7 @@ test('platform builds merge remote saves and mirror local campaign changes', asy
     id: 'yandex',
     supportsExternalLinks: false,
     supportsCloud: false,
+    capabilities: { externalLinks: false, cloud: false, telegram: false, ads: true },
     init: async () => {},
     gameplayReady() {},
     gameplayStart() {},

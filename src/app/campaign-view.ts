@@ -2,15 +2,16 @@ import { showDialog } from './dialogs'
 import type { CampaignLevel } from '../shared/run-report'
 import { campaignLevels, campaignSelection, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
 import { t, tFormat, type CopyKey } from './i18n'
+import { levelMeta } from './level-registry'
+import { isLevelVisible, visibleCampaignLevels } from './content-flags'
 import { badgeLabel, currentRunResult } from './run-view'
 
-const names: Record<CampaignLevel, CopyKey> = {
-  level0: 'level0Name', level1: 'level1Name', level2: 'level2Name', poolrooms: 'poolroomsName', level3: 'level3Name', level4: 'level4Name',
-}
-export const levelLeads = { level0: 'tagline', level1: 'level1Lead', level2: 'level2Lead', poolrooms: 'poolroomsLead', level3: 'level3Lead', level4: 'level4Lead' } as const
+export const levelLeads = Object.fromEntries(
+  campaignLevels.map(level => [level, levelMeta(level).lead]),
+) as Record<CampaignLevel, CopyKey>
 
 export function levelName(levelId: CampaignLevel) {
-  return t(names[levelId])
+  return t(levelMeta(levelId).name)
 }
 
 export function bindCampaignView() {
@@ -26,7 +27,7 @@ export function bindCampaignView() {
 
   function renderCollection() {
     const groups: HTMLLIElement[] = []
-    for (const level of campaignLevels) {
+    for (const level of visibleCampaignLevels()) {
       const { notes, badges } = readCampaignCollection(level)
       if (!notes.length && !badges.length) continue
       const group = document.createElement('li')
@@ -47,7 +48,8 @@ export function bindCampaignView() {
 
   function renderLevels() {
     const { levelId } = campaignSelection()
-    list.replaceChildren(...campaignLevels.map((level, index) => {
+    const levelsList = visibleCampaignLevels()
+    list.replaceChildren(...levelsList.map((level, index) => {
       const item = document.createElement('li')
       const button = document.createElement('button')
       const unlocked = isLevelUnlocked(level)
@@ -62,7 +64,7 @@ export function bindCampaignView() {
       detail.className = 'level-option-lead'
       detail.textContent = level === levelId ? t('levelCurrent')
         : unlocked ? t(levelLeads[level])
-          : tFormat('levelLockedLead', { level: levelName(campaignLevels[index - 1]) })
+          : tFormat('levelLockedLead', { level: levelName(levelsList[index - 1] ?? level) })
       button.replaceChildren(name, detail)
       if (level === levelId) button.setAttribute('aria-current', 'true')
       button.addEventListener('click', () => {
@@ -86,7 +88,7 @@ export function bindCampaignView() {
   document.getElementById('next-level')!.addEventListener('click', () => {
     const result = currentRunResult()
     const next = result && nextCampaignLevel(result.levelId)
-    if (next && isLevelUnlocked(next)) selectLevel(next)
+    if (next && isLevelVisible(next) && isLevelUnlocked(next)) selectLevel(next)
   })
   function refreshLevels() {
     if (!levels.open) return

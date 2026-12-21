@@ -1,7 +1,7 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { createGltfLoader } from './gltf'
-import { prepareLevel0Model } from './quality'
+import { createGltfLoader } from '../engine/render/gltf'
+import { prepareModel } from '../engine/render/materials'
 
 const loader = createGltfLoader()
 const prototypes = new Map<string, Promise<T.Group>>()
@@ -27,7 +27,7 @@ export function loadPropModel(url: string) {
   let pending = prototypes.get(url)
   if (!pending) {
     pending = loader.loadAsync(level0Asset(url)).then(gltf => {
-      prepareLevel0Model(gltf.scene)
+      prepareModel(gltf.scene)
       return gltf.scene
     })
     pending.catch(() => prototypes.delete(url))

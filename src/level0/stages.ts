@@ -1,13 +1,13 @@
 import * as T from 'three'
-import { createGltfLoader } from './gltf'
+import { createGltfLoader } from '../engine/render/gltf'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { reducedFlashes } from '../app/comfort'
 import { t, type CopyKey } from '../app/i18n'
-import type { Motion } from '../shared/motion'
+import type { Motion } from '../engine/physics/character'
 import type { LampPlacement } from './lamps'
 import type { Level0Metrics } from './metrics'
 import { CELL, CEILING, WALL } from './plan'
-import { tuneTexture } from './quality'
+import { tuneTexture } from '../engine/render/materials'
 import { sampleLamps, worldUvMeters } from './scene'
 import { stageLabels } from './stage-run'
 import { buildEntity } from './wing'
@@ -15,6 +15,9 @@ import { activeWorld, hashInt } from './world'
 import { buildStageVisitor } from './visitors'
 import { STAGE_RETURN } from './stage-return'
 import { placeProp } from './prop-models'
+import { buildPresenceMesh, stagePresence, type PresenceCue } from './presences'
+import { gridRoute } from './presence-ai'
+import { createPresenceItem, resetPresenceItem, updatePresenceItem, type PresenceItem } from './presence-runtime'
 
 type FinishKind = 'concrete' | 'steel' | 'pool'
 const finishCache = new Map<FinishKind, { map: T.DataTexture; normal: T.DataTexture; roughness: T.DataTexture }>()
@@ -266,6 +269,36 @@ function loadWarehouseProps(scene: T.Scene, pallets: ReadonlyArray<readonly [num
   })
 }
 
+type StagedWallProp = { kind: string; x: number; y: number; z: number; ry: number }
+
+/** Blender-authored wall and floor props replace placeholder shapes on campaign stages. */
+function loadStagedModels(scene: T.Scene, spots: readonly StagedWallProp[]) {
+  if (typeof window === 'undefined' || !spots.length) return Promise.resolve()
+  const loader = createGltfLoader()
+  const kinds = [...new Set(spots.map(spot => spot.kind))]
+  return Promise.all(kinds.map(kind => loader.loadAsync(`/artwork/level1/${kind}.glb`)))
+    .then(models => {
+      const sources = new Map(kinds.map((kind, index) => [kind, models[index].scene]))
+      for (const spot of spots) {
+        const source = sources.get(spot.kind)
+        if (!source) continue
+        const model = source.clone(true)
+        model.position.set(spot.x, spot.y, spot.z)
+        model.rotation.y = spot.ry
+        model.traverse(object => {
+          if (object instanceof T.Mesh) {
+            object.castShadow = false
+            object.receiveShadow = true
+          }
+        })
+        scene.add(model)
+      }
+    })
+    .catch(error => {
+      console.warn('Stage props unavailable', error)
+    })
+}
+
 /** Replace Level 4 procedural desks and crates with textured office props. */
 function loadOfficeProps(
   scene: T.Scene,
@@ -364,6 +397,17 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   const liftBeacon = new T.MeshBasicMaterial({ color: 0x2dffb1 })
   const batches = new Map<T.Material, T.BufferGeometry[]>()
   const palletSpots: Array<[number, number]> = []
+  const stagedModelSpots: StagedWallProp[] = stage.decor.map(item => ({
+    kind: item.kind,
+    x: item.x,
+    y: 0,
+    z: item.z,
+    ry: item.ry,
+  }))
+  for (const item of stage.decor) {
+    const [, , , w, , d] = item.solid
+    part(shadow, new T.PlaneGeometry(w + 0.22, d + 0.22).rotateX(-Math.PI / 2), item.x, 0.016, item.z)
+  }
   const usedSides = new Set<string>()
   function takeClosedSide(ix: number, iz: number, prefer = 0) {
     const closed = closedSides(stage!.wing.links, ix, iz)
@@ -371,6 +415,14 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     const choices = free.length ? free : closed
     if (!choices.length) return undefined
     const side = choices[prefer % choices.length]
+    usedSides.add(`${ix},${iz},${side[0]},${side[1]}`)
+    return side
+  }
+  function reserveClosedSide(ix: number, iz: number, prefer = 0) {
+    const closed = closedSides(stage!.wing.links, ix, iz)
+      .filter(([dx, dz]) => !usedSides.has(`${ix},${iz},${dx},${dz}`))
+    if (!closed.length) return undefined
+    const side = closed[prefer % closed.length]
     usedSides.add(`${ix},${iz},${side[0]},${side[1]}`)
     return side
   }
@@ -389,6 +441,14 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     transparent: true,
     depthWrite: false,
   })
+  const puddleMat = new T.MeshBasicMaterial({
+    color: 0x071c20,
+    opacity: 0.52,
+    transparent: true,
+    depthWrite: false,
+  })
+  const laneMat = new T.MeshBasicMaterial({ color: 0x0a3b45 })
+  const hazardMat = new T.MeshBasicMaterial({ color: 0xc9862a })
   const paperMat = paint(0xdfd9c2, 0, 0.88)
   const dangerMat = paint(0xa33a2c, 0.2, 0.36)
   const ringMat = paint(0xd8d3c2, 0.04, 0.58)
@@ -526,7 +586,7 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     for (const [ix, iz] of cells) {
       for (const side of closedSides(links, ix, iz)) {
         const key = `${ix},${iz},${side[0]},${side[1]}`
-        if (warehouse && usedSides.has(key)) continue
+        if (usedSides.has(key)) continue
         const face = wallPoint(ix, iz, side[0], side[1], 0.004)
         const seed = Math.floor(ix * 131 + iz * 17 + side[0] * 7 + side[1] * 13 + activeWorld().seed * 3)
         const roll = hashInt(seed)
@@ -564,12 +624,72 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         const pz = iz * CELL + sz * (CELL / 2 - 0.45 - hashInt(seed + 59) * 0.35)
         const radius = 0.16 + hashInt(seed + 73) * 0.24
         part(dirtMat, new T.CircleGeometry(radius, 12).rotateX(-Math.PI / 2), px, 0.018, pz)
+        if (pipes && k === 0) {
+          const rx = 0.34 + hashInt(seed + 79) * 0.3
+          part(puddleMat, new T.CircleGeometry(rx, 14).rotateX(-Math.PI / 2),
+            px + sx * 0.12, 0.021, pz - sz * 0.15)
+          part(puddleMat, new T.CircleGeometry(rx * 0.55, 10).rotateX(-Math.PI / 2),
+            px - sx * 0.28, 0.022, pz + sz * 0.24)
+        } else if (office) {
+          for (const side of [-1, 1]) {
+            const sheet = new T.PlaneGeometry(0.21, 0.29)
+              .rotateX(-Math.PI / 2)
+              .rotateY(hashInt(seed + side * 19) * Math.PI)
+            part(paperMat, sheet, px + side * 0.34, 0.013 + k * 0.001, pz + side * 0.22)
+          }
+        }
+      }
+      if (pool) {
+        for (const side of [-1, 1]) {
+          part(laneMat, new T.PlaneGeometry(0.12, CELL - 0.55).rotateX(-Math.PI / 2),
+            ix * CELL + side * 1.05, 0.021, iz * CELL)
+        }
+      }
+      if (warehouse) {
+        for (const side of [-1, 1]) {
+          part(hazardMat, new T.PlaneGeometry(0.08, 0.9).rotateX(-Math.PI / 2),
+            ix * CELL + side * 2.18, 0.02, iz * CELL + side * 2.18)
+        }
       }
     }
   }
   const shiftMeshes: T.Mesh[] = []
-  const steamClouds: Array<{ mesh: T.Mesh; baseY: number; phase: number; speed: number }> = []
+  const steamClouds: Array<{
+    mesh: T.Mesh; baseX: number; baseY: number; baseZ: number; phase: number; speed: number; drift: number
+  }> = []
+  const spinners: Array<{ group: T.Group; speed: number; onlyWhen?: string }> = []
   const doorClosedY: number[] = []
+
+  function overheadFan(
+    x: number, y: number, z: number,
+    radius: number, blades: number, speed: number, onlyWhen?: string,
+  ) {
+    box(metal, x, CEILING - 0.16, z, 0.05, 0.32, 0.05)
+    const group = new T.Group()
+    group.position.set(x, y, z)
+    const hub = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.1, 10), dark)
+    group.add(hub)
+    for (let i = 0; i < blades; i++) {
+      const angle = i * Math.PI * 2 / blades
+      const blade = new T.Mesh(new T.BoxGeometry(radius, 0.022, 0.15), metal)
+      blade.position.set(Math.cos(angle) * radius / 2, 0, Math.sin(angle) * radius / 2)
+      blade.rotation.y = -angle
+      group.add(blade)
+    }
+    const guard = new T.Mesh(new T.TorusGeometry(radius * 0.94, 0.014, 6, 24).rotateX(Math.PI / 2), dark)
+    group.add(guard)
+    scene.add(group)
+    spinners.push({ group, speed, onlyWhen })
+  }
+
+  function steamPuff(x: number, y: number, z: number, size: number, speed: number, drift: number, seed: number) {
+    const material = steamMaterial.clone()
+    const puff = new T.Mesh(new T.SphereGeometry(size, 10, 8), material)
+    puff.position.set(x, y, z)
+    puff.scale.set(1.1, 0.72, 1.05)
+    scene.add(puff)
+    steamClouds.push({ mesh: puff, baseX: x, baseY: y, baseZ: z, phase: seed, speed, drift })
+  }
   for (const [x, y, z, w, h, d, finish] of stage.solids) {
     if (finish === 'prop') continue
     if (finish === 'gate') {
@@ -668,6 +788,13 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       part(metal, new T.CylinderGeometry(0.03, 0.03, 0.38, 8).rotateX(Math.PI / 2), wheel, 1.45, wz - 0.15)
       box(dark, wheel, 1.45, wz + 0.24, 0.46, 0.46, 0.18)
       part(edge, new T.CylinderGeometry(0.06, 0.06, 0.45, 8), wheel, 1.45, wz + 0.34)
+      // A leaking overhead flange adds a moving plume in alternating bays.
+      if (((ix + iz) & 1) === 0) {
+        const leakX = x - 1.42, leakZ = z + 1.05
+        part(edge, new T.CylinderGeometry(0.22, 0.22, 0.12, 14).rotateX(Math.PI / 2), leakX, 2.74, leakZ)
+        part(dark, new T.CylinderGeometry(0.075, 0.075, 0.34, 8), leakX, 2.5, leakZ)
+        steamPuff(leakX, 2.12, leakZ, 0.24, 0.27, 0.16, 0.35)
+      }
     } else if (steel) {
       for (const side of [-1, 1]) {
         const tube = new T.CylinderGeometry(0.135, 0.135, CELL, 12).rotateX(Math.PI / 2)
@@ -694,6 +821,8 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         part(metal, pipe, cx, 2.12, z)
         part(edge, new T.CylinderGeometry(0.032, 0.032, CELL, 8).rotateX(Math.PI / 2), cx + dx * 0.06, 2.0, z)
       }
+      // Ceiling extractor fans on alternating bays.
+      if ((ix + iz) % 2 === 0) overheadFan(x + 1.05, CEILING - 0.42, z + 1.05, 0.52, 4, 2.8, 'fan')
     } else if (office) {
       // Suspended ceiling grid and cable trays over an open-plan floor.
       for (let g = -2; g <= 2; g++) {
@@ -706,6 +835,9 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         part(edge, new T.CylinderGeometry(0.02, 0.02, CELL, 8).rotateX(Math.PI / 2), x + side * 1.2, CEILING - 0.29, z)
       }
       box(edge, x, 0.06, z - CELL / 2 + WALL + 0.03, CELL, 0.12, 0.04)
+    }
+    if (warehouse && (ix + iz) % 2 === 1) {
+      overheadFan(x - 1.08, CEILING - 0.52, z + 0.62, 0.6, 4, 1.5)
     }
   }
   for (const { type, solid: [x, y, z, w, h, d] } of stage.props) {
@@ -748,11 +880,15 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         part(edge, new T.CylinderGeometry(0.075, 0.075, 0.18, 8), x + 0.5, 1.32, z + side * 0.42)
       }
       for (let i = 0; i < 3; i++) {
-        const puff = new T.Mesh(new T.SphereGeometry(0.3 + i * 0.11, 10, 8), steamMaterial)
-        puff.position.set(x + 0.48 + (i % 2) * 0.14, 2.5 + i * 0.28, z - 0.1 + i * 0.12)
-        puff.scale.set(1.1, 0.72, 1.05)
-        scene.add(puff)
-        steamClouds.push({ mesh: puff, baseY: puff.position.y, phase: i * 0.8 + hashInt(Math.floor(x * 91 + z * 17)) * 5, speed: 0.35 + i * 0.06 })
+        steamPuff(
+          x + 0.48 + (i % 2) * 0.14,
+          2.5 + i * 0.28,
+          z - 0.1 + i * 0.12,
+          0.3 + i * 0.11,
+          0.35 + i * 0.06,
+          0.04 + i * 0.03,
+          i * 0.8 + hashInt(Math.floor(x * 91 + z * 17)) * 5,
+        )
       }
     } else if (type === 'machine') {
       box(dark, x, 0.2, z, w, 0.4, d)
@@ -869,6 +1005,71 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
         const sign = signLabel('stageSignStorage', '#ffc76a')
         part(sign, new T.PlaneGeometry(1.5, 0.34).rotateY(w.yaw),
           w.x + w.nx * 0.015, 2.34, w.z + w.nz * 0.015)
+      }
+    }
+  }
+  {
+    const marks: Array<{ cells: Array<readonly [number, number]>; texts: readonly string[]; accent: string }> = [
+      {
+        cells: [[0, 0], [2, 0], [0, 2]],
+        texts: ['FREIGHT ONLY', 'BAY 02', 'NO SMOKING'],
+        accent: '#ffc76a',
+      },
+      {
+        cells: [[0, 0], [2, 0], [0, 2]],
+        texts: ['STEAM LINE', 'HIGH PRESSURE', 'VALVE 02'],
+        accent: '#8debdc',
+      },
+      {
+        cells: [[0, 0], [2, 1], [2, 2]],
+        texts: ['DEEP WATER', 'NO DIVING', 'DEPTH 2.4 M'],
+        accent: '#7fe9f2',
+      },
+      {
+        cells: [[0, 0], [2, 0], [0, 2]],
+        texts: ['DANGER 480V', 'TURBINE 01', 'HIGH VOLTAGE'],
+        accent: '#ff9a66',
+      },
+      {
+        cells: [[0, 0], [2, 0], [0, 2]],
+        texts: ['LEVEL 4', 'OPEN OFFICE', 'ARCHIVE'],
+        accent: '#d9d1a0',
+      },
+    ]
+    const mark = warehouse ? marks[0] : pipes ? marks[1] : pool ? marks[2] : steel ? marks[3] : office ? marks[4] : marks[0]
+    const valid = mark.cells.filter(([ix, iz]) => stage!.wing.cells.some(([x, z]) => x === ix && z === iz))
+    if (typeof document !== 'undefined') {
+      valid.slice(0, mark.texts.length).forEach(([ix, iz], index) => {
+        const side = reserveClosedSide(ix, iz, index)
+        if (!side) return
+        const face = wallPoint(ix, iz, side[0], side[1])
+        const material = textLabel(mark.texts[index], mark.accent)
+        part(material, new T.PlaneGeometry(1.24, 0.28).rotateY(face.yaw), face.x, 2.5, face.z)
+      })
+    }
+    const wallPropKind = warehouse ? 'breaker_box'
+      : pipes ? 'pressure_gauge'
+        : pool ? 'lifebuoy'
+          : steel ? 'breaker_box'
+            : office ? 'fire_extinguisher' : undefined
+    const wallPropY = warehouse || steel ? 1.66 : 1.64
+    const extra = reserveClosedSide(0, 0, 1)
+    if (extra) {
+      const face = wallPoint(0, 0, extra[0], extra[1], 0.004)
+      if (office) noticeBoard(face, 0, 1.68)
+      if (wallPropKind && !office) {
+        stagedModelSpots.push({ kind: wallPropKind, x: face.x, y: wallPropY, z: face.z, ry: face.yaw })
+      }
+    }
+    if (wallPropKind) {
+      for (const [ix, iz] of stage!.wing.cells) {
+        if (ix === 0 && iz === 0) continue
+        const seed = Math.floor(ix * 131 + iz * 17 + activeWorld().seed * 3)
+        if (hashInt(seed + 71) > 0.4) continue
+        const side = reserveClosedSide(ix, iz, 0)
+        if (!side) continue
+        const face = wallPoint(ix, iz, side[0], side[1], 0.004)
+        stagedModelSpots.push({ kind: wallPropKind, x: face.x, y: wallPropY, z: face.z, ry: face.yaw })
       }
     }
   }
@@ -1034,9 +1235,31 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
   }
   const visitor = buildStageVisitor(scene, stage.id)
   const entity = buildEntity(scene, stage.wing, metrics)
-  const modelReady = warehouse ? loadWarehouseProps(scene, palletSpots)
-    : office ? loadOfficeProps(scene, stage.props)
-      : Promise.resolve()
+  const modelJobs: Promise<unknown>[] = [loadStagedModels(scene, stagedModelSpots)]
+  if (warehouse) modelJobs.push(loadWarehouseProps(scene, palletSpots))
+  else if (office) modelJobs.push(loadOfficeProps(scene, stage.props))
+  const modelReady = Promise.all(modelJobs).then(() => undefined)
+
+  // Ambient stage creature: shared runtime, routed through stage gates and doors.
+  const presenceSpot = stagePresence(stage.id)
+  let presence: PresenceItem | undefined
+  if (presenceSpot) {
+    const group = buildPresenceMesh(presenceSpot)
+    scene.add(group)
+    presence = createPresenceItem(group, presenceSpot)
+  }
+  function updateStagePresence(
+    px: number, pz: number, lookX: number, lookZ: number, time = 0, noise = 0,
+  ): PresenceCue[] {
+    if (!presence) return []
+    return updatePresenceItem(presence, {
+      px, pz, lookX, lookZ, time, noise,
+      route: (from, to) => gridRoute(from, to, (ax, az, bx, bz) => stage!.linked(ax, az, bx, bz), 48),
+    })
+  }
+  function resetStagePresence() {
+    if (presence) resetPresenceItem(presence)
+  }
   let intensity = 1
   let flickerAt = -Infinity
   let lastTime = 0
@@ -1092,13 +1315,21 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
       emission.color.setHex(stage.isOn('exhaust') ? 0xa8f0df : 0x7dc4b6)
       exitGlow.color.set(stage.isOn('valve') && stage.isOn('exhaust') ? 0x9fffe8 : 0xffb066)
       const drift = reducedFlashes() ? 0 : time
+      const vented = stage.isOn('exhaust')
       for (const cloud of steamClouds) {
         const rise = ((drift * cloud.speed + cloud.phase) % 1 + 1) % 1
-        cloud.mesh.position.y = cloud.baseY + rise * 1.1
+        cloud.mesh.position.y = Math.min(CEILING - 0.18, cloud.baseY + rise * 1.1)
+        cloud.mesh.position.x = cloud.baseX + Math.sin(time * 0.72 + cloud.phase * 4.1) * cloud.drift
+        cloud.mesh.position.z = cloud.baseZ + Math.cos(time * 0.53 + cloud.phase * 3.3) * cloud.drift * 0.7
         cloud.mesh.scale.setScalar(0.7 + rise * 1.15)
         const opacity = 0.1 + (1 - rise) * 0.12
-        ;(cloud.mesh.material as T.MeshBasicMaterial).opacity = stage.isOn('exhaust') ? opacity * 0.55 : opacity
+        ;(cloud.mesh.material as T.MeshBasicMaterial).opacity = vented ? opacity * 0.55 : opacity
       }
+    }
+    const motionScale = reducedFlashes() ? 0.35 : 1
+    for (const spinner of spinners) {
+      const active = !spinner.onlyWhen || stage.isOn(spinner.onlyWhen)
+      spinner.group.rotation.y = time * spinner.speed * (active ? 1 : 0.12) * motionScale
     }
     if (water) {
       water.material.uniforms.seconds.value = reducedFlashes() ? 0 : time
@@ -1125,9 +1356,10 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     rooms: stage.wing.cells.length, shiftMeshes, pulse, shiftGeometry,
     triggerFlicker: (time: number) => { flickerAt = time },
     entity, stream: idle, standees: () => [],
+    updatePresences: updateStagePresence, resetPresences: resetStagePresence,
     shadows: idle, setShadowSize: idle, setBlackoutDim: idle, modelsReady: entity.dressedReady,
     assetsReady: Promise.all([entity.dressedReady, modelReady]).then(() => undefined),
-    setBlackout: idle, blackedOut: () => false, alterCell: () => false, resetAlterations: idle,
+    setBlackout: idle, dimmedOut: () => false, alterCell: () => false, resetAlterations: idle,
     lampEnvironment: (x: number, z: number, sight: Parameters<typeof sampleLamps>[3]) =>
       sampleLamps(intensity > 0.35 ? lamps : [], x, z, sight),
     setCrtPower: () => false, resetCrtPower: () => false,

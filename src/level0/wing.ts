@@ -1,14 +1,15 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { createGltfLoader } from './gltf'
+import { createGltfLoader } from '../engine/render/gltf'
 import { BEING_RADIUS, fitCreature } from './being'
+import { BASE_BEING_HABIT, beingHabit, type BeingEnvironment, type BeingHabit } from './being-habits'
 import { CELL, coreCell, level0Spawn, roomSolids, wingCells, wingEntrance } from './plan'
 import { createCorePlan, hashInt } from './core'
 import { createLevel0Nav, type NavCell, type NavPoint } from './nav'
 import type { Level0Metrics } from './metrics'
 import { activeWorld } from './world'
 import { corridorLow, generatedCellKind } from './procedural'
-import { prepareLevel0Model } from './quality'
+import { prepareModel } from '../engine/render/materials'
 
 /** Start beyond sight range, sometimes on the opposite side of the main rooms. */
 function beingHome(seed: number, cells: NavCell[], links: [number, number, number, number][]): NavCell {
@@ -58,30 +59,22 @@ export type Wing = ReturnType<typeof buildWing>
 export type EntityCue = 'attack' | 'blink' | 'step' | 'whisper' | 'mimic' | 'chase' | 'knock' | 'scrape'
 export type EntityState = 'roam' | 'investigate' | 'listen' | 'search' | 'chase'
 
-export const CHASE_SPEED = 4.35
+export const CHASE_SPEED = BASE_BEING_HABIT.chaseSpeed
 export const CATCH_RADIUS = 0.95
-const WALK_SPEED = 1.25
-const SEARCH_SPEED = 2.75
-const LUNGE_SPEED = 5.6
-const VISION_RANGE = 16
-const VISION_DOT = 0.2
-const NEAR_SENSE = 4
 const STARE_HOLD = 1.5
-const ALERT_DELAY = 0.22
-const LOSE_SIGHT = 1.8
 /** Pause after losing sight: the Being stands still and listens before searching. */
-export const LISTEN_TIME = 1.6
+export const LISTEN_TIME = BASE_BEING_HABIT.listenTime
 const WALK_NOISE = 6
 const SPRINT_NOISE = 16
 const JUMP_NOISE = 11
-const SEARCH_CELLS = 8
-const SEARCH_TIME = 24
 const REACH_RANGE = 3
 const REACH_DELAY = 0.45
 const REACH_WINDUP = 0.6
 const STALL_TIME = 1.2
 
 export type EntityInput = {
+  /** Stage machinery, steam, water and lights that tune the Being's habits. */
+  environment?: BeingEnvironment
   player?: {
     x: number
     z: number
@@ -195,7 +188,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   const dressedReady = typeof window === 'undefined'
     ? Promise.resolve()
     : createGltfLoader().loadAsync(level0Asset('/artwork/level0/bacteria_lifeform.glb')).then(gltf => {
-      const model = prepareLevel0Model(gltf.scene)
+      const model = prepareModel(gltf.scene)
       placeholder.clear()
       placeholder.add(model)
       fitCreature(model)
@@ -364,7 +357,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     return cellPoint(patrolOrder[patrolIndex++])
   }
 
-  function startSearch(from: NavPoint, time: number) {
+  function startSearch(from: NavPoint, time: number, habit: BeingHabit = BASE_BEING_HABIT) {
     state = 'search'
     investigation = undefined
     stareHold = 0
@@ -382,11 +375,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       .sort((a, b) => a.score - b.score)
     searchPoints = [
       { x: from.x, z: from.z },
-      ...scored.slice(0, SEARCH_CELLS).map(({ cell }) => cellPoint(cell, 1.8)),
+      ...scored.slice(0, habit.searchCells).map(({ cell }) => cellPoint(cell, 1.8)),
     ]
     searchIndex = 0
     wait = 0
-    stateUntil = time + SEARCH_TIME
+    stateUntil = time + habit.searchTime
   }
 
   function reset() {
@@ -524,6 +517,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       return { dist: Number.POSITIVE_INFINITY, cue, chasing: false, caught: false, state }
     }
 
+    const habit = beingHabit(input?.environment)
     anchorCell = nav.cellAt(body.position.x, body.position.z)
     const player = input?.player
     const px = player?.x ?? eye.x
@@ -539,10 +533,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingZ = Math.cos(yaw)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
     const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
-    const brokeRest = player?.chaseRest === true && !player.protected && los && flat < NEAR_SENSE
+    const brokeRest = player?.chaseRest === true && !player.protected && los && flat < habit.nearSense
     const protectedNow = player?.protected === true || (player?.chaseRest === true && !brokeRest)
     const jumped = player?.jumped === true
-    const sees = !protectedNow && los && flat <= VISION_RANGE && (facingPlayer >= VISION_DOT || flat <= NEAR_SENSE)
+    const sees = !protectedNow && los && flat <= habit.visionRange &&
+      (facingPlayer >= habit.visionDot || flat <= habit.nearSense)
 
     const toBeing = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
     if (toBeing.lengthSq() > 1e-6) toBeing.normalize()
@@ -560,7 +555,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         : speed > 0.45
           ? player?.crouched ? 2.5 : WALK_NOISE
           : 0
-    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1)
+    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1) * habit.hearingScale
     const inNoiseRange = noiseRadius > 0 && flat <= noiseRadius
     const navStart = metrics && inNoiseRange ? performance.now() : 0
     const noisePath = inNoiseRange
@@ -620,7 +615,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       }
       if (sees) {
         spotTime += dt
-        const alertDelay = flat <= NEAR_SENSE ? 0.05 : flat <= 7 ? 0.14 : ALERT_DELAY
+        const alertDelay = flat <= habit.nearSense ? 0.05 : flat <= 7 ? 0.14 : habit.alertDelay
         if (spotTime >= alertDelay || stareHold >= STARE_HOLD) {
           state = 'chase'
           lastKnown = { x: px, z: pz }
@@ -679,12 +674,12 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       } else {
         lostSight += dt
       }
-      if (lostSight > LOSE_SIGHT) {
+      if (lostSight > habit.loseSight) {
         windup = 0
         lungeTime = 0
         state = 'listen'
         listenAt = { ...(lastKnown ?? { x: px, z: pz }) }
-        listenUntil = time + LISTEN_TIME
+        listenUntil = time + habit.listenTime
         target = listenAt
         cue = cue ?? 'blink'
       } else if (windup > 0) {
@@ -726,9 +721,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         }
         if (lungeTime > 0) {
           lungeTime -= dt
-          if (lungeTime <= 0) lungeCool = 2.2
+          if (lungeTime <= 0) lungeCool = habit.lungeCooldown
         }
-        const chaseSpeed = lungeTime > 0 ? LUNGE_SPEED : CHASE_SPEED
+        const chaseSpeed = lungeTime > 0 ? habit.lungeSpeed : habit.chaseSpeed
         const move = walkToward(goal, chaseSpeed, sealed, dt)
         if (los) {
           desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
@@ -764,7 +759,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
     if (state === 'listen') {
       if (time >= listenUntil) {
-        startSearch(listenAt ?? target, time)
+        startSearch(listenAt ?? target, time, habit)
       } else {
         const point = listenAt ?? target
         desiredYaw = Math.atan2(point.x - body.position.x, point.z - body.position.z)
@@ -795,7 +790,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
             target = nextPatrolPoint({ x: px, z: pz })
           }
         } else {
-          const move = walkToward(goal, SEARCH_SPEED, sealed, dt)
+          const move = walkToward(goal, habit.searchSpeed, sealed, dt)
           if (!move.routed || stalled(dt)) {
             // Search point is unreachable or blocked: try the next one instead of waiting out the timer.
             searchIndex++
@@ -827,16 +822,16 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         turnRate = 12
       } else if (wait > 0) {
         wait -= dt
-        if (wait <= 0) startSearch(target, time)
+        if (wait <= 0) startSearch(target, time, habit)
       } else if (Math.hypot(target.x - body.position.x, target.z - body.position.z) < 0.65) {
         wait = 0.7
       } else if (time > stateUntil) {
-        startSearch(investigation ? body.position : target, time)
+        startSearch(investigation ? body.position : target, time, habit)
       } else {
         const goal = investigation ? investigationGoal(sealed) : target
-        const move = goal && walkToward(goal, SEARCH_SPEED, sealed, dt)
+        const move = goal && walkToward(goal, habit.searchSpeed, sealed, dt)
         if (!move || !move.routed || stalled(dt)) {
-          startSearch(investigation ? body.position : target, time)
+          startSearch(investigation ? body.position : target, time, habit)
         } else {
           if (move.moved > 0) {
             desiredYaw = Math.atan2(move.dx, move.dz)
@@ -868,7 +863,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         target = nextPatrolPoint({ x: px, z: pz })
         resetStall()
       } else {
-        const move = walkToward(target, time < hurryUntil ? 2.25 : WALK_SPEED, sealed, dt)
+        const move = walkToward(target, time < hurryUntil ? 2.25 : habit.walkSpeed, sealed, dt)
         if (!move.routed || stalled(dt)) {
           target = nextPatrolPoint({ x: px, z: pz })
           resetStall()
@@ -1069,7 +1064,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     target = { x, z }
     wait = 0
     // Distant calls across generated rooms need enough time to walk the route.
-    stateUntil = time + Math.max(12, path.length * CELL / SEARCH_SPEED + 8)
+    stateUntil = time + Math.max(12, path.length * CELL / BASE_BEING_HABIT.searchSpeed + 8)
     nextNoiseAt = time
     blockedTime = 0
     resetStall()

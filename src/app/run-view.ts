@@ -1,10 +1,11 @@
 import { showDialog } from './dialogs'
 import type { CampaignLevel, LoreEntryId, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../shared/run-report'
-import { clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from './campaign'
+import { campaignSelection, clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from './campaign'
 import { queueRunSubmission } from './cloud'
 import { getLang, t, tFormat, type CopyKey } from './i18n'
 import { readBestRun } from './record'
 import { readSurvivalBest, saveSurvivalBest } from './survival'
+import { isLevelVisible } from './content-flags'
 
 const signalNames: Record<RunSignal, CopyKey> = { stop: 'signalStop', voice: 'signalVoice', screen: 'signalScreen' }
 const badgeNames: Record<RunBadge, CopyKey> = {
@@ -19,7 +20,7 @@ const loreCopy: Record<LoreEntryId, { title: CopyKey; body: CopyKey }> = {
   'vhs-tape': { title: 'loreTapeTitle', body: 'loreTapeBody' },
   'almond-water': { title: 'loreAlmondTitle', body: 'loreAlmondBody' },
 }
-const stageGoals = { level1: 'stageLevel1', level2: 'stageLevel2', poolrooms: 'stagePool', level3: 'stageLevel3', level4: 'stageLevel4' } as const
+import { levelMeta } from './level-registry'
 const stageDevices: Record<Exclude<CampaignLevel, 'level0'>, Record<string, CopyKey>> = {
   level1: { light: 'stageLight', gate: 'stageGate', lift: 'stageLift' },
   level2: { valve: 'stageValve', exhaust: 'stageExhaust' },
@@ -51,7 +52,7 @@ export function stageTask(levelId: Exclude<CampaignLevel, 'level0'>, next: Pick<
     if (!gate) return 'stageLevel1Gate'
     if (!lift) return 'stageLevel1Lift'
   }
-  return stageGoals[levelId]
+  return levelMeta(levelId).goal
 }
 
 export function runTime(seconds: number, precision = false) {
@@ -208,14 +209,14 @@ function displayJournal() {
       hints.className = 'controls-card-goal'
       document.getElementById('journal-empty')?.after(hints)
     }
-    hints.textContent = t('journalBeingHints')
+    hints.textContent = t(levelMeta(campaignSelection().levelId).beingHint)
   }
 }
 
 export function hasNextLevel() {
   if (result?.survival) return false
   const next = result?.outcome === 'escaped' && nextCampaignLevel(result.levelId)
-  return Boolean(next && isLevelUnlocked(next))
+  return Boolean(next && isLevelVisible(next) && isLevelUnlocked(next))
 }
 
 export function bindRunView() {

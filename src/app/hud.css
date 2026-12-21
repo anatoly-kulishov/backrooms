@@ -9,6 +9,10 @@
   background: white;
   box-shadow: 0 0 2px 1px #000e;
 }
+html.aim-amber #aim { background: var(--accent); }
+html.aim-cyan #aim { background: #8ce9ff; }
+html.aim-amber #aim.valid::after { border-color: var(--accent-lit); }
+html.aim-cyan #aim.valid::after { border-color: #8ce9ff; }
 
 #aim.valid::after {
   content: '';
@@ -553,4 +557,20 @@ html.reduce-flashes #camcorder.low-battery .cam-battery,
 html.reduce-flashes #grain { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   #camcorder .cam-rec i, #camcorder .cam-tracking, #camcorder.low-battery .cam-battery { animation: none; }
+}
+
+html.caption-large :is(#caption, .sound-captions > div) { font-size: 1.34em; }
+html.caption-xlarge :is(#caption, .sound-captions > div) { font-size: 1.68em; }
+
+#practice-badge {
+  align-self: center;
+  padding: 4px 10px;
+  border: 1px solid rgb(255 219 104 / 45%);
+  border-radius: 999px;
+  background: rgb(24 22 15 / 72%);
+  color: var(--accent-lit);
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }

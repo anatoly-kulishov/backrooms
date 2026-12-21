@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node
 import { join, relative } from 'node:path'
 import { defineConfig } from 'vite'
 import { platformSupportsExternalLinks, platformSupportsTelegram, resolvePlatform } from './src/app/platform-config'
+import { DEFERRED_ASSETS, SHELL_ASSETS } from './src/app/asset-manifest'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const platform = resolvePlatform(process.env.VITE_PLATFORM)
@@ -15,81 +16,6 @@ let outDir = 'dist'
 const sha256 = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex').slice(0, 16)
 
-/** Shell and first-screen public assets installed synchronously. */
-const CORE_PUBLIC = [
-  '/manifest.webmanifest',
-  '/icons/favicon.svg',
-  '/icons/favicon-16.png',
-  '/icons/favicon-32.png',
-  '/icons/favicon-48.png',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
-  '/icons/apple-touch-icon.png',
-  '/loading/doorway.webp',
-  '/loading/stockroom.webp',
-]
-
-/** Optional assets warmed in the background after the menu is ready. */
-const DEFERRED_PUBLIC = [
-  '/loading/freight.webp',
-  '/loading/poolrooms.webp',
-  '/loading/engine.webp',
-  '/loading/armchair.webp',
-  '/loading/depth.webp',
-  '/artwork/level0/backrooms-wall-diffuse.webp',
-  '/artwork/level0/backrooms-wall-normal.webp',
-  '/artwork/level0/backrooms-wall-roughness.webp',
-  '/artwork/level0/carpet011-color.webp',
-  '/artwork/level0/carpet011-normal.webp',
-  '/artwork/level0/carpet011-roughness.webp',
-  '/artwork/level0/backrooms-ceiling-tile-diffuse.webp',
-  '/artwork/level0/backrooms-ceiling-tile-normal.webp',
-  '/artwork/level0/backrooms-ceiling-tile-roughness.webp',
-  '/artwork/level0/outlet-detail.webp',
-  '/artwork/level0/switch-detail.webp',
-  '/artwork/level0/stain.webp',
-  '/artwork/level0/bacteria_lifeform.glb',
-  '/artwork/level0/furniture/boxes.glb',
-  '/artwork/level0/furniture/cabinet.glb',
-  '/artwork/level0/furniture/carton.glb',
-  '/artwork/level0/furniture/chair.glb',
-  '/artwork/level0/furniture/crt.glb',
-  '/artwork/level0/furniture/dresser.glb',
-  '/artwork/level0/furniture/sofa.glb',
-  '/artwork/level0/furniture/table.glb',
-  '/artwork/level0/field_case.glb',
-  '/artwork/level0/mirrored_stop.glb',
-  '/artwork/level0/window.glb',
-  '/artwork/level1/drain.glb',
-  '/artwork/level1/leak_pipe.glb',
-  '/artwork/level1/pallet_stack.glb',
-  '/artwork/level0/props/boxes.glb',
-  '/artwork/level0/props/broken_crt_monitor.glb',
-  '/artwork/level0/props/broken_office_chair_1.glb',
-  '/artwork/level0/props/computer_case.glb',
-  '/artwork/level0/props/computer_mouse.glb',
-  '/artwork/level0/props/damaged_boxes.glb',
-  '/artwork/level0/props/damaged_cardboard_pile.glb',
-  '/artwork/level0/props/filing_cabinet.glb',
-  '/artwork/level0/props/keyboard.glb',
-  '/artwork/level0/props/kiosk_machine.glb',
-  '/artwork/level0/props/office_chair.glb',
-  '/artwork/level0/props/office_table.glb',
-  '/artwork/level0/props/on_crt_monitor.glb',
-  '/artwork/level0/props/printer.glb',
-  '/artwork/level0/props/recorder.glb',
-  '/artwork/level0/props/stack_of_paper.glb',
-  '/artwork/level0/props/telephone.glb',
-  '/artwork/level0/props/trash_can.glb',
-  '/artwork/level0/props/vhs_tape.glb',
-  '/artwork/level0/props/wall_cctv_camera.glb',
-  '/artwork/level0/props/warning_sign_1.glb',
-  '/artwork/level0/props/warning_sign_2.glb',
-  '/artwork/level0/props/water_cooler.glb',
-  '/artwork/level0/props/worm_dossier.glb',
-]
-
 function publicFiles(dir = 'public'): string[] {
   return readdirSync(dir).flatMap(name => {
     const path = join(dir, name)
@@ -98,7 +24,7 @@ function publicFiles(dir = 'public'): string[] {
   })
 }
 
-const PUBLIC_URL_TOKEN = /(["'`])\/(artwork|loading|icons|mobile)(?=\/|["'`])/g
+const PUBLIC_URL_TOKEN = /(["'`])\/(artwork|basis|loading|icons|mobile)(?=\/|["'`])/g
 const PUBLIC_FILE_TOKEN = /(["'`])\/(manifest\.webmanifest|sw\.js|telegram-web-app\.js)/g
 
 function relativizePublicUrls(source: string) {
@@ -132,7 +58,7 @@ export default defineConfig({
       },
       transformIndexHtml(html) {
         if (platformSupportsExternalLinks(platform) && process.env.VITE_TELEGRAM !== '1') return html
-        return html.replace(/\s*<footer class="menu-credit">[\s\S]*?<\/footer>/, '')
+        return html.replace(/\s*<a class="credit menu-credit"[\s\S]*?<\/a>/, '')
       },
       generateBundle(_, bundle) {
         if (!relativeBase) return
@@ -230,11 +156,11 @@ export default defineConfig({
           else if (/\.(?:css|woff2?)$/.test(name) || (item.type === 'chunk' && item.isEntry)) add('/' + name, revision)
           else addDeferred('/' + name, revision)
         }
-        for (const url of CORE_PUBLIC) {
+        for (const url of SHELL_ASSETS) {
           const file = join('public', url.slice(1))
           add(url, sha256(readFileSync(file)))
         }
-        for (const url of DEFERRED_PUBLIC) {
+        for (const url of DEFERRED_ASSETS) {
           const file = join('public', url.slice(1))
           addDeferred(url, sha256(readFileSync(file)))
         }

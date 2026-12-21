@@ -8,6 +8,7 @@ import type { Point } from '../shared/types'
 import { t } from './i18n'
 import { rememberSessionMute, sessionMuted } from './sound-preferences'
 import { decodeBank } from './audio-bank'
+import { audioPreferences, loadAudioPreferences } from './audio-prefs'
 
 export type Cue = keyof typeof cues
 export type DistantSound = 'scrape' | 'knock' | 'door' | 'buzz' | 'whisper' | 'chime'
@@ -53,6 +54,11 @@ export class Mixer {
   private master?: GainNode
   private input?: GainNode
   private wet?: GainNode
+  private effectsGain?: GainNode
+  private speechBus?: GainNode
+  private speechGain?: GainNode
+  private normalOut?: GainNode
+  private monoOut?: GainNode
   private suspendTimer?: number
   private tailTimer?: number
   private tailing = false
@@ -81,6 +87,7 @@ export class Mixer {
   constructor(options: { context?: AudioContext; mode?: 'telegram' | 'browser' } = {}) {
     this.mobile = options.mode === 'telegram'
     this.ctx = options.context
+    loadAudioPreferences()
     // Keep the last audible level and the current tab's mute state separate.
     try {
       const saved = Number(localStorage.getItem('backrooms.volume'))
@@ -108,6 +115,7 @@ export class Mixer {
     window.addEventListener('touchend', resumeTitle, { passive: true })
     document.addEventListener('visibilitychange', () => this.volume())
     document.addEventListener('backrooms:lang', () => this.volume())
+    window.addEventListener('backrooms:audio-prefs', () => this.volume())
     window.addEventListener('blur', () => {
       this.windowFocused = false
       this.volume()
@@ -191,6 +199,7 @@ export class Mixer {
     rememberSessionMute(!this.toggle.checked)
     this.touchSound?.setAttribute('aria-pressed', value > 0 ? 'true' : 'false')
     this.readout.value = value ? value + '%' : t('off')
+    this.slider.setAttribute('aria-valuetext', value ? value + '%' : t('off'))
     // Menu: title music. In-game: SFX only. Pause: silence.
     const menuMusic = this.title && !this.playing && !!this.music
     const live = this.hostAudible() && value > 0 && (this.playing || menuMusic || this.tailing)
@@ -203,9 +212,15 @@ export class Mixer {
         smooth(this.master.gain, (value / 100) ** 1.5, now, 0.012)
       }
     }
+    const prefs = audioPreferences()
+    const channelGain = (raw: number) => (Math.max(0, Math.min(100, raw)) / 100) ** 1.5
+    if (this.ctx && this.effectsGain) smooth(this.effectsGain.gain, channelGain(prefs.effects), now, 0.012)
+    if (this.ctx && this.speechGain) smooth(this.speechGain.gain, channelGain(prefs.speech), now, 0.012)
+    if (this.ctx && this.normalOut) smooth(this.normalOut.gain, prefs.mono ? 0 : 1, now, 0.012)
+    if (this.ctx && this.monoOut) smooth(this.monoOut.gain, prefs.mono ? 1 : 0, now, 0.012)
     if (this.music && this.ctx) {
       if (menuMusic && value > 0 && this.hostAudible()) {
-        smooth(this.music.level.gain, 0.4, now, 0.35)
+        smooth(this.music.level.gain, 0.4 * channelGain(prefs.music), now, 0.35)
       } else {
         this.music.level.gain.cancelScheduledValues(now)
         this.music.level.gain.setValueAtTime(0, now)
@@ -274,20 +289,39 @@ export class Mixer {
         const input = ctx.createGain()
         const master = new GainNode(ctx, { gain: 0 })
         const wet = new GainNode(ctx, { gain: 0.13 })
+        const effectsGain = new GainNode(ctx, { gain: 1 })
+        const speechBus = ctx.createGain()
+        const speechGain = new GainNode(ctx, { gain: 1 })
         const compressor = new DynamicsCompressorNode(ctx, {
           threshold: -10, knee: 8, ratio: 8, attack: 0.003, release: 0.17,
         })
         const warmth = new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 3100, gain: -3 })
-        input.connect(warmth).connect(compressor).connect(new GainNode(ctx, { gain: 0.66 })).connect(master)
-        master.connect(ctx.destination)
-        input.connect(reflections(ctx)).connect(wet).connect(compressor)
+        input.connect(effectsGain)
+        input.connect(reflections(ctx)).connect(wet).connect(effectsGain)
+        effectsGain.connect(warmth).connect(compressor).connect(new GainNode(ctx, { gain: 0.66 })).connect(master)
+        speechBus.connect(speechGain).connect(compressor)
+        const normalOut = new GainNode(ctx, { gain: 1 })
+        const monoOut = new GainNode(ctx, {
+          gain: 0,
+          channelCount: 1,
+          channelCountMode: 'explicit',
+          channelInterpretation: 'speakers',
+        })
+        master.connect(normalOut).connect(ctx.destination)
+        master.connect(monoOut).connect(ctx.destination)
         this.ctx = ctx
         this.input = input
         this.master = master
         this.wet = wet
+        this.effectsGain = effectsGain
+        this.speechBus = speechBus
+        this.speechGain = speechGain
+        this.normalOut = normalOut
+        this.monoOut = monoOut
       }
       if (this.hostActive && this.ctx && this.ctx.state !== 'running')
         void this.ctx.resume().catch(error => console.warn('Audio suspended', error))
+      this.volume()
     } catch (error) {
       console.warn('Audio output unavailable', error)
     }
@@ -463,7 +497,7 @@ export class Mixer {
     })
     const level = ctx.createGain(), stereo = ctx.createStereoPanner()
     const voice = { source, filter, stereo, level, volume, position, pan: 0, active: true, occluded }
-    source.connect(filter).connect(level).connect(stereo).connect(this.input)
+    source.connect(filter).connect(level).connect(stereo).connect(this.speechBus ?? this.input)
     this.place(voice, true)
     this.voices.add(voice)
     this.speechVoice = voice

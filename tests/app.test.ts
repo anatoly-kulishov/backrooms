@@ -7,19 +7,29 @@ import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
 import { copy } from '../src/app/i18n'
 import { isTelegramEntry } from '../src/app/telegram'
 import {
+  clampFieldOfView,
   clampLookSensitivity,
+  FIELD_OF_VIEW_DEFAULT,
+  FIELD_OF_VIEW_MAX,
+  FIELD_OF_VIEW_MIN,
   LOOK_SENSITIVITY_DEFAULT,
   LOOK_SENSITIVITY_MAX,
   LOOK_SENSITIVITY_MIN,
+  parseFieldOfView,
+  parseInvertY,
   parseLookSensitivity,
 } from '../src/app/look'
-import { parseFlag, parseNavigationMode } from '../src/app/comfort'
+import { markSafetyNoticeSeen, parseFlag, parseNavigationMode, safetyNoticeSeen } from '../src/app/comfort'
 import { isBetterRun, parseRunRecord } from '../src/app/record'
 import { soundArrow } from '../src/app/sound-captions'
 import { createSoundCaptionView } from '../src/app/sound-caption-view'
+import { LEVEL_REGISTRY, levelMeta } from '../src/app/level-registry'
+import { isLevelVisible, parseContentMode, visibleCampaignLevels } from '../src/app/content-flags'
+import { runLogEvents } from '../src/shared/run-report'
 import { OPTIONAL_LOADING_LOOP, readCorePublic, readDeferredPublic } from './helpers/precache'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+const sounds = JSON.parse(readFileSync('src/app/sounds.json', 'utf8')) as Record<string, number[]>
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -244,6 +254,26 @@ test('look sensitivity clamps values and falls back for bad storage', () => {
   assert.equal(clampLookSensitivity(Number.NaN), LOOK_SENSITIVITY_DEFAULT)
 })
 
+test('field of view and vertical look settings clamp and parse safely', () => {
+  assert.equal(parseFieldOfView(null), FIELD_OF_VIEW_DEFAULT)
+  assert.equal(parseFieldOfView('nope'), FIELD_OF_VIEW_DEFAULT)
+  assert.equal(parseFieldOfView('85'), 85)
+  assert.equal(parseFieldOfView('140'), FIELD_OF_VIEW_MAX)
+  assert.equal(parseFieldOfView('20'), FIELD_OF_VIEW_MIN)
+  assert.equal(clampFieldOfView(73.6), 74)
+  assert.equal(parseInvertY('1'), true)
+  assert.equal(parseInvertY('true'), true)
+  assert.equal(parseInvertY('0'), false)
+  assert.equal(parseInvertY(null), false)
+})
+
+test('stage ambience beds exist in the shared sound bank', () => {
+  for (const name of ['depot', 'pipes', 'poolhall', 'engine', 'office']) {
+    const cue = sounds[name]
+    assert.ok(cue && cue[0] >= 0 && cue[1] >= 6, name)
+  }
+})
+
 test('comfort flags and best-run records reject malformed storage', () => {
   assert.equal(parseFlag('1', false), true)
   assert.equal(parseFlag('0', true), false)
@@ -300,6 +330,67 @@ test('a sound caption retains priority through its full lifetime', () => {
   assert.equal(element.textContent, 'Steps')
 })
 
+test('safety notice is shown once per device and survives blocked storage', () => {
+  const store = new Map<string, string>()
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+    },
+  })
+  try {
+    assert.equal(safetyNoticeSeen(), false)
+    markSafetyNoticeSeen()
+    assert.equal(safetyNoticeSeen(), true)
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => { throw new Error('blocked') },
+      setItem: () => { throw new Error('blocked') },
+    },
+  })
+  try {
+    assert.equal(safetyNoticeSeen(), false)
+    assert.doesNotThrow(() => markSafetyNoticeSeen())
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  }
+})
+
+test('level registry keeps campaign order and valid copy keys', () => {
+  assert.deepEqual(LEVEL_REGISTRY.map(level => level.id), ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4'])
+  const ids = LEVEL_REGISTRY.map(level => level.id)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(LEVEL_REGISTRY.filter(level => level.survival).length, 1)
+  for (const meta of LEVEL_REGISTRY) {
+    assert.equal(levelMeta(meta.id), meta)
+    for (const key of [meta.name, meta.lead, meta.goal, meta.beingHint]) {
+      assert.ok(Object.hasOwn(copy.en, key), `${meta.id}: ${key}`)
+    }
+    if (meta.kind === 'stage') assert.ok(runLogEvents.includes(meta.goal as (typeof runLogEvents)[number]), meta.goal)
+  }
+  assert.throws(() => levelMeta('unknown' as never), RangeError)
+})
+
+test('content flags hide post-release levels in demo mode without changing saves order', () => {
+  assert.equal(parseContentMode(undefined), 'full')
+  assert.equal(parseContentMode('demo'), 'demo')
+  assert.equal(parseContentMode(' DEMO '), 'demo')
+  assert.equal(parseContentMode('other'), 'full')
+  assert.deepEqual(visibleCampaignLevels('full'), ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4'])
+  assert.deepEqual(visibleCampaignLevels('demo'), ['level0', 'level1'])
+  assert.equal(isLevelVisible('level1', 'demo'), true)
+  assert.equal(isLevelVisible('level4', 'demo'), false)
+  assert.equal(isLevelVisible('level4', 'full'), true)
+})
+
 test('menu and HUD keys and placeholders exist in both languages', () => {
   const keys = Object.keys(copy.en).sort() as Array<keyof typeof copy.en>
   assert.deepEqual(Object.keys(copy.ru).sort(), keys)
@@ -309,7 +400,7 @@ test('menu and HUD keys and placeholders exist in both languages', () => {
     assert.deepEqual(fields(copy.ru[key]), fields(copy.en[key]), key)
   }
   const html = readFileSync('index.html', 'utf8')
-  for (const [, key] of html.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)) {
+  for (const [, key] of html.matchAll(/data-i18n(?:-aria|-title)?="([^"]+)"/g)) {
     assert.ok(Object.hasOwn(copy.en, key), key)
   }
 })

@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { CopyKey } from '../app/i18n'
 import type { LoreEntryId, RunLogEvent } from '../shared/run-report'
 import { CELL, DOOR, NOCLIP_WIDTH, WALL } from './plan'
-import { tuneTexture } from './quality'
+import { tuneTexture } from '../engine/render/materials'
 import { placeProp, swapProp } from './prop-models'
 
 export type LoreKind = 'note' | 'tape' | 'almond'

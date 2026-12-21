@@ -3,7 +3,7 @@ import { reducedFlashes, routeHintsEnabled } from '../app/comfort'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from './plan'
-import type { Motion } from '../shared/motion'
+import type { Motion } from '../engine/physics/character'
 import {
   CRAWL_HEIGHT,
   CHUNK_SIZE,
@@ -29,10 +29,13 @@ import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
 import { buildPresenceMesh, presenceInCell, type PresenceCue, type PresenceSpot } from './presences'
+import { presenceRoute } from './presence-ai'
+import { createPresenceItem, resetPresenceItem, updatePresenceItem, type PresenceItem } from './presence-runtime'
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
 import { generatedNoclipInCell } from './noclip'
-import { WORLD_ANISOTROPY, tuneTexture } from './quality'
+import { WORLD_ANISOTROPY, tuneTexture } from '../engine/render/materials'
+import { loadKtx2Texture } from '../engine/render/textures'
 import { activeWorld, hashInt } from './world'
 
 const loader = new T.TextureLoader()
@@ -44,19 +47,22 @@ const FLOOR_TILE = 0.62
 /** Acoustic ceiling tile pitch in metres. */
 const CEIL_TILE = 0.61
 
-function loadMap(url: string, srgb: boolean, onSettled?: () => void) {
+async function loadMap(url: string, srgb: boolean) {
   const source = level0Asset(url)
-  const tex = loader.load(source, onSettled, undefined, () => {
-    if (source === url) return onSettled?.()
-    // Keep references held by materials when a compact variant cannot decode.
-    loader.load(url, original => {
-      tex.image = original.image
-      tex.needsUpdate = true
-      onSettled?.()
-    }, undefined, onSettled)
-  })
+  let texture: T.Texture
+  if (source.endsWith('.ktx2')) {
+    try {
+      texture = await loadKtx2Texture(source)
+    } catch (error) {
+      console.warn('Compressed texture unavailable, using WebP fallback', source, error)
+      const fallback = source.replace(/\.ktx2$/, '.webp')
+      texture = await loader.loadAsync(fallback)
+    }
+  } else {
+    texture = await loader.loadAsync(source)
+  }
   // Renderer clamps to capabilities.getMaxAnisotropy() at upload time.
-  return tuneTexture(tex, { srgb, anisotropy: WORLD_ANISOTROPY, repeat: true })
+  return tuneTexture(texture, { srgb, anisotropy: WORLD_ANISOTROPY, repeat: true })
 }
 
 /**
@@ -245,7 +251,7 @@ export function sampleLamps(items: Iterable<LampPlacement>, x: number, z: number
 }
 
 /** Build Level 0 visuals with Yasu wallpaper, amini ceiling and Carpet011 floor. */
-export function buildLevel0(
+export async function buildLevel0(
   scene: T.Scene,
   sim?: Motion,
   furniture?: FurnitureAssets,
@@ -253,22 +259,24 @@ export function buildLevel0(
   deferChairs = false,
 ) {
   const { solids: level0Layout, wing: level0Wing } = currentLayout()
-  const textureLoads: Promise<void>[] = []
-  const loadTexture = (url: string, srgb: boolean) => {
-    let settle!: () => void
-    textureLoads.push(new Promise<void>(resolve => { settle = resolve }))
-    return loadMap(url, srgb, settle)
-  }
-  const wallMap = loadTexture('/artwork/level0/backrooms-wall-diffuse.webp', true)
-  const wallNorm = loadTexture('/artwork/level0/backrooms-wall-normal.webp', false)
-  const wallRough = loadTexture('/artwork/level0/backrooms-wall-roughness.webp', false)
-  // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
-  const floorMap = loadTexture('/artwork/level0/carpet011-color.webp', true)
-  const floorNorm = loadTexture('/artwork/level0/carpet011-normal.webp', false)
-  const floorRough = loadTexture('/artwork/level0/carpet011-roughness.webp', false)
-  const ceilMap = loadTexture('/artwork/level0/backrooms-ceiling-tile-diffuse.webp', true)
-  const ceilNorm = loadTexture('/artwork/level0/backrooms-ceiling-tile-normal.webp', false)
-  const ceilRough = loadTexture('/artwork/level0/backrooms-ceiling-tile-roughness.webp', false)
+  const [
+    wallMap, wallNorm, wallRough,
+    floorMap, floorNorm, floorRough,
+    ceilMap, ceilNorm, ceilRough,
+    stainMap,
+  ] = await Promise.all([
+    loadMap('/artwork/level0/backrooms-wall-diffuse.ktx2', true),
+    loadMap('/artwork/level0/backrooms-wall-normal.ktx2', false),
+    loadMap('/artwork/level0/backrooms-wall-roughness.ktx2', false),
+    // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
+    loadMap('/artwork/level0/carpet011-color.ktx2', true),
+    loadMap('/artwork/level0/carpet011-normal.ktx2', false),
+    loadMap('/artwork/level0/carpet011-roughness.ktx2', false),
+    loadMap('/artwork/level0/backrooms-ceiling-tile-diffuse.ktx2', true),
+    loadMap('/artwork/level0/backrooms-ceiling-tile-normal.ktx2', false),
+    loadMap('/artwork/level0/backrooms-ceiling-tile-roughness.ktx2', false),
+    loadMap('/artwork/level0/stain.webp', true),
+  ])
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
@@ -378,7 +386,6 @@ export function buildLevel0(
   }
 
   // Landmark damp patch floating just above the carpet in the start room.
-  const stainMap = loadTexture('/artwork/level0/stain.webp', true)
   const stainGeometry = new T.PlaneGeometry(dampSpot.radius * 2.9, dampSpot.radius * 2.9)
   stainGeometry.rotateX(-Math.PI / 2)
   stainGeometry.rotateY(0.45)
@@ -417,7 +424,7 @@ export function buildLevel0(
   /** Scale the fill light and shadow key while a local blackout is active. */
   function setBlackoutDim(value: number) {
     blackoutDim = Math.max(0, Math.min(1, value))
-    ambient.intensity = AMBIENT_INTENSITY * (1 - 0.9 * blackoutDim)
+    ambient.intensity = AMBIENT_INTENSITY * (1 - 0.55 * blackoutDim)
   }
   function setShadowSize(size: number) {
     shadowKey.castShadow = size > 0
@@ -526,7 +533,6 @@ export function buildLevel0(
   })
   const entity = buildEntity(scene, level0Wing, metrics)
   const assetsReady = Promise.all([
-    ...textureLoads,
     deferChairs ? undefined : loadChairModels(scene),
     propsReady,
     modelsReady,
@@ -568,6 +574,10 @@ export function buildLevel0(
     ]
   }
   const blackouts = new Set<string>()
+  // Temporary encounter blackouts darken the room and fade the fill light.
+  // Switch circuits and the sealed room only kill their own lamps.
+  const eventBlackouts = new Set<string>()
+  const lampsOff = (key: string) => blackouts.has(key) || eventBlackouts.has(key)
   const { alteredCells } = activeWorld()
   type CoreLight = {
     ix: number
@@ -612,29 +622,7 @@ export function buildLevel0(
     lamps: LampPlacement[]
   }
   const chunks = new Map<string, Chunk>()
-  type PresenceObject = {
-    group: T.Group
-    spot: PresenceSpot
-    baseX: number
-    baseZ: number
-    lastTime: number
-    nextCue: number
-    materials: T.Material[]
-    fade?: { start: number; duration: number; lift: number }
-  }
-  const presenceObjects = new Map<string, PresenceObject>()
-  const PRESENCE_FADE: Record<PresenceSpot['kind'], number> = {
-    faceling: 0.75,
-    smiler: 0.6,
-    hound: 0.45,
-    'skin-stealer': 0.75,
-  }
-  const PRESENCE_LIFT: Record<PresenceSpot['kind'], number> = {
-    faceling: 0.14,
-    smiler: 0.22,
-    hound: 0.05,
-    'skin-stealer': 0.14,
-  }
+  const presenceObjects = new Map<string, PresenceItem>()
   const hiddenPresences = new Set<string>()
   const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
   const builtEmpty = new Set<string>()
@@ -647,25 +635,10 @@ export function buildLevel0(
     color: '#17130d', transparent: true, opacity: 0.58, depthWrite: false, side: T.DoubleSide,
   })
 
-  function presenceMaterials(root: T.Object3D) {
-    const materials = new Set<T.Material>()
-    root.traverse(object => {
-      if (!(object instanceof T.Mesh)) return
-      const list = Array.isArray(object.material) ? object.material : [object.material]
-      for (const material of list) {
-        if (!material) continue
-        // Marked once at build time so the first dissolve does not recompile shaders.
-        material.transparent = true
-        materials.add(material)
-      }
-    })
-    return [...materials]
-  }
-
   function coreLampPlacements(): LampPlacement[] {
     const list: LampPlacement[] = []
     for (const [ix, iz] of litCells) {
-      const dark = blackouts.has(`${ix},${iz}`)
+      const dark = lampsOff(`${ix},${iz}`)
       for (const [ox, oz, state] of coreLampOffsets(ix, iz)) {
         list.push({
           x: ix * CELL + ox,
@@ -686,7 +659,7 @@ export function buildLevel0(
   function cellLampPlacements(ix: number, iz: number): LampPlacement[] {
     const low = corridorLow(ix, iz)
     const key = `${ix},${iz}`
-    const dark = blackouts.has(key) || alteredCells.has(key)
+    const dark = lampsOff(key) || alteredCells.has(key)
     const { offsets } = generatedLampPattern(ix, iz)
     return offsets.map(([ox, oz, state]) => ({
       x: ix * CELL + ox,
@@ -819,15 +792,7 @@ export function buildLevel0(
       const model = buildPresenceMesh(spot)
       model.visible = !hiddenPresences.has(spot.key)
       group.add(model)
-      presenceObjects.set(spot.key, {
-        group: model,
-        spot,
-        baseX: spot.x,
-        baseZ: spot.z,
-        lastTime: 0,
-        nextCue: 0,
-        materials: presenceMaterials(model),
-      })
+      presenceObjects.set(spot.key, createPresenceItem(model, spot))
     }
     scene.add(group)
     const chunk: Chunk = {
@@ -891,7 +856,7 @@ export function buildLevel0(
       base: number
     }> = []
     for (const [key, light] of coreLights) {
-      if (!reachable.has(key) || blackouts.has(key)) continue
+      if (!reachable.has(key) || lampsOff(key)) continue
       const dist = Math.max(Math.abs(light.ix - cx), Math.abs(light.iz - cz))
       if (dist > 3) continue
       nearest.push({
@@ -909,7 +874,7 @@ export function buildLevel0(
         const dist = Math.max(Math.abs(ix - cx), Math.abs(iz - cz))
         if (dist > 3) continue
         const key = `${ix},${iz}`
-        if (!reachable.has(key) || blackouts.has(key) || alteredCells.has(key)) continue
+        if (!reachable.has(key) || lampsOff(key) || alteredCells.has(key)) continue
         const { offsets } = generatedLampPattern(ix, iz)
         const anchor = fixtureLight(offsets, ix * CELL, iz * CELL, ix * 11 + iz * 17)
         if (!anchor) continue
@@ -958,8 +923,9 @@ export function buildLevel0(
     }
   }
 
-  function blackedOut(ix: number, iz: number) {
-    return blackouts.has(`${ix},${iz}`)
+  /** Only temporary encounter blackouts drive the global dimmer and exposure. */
+  function dimmedOut(ix: number, iz: number) {
+    return eventBlackouts.has(`${ix},${iz}`)
   }
 
   function setBlackout(
@@ -967,13 +933,15 @@ export function buildLevel0(
     dark: boolean,
     px?: number,
     pz?: number,
+    source: 'lamps' | 'event' = 'lamps',
   ) {
     const keys = new Set<string>()
+    const target = source === 'event' ? eventBlackouts : blackouts
     for (const [ix, iz] of cells) {
       const key = `${ix},${iz}`
       keys.add(key)
-      if (dark) blackouts.add(key)
-      else blackouts.delete(key)
+      if (dark) target.add(key)
+      else target.delete(key)
     }
     if (!keys.size) return
     let coreChanged = false
@@ -1125,7 +1093,7 @@ export function buildLevel0(
     if (Math.hypot(px - being.x, pz - being.z) > 11) return false
     const ix = Math.round(px / CELL), iz = Math.round(pz / CELL)
     const key = `${ix},${iz}`
-    if (!lightKeys.includes(key) || blackouts.has(key) || alteredCells.has(key)) return false
+    if (!lightKeys.includes(key) || lampsOff(key) || alteredCells.has(key)) return false
     const nearby = reachableLightCells(ix, iz, sealed)
     if (!nearby.has(`${Math.round(being.x / CELL)},${Math.round(being.z / CELL)}`)) {
       nextDip = time + 0.5
@@ -1147,7 +1115,7 @@ export function buildLevel0(
     const soften = reducedFlashes()
     if (dip) {
       const age = time - dip.start
-      if (soften || age >= 0.76 || blackouts.has(dip.key)) dip = undefined
+      if (soften || age >= 0.76 || lampsOff(dip.key)) dip = undefined
       else {
         const first = Math.max(0, 1 - Math.abs(age - 0.14) / 0.14)
         const second = Math.max(0, 1 - Math.abs(age - 0.55) / 0.21)
@@ -1158,14 +1126,14 @@ export function buildLevel0(
     const blend = soften ? 1 - Math.exp(-Math.min(0.1, Math.max(time - lastPulse, 0)) * 6) : 1
     lastPulse = time
     let refit = false
-    const lightDim = 1 - 0.65 * blackoutDim
+    const lightDim = 1 - 0.4 * blackoutDim
     for (let i = 0; i < lightPool.length; i++) {
       const light = lightPool[i]
       const voltage = dip && lightKeys[i] === dip.key ? 1 - dip.amount : 1
       light.intensity += (lightTargets[i] * lightDim * voltage - light.intensity) * blend
       if (lightKeys[i] && !lightTargets[i] && light.intensity <= 0.01) refit = true
     }
-    shadowKey.intensity += (shadowTargetIntensity * (1 - 0.85 * blackoutDim) - shadowKey.intensity) * blend
+    shadowKey.intensity += (shadowTargetIntensity * (1 - 0.6 * blackoutDim) - shadowKey.intensity) * blend
     if (refit && lastStream) {
       const [x, z] = lastStream.split(',').map(Number)
       updateLightPool(x, z)
@@ -1183,17 +1151,14 @@ export function buildLevel0(
     return list
   }
 
-  function beginPresenceFade(key: string, item: PresenceObject, time: number) {
-    if (hiddenPresences.has(key)) return
-    hiddenPresences.add(key)
-    const kind = item.spot.kind
-    item.fade = { start: time, duration: PRESENCE_FADE[kind], lift: PRESENCE_LIFT[kind] }
+  function onPresenceFade(key: string, item: PresenceItem, time: number) {
+    if (!hiddenPresences.has(key)) hiddenPresences.add(key)
     // A short fluorescent dip covers the dissolve without touching blacked-out cells.
     if (reducedFlashes() || (dip && time - dip.start < 0.76)) return
     const ix = Math.round(item.group.position.x / CELL)
     const iz = Math.round(item.group.position.z / CELL)
     const cellKey = `${ix},${iz}`
-    if (blackouts.has(cellKey) || alteredCells.has(cellKey)) return
+    if (lampsOff(cellKey) || alteredCells.has(cellKey)) return
     dip = { key: cellKey, x: item.group.position.x, z: item.group.position.z, start: time, amount: 0 }
   }
 
@@ -1216,87 +1181,19 @@ export function buildLevel0(
       item.mesh.visible = Math.hypot(item.x - px, item.z - pz) <= 26
     }
     for (const [key, item] of presenceObjects) {
-      if (item.fade) {
-        // Dissolve upward into the light instead of popping out on one frame.
-        const fade = item.fade
-        const raw = Math.max(0, Math.min(1, (time - fade.start) / fade.duration))
-        const eased = raw * raw * (3 - 2 * raw)
-        const opacity = 1 - eased
-        for (const material of item.materials) material.opacity = opacity
-        item.group.position.y = eased * fade.lift
-        if (raw >= 1) {
-          item.fade = undefined
-          item.group.visible = false
-        }
-        continue
-      }
-      const kind = item.spot.kind
-      const dx = item.group.position.x - px
-      const dz = item.group.position.z - pz
-      const dist = Math.hypot(dx, dz)
-      // Far LOD: hide generated creatures beyond sight in the fog until approached again.
-      item.group.visible = !hiddenPresences.has(key) && dist <= 34
-      if (!item.group.visible) continue
-      const dot = dist > 0.001 ? (dx * lookX + dz * lookZ) / dist : 1
-      if (kind === 'faceling' || kind === 'smiler') {
-        const hide = kind === 'faceling'
-          ? dist < 4.2
-          : dist < 3.6 || (dist < 15 && dot > 0.93)
-        if (!hide) continue
-        beginPresenceFade(key, item, time)
-        continue
-      }
-      const dt = Math.min(0.1, Math.max(0, time - item.lastTime))
-      item.lastTime = time
-      if (kind === 'hound') {
-        if (dist < 3.7) {
-          beginPresenceFade(key, item, time)
-          cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
-          continue
-        }
-        if (noise < 0.12 && dist < 10) {
-          // A still, crouched player breaks the trail.
-          beginPresenceFade(key, item, time)
-          continue
-        }
-        if (noise > 0.3 && dist < 18 && dt > 0) {
-          const step = Math.min(dist - 3.7, 1.65 * dt)
-          if (step > 0) {
-            item.group.position.x -= (dx / dist) * step
-            item.group.position.z -= (dz / dist) * step
-          }
-          item.group.rotation.y = Math.atan2(-dx, -dz)
-          if (dist < 9 && time >= item.nextCue) {
-            item.nextCue = time + 6
-            cues.push({ kind, cue: 'hunt', x: item.group.position.x, z: item.group.position.z })
-          }
-        }
-        continue
-      }
-      if (dist < 5.4) {
-        beginPresenceFade(key, item, time)
-        cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
-        continue
-      }
-      if (dist < 16 && dot < 0.35 && time >= item.nextCue) {
-        item.nextCue = time + 8
-        cues.push({ kind, cue: 'mimic', x: item.group.position.x, z: item.group.position.z })
-      }
+      cues.push(...updatePresenceItem(item, {
+        px, pz, lookX, lookZ, time, noise,
+        route: (from, to) => presenceRoute(from, to),
+        canShow: dist => !hiddenPresences.has(key) && dist <= 34,
+        onFade: () => onPresenceFade(key, item, time),
+      }))
     }
     return cues
   }
 
   function resetPresences() {
     hiddenPresences.clear()
-    for (const item of presenceObjects.values()) {
-      item.group.visible = true
-      item.group.position.set(item.baseX, 0, item.baseZ)
-      item.group.rotation.y = item.spot.yaw
-      item.fade = undefined
-      for (const material of item.materials) material.opacity = 1
-      item.lastTime = 0
-      item.nextCue = 0
-    }
+    for (const item of presenceObjects.values()) resetPresenceItem(item)
   }
 
   function setCrtPower(x: number, _y: number, z: number, on: boolean) {
@@ -1320,7 +1217,7 @@ export function buildLevel0(
     modelsReady,
     assetsReady,
     setBlackout,
-    blackedOut,
+    dimmedOut,
     alterCell,
     resetAlterations,
     lampEnvironment,

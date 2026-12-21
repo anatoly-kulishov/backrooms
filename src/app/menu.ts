@@ -5,6 +5,7 @@ import { campaignSelection, dailySeed } from './campaign'
 import { levelLeads, levelName } from './campaign-view'
 import { currentRunResult, hasNextLevel, runTime } from './run-view'
 import { isSurvival, readSurvivalBest } from './survival'
+import { bindActionCode, keyLabel, loadKeyBindings } from './keybindings'
 
 export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 
@@ -56,7 +57,14 @@ export function refreshMenuLabels() {
         ? tFormat('checkpointNote', { time: runTime(progress.elapsed) })
         : day && selectedSeed !== undefined
           ? tFormat('dailyNote', { seed: selectedSeed })
-          : t(root.classList.contains('touch') ? 'touchHelp' : 'desktopHelp')
+          : root.classList.contains('touch')
+            ? t('touchHelp')
+            : (() => {
+                loadKeyBindings()
+                const move = (['forward', 'left', 'back', 'right'] as const)
+                  .map(action => keyLabel(bindActionCode(action))).join(' ')
+                return tFormat('desktopHelp', { move, use: keyLabel(bindActionCode('use')) })
+              })()
   }
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
@@ -111,6 +119,7 @@ export function refreshMenuLabels() {
   if (build) build.textContent = mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
   document.getElementById('run-details')!.hidden = !finished || !result || Boolean(result?.survival)
   document.getElementById('show-controls')!.hidden = finished
+  document.getElementById('show-settings')!.hidden = finished
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
   document.getElementById('show-levels')!.hidden = mode !== 'title' || survival
   document.getElementById('restart-level')!.hidden = mode !== 'pause' || survival
@@ -177,22 +186,24 @@ export function closeMenuChrome() {
 export function bindMenuChrome() {
   bindDialogs()
   const toggle = document.getElementById('settings-toggle')!
+  const menuButton = document.getElementById('show-settings')!
   const badge = document.getElementById('network-badge')!
+  const openers = [toggle, menuButton, badge]
   const panel = document.querySelector<HTMLDialogElement>('#settings-panel')!
-  for (const opener of [toggle, badge]) {
+  let lastOpener: HTMLElement = toggle
+  for (const opener of openers) {
     opener.addEventListener('click', () => {
+      lastOpener = opener
       panel.hidden = false
-      toggle.setAttribute('aria-expanded', 'true')
-      badge.setAttribute('aria-expanded', 'true')
-      showDialog(panel, opener, document.getElementById('settings-close')!)
+      for (const node of openers) node.setAttribute('aria-expanded', 'true')
+      showDialog(panel, opener, panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? document.getElementById('settings-close')!)
     })
   }
   document.getElementById('settings-close')!.addEventListener('click', () => panel.close())
   panel.addEventListener('close', () => {
     panel.hidden = true
-    toggle.setAttribute('aria-expanded', 'false')
-    badge.setAttribute('aria-expanded', 'false')
-    if (document.activeElement === document.body) toggle.focus()
+    for (const node of openers) node.setAttribute('aria-expanded', 'false')
+    if (document.activeElement === document.body) lastOpener.focus()
   })
 }
 

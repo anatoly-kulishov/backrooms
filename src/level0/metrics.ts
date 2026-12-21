@@ -3,6 +3,9 @@ const FRAME_WINDOW = 120
 export type RenderMetrics = {
   calls: number
   triangles: number
+  contextLost: number
+  contextRestored: number
+  glErrors: number
 }
 
 export type LoadedMetrics = {
@@ -59,7 +62,7 @@ export class Level0Metrics {
   private lastNavMs = 0
   private maxNavMs = 0
   private navSamples = 0
-  private render: RenderMetrics = { calls: 0, triangles: 0 }
+  private render: RenderMetrics = { calls: 0, triangles: 0, contextLost: 0, contextRestored: 0, glErrors: 0 }
   private loaded: LoadedMetrics = {
     chunks: 0,
     furniture: 0,
@@ -70,14 +73,26 @@ export class Level0Metrics {
     standees: 0,
   }
 
-  recordFrame(ms: number, render?: RenderMetrics) {
+  recordFrame(ms: number, render?: Pick<RenderMetrics, 'calls' | 'triangles'>) {
     this.lastFrameMs = ms
     if (this.frames.length < FRAME_WINDOW) this.frames.push(ms)
     else {
       this.frames[this.frameIndex] = ms
       this.frameIndex = (this.frameIndex + 1) % FRAME_WINDOW
     }
-    if (render) this.render = { calls: render.calls, triangles: render.triangles }
+    if (render) this.render = { ...this.render, calls: render.calls, triangles: render.triangles }
+  }
+
+  recordContextLost() {
+    this.render.contextLost++
+  }
+
+  recordContextRestored() {
+    this.render.contextRestored++
+  }
+
+  recordGlErrors(count: number) {
+    if (Number.isFinite(count) && count > 0) this.render.glErrors += count
   }
 
   recordChunkBuild(ms: number) {

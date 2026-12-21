@@ -1,6 +1,6 @@
 import type { Mixer, Cue, DistantSound } from '../app/audio'
 import { spatial } from '../shared/audio'
-import type { MotionEvents } from '../shared/motion'
+import type { MotionEvents } from '../engine/physics/character'
 import type { Point } from '../shared/types'
 import { SURFACE_PROFILES, surfaceAt, type SurfaceKind } from './surface'
 

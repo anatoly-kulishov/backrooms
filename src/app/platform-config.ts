@@ -25,6 +25,11 @@ export function platformSupportsTelegram(id: PlatformId): boolean {
   return id === 'standalone'
 }
 
+/** Store builds may request capped interstitial ads through their own SDK. */
+export function platformSupportsAds(id: PlatformId): boolean {
+  return id !== 'standalone'
+}
+
 export function currentPlatformId(): PlatformId {
   const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {}
   return resolvePlatform(env.VITE_PLATFORM)

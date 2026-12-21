@@ -1,7 +1,7 @@
 import { showDialog } from './dialogs'
 import { runTime } from './run-view'
 import { GENERATOR_VERSION, type CampaignLevel } from '../shared/run-report'
-import { campaignLevels, campaignSelection, isLevelUnlocked, readCampaignSnapshot, travelToLevel } from './campaign'
+import { campaignSelection, isLevelUnlocked, readCampaignSnapshot, travelToLevel } from './campaign'
 import {
   cloudDisplayState, cloudEnabled, cloudPending, cloudStatus, fetchLeaderboard, fetchPlayerStats,
   onCloudPending, onCloudStatus, playerName, setPlayerName, syncCloud, type CloudStatus,
@@ -9,6 +9,7 @@ import {
 } from './cloud'
 import { t, tFormat, type CopyKey } from './i18n'
 import { levelName } from './campaign-view'
+import { visibleCampaignLevels } from './content-flags'
 
 const badgeKeys: Record<string, CopyKey> = {
   unseen: 'badgeUnseen',
@@ -115,10 +116,11 @@ export function bindLeaderboardView() {
   }
 
   function renderOptions() {
-    const selected = campaignLevels.includes(select.value as CampaignLevel)
+    const visible = visibleCampaignLevels()
+    const selected = visible.includes(select.value as CampaignLevel)
       ? select.value as CampaignLevel
       : campaignSelection().levelId
-    select.replaceChildren(...campaignLevels.map(level => {
+    select.replaceChildren(...visible.map(level => {
       const option = document.createElement('option')
       option.value = level
       option.textContent = levelName(level)

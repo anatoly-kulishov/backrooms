@@ -1,10 +1,10 @@
 import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { createGltfLoader } from './gltf'
+import { createGltfLoader } from '../engine/render/gltf'
 import { CELL, WALL } from './plan'
 import { officeChair, parlorChair, placeSunkChair } from './props'
-import { prepareLevel0Model } from './quality'
-import type { Motion } from '../shared/motion'
+import { prepareModel } from '../engine/render/materials'
+import type { Motion } from '../engine/physics/character'
 
 const loader = createGltfLoader()
 
@@ -54,7 +54,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
   // Model faces +Z, rotate to face the doorway (toward -Z).
   repairMirroredStop(stop.scene)
-  prepareLevel0Model(stop.scene)
+  prepareModel(stop.scene)
   stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
   stop.scene.rotation.y = Math.PI
   scene.add(stop.scene)
@@ -62,7 +62,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
   // Dark field case left at the lower-right end of the blue tape door frame.
   const wallFace = -CELL / 2 + WALL
-  prepareLevel0Model(fieldCase.scene, { castShadow: true, receiveShadow: true })
+  prepareModel(fieldCase.scene, { castShadow: true, receiveShadow: true })
   fieldCase.scene.position.set(0.72, 0, wallFace + 0.3)
   fieldCase.scene.rotation.y = -0.42
   scene.add(fieldCase.scene)
@@ -70,7 +70,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
   // Four-pane window with a tall silhouette pressed against the glass, on the
   // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.
-  prepareLevel0Model(windowModel.scene)
+  prepareModel(windowModel.scene)
   windowModel.scene.position.set(-CELL / 2 + WALL, 0, -0.45)
   windowModel.scene.rotation.y = Math.PI / 2
   scene.add(windowModel.scene)
@@ -86,7 +86,7 @@ export async function loadChairModels(scene: T.Scene) {
 }
 
 function plant(object: T.Object3D, x: number, z: number, yaw: number, y = 0) {
-  prepareLevel0Model(object)
+  prepareModel(object)
   object.position.set(x, y, z)
   object.rotation.y = yaw
   object.updateMatrixWorld(true)
@@ -117,7 +117,7 @@ async function swapChair(
 async function swapSunkChair(scene: T.Scene) {
   try {
     const gltf = await loader.loadAsync(level0Asset('/artwork/level0/movie_chair.glb'))
-    const chair = prepareLevel0Model(gltf.scene)
+    const chair = prepareModel(gltf.scene)
     placeSunkChair(chair)
     scene.add(chair)
     scene.getObjectByName('sunk-fallback')?.removeFromParent()

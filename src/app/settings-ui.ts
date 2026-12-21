@@ -1,11 +1,53 @@
 import { resetCampaignProgress } from './campaign'
 import { clearCloudQueue } from './cloud'
-import { loadComfortSettings, setFoundFootage, setIntroEnabled, setNavigationMode, setReducedFlashes, setRouteHints, setSoundCaptions } from './comfort'
+import {
+  aimColor,
+  captionSize,
+  loadComfortSettings,
+  parseAimColor,
+  parseCaptionSize,
+  setAimColor,
+  setCameraSway,
+  setCaptionSize,
+  setFoundFootage,
+  setIntroEnabled,
+  setNavigationMode,
+  setPracticeMode,
+  setReducedFlashes,
+  setRouteHints,
+  setSoundCaptions,
+} from './comfort'
 import { showDialog } from './dialogs'
-import { loadLookSensitivity, setLookSensitivity } from './look'
+import {
+  AUDIO_DEFAULTS,
+  clampAudioVolume,
+  loadAudioPreferences,
+  resetAudioPreferences,
+  setAudioChannel,
+  setMonoAudio,
+  type AudioChannel,
+} from './audio-prefs'
+import {
+  isKeyAction,
+  isReservedKey,
+  keyBindings,
+  keyLabel,
+  loadKeyBindings,
+  resetKeyBindings,
+  setKeyBinding,
+  type KeyAction,
+} from './keybindings'
+import {
+  FIELD_OF_VIEW_DEFAULT,
+  LOOK_SENSITIVITY_DEFAULT,
+  loadLookPreferences,
+  setFieldOfView,
+  setInvertLookY,
+  setLookSensitivity,
+} from './look'
 import { clearBestRun } from './record'
 import { clearSurvivalBest } from './survival'
-import { parseQuality, qualityPreference } from './view'
+import { parseQuality, qualityPreference } from '../engine/render/quality'
 import { t } from './i18n'
 import { rememberSessionMute, sessionMuted } from './sound-preferences'
 
@@ -31,28 +73,164 @@ export function bindPreferenceControls() {
   const sensitivityReadout = document.querySelector<HTMLOutputElement>('#sensitivity-label')!
   const showSensitivity = (value: number) => {
     sensitivity.valueAsNumber = value
+    sensitivity.setAttribute('aria-valuetext', `${value}%`)
     sensitivityReadout.value = `${value}%`
   }
-  showSensitivity(loadLookSensitivity())
+  const look = loadLookPreferences()
+  showSensitivity(look.sensitivity)
   sensitivity.addEventListener('input', () => {
     showSensitivity(setLookSensitivity(sensitivity.valueAsNumber))
+  })
+
+  const fov = document.querySelector<HTMLInputElement>('#fov')!
+  const fovReadout = document.querySelector<HTMLOutputElement>('#fov-label')!
+  const showFieldOfView = (value: number) => {
+    fov.valueAsNumber = value
+    fov.setAttribute('aria-valuetext', `${value}°`)
+    fovReadout.value = `${value}°`
+  }
+  showFieldOfView(look.fieldOfView)
+  fov.addEventListener('input', () => {
+    showFieldOfView(setFieldOfView(fov.valueAsNumber))
+  })
+
+  const invertToggle = document.querySelector<HTMLInputElement>('#invert-toggle')!
+  invertToggle.checked = look.invertY
+  invertToggle.addEventListener('change', () => {
+    setInvertLookY(invertToggle.checked)
+  })
+
+  const audioSliders: Record<AudioChannel, HTMLInputElement> = {
+    effects: document.querySelector<HTMLInputElement>('#effects-volume')!,
+    speech: document.querySelector<HTMLInputElement>('#speech-volume')!,
+    music: document.querySelector<HTMLInputElement>('#music-volume')!,
+  }
+  const audioReadouts: Record<AudioChannel, HTMLOutputElement> = {
+    effects: document.querySelector<HTMLOutputElement>('#effects-volume-label')!,
+    speech: document.querySelector<HTMLOutputElement>('#speech-volume-label')!,
+    music: document.querySelector<HTMLOutputElement>('#music-volume-label')!,
+  }
+  const monoToggle = document.querySelector<HTMLInputElement>('#mono-toggle')!
+  const announceAudio = () => window.dispatchEvent(new Event('backrooms:audio-prefs'))
+  const showAudioChannel = (channel: AudioChannel, value: number) => {
+    const slider = audioSliders[channel]
+    slider.valueAsNumber = value
+    slider.setAttribute('aria-valuetext', value ? `${value}%` : t('off'))
+    audioReadouts[channel].value = value ? `${value}%` : t('off')
+  }
+  const syncAudioControls = () => {
+    const prefs = loadAudioPreferences()
+    for (const channel of ['effects', 'speech', 'music'] as const) showAudioChannel(channel, prefs[channel])
+    monoToggle.checked = prefs.mono
+  }
+  syncAudioControls()
+  for (const channel of ['effects', 'speech', 'music'] as const) {
+    audioSliders[channel].addEventListener('input', () => {
+      showAudioChannel(channel, clampAudioVolume(audioSliders[channel].valueAsNumber))
+      setAudioChannel(channel, audioSliders[channel].valueAsNumber)
+      announceAudio()
+    })
+  }
+  monoToggle.addEventListener('change', () => {
+    setMonoAudio(monoToggle.checked)
+    announceAudio()
+  })
+
+  const captionSizeSelect = document.querySelector<HTMLSelectElement>('#caption-size')!
+  const applyCaptionSizeClass = () => {
+    const size = captionSize()
+    root.classList.toggle('caption-large', size === 'large')
+    root.classList.toggle('caption-xlarge', size === 'xlarge')
+  }
+
+  const keyButtons = [...document.querySelectorAll<HTMLButtonElement>('.key-binding')]
+  let listening: KeyAction | undefined
+  const syncKeys = () => {
+    const bindings = keyBindings()
+    for (const button of keyButtons) {
+      const action = button.dataset.bind
+      if (!isKeyAction(action)) continue
+      const kbd = button.querySelector('kbd')
+      if (kbd) kbd.textContent = listening === action ? t('keyPress') : keyLabel(bindings[action])
+      button.classList.toggle('is-listening', listening === action)
+      button.setAttribute('aria-pressed', String(listening === action))
+    }
+    for (const kbd of document.querySelectorAll<HTMLElement>('[data-key]')) {
+      const action = kbd.dataset.key
+      if (isKeyAction(action)) kbd.textContent = keyLabel(bindings[action])
+    }
+  }
+  loadKeyBindings()
+  syncKeys()
+  for (const button of keyButtons) {
+    button.addEventListener('click', () => {
+      const action = button.dataset.bind
+      if (!isKeyAction(action)) return
+      listening = listening === action ? undefined : action
+      syncKeys()
+      button.focus()
+    })
+  }
+  window.addEventListener('keydown', event => {
+    if (!listening) return
+    if (event.code === 'Tab') {
+      listening = undefined
+      syncKeys()
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.code === 'Escape') {
+      listening = undefined
+      syncKeys()
+      return
+    }
+    if (isReservedKey(event.code)) return
+    setKeyBinding(listening, event.code)
+    listening = undefined
+    syncKeys()
+    document.dispatchEvent(new Event('backrooms:keybindings'))
+  }, true)
+  document.addEventListener('backrooms:lang', syncKeys)
+  document.querySelector<HTMLDialogElement>('#settings-panel')?.addEventListener('close', () => {
+    if (!listening) return
+    listening = undefined
+    syncKeys()
   })
 
   const flashesToggle = document.querySelector<HTMLInputElement>('#flashes-toggle')!
   const captionsToggle = document.querySelector<HTMLInputElement>('#captions-toggle')!
   const footageToggle = document.querySelector<HTMLInputElement>('#footage-toggle')!
+  const swayToggle = document.querySelector<HTMLInputElement>('#sway-toggle')!
+  const aimColorSelect = document.querySelector<HTMLSelectElement>('#aim-color')!
+  const practiceToggle = document.querySelector<HTMLInputElement>('#practice-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
   const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
   const navigationSelect = document.querySelector<HTMLSelectElement>('#navigation')!
+  const applyAimColorClass = () => {
+    const color = aimColor()
+    root.classList.toggle('aim-amber', color === 'amber')
+    root.classList.toggle('aim-cyan', color === 'cyan')
+  }
   const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
   root.classList.toggle('found-footage', comfort.foundFootage)
   flashesToggle.checked = comfort.reducedFlashes
   captionsToggle.checked = comfort.soundCaptions
   footageToggle.checked = comfort.foundFootage
+  swayToggle.checked = comfort.cameraSway
+  aimColorSelect.value = comfort.aimColor
+  practiceToggle.checked = comfort.practiceMode
   introToggle.checked = comfort.intro
   routeToggle.checked = comfort.routeHints
   navigationSelect.value = comfort.navigation
+  captionSizeSelect.value = comfort.captionSize
+  applyCaptionSizeClass()
+  applyAimColorClass()
+  captionSizeSelect.addEventListener('change', () => {
+    setCaptionSize(parseCaptionSize(captionSizeSelect.value))
+    applyCaptionSizeClass()
+  })
   flashesToggle.addEventListener('change', () => {
     root.classList.toggle('reduce-flashes', setReducedFlashes(flashesToggle.checked))
   })
@@ -62,6 +240,17 @@ export function bindPreferenceControls() {
   footageToggle.addEventListener('change', () => {
     root.classList.toggle('found-footage', setFoundFootage(footageToggle.checked))
   })
+  swayToggle.addEventListener('change', () => {
+    setCameraSway(swayToggle.checked)
+  })
+  aimColorSelect.addEventListener('change', () => {
+    setAimColor(parseAimColor(aimColorSelect.value))
+    applyAimColorClass()
+  })
+  practiceToggle.addEventListener('change', () => {
+    setPracticeMode(practiceToggle.checked)
+    document.dispatchEvent(new Event('backrooms:comfort'))
+  })
   introToggle.addEventListener('change', () => {
     setIntroEnabled(introToggle.checked)
   })
@@ -70,6 +259,53 @@ export function bindPreferenceControls() {
   })
   navigationSelect.addEventListener('change', () => {
     setNavigationMode(navigationSelect.value as ReturnType<typeof loadComfortSettings>['navigation'])
+  })
+
+  const resetButton = document.querySelector<HTMLButtonElement>('#settings-reset')
+  const resetStatus = document.querySelector<HTMLElement>('#settings-reset-status')
+  const volumeSlider = document.querySelector<HTMLInputElement>('#volume')!
+  let resetTimer: number | undefined
+  resetButton?.addEventListener('click', () => {
+    quality.value = 'auto'
+    quality.dispatchEvent(new Event('change'))
+    showSensitivity(setLookSensitivity(LOOK_SENSITIVITY_DEFAULT))
+    showFieldOfView(setFieldOfView(FIELD_OF_VIEW_DEFAULT))
+    invertToggle.checked = setInvertLookY(false)
+    const prefersReduced = typeof matchMedia === 'function' &&
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    const defaults: Array<[HTMLInputElement, boolean]> = [
+      [flashesToggle, prefersReduced],
+      [captionsToggle, true],
+      [footageToggle, true],
+      [swayToggle, true],
+      [practiceToggle, false],
+      [introToggle, true],
+      [routeToggle, false],
+    ]
+    for (const [toggle, checked] of defaults) {
+      toggle.checked = checked
+      toggle.dispatchEvent(new Event('change'))
+    }
+    navigationSelect.value = 'full'
+    navigationSelect.dispatchEvent(new Event('change'))
+    aimColorSelect.value = 'white'
+    aimColorSelect.dispatchEvent(new Event('change'))
+    captionSizeSelect.value = 'normal'
+    captionSizeSelect.dispatchEvent(new Event('change'))
+    volumeSlider.valueAsNumber = 80
+    volumeSlider.dispatchEvent(new Event('input'))
+    resetAudioPreferences()
+    syncAudioControls()
+    announceAudio()
+    listening = undefined
+    resetKeyBindings()
+    syncKeys()
+    document.dispatchEvent(new Event('backrooms:keybindings'))
+    if (resetStatus) {
+      resetStatus.textContent = t('settingsResetDone')
+      if (resetTimer !== undefined) window.clearTimeout(resetTimer)
+      resetTimer = window.setTimeout(() => { resetStatus.textContent = '' }, 3000)
+    }
   })
 }
 
@@ -161,6 +397,7 @@ export function bindShellVolume() {
     if (attached) return
     const value = slider.valueAsNumber
     readout.value = value ? `${value}%` : t('off')
+    slider.setAttribute('aria-valuetext', value ? `${value}%` : t('off'))
     toggle.checked = value > 0
     rememberSessionMute(!toggle.checked)
     if (value) {

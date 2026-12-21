@@ -153,6 +153,15 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 - Level 3 получил плотную проводку, трубы, катушки на машинах и стенд-шкаф, который меняет положение, когда игрок на него не смотрит.
 - Изменения покрыты тестами в `tests/gameplay.test.ts`; полный прогон `npm test` проходит.
 
+## 5.1 Надписи на стенах и трафареты этапов
+
+Прямой веб-поиск при обновлении 0.9.2 был недоступен (403/таймаут), поэтому набор расширен по уже собранным в этом документе источникам и правилам игры:
+
+- Процедурные предупреждения (`src/level0/graffiti.ts`) выросли с 3 до 12 вариантов: к исходным «IT HEARS YOU / WALK SOFT», «STAY LOW / DON'T MOVE» и «DON'T RUN / STAY CALM» добавлены «IT COPIES VOICES» (Подменыш), «KILL THE LIGHT / IT SEES YOU» (свет офиса усиливает зрение Существа), «COUNT THE DOORS» и «THIS IS NOT A ROOM» (неевклидова геометрия), «NO-CLIP WAS A DOOR» (вход через noclip), «ALMOND WATER HELPS» и «M.E.G. SAYS STAY CALM» (M.E.G. и миндальная вода из вики), «ASYNC 04 / THEY LIED» (Async Research Institute из Kane Parsons), «I HEARD IT IN THE WALLS».
+- Трафареты этапов (`src/level0/stages.ts`): Freight Depot получил «FREIGHT ONLY», «BAY 02», «NO SMOKING» (мотивы The Parking Lot и складов), Pipe Dreams - «STEAM LINE», «HIGH PRESSURE», «VALVE 02», Poolrooms - «DEEP WATER», «NO DIVING», «DEPTH 2.4 M» (Level 37), Engine Room - «DANGER 480V», «TURBINE 01», «HIGH VOLTAGE» (Level 3 The Electrical Station), Level 4 - «LEVEL 4», «OPEN OFFICE», «ARCHIVE».
+- Авторские надписи Level 0: `M.E.G. RULE / DO NOT RUN` на западной стене стартовой комнаты (правило M.E.G. «не беги, пока оно не увидело») и трафарет `ASYNC / THRESHOLD 04` на северной стене дальнего крыла рядом со станцией ASYNC (терминология Async Research Institute).
+- Blender-модели стеновых приборов (`blender/stage_props.py`): `breaker_box`, `pressure_gauge`, `fire_extinguisher`, `lifebuoy` заменили часть плоских процедурных деталей на этапах. Напольные `barrel`, `pallet_jack`, `lockers` получили коллайдеры в `src/level0/stage-plan.ts` и расставлены у глухих стен вне маршрутов к пультам и выходам.
+
 ## 6. Источники
 
 ### Внешние

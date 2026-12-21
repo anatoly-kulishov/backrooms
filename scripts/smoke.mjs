@@ -1,0 +1,200 @@
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
+import { chromium } from 'playwright-core'
+
+/**
+ * Store smoke test against the production build. Run `npm run build` first.
+ * Checks the shell menu, content notice, controls and settings dialogs, and
+ * the start transition without pointer lock.
+ */
+const DIST = resolve('dist')
+if (!existsSync(join(DIST, 'index.html'))) {
+  console.error('dist/index.html is missing. Run npm run build first.')
+  process.exit(1)
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.xml': 'application/xml',
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  const relative = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)
+  const file = resolve(DIST, '.' + relative)
+  if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile()) {
+    response.writeHead(404)
+    response.end('not found')
+    return
+  }
+  response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' })
+  createReadStream(file).pipe(response)
+})
+await new Promise(done => server.listen(0, '127.0.0.1', done))
+const origin = `http://127.0.0.1:${server.address().port}`
+
+function findChromium() {
+  if (process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH)) return process.env.CHROMIUM_PATH
+  const roots = [
+    join(homedir(), 'Library/Caches/ms-playwright'),
+    join(homedir(), '.cache/ms-playwright'),
+    join(homedir(), 'AppData/Local/ms-playwright'),
+  ]
+  const relative = [
+    'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+    'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+    'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium',
+    'chrome-linux/chrome',
+    'chrome-linux64/chrome',
+    'chrome-win/chrome.exe',
+    'chrome-headless-shell-mac-arm64/chrome-headless-shell',
+    'chrome-headless-shell-linux64/chrome-headless-shell',
+  ]
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    const versions = readdirSync(root)
+      .filter(name => /^chromium(?:-headless-shell)?-\d+$/.test(name))
+      .sort((a, b) => Number(b.split('-').at(-1)) - Number(a.split('-').at(-1)))
+    for (const version of versions) {
+      for (const path of relative) {
+        const candidate = join(root, version, path)
+        if (existsSync(candidate)) return candidate
+      }
+    }
+  }
+  return undefined
+}
+
+const executablePath = findChromium()
+const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
+const failures = []
+const check = (condition, message) => {
+  if (!condition) failures.push(message)
+  else process.stdout.write(`ok ${message}\n`)
+}
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU' })
+  const page = await context.newPage()
+  const pageErrors = []
+  const requests = []
+  const consoleWarnings = []
+  page.on('pageerror', error => pageErrors.push(String(error)))
+  page.on('request', request => requests.push(request.url()))
+  page.on('console', message => {
+    if (message.type() === 'warning' || message.type() === 'error') consoleWarnings.push(message.text())
+  })
+
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('html.menu-ready', { timeout: 30000 })
+
+  const notice = page.locator('#safety-notice')
+  check(await notice.evaluate(dialog => dialog.open), 'safety notice opens on first launch')
+  check((await page.locator('#safety-title').textContent())?.trim().length > 0, 'safety notice has a title')
+  await page.keyboard.press('Escape')
+  check(await notice.evaluate(dialog => dialog.open), 'Escape keeps the safety notice open')
+  await page.locator('#safety-ok').click()
+  check(!(await notice.evaluate(dialog => dialog.open)), 'safety notice closes after confirmation')
+  check(await page.evaluate(() => localStorage.getItem('backrooms.safetyNotice') === '1'), 'safety notice flag is stored')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('html.menu-ready', { timeout: 30000 })
+  check(!(await notice.evaluate(dialog => dialog.open)), 'safety notice stays closed after reload')
+
+  await page.locator('#show-controls').click()
+  check(await page.locator('#controls-onboard').evaluate(dialog => dialog.open), 'How to play opens')
+  await page.locator('#controls-onboard-ok').click()
+  check(!(await page.locator('#controls-onboard').evaluate(dialog => dialog.open)), 'How to play closes')
+
+  await page.locator('#settings-toggle').click()
+  const settings = page.locator('#settings-panel')
+  check(await settings.evaluate(dialog => dialog.open), 'Settings opens')
+  await page.locator('[data-settings-tab="gameplay"]').click()
+  check(
+    await page.locator('[data-settings-panel="gameplay"]').isVisible(),
+    'Settings gameplay tab is shown',
+  )
+  await page.locator('#settings-close').click()
+  check(!(await settings.evaluate(dialog => dialog.open)), 'Settings closes')
+
+  await page.locator('#play').click()
+  await page.waitForSelector('#loading:not([hidden])', { timeout: 30000 })
+  check(true, 'Start game shows the loading screen')
+  await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden') === true, undefined, { timeout: 90000 })
+  check(true, 'Loading screen finishes without a startup error')
+  check((await page.locator('#error').textContent())?.trim() === '', 'No startup error is shown')
+  check(requests.some(url => url.endsWith('.ktx2')), 'Level 0 loads KTX2 surface textures')
+  check(requests.some(url => /basis_transcoder\.(?:js|wasm)$/.test(new URL(url).pathname)), 'Basis transcoder is fetched')
+  check(
+    !consoleWarnings.some(text => text.includes('Compressed texture unavailable')),
+    'KTX2 surfaces decode without WebP fallback',
+  )
+
+  check(pageErrors.length === 0, `No page errors: ${pageErrors.slice(0, 2).join(' | ')}`)
+  await context.close()
+
+  if (process.argv.includes('--levels')) {
+    for (const level of ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4']) {
+      const levelContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU' })
+      const levelPage = await levelContext.newPage()
+      const levelErrors = []
+      levelPage.on('pageerror', error => levelErrors.push(String(error)))
+      await levelPage.addInitScript(() => {
+        localStorage.setItem('backrooms.safetyNotice', '1')
+        localStorage.setItem('backrooms.campaign.v1', JSON.stringify({
+          version: 1, order: 2, unlocked: 5, progress: {}, records: {}, collection: {},
+        }))
+      })
+      await levelPage.goto(`${origin}/?dev=1&explore=1&seed=42&level=${level}`, { waitUntil: 'domcontentloaded' })
+      await levelPage.waitForSelector('html.menu-ready', { timeout: 30000 })
+      await levelPage.locator('#play').click()
+      await levelPage.waitForFunction(
+        () => document.querySelector('#loading')?.hasAttribute('hidden') === true,
+        undefined,
+        { timeout: 90000 },
+      )
+      await levelPage.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 20000 })
+      const entered = await levelPage.evaluate(() => window.__exploreGo(0, 0, 0))
+      await levelPage.waitForTimeout(1800)
+      let snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
+      if (snapshot.stage) {
+        await levelPage.evaluate(() => window.__dev.setStageReady())
+        await levelPage.waitForTimeout(250)
+        snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
+      }
+      check(entered === true && snapshot.playing === true, `${level} starts and keeps rendering`)
+      check(!snapshot.stage || snapshot.stage.ready === true, `${level} stage equipment reaches ready`)
+      check(levelErrors.length === 0, `${level} has no page errors: ${levelErrors.slice(0, 1).join(' | ')}`)
+      await levelContext.close()
+    }
+  }
+} finally {
+  await browser.close()
+  server.close()
+}
+
+if (failures.length) {
+  console.error('\nSmoke failed:')
+  for (const failure of failures) console.error(' - ' + failure)
+  process.exit(1)
+}
+console.log('\nSmoke passed')

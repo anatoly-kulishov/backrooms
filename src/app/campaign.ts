@@ -1,6 +1,9 @@
-import { GENERATOR_VERSION, loreEntries, runLogEvents, type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
+import { GENERATOR_VERSION, type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
+import { campaignLevels } from './level-registry'
+import { SAVE_SCHEMA_VERSION, campaignDataSchema, campaignProgressSchema, cloudRecordSchema } from './campaign-schema'
+import { visibleCampaignLevels } from './content-flags'
 
-export const campaignLevels: readonly CampaignLevel[] = ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4']
+export { campaignLevels }
 const ORDER_VERSION = 2
 const STORAGE = 'backrooms.campaign.v1'
 const collectibleNotes = new Set<RunLogEvent>([
@@ -38,6 +41,8 @@ export type CampaignProgress = {
 
 export type CampaignData = {
   version: 1
+  /** Stored campaign envelope schema; absent in schema 1 saves. */
+  schemaVersion?: number
   order?: number
   unlocked: number
   progress: Partial<Record<CampaignLevel, CampaignProgress>>
@@ -55,7 +60,10 @@ export type CampaignCloudState = {
   resetAt?: number
 }
 
-const blank = (): CampaignData => ({ version: 1, order: ORDER_VERSION, unlocked: 0, progress: {}, records: {}, collection: {} })
+const blank = (): CampaignData => ({
+  version: 1, schemaVersion: SAVE_SCHEMA_VERSION, order: ORDER_VERSION,
+  unlocked: 0, progress: {}, records: {}, collection: {},
+})
 const validResetAt = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 let memory = blank()
@@ -67,35 +75,38 @@ function read(): CampaignData {
     if (!storedInHistory) {
       try { raw = localStorage.getItem(STORAGE) } catch { /* The in-memory state is available. */ }
     }
-    const data = (storedInHistory ?? (raw ? JSON.parse(raw) : undefined)) as Partial<CampaignData> | undefined
-    if (!data) return memory
-    if (data.version === 1 && Number.isInteger(data.unlocked) && data.unlocked! >= 0 &&
-        data.unlocked! < campaignLevels.length && data.progress && data.records) {
-      const order = (data as Partial<CampaignData> & { order?: number }).order
-      // Version 1 saves were written before Level 2 existed. Keep the same
-      // unlocked levels when the new stage is inserted before Poolrooms.
-      const unlocked = order === ORDER_VERSION ? data.unlocked!
-        : data.unlocked! <= 1 ? data.unlocked!
-          : Math.min(campaignLevels.length - 1, data.unlocked! + 1)
-      memory = {
-        version: 1, unlocked, order: ORDER_VERSION, progress: data.progress, records: data.records,
-        collection: data.collection ?? {},
-        ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
-      }
+    const rawData = storedInHistory ?? (raw ? JSON.parse(raw) : undefined)
+    const parsed = campaignDataSchema.safeParse(rawData)
+    if (!parsed.success) return memory
+    const data = parsed.data as Partial<CampaignData> & {
+      unlocked: number; progress: CampaignData['progress']; records: CampaignData['records']
+    }
+    const order = data.order
+    // Schema 1 saves predate schemaVersion and Level 2 insertion. Migrate the
+    // unlocked index without touching progress or records.
+    const unlocked = order === ORDER_VERSION ? data.unlocked
+      : data.unlocked <= 1 ? data.unlocked
+        : Math.min(campaignLevels.length - 1, data.unlocked + 1)
+    memory = {
+      version: 1, schemaVersion: SAVE_SCHEMA_VERSION, unlocked, order: ORDER_VERSION,
+      progress: data.progress ?? {}, records: data.records ?? {},
+      collection: data.collection ?? {},
+      ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
     }
   } catch { /* The current session keeps its progress. */ }
   return memory
 }
 
 function write(data: CampaignData) {
-  memory = data
+  const next: CampaignData = { ...data, schemaVersion: SAVE_SCHEMA_VERSION }
+  memory = next
   let stored = false
   try {
-    localStorage.setItem(STORAGE, JSON.stringify(data))
+    localStorage.setItem(STORAGE, JSON.stringify(next))
     stored = true
   } catch { /* Try the current history entry. */ }
   try {
-    if (!stored) history.replaceState({ ...history.state, backroomsCampaign: data }, '')
+    if (!stored) history.replaceState({ ...history.state, backroomsCampaign: next }, '')
     else if (history.state?.backroomsCampaign) {
       const state = { ...history.state }
       delete state.backroomsCampaign
@@ -115,7 +126,7 @@ export function isLevelUnlocked(levelId: CampaignLevel) {
 }
 
 export function campaignSelection(url = new URL(location.href)) {
-  const requested = campaignLevels.find(level => level === url.searchParams.get('level'))
+  const requested = visibleCampaignLevels().find(level => level === url.searchParams.get('level'))
   const levelId = requested && isLevelUnlocked(requested) ? requested : 'level0'
   const raw = url.searchParams.get('seed')
   const parsed = Number(raw)
@@ -126,42 +137,12 @@ export function campaignSelection(url = new URL(location.href)) {
 }
 
 export function isCampaignProgress(progress: CampaignProgress | undefined, levelId?: CampaignLevel) {
-  if (!progress || (levelId && progress.levelId !== levelId) || progress.version !== GENERATOR_VERSION ||
-      !Number.isSafeInteger(progress.seed) || progress.seed < 0 || progress.seed > 0xffff_ffff ||
-      typeof progress.checkpoint !== 'string' || !Number.isFinite(progress.elapsed) || progress.elapsed < 0 ||
-      (progress.signals !== undefined && (!Array.isArray(progress.signals) ||
-        !progress.signals.every(signal => signal === 'stop' || signal === 'voice' || signal === 'screen'))) ||
-      (progress.lore !== undefined && (!Array.isArray(progress.lore) ||
-        !progress.lore.every(id => loreEntries.includes(id)))) ||
-      (progress.switches !== undefined && (!Array.isArray(progress.switches) ||
-        !progress.switches.every(id => typeof id === 'string'))) ||
-      (progress.state !== undefined && (!Array.isArray(progress.state) || !progress.state.every(Number.isFinite))) ||
-      (progress.rooms !== undefined && (!Array.isArray(progress.rooms) || !progress.rooms.every(id => typeof id === 'string'))) ||
-      (progress.log !== undefined && (!Array.isArray(progress.log) || !progress.log.every(entry =>
-        entry && Number.isFinite(entry.at) && entry.at >= 0 && runLogEvents.includes(entry.event) &&
-        (entry.direction === undefined || ['↑', '→', '↓', '←'].includes(entry.direction)) &&
-        (entry.place === undefined || ['start', 'north', 'service', 'wing'].includes(entry.place)),
-      ))) ||
-      (progress.changes !== undefined && (!Array.isArray(progress.changes) || !progress.changes.every(change =>
-        Array.isArray(change) && change.length === 3 && Number.isSafeInteger(change[0]) &&
-        Number.isSafeInteger(change[1]) && typeof change[2] === 'boolean',
-      ))) ||
-      (progress.updatedAt !== undefined && (!Number.isFinite(progress.updatedAt) || progress.updatedAt < 0)) ||
-      [progress.captures, progress.chases, progress.escapes, progress.events, progress.anomalies, progress.distance]
-        .some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) return false
-  return true
+  if (!progress || (levelId && progress.levelId !== levelId)) return false
+  return campaignProgressSchema.safeParse(progress).success
 }
 
 function validCloudRecord(value: RunResult | undefined): value is RunResult {
-  if (!value || typeof value !== 'object') return false
-  const record = value as Partial<RunResult>
-  return record.outcome === 'escaped' &&
-    campaignLevels.includes(record.levelId as CampaignLevel) &&
-    record.version === GENERATOR_VERSION &&
-    record.difficulty === 'normal' &&
-    typeof record.seed === 'number' && Number.isSafeInteger(record.seed) &&
-    record.seed >= 0 && record.seed <= 0xffff_ffff &&
-    typeof record.elapsed === 'number' && Number.isFinite(record.elapsed) && record.elapsed >= 0
+  return cloudRecordSchema.safeParse(value).success
 }
 
 /** Merge cloud state into local storage, keeping the best progress and records. */

@@ -1,6 +1,6 @@
 # Platform builds and moderation rules
 
-`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets.
+`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets. `VITE_CONTENT_MODE=demo` hides post-release levels in menus and level selection while keeping their saves and unlocks intact; default `full` shows every registered level.
 
 ## Commands
 
@@ -25,7 +25,7 @@ Build a ZIP for a subpath host (for example itch.io) with relative paths:
 VITE_PLATFORM=standalone VITE_BASE=./ npm run build
 ```
 
-With `VITE_BASE=./` Vite emits relative `./assets/...` links, the build rewrites public asset URLs in chunks, CSS, HTML and `manifest.webmanifest`, and skips service worker registration. Put the contents of `dist/` at the root of the ZIP, with `index.html` at the top level.
+With `VITE_BASE=./` Vite emits relative `./assets/...` links, the build rewrites public asset URLs in chunks, CSS, HTML and `manifest.webmanifest`, and skips service worker registration. Put the contents of `dist/` at the root of the ZIP, with `index.html` at the top level. Level 0 KTX2 textures load through the bundled Basis transcoder from `public/basis/`; `basisTranscoderPath()` follows `VITE_BASE`, so relative ZIP builds resolve `./basis/basis_transcoder.{js,wasm}`.
 
 ## What changes per platform
 
@@ -48,7 +48,7 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 - `onPause()` merges SDK lifecycle events with visibility and blur into the existing pause and audio suspension path.
 - `getLanguage()` drives the default English/Russian language when the player has no saved choice.
 - `saveData()` and `loadData()` mirror campaign state through `bindPlatformCampaignSync()` in `src/app/platform-saves.ts`. The game remains playable with localStorage if platform storage fails or is full.
-- `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. The game currently has no ad placements or ad frequency logic; add a frequency cap before showing ads.
+- `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. `AdScheduler` in `src/app/ads.ts` shows at most one results-screen interstitial per two minutes on store builds, stores the last timestamp in `sessionStorage` under `backrooms.ad.lastShown`, and never requests ads on standalone, Telegram or developer previews.
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
@@ -60,6 +60,7 @@ Run the full release checklist in [release-checklist.md](release-checklist.md). 
 npm test
 npm run build
 npm run test:precache
+npm run check:platforms
 VITE_PLATFORM=yandex npm run build
 VITE_PLATFORM=vk npm run build
 VITE_PLATFORM=crazygames npm run build

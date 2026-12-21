@@ -95,7 +95,7 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
 })
 
 test('asset profile only redirects generated variants', () => {
-  const normal = '/artwork/level0/carpet011-normal.webp'
+  const normal = '/artwork/level0/carpet011-normal.ktx2'
   assert.equal(level0Asset(normal), normal)
   setMobileAssets(true)
   try {
@@ -103,7 +103,7 @@ test('asset profile only redirects generated variants', () => {
     assert.equal(level0Asset(normal, false), normal)
     const unchanged = '/artwork/level0/bacteria_lifeform.glb'
     assert.equal(level0Asset(unchanged), unchanged)
-    assert.ok(statSync('public' + level0Asset(normal)).size < 160000)
+    assert.ok(statSync('public' + level0Asset(normal)).size < 300000)
     for (const still of ['doorway', 'stockroom', 'armchair', 'depth']) {
       const loading = '/loading/' + still + '.webp'
       assert.equal(level0Asset(loading, true), '/mobile' + loading)

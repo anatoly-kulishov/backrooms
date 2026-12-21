@@ -9,7 +9,7 @@ import { reducedFlashes } from './app/comfort'
 import { applyPlatformLanguage, bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
 import { enterImmersive, leaveImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome, refreshMenuLabels } from './app/menu'
-import { bindControlsOnboarding, createTipRotator, deviceLoadingTips } from './app/onboarding'
+import { bindControlsOnboarding, bindSafetyNotice, createTipRotator, deviceLoadingTips } from './app/onboarding'
 import { mark } from './app/ready'
 import { bindRunView, runTime } from './app/run-view'
 import { showDialog } from './app/dialogs'
@@ -17,15 +17,20 @@ import { launchKey, titleChoice } from './app/run-choice'
 import { bindPreferenceControls, bindProgressReset, bindSettingsTabs, bindShellVolume } from './app/settings-ui'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
 import { createPlatformAdapter } from './app/platform'
+import { AdScheduler } from './app/ads'
 import { bindPlatformCampaignSync } from './app/platform-saves'
-import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './app/view'
+import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './engine/render/quality'
 import { Mixer } from './app/audio'
 import { consumeSurvivalAuto, isSurvival, leaveSurvival, survivalSeed, survivalUrl, travelToSurvival } from './app/survival'
 import type { Level0Controller } from './level0/main'
+import { startWebVitals } from './app/web-vitals'
 
 const url = new URL(location.href)
 const root = document.documentElement
+const vitals = startWebVitals()
+Object.assign(window, { __backroomsVitals: () => vitals.snapshot() })
 const platform = createPlatformAdapter()
+const ads = new AdScheduler()
 const survival = isSurvival(url.searchParams)
 if (survival && survivalSeed(url) === undefined) {
   const seeded = survivalUrl(url)
@@ -33,11 +38,11 @@ if (survival && survivalSeed(url) === undefined) {
   url.href = seeded.href
 }
 const autoSurvival = survival ? consumeSurvivalAuto() : false
-const telegram = platform.id === 'standalone' && isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
+const telegram = platform.capabilities.telegram && isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
 const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
 root.dataset.platform = platform.id
 root.dataset.survival = String(survival)
-const externalLinksAllowed = platform.supportsExternalLinks && !telegram
+const externalLinksAllowed = platform.capabilities.externalLinks && !telegram
 root.classList.toggle('no-external-links', !externalLinksAllowed)
 if (!externalLinksAllowed) document.querySelector('.menu-credit')?.remove()
 const menu = document.querySelector('main')!
@@ -112,6 +117,7 @@ function syncLevel() {
 }
 syncLevel()
 bindControlsOnboarding()
+bindSafetyNotice()
 const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId, survival))
 
 let controller: Level0Controller | undefined
@@ -344,6 +350,7 @@ async function prepare(mode: 'mouse' | 'touch') {
         } else {
           platform.gameplayStop()
           if (!telegram) leaveImmersive()
+          if (mode === 'complete' || mode === 'over') void ads.showInterstitial(platform)
         }
         host?.setMode(mode)
         updateLaunch()
@@ -458,6 +465,12 @@ document.addEventListener('keydown', event => {
   }
 })
 document.addEventListener('backrooms:lang', () => { loadingTips.translate(); renderLoadProgress(); updateLaunch() })
+document.addEventListener('backrooms:keybindings', refreshMenuLabels)
+if (url.searchParams.has('telemetry')) {
+  const logVitals = () => console.info('[backrooms] vitals', vitals.snapshot())
+  window.addEventListener('pagehide', logVitals)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) logVitals() })
+}
 function refreshCampaign() {
   if (survival || menu.hidden || menu.dataset.mode !== 'title') return
   const selection = campaignSelection()

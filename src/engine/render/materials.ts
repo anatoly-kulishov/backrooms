@@ -89,7 +89,7 @@ export type ModelPrepareOptions = {
 }
 
 /** Normalize imported GLB materials, mip filtering and shadow flags. */
-export function prepareLevel0Model<O extends T.Object3D>(
+export function prepareModel<O extends T.Object3D>(
   root: O,
   options: ModelPrepareOptions = {},
 ): O {

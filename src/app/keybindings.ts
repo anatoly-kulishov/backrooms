@@ -1,0 +1,134 @@
+export const KEY_ACTIONS = [
+  'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'use',
+] as const
+
+export type KeyAction = (typeof KEY_ACTIONS)[number]
+export type KeyBindings = Record<KeyAction, string>
+
+export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
+  forward: 'KeyW',
+  back: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  sprint: 'ShiftLeft',
+  jump: 'Space',
+  crouch: 'KeyC',
+  use: 'KeyE',
+}
+
+export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM'])
+
+const STORAGE = 'backrooms.keybindings.v1'
+
+let bindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS }
+
+export function isKeyAction(value: string | undefined | null): value is KeyAction {
+  return typeof value === 'string' && (KEY_ACTIONS as readonly string[]).includes(value)
+}
+
+export function isReservedKey(code: string) {
+  return RESERVED_KEYS.has(code)
+}
+
+export function parseKeyBindings(raw: string | null | undefined): KeyBindings {
+  const result: KeyBindings = { ...DEFAULT_KEY_BINDINGS }
+  if (!raw) return result
+  try {
+    const data = JSON.parse(raw) as Record<string, unknown>
+    const used = new Set<string>()
+    for (const action of KEY_ACTIONS) {
+      const value = data[action]
+      if (typeof value !== 'string' || !value || isReservedKey(value)) continue
+      if (used.has(value)) continue
+      result[action] = value
+      used.add(value)
+    }
+  } catch {
+    return { ...DEFAULT_KEY_BINDINGS }
+  }
+  return result
+}
+
+export function loadKeyBindings() {
+  try {
+    bindings = parseKeyBindings(localStorage.getItem(STORAGE))
+  } catch {
+    bindings = { ...DEFAULT_KEY_BINDINGS }
+  }
+  return { ...bindings }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(bindings))
+  } catch {
+    /* Optional storage. */
+  }
+}
+
+export function keyBindings(): KeyBindings {
+  return { ...bindings }
+}
+
+export function bindActionCode(action: KeyAction) {
+  return bindings[action]
+}
+
+export function keyActionForCode(code: string): KeyAction | undefined {
+  for (const action of KEY_ACTIONS) {
+    if (bindings[action] === code) return action
+  }
+  if (code === 'ShiftRight' && bindings.sprint === DEFAULT_KEY_BINDINGS.sprint) return 'sprint'
+  if ((code === 'ControlLeft' || code === 'ControlRight') &&
+      bindings.crouch === DEFAULT_KEY_BINDINGS.crouch) return 'crouch'
+  return undefined
+}
+
+/** Assign a key; a conflict swaps the two actions so every action keeps a unique key. */
+export function setKeyBinding(action: KeyAction, code: string) {
+  if (!code || isReservedKey(code)) return { ...bindings }
+  const previous = bindings[action]
+  for (const other of KEY_ACTIONS) {
+    if (other !== action && bindings[other] === code) {
+      bindings[other] = previous
+      break
+    }
+  }
+  bindings[action] = code
+  persist()
+  return { ...bindings }
+}
+
+export function resetKeyBindings() {
+  bindings = { ...DEFAULT_KEY_BINDINGS }
+  try {
+    localStorage.removeItem(STORAGE)
+  } catch {
+    /* Optional storage. */
+  }
+  return { ...bindings }
+}
+
+export function keyLabel(code: string) {
+  if (code.startsWith('Key')) return code.slice(3)
+  if (code.startsWith('Digit')) return code.slice(5)
+  if (code.startsWith('Numpad')) return 'Num ' + code.slice(6)
+  const labels: Record<string, string> = {
+    Space: 'Space',
+    ShiftLeft: 'Shift',
+    ShiftRight: 'Shift',
+    ControlLeft: 'Ctrl',
+    ControlRight: 'Ctrl',
+    AltLeft: 'Alt',
+    AltRight: 'Alt',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    Enter: 'Enter',
+    Tab: 'Tab',
+    Backspace: 'Backspace',
+    CapsLock: 'Caps',
+  }
+  return labels[code] ?? code
+}

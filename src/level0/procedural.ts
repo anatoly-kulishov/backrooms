@@ -12,6 +12,7 @@ import {
 } from './plan'
 import type { Solid } from '../shared/types'
 import { activeWorld, edgeKey, hashInt } from './world'
+import { GENERATED_WARNING_COUNT } from './graffiti'
 
 const OPEN_RATE = 0.68
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -313,7 +314,7 @@ export function generatedOfficeCell(ix: number, iz: number) {
 }
 
 export type GeneratedLandmarkKind = 'stain' | 'arrow' | 'message'
-export const GENERATED_MESSAGE_VARIANTS = 3
+export const GENERATED_MESSAGE_VARIANTS = GENERATED_WARNING_COUNT
 export type GeneratedLandmark = {
   kind: GeneratedLandmarkKind
   variant?: number

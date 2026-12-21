@@ -64,12 +64,13 @@ test('source dependencies form an acyclic graph', () => {
   for (const id of edges.keys()) visit(id)
 })
 
-test('app and shared stay independent of the Level 0 game layer', () => {
+test('engine, app and shared stay independent of the Level 0 game layer', () => {
   const allowed: Record<string, Set<string>> = {
-    entry: new Set(['entry', 'app', 'shared', 'level0']),
+    entry: new Set(['entry', 'app', 'engine', 'shared', 'level0']),
     shared: new Set(['shared']),
-    app: new Set(['app', 'shared']),
-    level0: new Set(['level0', 'shared', 'app']),
+    engine: new Set(['engine', 'shared']),
+    app: new Set(['app', 'engine', 'shared']),
+    level0: new Set(['level0', 'engine', 'shared', 'app']),
   }
   for (const [from, targets] of graph()) {
     for (const to of targets) {

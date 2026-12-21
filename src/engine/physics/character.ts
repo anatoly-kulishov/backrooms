@@ -1,6 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
-import type { Point, Solid } from './types'
+import type { Point, Solid } from '../../shared/types'
+
+export async function initPhysics() {
+  await RAPIER.init()
+}
 
 export type MotionWorld = {
   solids: readonly Solid[]

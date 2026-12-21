@@ -1,4 +1,4 @@
-import type { MotionWorld } from '../shared/motion'
+import type { MotionWorld } from '../engine/physics/character'
 import { level0Solids, level0Spawn, shiftWalls } from './plan'
 import { buildWing } from './wing'
 import { level0PropSolids } from './props'

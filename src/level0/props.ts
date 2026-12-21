@@ -2,10 +2,10 @@ import { level0Asset } from '../app/assets'
 import * as T from 'three'
 import type { Solid } from '../shared/types'
 import { CELL, CEILING, GATE_WIDTH, WALL } from './plan'
-import { tuneTexture } from './quality'
+import { tuneTexture } from '../engine/render/materials'
 
-/** Movie armchair in cell (1,1), clear of the north doorway. */
-export const parlorChair = { x: 5.05, z: 6.05, yaw: 0.42 }
+/** Movie armchair in cell (1,1), clear of the north doorway and the Being's route around it. */
+export const parlorChair = { x: 5.2, z: 5.45, yaw: 0.42 }
 /** Ladderback chair left in the south half of cell (1,0). */
 export const officeChair = { x: CELL * 0.72, z: -CELL * 0.28, yaw: 0.55 }
 /** Clear wall between the south opening and the east wall of cell (1,0). */

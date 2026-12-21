@@ -2,6 +2,27 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.2',
+    highlights: {
+      ru: [
+        'Настройки стали доступнее: отдельные громкости эффектов, голоса и музыки, моно-звук, размер субтитров, выбор поля зрения, инверсия вертикального обзора, переназначение клавиш, отключение покачивания камеры и цвет прицела',
+        'Добавлен режим практики: Существо спит, а забег не меняет контрольные точки, рекорды и таблицу лидеров. В HUD виден бейдж практики',
+        'Управление мышью стало точнее: запрос сырого ввода без ускорения указателя с откатом на обычный захват и понятной обработкой ошибок pointer lock. Подсказки в меню и «Как играть» следуют новым клавишам',
+        'Карты стен, ковра и потолка Уровня 0 переведены на KTX2/Basis с отдельными мобильными вариантами и WebP-фолбэком; это снижает расход видеопамяти на телефонах и слабых GPU',
+        'Этапы получили новые приборы, трафареты, пар, вентиляторы, декали и фоновые звуковые слои; на Уровне 0 добавлены авторские надписи M.E.G. и ASYNC, а число процедурных предупреждений выросло до 12',
+        'Диагностика стала подробнее: локальные Core Web Vitals (LCP, CLS, INP), счётчики потерь WebGL-контекста и ошибок, а также обновление размера канваса по реальным пикселям экрана',
+      ],
+      en: [
+        'Settings are more accessible: separate effects, voice and music volume, mono audio, subtitle size, field of view, inverted vertical look, key rebinding, an independent camera sway switch and crosshair colors',
+        'Practice mode keeps the Being dormant and marks the run as non-record, leaving checkpoints, records and leaderboards untouched. A HUD badge shows when it is active',
+        'Mouse look is more precise: pointer lock requests raw unadjusted movement with a standard fallback and explicit error handling. The controls cheat sheet and title help follow the current bindings',
+        'Level 0 wall, carpet and ceiling maps now ship as KTX2/Basis textures with smaller mobile variants and a WebP fallback, cutting GPU memory use on phones and low-end GPUs',
+        'Campaign stages gained new props, stencils, steam, ventilation, decals and ambient sound beds; Level 0 added authored M.E.G. and ASYNC markings, and procedural wall warnings grew from 3 to 12 variants',
+        'Diagnostics are richer: local Core Web Vitals (LCP, CLS, INP), WebGL context-loss and error counters, and canvas sizing that tracks true device pixels',
+      ],
+    },
+  },
+  {
     version: '0.9.1',
     highlights: {
       ru: [

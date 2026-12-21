@@ -1,14 +1,20 @@
 # Privacy Policy / Политика конфиденциальности
 
-The Backrooms is a single-player browser game by Anatoly Kulishov. The standalone build can be played offline. No analytics, advertising IDs, tracking pixels or third-party tracking scripts are bundled.
+The Backrooms is a single-player browser game by Anatoly Kulishov. The standalone build can be played offline. No analytics, advertising IDs, tracking pixels or third-party tracking scripts are bundled. The game itself does not embed an advertising SDK; store builds may show interstitial ads only through the hosting platform's own SDK, under that platform's terms and privacy policy.
 
-Игра The Backrooms - одиночная браузерная игра Анатолия Кулишова. Автономная сборка работает офлайн. В игре нет аналитики, рекламных идентификаторов, трекеров и сторонних скриптов слежки.
+Игра The Backrooms - одиночная браузерная игра Анатолия Кулишова. Автономная сборка работает офлайн. В игре нет аналитики, рекламных идентификаторов, трекеров и сторонних скриптов слежки. Игра сама не встраивает рекламный SDK; площадочные сборки могут показывать межстраничную рекламу только через официальный SDK площадки на её условиях и по её политике конфиденциальности.
 
 ## Data stored on your device / Данные на устройстве
 
-The game stores settings, progress, checkpoints, records, collected notes and the optional nickname in `localStorage` under keys beginning with `backrooms.` (including `backrooms.campaign.v1`, `backrooms.lang`, `backrooms.volume`, `backrooms.quality`). These entries stay in your browser and can be removed with **Settings > Reset progress** or by clearing site data.
+The game stores settings, progress, checkpoints, records, collected notes and the optional nickname in `localStorage` under keys beginning with `backrooms.` (including `backrooms.campaign.v1`, `backrooms.lang`, `backrooms.volume`, `backrooms.volume.effects`, `backrooms.volume.speech`, `backrooms.volume.music`, `backrooms.audio.mono`, `backrooms.captionSize`, `backrooms.cameraSway`, `backrooms.aimColor`, `backrooms.practice`, `backrooms.keybindings.v1`, `backrooms.quality`, `backrooms.safetyNotice`). The last interstitial ad timestamp is kept in `sessionStorage` under `backrooms.ad.lastShown` to enforce the frequency cap. These entries stay in your browser and can be removed with **Settings > Reset progress** or by clearing site data.
 
-Игра хранит настройки, прогресс, контрольные точки, рекорды, заметки и необязательный никнейм в `localStorage` под ключами `backrooms.*`. Эти данные остаются в браузере и удаляются кнопкой сброса прогресса или очисткой данных сайта.
+Игра хранит настройки, прогресс, контрольные точки, рекорды, заметки и необязательный никнейм в `localStorage` под ключами `backrooms.*` (включая `backrooms.campaign.v1`, `backrooms.lang`, `backrooms.volume`, `backrooms.volume.effects`, `backrooms.volume.speech`, `backrooms.volume.music`, `backrooms.audio.mono`, `backrooms.captionSize`, `backrooms.cameraSway`, `backrooms.aimColor`, `backrooms.practice`, `backrooms.keybindings.v1`, `backrooms.quality`, `backrooms.safetyNotice`). Время последнего показа рекламы хранится в `sessionStorage` под ключом `backrooms.ad.lastShown` для ограничения частоты. Эти данные остаются в браузере и удаляются кнопкой сброса прогресса или очисткой данных сайта.
+
+## Local diagnostics / Локальная диагностика
+
+With `?telemetry=1` and in the developer panel (`?dev=1`), the game keeps runtime samples in memory: frame timing, draw calls, WebGL context-loss and error counters, and Core Web Vitals (LCP, CLS, INP, long tasks), exposed as `window.__backroomsVitals`. These samples are not sent anywhere and disappear when the page closes. **Save report** downloads a local JSON file only when the player clicks it.
+
+При `?telemetry=1` и в панели разработчика (`?dev=1`) игра держит в памяти образцы производительности: время кадра, draw calls, счётчики потери WebGL-контекста и ошибок, а также Core Web Vitals (LCP, CLS, INP, long tasks), доступные как `window.__backroomsVitals`. Эти данные никуда не отправляются и исчезают при закрытии страницы. Кнопка «Сохранить отчёт» скачивает локальный JSON только по нажатию игрока.
 
 ## Optional online cloud and leaderboard / Необязательное облако и таблица рекордов
 

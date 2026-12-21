@@ -22,7 +22,7 @@ export type DevSnapshot = {
   quality: string
   position: { x: number; y: number; z: number; yaw: number; pitch: number }
   being: { x: number; z: number; distance: number; state: string; dormant: boolean }
-  performance: { frameMs: number; p95Ms: number; calls: number; triangles: number; chunks: number }
+  performance: { frameMs: number; p95Ms: number; calls: number; triangles: number; chunks: number; contextLost: number; glErrors: number }
   signals?: string[]
   sealed?: boolean
   lore?: string[]
@@ -274,7 +274,9 @@ export function mountDevPanel() {
       `phase ${snapshot.phase}  t ${snapshot.elapsed.toFixed(1)}s  ${snapshot.playing ? 'PLAY' : snapshot.over ? 'OVER' : 'MENU'}`,
       `pos ${snapshot.position.x.toFixed(2)} ${snapshot.position.z.toFixed(2)}  yaw ${snapshot.position.yaw.toFixed(2)}  pitch ${snapshot.position.pitch.toFixed(2)}`,
       `being ${snapshot.being.dormant ? 'off' : snapshot.being.state}  ${snapshot.being.x.toFixed(1)} ${snapshot.being.z.toFixed(1)}  dist ${snapshot.being.distance.toFixed(2)}`,
-      `perf ${snapshot.performance.frameMs.toFixed(1)}ms  p95 ${snapshot.performance.p95Ms.toFixed(1)}ms  calls ${snapshot.performance.calls}  tris ${snapshot.performance.triangles}`,
+      `perf ${snapshot.performance.frameMs.toFixed(1)}ms  p95 ${snapshot.performance.p95Ms.toFixed(1)}ms  calls ${snapshot.performance.calls}  tris ${snapshot.performance.triangles}` +
+        (snapshot.performance.contextLost || snapshot.performance.glErrors
+          ? `  lost ${snapshot.performance.contextLost}  glErr ${snapshot.performance.glErrors}` : ''),
     ]
     if (snapshot.stage) {
       lines.push(`stage ${snapshot.stage.ready ? 'READY' : 'locked'}  ${snapshot.stage.actions.map(a => `${a.id}:${a.on ? '1' : '0'}`).join(' ')}`)

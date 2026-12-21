@@ -333,6 +333,55 @@ render('claps', 2.81, () => {
   swish(0, 2.51, 0.18, 228)
 })
 
+// Per-stage beds. Each loop is a different room tone layered under the shared
+// fluorescent hum so the campaign stages do not sound like one room with new paint.
+render('depot', 9, len => {
+  air(0, len, 0.19, 84, 0.82, 0.01, Infinity, drift)
+  air(0, len, 0.078, t => 286 + 58 * sin(0.8 * t), 2.4, 0.01, Infinity, drift)
+  for (const f of [50, 100]) tone(0, len, 5 / f, f, 0.01, Infinity, 0.3, 2)
+  air(0, len, 0.034, 1180, 1.6, 0.01, Infinity, t => 0.7 + 0.3 * sin(0.9 * t + 1.2))
+  for (const [start, hz] of [[1.7, 412], [5.9, 356]]) {
+    tone(start, 0.85, 0.11, t => hz * (1 - 0.14 * min(1, t * 2)), 0.06, 0.3, 1.1, 2.03)
+    tone(start + 0.1, 0.6, 0.055, hz * 1.47, 0.08, 0.18, 0.8, 1.99)
+  }
+}, 1.1)
+render('pipes', 8, len => {
+  air(0, len, 0.15, 104, 0.95, 0.01, Infinity, drift)
+  air(0, len, 0.092, t => 330 + 92 * sin(1.1 * t), 1.5, 0.01, Infinity, drift)
+  for (const f of [55, 110, 165]) tone(0, len, 4.5 / f, f, 0.01, Infinity, 0.24, 2)
+  air(0, len, 0.085, 2680, 1.35, 0.01, Infinity, t => 0.55 + 0.45 * sin(0.72 * t))
+  droplets(0, len, 18, 0.16, 310)
+}, 0.9)
+render('poolhall', 10, len => {
+  air(0, len, 0.2, 96, 0.78, 0.01, Infinity, drift)
+  air(0, len, 0.07, t => 365 + 96 * sin(0.63 * t), 0.82, 0.01, Infinity,
+    t => 0.55 + 0.25 * sin(0.94 * t) + 0.12 * sin(2.1 * t))
+  air(0, len, 0.026, 2350, 0.9, 0.01, Infinity, drift)
+  for (const start of [1.4, 4.6, 7.9]) {
+    air(start, 0.55, 0.12, t => 540 + 420 * exp(-7 * t), 1.1, 0.004, 0.12)
+    tone(start + 0.03, 0.4, 0.05, 190, 0.01, 0.12, 0.4, 1.5)
+  }
+}, 1.2)
+render('engine', 8, len => {
+  air(0, len, 0.17, 72, 0.88, 0.01, Infinity, drift)
+  for (const f of [48, 96, 144]) {
+    tone(0, len, 7 / f, t => f + 1.5 * sin(tau * 0.75 * t), 0.01, Infinity, 0.36, 2.01)
+  }
+  air(0, len, 0.12, 355, 1.2, 0.01, Infinity, t => 0.78 + 0.22 * sin(tau * 0.75 * t))
+  air(0, len, 0.052, 1420, 1.8, 0.01, Infinity, t => 0.7 + 0.3 * cos(tau * 0.5 * t))
+  for (let i = 0; i < 8; i++) knock(i, 132, 0.07, 0.021)
+}, 0.9)
+render('office', 10, len => {
+  air(0, len, 0.13, 118, 0.86, 0.01, Infinity, drift)
+  air(0, len, 0.064, t => 392 + 46 * sin(0.52 * t), 1.4, 0.01, Infinity, drift)
+  for (const f of [60, 120, 180, 240]) tone(0, len, 3.8 / f, f, 0.01, Infinity, 0.2, 2)
+  air(0, len, 0.048, 3100, 2.1, 0.01, Infinity, t => 0.55 + 0.25 * sin(1.7 * t) + 0.1 * sin(5.1 * t))
+  for (const start of [2.3, 6.8]) {
+    tone(start, 0.22, 0.045, 1460, 0.004, 0.045, 0.3, 2)
+    tone(start + 0.11, 0.34, 0.026, 1210, 0.004, 0.07, 0.3, 2)
+  }
+}, 1.1)
+
 const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(sr),
   '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '112k', '-bitexact', 'src/app/sounds.ogg'],
   { input: Buffer.concat(parts), stdio: ['pipe', 'inherit', 'inherit'] })
