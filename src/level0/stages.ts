@@ -298,7 +298,7 @@ function loadOfficeProps(
       add('trash_can', { x: x - 0.58, y: 0, z: z + 0.12, ry: seed % 7 * 0.4, scale: 0.72 })
       // The chair back can protrude 0.24 m into the player capsule margin without clipping.
       add(seed % 4 === 0 ? 'broken_office_chair_1' : 'office_chair', {
-        x: x + 0.08, y: 0, z: z + 0.37, ry: seed % 4 === 0 ? 0.32 : (seed % 2 ? 0.12 : -0.08), scale: 0.9,
+        x: x + 0.08, y: 0, z: z + 0.37, ry: Math.PI + (seed % 4 === 0 ? 0.32 : (seed % 2 ? 0.12 : -0.08)), scale: 0.9,
       })
     } else if (type === 'boxes') {
       const s = 1.18

@@ -45,6 +45,10 @@ test('software WebGL renderers are detected from the debug renderer string', () 
 })
 
 test('automatic quality only steps down after consecutive slow windows and stops at low', () => {
+  const steady = new FrameBudget()
+  let steady30: Quality = 'high'
+  for (let i = 0; i < 300; i++) steady30 = steady.sample(33, steady30)
+  assert.equal(steady30, 'high', '30 fps stays playable without downgrading')
   const budget = new FrameBudget()
   let current: Quality = 'high'
   const run = (frames: number, ms: number) => {
@@ -53,9 +57,9 @@ test('automatic quality only steps down after consecutive slow windows and stops
   }
   assert.equal(run(60, 50), 'high')
   assert.equal(run(60, 16), 'high')
-  assert.equal(run(119, 32), 'high')
-  assert.equal(run(1, 32), 'balanced')
-  assert.equal(run(120, 32), 'low')
+  assert.equal(run(119, 50), 'high')
+  assert.equal(run(1, 50), 'balanced')
+  assert.equal(run(120, 50), 'low')
   assert.equal(run(120, 50), 'low')
   assert.equal(run(240, 50), 'low')
 })

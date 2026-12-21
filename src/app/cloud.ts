@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { campaignLevels, isCampaignProgress, mergeCampaignState, readCampaignSnapshot, type CampaignCloudState, type CampaignProgress } from './campaign'
 import { GENERATOR_VERSION, type CampaignLevel, type RunResult } from '../shared/run-report'
+import { currentPlatformId, platformSupportsCloud } from './platform-config'
 
 export type CloudStatus = 'disabled' | 'connecting' | 'ready' | 'offline' | 'error'
+export type CloudDisplayState = CloudStatus | 'unsaved' | 'pending'
 
 export type LeaderboardEntry = {
   name: string
@@ -35,6 +37,8 @@ let client: SupabaseClient | undefined
 let clientPromise: Promise<{ client: SupabaseClient; userId: string }> | undefined
 let status: CloudStatus = 'disabled'
 let statusListeners = new Set<(status: CloudStatus) => void>()
+let pendingListeners = new Set<(pending: boolean) => void>()
+let pendingKnown = false
 let initPromise: Promise<void> | undefined
 let pullStarted = false
 let syncing = false
@@ -90,7 +94,8 @@ export function cloudConfig() {
 }
 
 export function cloudEnabled() {
-  return cloudConfig() !== undefined
+  const platform = currentPlatformId()
+  return platformSupportsCloud(platform) && cloudConfig() !== undefined
 }
 
 function storedPlayerName() {
@@ -131,6 +136,36 @@ export function cloudStatus() {
 export function onCloudStatus(listener: (status: CloudStatus) => void) {
   statusListeners.add(listener)
   return () => { statusListeners.delete(listener) }
+}
+
+/** True while a debounce timer or an active sync still owes the server a write. */
+export function cloudPending() {
+  return syncTimer !== undefined || syncing || syncAgain
+}
+
+export function onCloudPending(listener: (pending: boolean) => void) {
+  pendingListeners.add(listener)
+  return () => { pendingListeners.delete(listener) }
+}
+
+function notifyPending() {
+  const pending = cloudPending()
+  if (pending === pendingKnown) return
+  pendingKnown = pending
+  for (const listener of pendingListeners) listener(pending)
+}
+
+export function cloudDisplayState(
+  state: CloudStatus,
+  enabled: boolean,
+  dirty: boolean,
+  pending: boolean,
+): CloudDisplayState {
+  if (!enabled || state === 'disabled') return 'disabled'
+  if (state === 'connecting' || state === 'offline' || state === 'error') return state
+  if (dirty) return 'unsaved'
+  if (pending) return 'pending'
+  return state
 }
 
 function setStatus(next: CloudStatus) {
@@ -393,6 +428,7 @@ export async function syncCloud(force = false) {
     return false
   }
   syncing = true
+  notifyPending()
   let ok = false
   try {
     const ready = await ensureClient()
@@ -428,6 +464,7 @@ export async function syncCloud(force = false) {
       syncAgain = false
       if (!retryStopped) scheduleSync(500)
     }
+    notifyPending()
   }
   return ok
 }
@@ -440,6 +477,7 @@ export function scheduleSync(delay = 900) {
     syncTimer = undefined
     void syncCloud()
   }, delay)
+  notifyPending()
 }
 
 export function initCloud() {

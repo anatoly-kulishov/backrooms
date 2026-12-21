@@ -51,8 +51,8 @@
       <div id="aim" hidden aria-hidden="true"></div>
       <div class="hud">
         <div id="objective" hidden>
-          <div id="objective-current" role="status" hidden></div>
-          <div class="objective-progress">
+          <div class="objective-head">
+            <span id="objective-current" role="status" hidden></span>
             <span id="objective-count" aria-live="polite" hidden></span>
             <span id="objective-timer" role="timer" hidden></span>
           </div>
@@ -66,8 +66,8 @@
           <div id="threat-caption" hidden></div>
           <div id="sound-caption" hidden></div>
         </div>
+        <div id="hint" hidden></div>
         <div class="hud-feedback" aria-live="polite">
-          <div id="hint" hidden></div>
           <div id="caption" hidden></div>
           <div id="notice" hidden></div>
         </div>
@@ -79,7 +79,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.8.1</span>
+            <span data-version-label>v0.9.0</span>
           </button>
         </div>
         <div class="volume">
@@ -184,6 +184,15 @@
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
+                <label class="setting-row setting-navigation">
+                  <span data-i18n="navigation">Navigation hints</span>
+                  <select id="navigation" aria-describedby="navigation-hint">
+                    <option value="full" data-i18n="navigationFull">Full</option>
+                    <option value="minimal" data-i18n="navigationMinimal">Objective only</option>
+                    <option value="off" data-i18n="navigationOff">No hints</option>
+                  </select>
+                  <small id="navigation-hint" data-i18n="navigationHint">Waypoint arrow and route hints. Floor marks are configured separately.</small>
+                </label>
                 <label class="setting-row setting-toggle">
                   <span class="setting-copy">
                     <span data-i18n="routeHints">Floor route marks</span>
@@ -222,6 +231,7 @@
                 <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
                 <p id="record-note" class="record-note" hidden></p>
                 <p id="selection-note" class="selection-note" hidden></p>
+                <p id="pause-meta" class="pause-meta" hidden></p>
               </div>
               <div class="menu-options">
                 <div class="actions">
@@ -288,7 +298,10 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1m-9 3h7"/></svg>
                     <span data-i18n="controls">Controls</span>
                   </button>
-                  <button type="button" class="menu-action" id="skip-prologue" hidden data-i18n="skipIntro">Skip intro</button>
+                  <button type="button" class="menu-action" id="skip-prologue" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
+                    <span data-i18n="skipIntro">Skip intro</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -343,6 +356,7 @@
           </button>
         </header>
         <ol id="changelog-list" class="changelog-list"></ol>
+        <button type="button" id="changelog-more" class="menu-action changelog-more" data-i18n="changelogMore" hidden>Show older versions</button>
       </div>
     </dialog>
     <dialog id="journal" class="controls-card" aria-labelledby="journal-title">
@@ -383,6 +397,15 @@
         <div id="leaderboard-stats" class="leaderboard-stats" hidden></div>
         <p id="leaderboard-status" class="controls-card-goal" role="status"></p>
         <button type="button" id="leaderboard-retry" class="menu-action" data-i18n="retryLoad" hidden>Retry</button>
+        <div id="leaderboard-empty" class="leaderboard-empty" hidden>
+          <span class="leaderboard-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3c0 5 2 6 5 6m9-6h4c0 5-2 6-5 6m-4 2v6m-4 0h8"/><path d="m12 8 .8 1.6 1.8.2-1.3 1.3.3 1.8-1.6-.8-1.6.8.3-1.8-1.3-1.3 1.8-.2z"/></svg>
+          </span>
+          <p id="leaderboard-empty-text" class="leaderboard-empty-text" role="status"></p>
+        </div>
+        <div id="leaderboard-loading" class="leaderboard-loading" role="status" aria-live="polite" hidden>
+          <span class="leaderboard-loader" aria-hidden="true"></span>
+        </div>
         <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
       </div>
     </dialog>

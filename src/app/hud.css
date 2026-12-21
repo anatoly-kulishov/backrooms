@@ -166,6 +166,14 @@ body:has(#sound-toggle:not(:checked)) .waves {
   background: var(--accent);
   color: var(--ink);
 }
+/* Sound stays visually quiet while enabled; only the mute state stands out. */
+#touch-controls [data-action='sound'][aria-pressed='true'] {
+  background: #17150fc7;
+  color: #fff;
+}
+#touch-controls [data-action='sound'][aria-pressed='false'] {
+  color: var(--danger);
+}
 #touch-controls button.held {
   transform: scale(0.94);
 }
@@ -233,11 +241,14 @@ body:has(main:not([hidden])) .hud {
   text-align: center;
   text-wrap: pretty;
 }
-#objective, .hud-feedback > div, .sound-captions > div {
-  padding: 7px 12px;
-  border-radius: 4px;
-  background: rgb(16 15 10 / 90%);
-  box-shadow: 0 2px 8px #0002;
+#hint, #objective, .hud-feedback > div, .sound-captions > div {
+  padding: 9px 16px;
+  border: 1px solid rgb(255 246 214 / 14%);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(24 22 15 / 64%), rgb(12 11 8 / 58%));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(255 255 255 / 8%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  backdrop-filter: blur(12px) saturate(1.25);
 }
 #objective {
   --status: var(--accent);
@@ -253,26 +264,42 @@ body:has(main:not([hidden])) .hud {
 #objective[data-state='hunt'] #objective-current, #objective-timer {
   color: var(--status);
 }
-.objective-progress, #objective-waypoint, .sound-captions {
+.objective-head, #objective-waypoint, .sound-captions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 3px 8px;
 }
-.objective-progress, #objective-waypoint {
-  margin-top: 3px;
-  font-size: 0.92em;
+.objective-head {
+  align-items: baseline;
+}
+#objective-count {
   font-weight: 400;
+  font-size: 0.9em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-#objective-timer, #waypoint-distance {
+#objective-count::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--muted);
+}
+#objective-timer {
   font-weight: 600;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 #objective-waypoint {
+  margin-top: 4px;
+  font-size: 0.9em;
+  font-weight: 400;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+#waypoint-distance {
+  font-weight: 600;
+  white-space: nowrap;
 }
 #threat-caption {
   color: var(--danger);
@@ -280,20 +307,41 @@ body:has(main:not([hidden])) .hud {
 .hud-feedback {
   margin-top: auto;
   margin-bottom: 4dvh;
-  max-width: min(92%, 64ch);
+  max-width: min(92%, 58ch);
   display: grid;
   justify-items: center;
-  gap: 5px;
+  gap: 6px;
+}
+.hud-feedback > div {
+  max-width: 100%;
+  border-radius: 14px;
+  text-wrap: balance;
 }
 #hint {
+  position: absolute;
+  top: calc(50% + 34px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  max-width: min(82%, 46ch);
+  padding: 6px 12px;
+  background: linear-gradient(180deg, rgb(24 22 15 / 66%), rgb(12 11 8 / 60%));
   color: var(--accent-lit);
-  border: 1px solid var(--accent);
+  border: 1px solid rgb(255 219 104 / 55%);
+  border-radius: 12px;
+  font-weight: 400;
+  text-wrap: balance;
 }
 #notice {
   font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
 }
 #caption {
-  font-size: 1.08em;
+  font-size: 1.04em;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
 }
 .touch #objective, .touch .sound-captions {
   max-width: calc(100% - 112px);
@@ -307,7 +355,7 @@ body:has(main:not([hidden])) .hud {
 }
 .touch .hud-feedback {
   margin-bottom: 0;
-  max-width: min(64ch, 100% - 4 * var(--size) - 32px);
+  max-width: min(58ch, 100% - 4 * var(--size) - 32px);
 }
 @media (max-height: 480px), (max-width: 600px) {
   .hud {
@@ -315,9 +363,10 @@ body:has(main:not([hidden])) .hud {
     font-size: clamp(12px, 3.35dvh, 14px);
     line-height: 1.3;
   }
-  #objective, .hud-feedback > div, .sound-captions > div {
-    padding: 4px 8px;
+  #hint, #objective, .hud-feedback > div, .sound-captions > div {
+    padding: 5px 11px;
   }
+  .hud-feedback > div { border-radius: 11px; }
   .hud-feedback {
     gap: 3px;
     margin-bottom: 0;
@@ -453,7 +502,7 @@ html:not(.found-footage) #camcorder { display: none !important; }
   100% { transform: translateY(-20vh); opacity: 0; }
 }
 .touch .camcorder-top, .touch .camcorder-bottom { padding: 10px 14px; font-size: 10px; }
-.touch .cam-battery, .touch .cam-tracking { display: none; }
+.touch .cam-mode, .touch .cam-battery, .touch .cam-tracking { display: none; }
 html.reduce-flashes #camcorder .cam-rec i,
 html.reduce-flashes #camcorder .cam-tracking,
 html.reduce-flashes #camcorder.low-battery .cam-battery,

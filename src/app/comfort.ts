@@ -3,17 +3,25 @@ const CAPTION_KEY = 'backrooms.soundCaptions'
 const FOOTAGE_KEY = 'backrooms.foundFootage'
 const INTRO_KEY = 'backrooms.intro'
 const ROUTE_KEY = 'backrooms.routeHints'
+const NAVIGATION_KEY = 'backrooms.navigation'
+
+export type NavigationMode = 'full' | 'minimal' | 'off'
 
 let flashesReduced = false
 let captionsOn = true
 let footageOn = true
 let introOn = true
 let routeHintsOn = false
+let navigationMode: NavigationMode = 'full'
 
 export function parseFlag(raw: string | null | undefined, fallback: boolean) {
   if (raw === '1' || raw === 'true') return true
   if (raw === '0' || raw === 'false') return false
   return fallback
+}
+
+export function parseNavigationMode(raw: string | null | undefined): NavigationMode {
+  return raw === 'minimal' || raw === 'off' ? raw : 'full'
 }
 
 export function reducedFlashes() {
@@ -36,6 +44,10 @@ export function routeHintsEnabled() {
   return routeHintsOn
 }
 
+export function navigationHints(): NavigationMode {
+  return navigationMode
+}
+
 export function loadComfortSettings() {
   const prefersReduced = typeof matchMedia === 'function' &&
     matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -45,16 +57,19 @@ export function loadComfortSettings() {
     footageOn = parseFlag(localStorage.getItem(FOOTAGE_KEY), true)
     introOn = parseFlag(localStorage.getItem(INTRO_KEY), true)
     routeHintsOn = parseFlag(localStorage.getItem(ROUTE_KEY), false)
+    navigationMode = parseNavigationMode(localStorage.getItem(NAVIGATION_KEY))
   } catch {
     flashesReduced = prefersReduced
     captionsOn = true
     footageOn = true
     introOn = true
     routeHintsOn = false
+    navigationMode = 'full'
   }
   return {
     reducedFlashes: flashesReduced, soundCaptions: captionsOn,
     foundFootage: footageOn, intro: introOn, routeHints: routeHintsOn,
+    navigation: navigationMode,
   }
 }
 
@@ -106,4 +121,14 @@ export function setRouteHints(value: boolean) {
     /* Optional storage. */
   }
   return routeHintsOn
+}
+
+export function setNavigationMode(value: NavigationMode) {
+  navigationMode = parseNavigationMode(value)
+  try {
+    localStorage.setItem(NAVIGATION_KEY, navigationMode)
+  } catch {
+    /* Optional storage. */
+  }
+  return navigationMode
 }

@@ -57,7 +57,7 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 Для выхода нужно собрать два сигнала из трех в любом порядке:[^run]
 
 - Зеркальный знак STOP: выключатель света в соседней комнате.[^i18n][^props]
-- Голос: запись приветствия с картонного greeter-манекена. Манекен произносит «Hello. Welcome» на 14 языках.[^standee]
+- Голос: запись приветствия с картонного greeter-манекена. Манекен произносит «Hello. Welcome» на 14 языках (синтезированные реплики с субтитрами).[^standee]
 - Экран: погасить помехи на телевизоре в процедурной части.[^i18n][^procedural]
 
 Третий сигнал не обязателен для выхода, но открывает бонусную настройку радио.[^run][^readme-level0] После сбора двух сигналов нужно отвернуться от прохода между комнатами, чтобы тот закрылся. Это первая явная «неевклидова» механика игры: проход исчезает, пока на него не смотрят.[^run][^main][^plan]
@@ -142,7 +142,7 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 
 - Backrooms Wiki - живой collaborative-проект, а не издательский канон. Страницы Level 0 и Level 3 помечены как находящиеся в переработке, поэтому через месяц детали могут отличаться.[^wikipedia-backrooms][^fandom-level0][^fandom-level3]
 - Backrooms Wiki на Wikidot не ответила на запрос за отведенное время, поэтому сравнение идет по Fandom-вики и Wikipedia.
-- В игре есть лицензионные ограничения на ассеты: caveman cutout имеет CC BY-NC 4.0, а модель Bacteria требует атрибуции. Это не влияет на лор, но важно при публикации.[^assets]
+- В игре осталась атрибуция модели Bacteria (CC BY 4.0). Неиспользуемый caveman cutout с CC BY-NC 4.0 удалён из сборки и заменён процедурным картонным стендом.[^assets]
 
 ## 5. Что реализовано после исследования
 
@@ -190,5 +190,5 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 [^stage-plan]: `src/level0/stage-plan.ts`, `createStagePlan`.
 [^stage-run]: `src/level0/stage-run.ts`, `StageRun`.
 [^scene-tape]: `src/level0/scene.ts`, `buildNoclipTape`, комментарий «Kane Pixels cue».
-[^assets]: `ASSETS.md`, разделы про Being, caveman cutout и commercial release checks.
+[^assets]: `ASSETS.md`, разделы про Being и commercial release checks.
 [^attribution]: `public/artwork/level0/ATTRIBUTION-sketchfab.txt`, запись Bacteria_lifeform_backrooms.

@@ -545,6 +545,25 @@ test('furniture corruption grows gradually away from the authored core', () => {
   )
 })
 
+test('generated chairs stay upright while other furniture decays', () => {
+  let tilted = 0
+  for (let x = -16; x <= 16; x++) {
+    for (let z = -16; z <= 16; z++) {
+      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
+      for (const item of generatedFurnitureLayout(x, z)) {
+        if (item.type === 'chair') {
+          assert.equal(item.y, 0, `chair sunk at ${x},${z}`)
+          assert.equal(item.tiltX, 0, `chair tilted X at ${x},${z}`)
+          assert.equal(item.tiltZ, 0, `chair tilted Z at ${x},${z}`)
+        } else if (item.y < -0.001 || Math.abs(item.tiltX) > 0.001 || Math.abs(item.tiltZ) > 0.001) {
+          tilted++
+        }
+      }
+    }
+  }
+  assert.ok(tilted > 0, 'other furniture still shows decay')
+})
+
 test('generated lamps mix working, dim and dead fixtures', () => {
   const states = new Set<string>()
   for (let x = -8; x <= 8; x++) {
@@ -966,15 +985,22 @@ test('cardboard greeter stands in a free corner near the core and rarely in gene
     assert.equal(overlap, false, 'greeter overlaps a solid')
   }
   let cells = 0
-  let standees = 0
+  const spots = []
   for (let x = -12; x <= 12; x++) {
     for (let z = -12; z <= 12; z++) {
       if (coreCell(x, z)) continue
       cells++
-      if (standeeInCell(x, z)) standees++
+      const spot = standeeInCell(x, z)
+      if (spot) spots.push(spot)
     }
   }
-  assert.ok(standees >= 2 && standees < cells * 0.15, `unexpected standee count ${standees}/${cells}`)
+  assert.ok(spots.length >= 2 && spots.length < cells * 0.15, `unexpected standee count ${spots.length}/${cells}`)
+  for (let i = 0; i < spots.length; i++) {
+    for (let j = i + 1; j < spots.length; j++) {
+      const distance = Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z)
+      assert.ok(distance > CELL * 3, `standees stand too close: ${distance.toFixed(1)} m`)
+    }
+  }
   const mesh = buildStandeeMesh(fixed)
   assert.ok(mesh.children.length >= 10)
 })

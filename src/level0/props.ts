@@ -138,7 +138,6 @@ export function buildLevel0Props(scene: T.Scene) {
   buildOutlets(scene, trackLoad())
   buildSwitches(scene, trackLoad())
   scene.add(buildSunkChairFallback(plastic))
-  buildLooseTile(scene)
   buildWallVent(scene, plastic, voidMat)
   return Promise.all(plateLoads).then(() => undefined)
 }
@@ -250,17 +249,6 @@ function buildSwitches(scene: T.Scene, onSettled?: () => void) {
   for (const item of level0Switches) {
     placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
   }
-}
-
-function buildLooseTile(scene: T.Scene) {
-  const tile = new T.Mesh(
-    new T.BoxGeometry(0.62, 0.03, 0.62),
-    new T.MeshStandardMaterial({ color: '#e4e0d4', roughness: 0.88, metalness: 0 }),
-  )
-  tile.position.set(CELL, CEILING - 0.18, CELL)
-  tile.rotation.z = 0.08
-  tile.rotation.x = 0.04
-  scene.add(tile)
 }
 
 function buildWallVent(scene: T.Scene, plastic: T.MeshStandardMaterial, voidMat: T.MeshStandardMaterial) {

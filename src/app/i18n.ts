@@ -51,7 +51,7 @@ export const copy = {
     stageHintOff: "{device} · turn off",
     stageHintFull: "{device} · no free power line",
     stageHintActive: "{device} · active",
-    objectiveSignals: "Signals {count}/2",
+    objectiveSignals: "{count}/2",
     allSignals: "All three signals found",
     tuneRadio: "Tune the radio",
     tuneHint: "Match the symbol on the radio to the one on the TV.",
@@ -91,10 +91,13 @@ export const copy = {
     leaderboardStats: "Your runs: {runs} · Wins: {wins}",
     leaderboardBest: "Best on this level: {time}",
     leaderboardNoBest: "Best on this level: none yet",
-    replaySeed: "Play map",
+    replaySeed: "Play this map",
+    replayMapHint: "Start this level with the same seed #{seed}",
     playerName: "Nickname",
     syncNow: "Sync now",
     cloudReady: "Progress synced",
+    cloudUnsaved: "Unsaved changes",
+    cloudPending: "Saving progress…",
     cloudConnecting: "Connecting…",
     cloudOffline: "Offline. Progress stays on this device.",
     cloudError: "Sync failed. Progress stays on this device.",
@@ -167,7 +170,7 @@ export const copy = {
     guidePower: "Turn on the radio and the TV by the blue tape door.",
     guideFar: "You are far from the starting rooms. Follow the arrow to the next objective.",
     guideFarHunt: "Too far from the core. The Being is already coming for you.",
-    farWaypoint: "Too far from the core: the Being is already coming",
+    farWaypoint: "Return to core",
     stainClue: "Damp stain found.",
     voiceReady: "A voice is coming from nearby.",
     screenHum: "A TV hums nearby.",
@@ -187,6 +190,8 @@ export const copy = {
     changelogTitle: "What's new",
     changelogLead: 'Recent updates to The Backrooms.',
     changelogNew: 'New',
+    changelogMore: 'Show older versions',
+    changelogMoreLoading: 'Loading older versions…',
     close: 'Close',
     settings: 'Settings',
     settingsSections: 'Settings sections',
@@ -312,9 +317,15 @@ export const copy = {
     footageHint: "VHS overlay, timecode and handheld camera sway.",
     introToggle: "Real-world intro",
     introHint: "Start a fresh Level 0 run in the stockroom before the fall.",
+    navigation: "Navigation hints",
+    navigationFull: "Full",
+    navigationMinimal: "Objective only",
+    navigationOff: "No hints",
+    navigationHint: "Waypoint arrow and route hints. Floor marks are configured separately.",
     routeHints: "Floor route marks",
     routeHintsHint: "Blue tape chevrons point through the main passages. Off by default.",
     skipIntro: "Skip intro",
+    prologueName: "Stockroom",
     prologueIntro: "The store closed an hour ago. Walk to the service door at the far end.",
     prologueHint: "WASD to move. Esc pauses, then Skip intro leaves the stockroom at once.",
     readAsyncLog: "Read the ASYNC field log",
@@ -417,7 +428,7 @@ export const copy = {
     stageHintOff: "{device} · выключить",
     stageHintFull: "{device} · нет свободной линии",
     stageHintActive: "{device} · работает",
-    objectiveSignals: "Сигналы {count}/2",
+    objectiveSignals: "{count}/2",
     allSignals: "Найдены все три сигнала",
     tuneRadio: "Настроить радио",
     tuneHint: "Сверьте знак на радио со знаком на телевизоре.",
@@ -457,10 +468,13 @@ export const copy = {
     leaderboardStats: "Ваши забеги: {runs} · Побед: {wins}",
     leaderboardBest: "Лучшее на уровне: {time}",
     leaderboardNoBest: "Лучшее на уровне: пока нет",
-    replaySeed: "Играть на карте",
+    replaySeed: "Пройти карту",
+    replayMapHint: "Запустить этот уровень с тем же seed #{seed}",
     playerName: "Ник",
     syncNow: "Синхронизировать",
     cloudReady: "Прогресс синхронизирован",
+    cloudUnsaved: "Изменения не сохранены",
+    cloudPending: "Сохраняем прогресс…",
     cloudConnecting: "Подключаемся…",
     cloudOffline: "Нет сети. Прогресс остаётся на устройстве.",
     cloudError: "Сбой синхронизации. Прогресс остаётся на устройстве.",
@@ -533,7 +547,7 @@ export const copy = {
     guidePower: "Включите радио и телевизор у двери из синего скотча.",
     guideFar: "Вы далеко от стартовых комнат. Идите по стрелке к следующей цели.",
     guideFarHunt: "Слишком далеко от ядра. Существо уже идёт за вами.",
-    farWaypoint: "Слишком далеко от ядра: Существо уже идёт",
+    farWaypoint: "Назад к ядру",
     stainClue: "Найдено мокрое пятно.",
     voiceReady: "Поблизости слышен голос.",
     screenHum: "Рядом шумит телевизор.",
@@ -553,6 +567,8 @@ export const copy = {
     changelogTitle: 'Что нового',
     changelogLead: 'Последние обновления The Backrooms.',
     changelogNew: 'Новое',
+    changelogMore: 'Показать старые версии',
+    changelogMoreLoading: 'Загружаем старые версии…',
     close: 'Закрыть',
     settings: 'Настройки',
     settingsSections: 'Разделы настроек',
@@ -678,9 +694,15 @@ export const copy = {
     footageHint: "VHS-оверлей, таймкод и лёгкое покачивание камеры.",
     introToggle: "Вступление из реальности",
     introHint: "Начинать новый забег на Уровне 0 со склада перед провалом.",
+    navigation: "Подсказки навигации",
+    navigationFull: "Полная",
+    navigationMinimal: "Только цель",
+    navigationOff: "Без подсказок",
+    navigationHint: "Стрелка на цель и подсказки маршрута. Метки на полу настраиваются отдельно.",
     routeHints: "Метки маршрута на полу",
     routeHintsHint: "Синие метки из скотча показывают проходы основного пути. По умолчанию выключены.",
-    skipIntro: "Пропустить вступление",
+    skipIntro: "Пропустить",
+    prologueName: "Склад",
     prologueIntro: "Магазин закрылся час назад. Идите к служебной двери в дальнем конце.",
     prologueHint: "WASD для движения. Esc ставит паузу, а «Пропустить вступление» сразу выводит со склада.",
     readAsyncLog: "Прочитать полевой журнал ASYNC",
@@ -765,17 +787,31 @@ export function tFormat(key: CopyKey, values: Record<string, string | number>) {
   )
 }
 
-export function setLang(next: Lang) {
+export function setLang(next: Lang, persist = true) {
   if (next === lang) return
   lang = next
-  try {
-    localStorage.setItem(STORAGE, next)
-  } catch {
-    /* optional */
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE, next)
+    } catch {
+      /* optional */
+    }
   }
   applyDom()
   document.documentElement.lang = next
   document.dispatchEvent(new CustomEvent('backrooms:lang', { detail: next }))
+}
+
+/** Apply the platform SDK language unless the player picked one manually. */
+export function applyPlatformLanguage(code: string) {
+  try {
+    if (localStorage.getItem(STORAGE)) return
+  } catch {
+    /* private browsing */
+  }
+  const normalized = code.toLowerCase()
+  const next: Lang = normalized.startsWith('ru') ? 'ru' : normalized.startsWith('en') ? 'en' : lang
+  if (next !== lang) setLang(next, false)
 }
 
 /** Fill every [data-i18n] / [data-i18n-aria] node from the active table. */

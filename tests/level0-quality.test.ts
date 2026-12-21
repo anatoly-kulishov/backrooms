@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BEING_RADIUS, fitCreature } from '../src/level0/being'
-import { createFurnitureLayer, type FurnitureAssets } from '../src/level0/furniture'
+import { createFurnitureLayer, loadLevel0Furniture, type FurnitureAssets } from '../src/level0/furniture'
 import { buildLevel0Interactables } from '../src/level0/interact'
 import { buildPresenceMesh } from '../src/level0/presences'
 import { buildStageVisitor } from '../src/level0/visitors'
@@ -221,6 +221,45 @@ test('furniture GLB bounds match their physical footprints', async () => {
       `${type} depth ${size.z.toFixed(2)} vs collider ${(halfZ * 2).toFixed(2)}`,
     )
     assert.ok(size.y > 0.4 && size.y < 1.8, `${type} height ${size.y.toFixed(2)}`)
+  }
+})
+
+test('baked furniture geometry and its LOD keep the GLB bounds', async () => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const assets = await loadLevel0Furniture({
+    loadAsync: path => loader.parseAsync(Uint8Array.from(readFileSync(`public${path}`)).buffer, ''),
+  })
+  for (const type of furnitureTypes) {
+    const fullBox = new Box3().setFromBufferAttribute(
+      assets[type].full.getAttribute('position') as BufferAttribute,
+    )
+    const fullSize = fullBox.getSize(new Vector3())
+    const [halfX, halfZ] = FURNITURE_HALF[type]
+    assert.ok(
+      Math.abs(fullSize.x - halfX * 2) < 0.12,
+      `${type} baked width ${fullSize.x.toFixed(2)} vs collider ${(halfX * 2).toFixed(2)}`,
+    )
+    assert.ok(
+      Math.abs(fullSize.z - halfZ * 2) < 0.12,
+      `${type} baked depth ${fullSize.z.toFixed(2)} vs collider ${(halfZ * 2).toFixed(2)}`,
+    )
+    assert.ok(
+      fullBox.min.y > -0.08 && fullBox.max.y > 0.4 && fullBox.max.y < 1.8,
+      `${type} baked vertical bounds ${fullBox.min.y.toFixed(2)}..${fullBox.max.y.toFixed(2)}`,
+    )
+    const lodBox = new Box3().setFromBufferAttribute(
+      assets[type].lod.getAttribute('position') as BufferAttribute,
+    )
+    const lodSize = lodBox.getSize(new Vector3())
+    assert.ok(
+      Math.abs(lodSize.y - fullSize.y) < 0.06,
+      `${type} LOD height ${lodSize.y.toFixed(2)} vs full ${fullSize.y.toFixed(2)}`,
+    )
+    assert.ok(
+      lodBox.min.y > fullBox.min.y - 0.08 && lodBox.max.y < fullBox.max.y + 0.08,
+      `${type} LOD vertical bounds drifted outside the model`,
+    )
+    assert.ok(assets[type].lodTriangles < assets[type].fullTriangles)
   }
 })
 

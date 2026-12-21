@@ -3,8 +3,9 @@ import { runTime } from './run-view'
 import { GENERATOR_VERSION, type CampaignLevel } from '../shared/run-report'
 import { campaignLevels, campaignSelection, isLevelUnlocked, readCampaignSnapshot, travelToLevel } from './campaign'
 import {
-  cloudEnabled, cloudStatus, fetchLeaderboard, fetchPlayerStats, onCloudStatus, playerName,
-  setPlayerName, syncCloud, type CloudStatus, type LeaderboardEntry, type PlayerStats,
+  cloudDisplayState, cloudEnabled, cloudPending, cloudStatus, fetchLeaderboard, fetchPlayerStats,
+  onCloudPending, onCloudStatus, playerName, setPlayerName, syncCloud, type CloudStatus,
+  type LeaderboardEntry, type PlayerStats,
 } from './cloud'
 import { t, tFormat, type CopyKey } from './i18n'
 import { levelName } from './campaign-view'
@@ -32,17 +33,31 @@ export function bindCloudSettings() {
   const badgeLabel = document.querySelector<HTMLElement>('#network-badge-label')!
   const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!
   const enabled = cloudEnabled()
-  input.value = playerName()
+  let savedName = playerName()
+  let pending = cloudPending()
+  const cleanName = () => input.value.trim().replace(/\s+/g, ' ').slice(0, 24)
+  input.value = savedName
   input.disabled = !enabled
   button.hidden = !enabled
-  input.addEventListener('change', () => { input.value = setPlayerName(input.value) })
+  input.addEventListener('input', () => render())
+  input.addEventListener('change', () => {
+    savedName = setPlayerName(input.value)
+    input.value = savedName
+    render()
+  })
   input.addEventListener('keydown', event => {
     if (event.code === 'KeyM') event.stopPropagation()
     if (event.key === 'Enter' && !event.isComposing) button.focus()
   })
   const render = (state: CloudStatus = cloudStatus()) => {
-    statusNode.dataset.state = state
-    statusNode.textContent = t(cloudKeys[state])
+    const dirty = cleanName() !== savedName
+    const display = cloudDisplayState(state, enabled, dirty, pending)
+    statusNode.dataset.state = display
+    statusNode.textContent = display === 'unsaved'
+      ? t('cloudUnsaved')
+      : display === 'pending'
+        ? t('cloudPending')
+        : t(cloudKeys[state])
     const networkIssue = enabled && (state === 'offline' || state === 'error')
     badge.hidden = !networkIssue
     settingsToggle.classList.toggle('has-network-issue', networkIssue)
@@ -55,6 +70,10 @@ export function bindCloudSettings() {
     }
   }
   onCloudStatus(render)
+  onCloudPending(value => {
+    pending = value
+    render()
+  })
   document.addEventListener('backrooms:lang', () => render())
   button.addEventListener('click', async () => {
     if (button.getAttribute('aria-busy') === 'true') return
@@ -74,8 +93,19 @@ export function bindLeaderboardView() {
   const statsNode = dialog.querySelector<HTMLElement>('#leaderboard-stats')!
   const status = dialog.querySelector<HTMLElement>('#leaderboard-status')!
   const list = dialog.querySelector<HTMLOListElement>('#leaderboard-entries')!
+  const empty = dialog.querySelector<HTMLElement>('#leaderboard-empty')!
+  const emptyText = dialog.querySelector<HTMLElement>('#leaderboard-empty-text')!
+  const loading = dialog.querySelector<HTMLElement>('#leaderboard-loading')!
   const retry = document.getElementById('leaderboard-retry')!
   let request = 0
+
+  function renderEmpty(message: string) {
+    emptyText.textContent = message
+    list.hidden = true
+    empty.hidden = false
+    loading.hidden = true
+    status.hidden = true
+  }
 
   function renderLocalBest(level: CampaignLevel) {
     const best = readCampaignSnapshot().records[`${GENERATOR_VERSION}/${level}/normal`]
@@ -109,6 +139,18 @@ export function bindLeaderboardView() {
     statsNode.hidden = stats.runs === 0 && stats.wins === 0
   }
 
+  function replayIcon(locked: boolean) {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    icon.setAttribute('viewBox', '0 0 24 24')
+    icon.setAttribute('aria-hidden', 'true')
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', locked
+      ? 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z'
+      : 'M8 5v14l11-7z')
+    icon.append(path)
+    return icon
+  }
+
   function renderEntries(entries: LeaderboardEntry[], level: CampaignLevel) {
     list.replaceChildren(...entries.map((entry, index) => {
       const item = document.createElement('li')
@@ -132,20 +174,26 @@ export function bindLeaderboardView() {
       time.dateTime = `PT${entry.elapsed.toFixed(3)}S`
       replay.type = 'button'
       replay.className = 'leaderboard-replay'
-      replay.textContent = t('replaySeed')
-      replay.setAttribute('aria-label', tFormat('replayPlayer', { name: entry.name, seed: entry.seed }))
-      if (!isLevelUnlocked(level)) {
+      const locked = !isLevelUnlocked(level)
+      replay.append(replayIcon(locked))
+      if (locked) {
         replay.disabled = true
-        replay.textContent = t('levelLocked')
-        replay.removeAttribute('aria-label')
+        replay.setAttribute('aria-label', t('levelLocked'))
+        replay.title = t('levelLocked')
+      } else {
+        replay.setAttribute('aria-label', tFormat('replayPlayer', { name: entry.name, seed: entry.seed }))
+        replay.title = tFormat('replayMapHint', { seed: entry.seed })
       }
       replay.addEventListener('click', () => {
         if (!isLevelUnlocked(level)) return
         dialog.close()
         travelToLevel(level, entry.seed)
       })
+      const side = document.createElement('span')
+      side.className = 'leaderboard-side'
+      side.append(time, replay)
       body.append(name, details)
-      item.append(rank, body, time, replay)
+      item.append(rank, body, side)
       return item
     }))
   }
@@ -154,24 +202,38 @@ export function bindLeaderboardView() {
     const currentRequest = ++request
     const level = select.value as CampaignLevel
     list.replaceChildren()
+    list.hidden = true
+    empty.hidden = true
+    loading.hidden = true
     statsNode.hidden = true
     status.hidden = false
     retry.hidden = true
     if (!cloudEnabled()) {
       renderLocalBest(level)
-      status.textContent = t('leaderboardOffline')
+      renderEmpty(t('leaderboardOffline'))
       return
     }
-    status.textContent = t('leaderboardLoading')
+    status.hidden = true
+    loading.hidden = false
+    loading.setAttribute('aria-label', t('leaderboardLoading'))
     try {
       const [entries, stats] = await Promise.all([fetchLeaderboard(level), fetchPlayerStats()])
       if (currentRequest !== request) return
-      renderEntries(entries, level)
+      loading.hidden = true
+      status.hidden = false
       renderStats(stats, level)
-      status.textContent = entries.length ? '' : t('leaderboardEmpty')
+      if (!entries.length) {
+        renderEmpty(t('leaderboardEmpty'))
+        return
+      }
+      renderEntries(entries, level)
+      list.hidden = false
+      status.textContent = ''
     } catch (error) {
       if (currentRequest !== request) return
       console.warn('Leaderboard unavailable', error)
+      loading.hidden = true
+      status.hidden = false
       renderLocalBest(level)
       status.textContent = t('leaderboardError')
       retry.hidden = false

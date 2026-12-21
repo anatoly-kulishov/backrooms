@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { dailySeed, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
-import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, createTimedFetch, missingResetColumn, parseSupabaseConfig } from '../src/app/cloud'
+import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, cloudDisplayState, createTimedFetch, missingResetColumn, parseSupabaseConfig } from '../src/app/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'
@@ -51,6 +51,17 @@ test('Supabase config requires a project URL and publishes no key when absent', 
   assert.equal(parseSupabaseConfig('http://abc.supabase.co', 'key'), undefined)
   assert.equal(parseSupabaseConfig('https://abc.supabase.co', ''), undefined)
   assert.equal(parseSupabaseConfig(undefined, undefined), undefined)
+})
+
+test('cloud status distinguishes unsaved and pending edits from a synced state', () => {
+  assert.equal(cloudDisplayState('ready', true, false, false), 'ready')
+  assert.equal(cloudDisplayState('ready', true, true, false), 'unsaved')
+  assert.equal(cloudDisplayState('ready', true, false, true), 'pending')
+  assert.equal(cloudDisplayState('ready', true, true, true), 'unsaved')
+  assert.equal(cloudDisplayState('error', true, true, true), 'error')
+  assert.equal(cloudDisplayState('offline', true, true, false), 'offline')
+  assert.equal(cloudDisplayState('connecting', true, false, true), 'connecting')
+  assert.equal(cloudDisplayState('ready', false, true, true), 'disabled')
 })
 
 test('cloud background retries are short and capped', () => {

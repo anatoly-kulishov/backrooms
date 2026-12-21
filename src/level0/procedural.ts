@@ -689,7 +689,8 @@ function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
     let y = 0
     let tiltX = 0
     let tiltZ = 0
-    if (anomaly || cellRandom(ix, iz, 141 + i) < 0.025 + 0.975 * severity) {
+    // Chairs stay upright: a leaning seat reads as a broken model, not as decay.
+    if (type !== 'chair' && (anomaly || cellRandom(ix, iz, 141 + i) < 0.025 + 0.975 * severity)) {
       const strength = anomaly ? 0.7 + 0.3 * severity : 0.12 + 0.88 * severity
       y = -cellRandom(ix, iz, 151 + i) * 0.3 * strength
       tiltX = (cellRandom(ix, iz, 161 + i) - 0.5) * 0.32 * strength

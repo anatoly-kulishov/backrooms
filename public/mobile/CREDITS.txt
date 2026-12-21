@@ -1,11 +1,5 @@
 Mobile variants for The Backrooms
 
-Backrooms Movie Caveman Cutout by Larpsolete Gaming
-https://sketchfab.com/3d-models/backrooms-movie-caveman-cutout-584da99200914c7eadac552ec57df7ae
-CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/
-Optimized export with resized embedded textures, scaled and centered in game.
-Non-commercial use only.
-
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 The following models use resized embedded textures.
 

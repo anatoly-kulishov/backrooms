@@ -2,7 +2,6 @@ const mobileVariants = new Set([
   'armchair.glb',
   'ladderback_chair.glb',
   'movie_chair.glb',
-  'caveman_cutout.glb',
   'backrooms-wall-diffuse.webp',
   'backrooms-wall-normal.webp',
   'backrooms-wall-roughness.webp',

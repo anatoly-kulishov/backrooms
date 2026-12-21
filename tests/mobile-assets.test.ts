@@ -44,9 +44,8 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
     armchair: [700, 220],
     ladderback_chair: [1220, 100],
     movie_chair: [820, 190],
-    caveman_cutout: [1020, 230],
   } as const
-  for (const name of ['armchair', 'movie_chair', 'ladderback_chair', 'caveman_cutout'] as const) {
+  for (const name of ['armchair', 'movie_chair', 'ladderback_chair'] as const) {
     const url = '/artwork/level0/' + name + '.glb'
     const sourcePath = 'public' + url
     const mobilePath = 'public' + level0Asset(url, true)
@@ -86,11 +85,13 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
       }
     }
   }
-  const source = glb('artwork-src/level0/caveman_cutout.glb').doc.asset.extras
-  assert.deepEqual(glb('public/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'desktop author metadata')
-  assert.deepEqual(glb('public/mobile/artwork/level0/caveman_cutout.glb').doc.asset.extras, source, 'mobile author metadata')
-  assert.equal(source.title, 'Backrooms Movie Caveman Cutout')
-  assert.match(source.license, /CC-BY-NC-4\.0/)
+  for (const path of [
+    'public/artwork/level0/caveman_cutout.glb',
+    'public/mobile/artwork/level0/caveman_cutout.glb',
+    'artwork-src/level0/caveman_cutout.glb',
+  ]) {
+    assert.equal(statSync(path, { throwIfNoEntry: false }), undefined, `${path} uses a non-commercial license and must not ship`)
+  }
 })
 
 test('asset profile only redirects generated variants', () => {

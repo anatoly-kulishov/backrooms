@@ -1,6 +1,6 @@
 import { resetCampaignProgress } from './campaign'
 import { clearCloudQueue } from './cloud'
-import { loadComfortSettings, setFoundFootage, setIntroEnabled, setReducedFlashes, setRouteHints, setSoundCaptions } from './comfort'
+import { loadComfortSettings, setFoundFootage, setIntroEnabled, setNavigationMode, setReducedFlashes, setRouteHints, setSoundCaptions } from './comfort'
 import { showDialog } from './dialogs'
 import { loadLookSensitivity, setLookSensitivity } from './look'
 import { clearBestRun } from './record'
@@ -42,6 +42,7 @@ export function bindPreferenceControls() {
   const footageToggle = document.querySelector<HTMLInputElement>('#footage-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
   const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
+  const navigationSelect = document.querySelector<HTMLSelectElement>('#navigation')!
   const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
   root.classList.toggle('found-footage', comfort.foundFootage)
@@ -50,6 +51,7 @@ export function bindPreferenceControls() {
   footageToggle.checked = comfort.foundFootage
   introToggle.checked = comfort.intro
   routeToggle.checked = comfort.routeHints
+  navigationSelect.value = comfort.navigation
   flashesToggle.addEventListener('change', () => {
     root.classList.toggle('reduce-flashes', setReducedFlashes(flashesToggle.checked))
   })
@@ -64,6 +66,9 @@ export function bindPreferenceControls() {
   })
   routeToggle.addEventListener('change', () => {
     setRouteHints(routeToggle.checked)
+  })
+  navigationSelect.addEventListener('change', () => {
+    setNavigationMode(navigationSelect.value as ReturnType<typeof loadComfortSettings>['navigation'])
   })
 }
 

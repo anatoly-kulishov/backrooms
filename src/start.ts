@@ -6,7 +6,7 @@ import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
 import { devModeEnabled, mountDevPanel } from './app/dev-mode'
 import { initCloud } from './app/cloud'
 import { reducedFlashes } from './app/comfort'
-import { bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
+import { applyPlatformLanguage, bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
 import { enterImmersive, leaveImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome, refreshMenuLabels } from './app/menu'
 import { bindControlsOnboarding, createTipRotator, deviceLoadingTips } from './app/onboarding'
@@ -16,14 +16,21 @@ import { showDialog } from './app/dialogs'
 import { launchKey, titleChoice } from './app/run-choice'
 import { bindPreferenceControls, bindProgressReset, bindSettingsTabs, bindShellVolume } from './app/settings-ui'
 import { connectTelegram, isTelegramEntry } from './app/telegram'
+import { createPlatformAdapter } from './app/platform'
+import { bindPlatformCampaignSync } from './app/platform-saves'
 import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './app/view'
 import { Mixer } from './app/audio'
 import type { Level0Controller } from './level0/main'
 
 const url = new URL(location.href)
-const telegram = isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
-const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
 const root = document.documentElement
+const platform = createPlatformAdapter()
+const telegram = platform.id === 'standalone' && isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
+const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
+root.dataset.platform = platform.id
+const externalLinksAllowed = platform.supportsExternalLinks && !telegram
+root.classList.toggle('no-external-links', !externalLinksAllowed)
+if (!externalLinksAllowed) document.querySelector('.menu-credit')?.remove()
 const menu = document.querySelector('main')!
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const play = menu.querySelector<HTMLButtonElement>('#play')!
@@ -59,7 +66,7 @@ root.classList.toggle('telegram', telegram)
 if (!telegram) {
   const manifest = document.createElement('link')
   manifest.rel = 'manifest'
-  manifest.href = '/manifest.webmanifest'
+  manifest.href = `${import.meta.env.BASE_URL}manifest.webmanifest`
   document.head.append(manifest)
 }
 
@@ -75,10 +82,17 @@ bindLeaderboardView()
 bindRunView()
 if (devModeEnabled(url.searchParams)) mountDevPanel()
 initCloud()
+void platform.init()
+  .then(() => {
+    applyPlatformLanguage(platform.getLanguage())
+    bindPlatformCampaignSync(platform)
+  })
+  .catch(reason => console.warn('Platform adapter unavailable', reason))
 const attachVolume = bindShellVolume()
 // The title theme lives outside the level bundle: create the mixer before any
 // run starts so the first menu gesture can unlock and resume its AudioContext.
 const audio = attachVolume(() => new Mixer({ mode: telegram ? 'telegram' : 'browser' }))
+let platformPaused = false
 let levelId = campaignSelection().levelId
 function syncLevel() {
   root.dataset.level = levelId
@@ -245,11 +259,16 @@ function cancelLaunch(keepImmersive = false) {
 }
 
 function activity() {
-  const active = hostActive && !document.hidden
+  const active = hostActive && !document.hidden && !platformPaused
   if (!active) cancelLaunch()
   audio?.setHostActive(active)
   controller?.setActive(active)
 }
+
+platform.onPause(paused => {
+  platformPaused = paused
+  activity()
+})
 
 host = telegram ? connectTelegram({
   active: active => { hostActive = active; activity() },
@@ -276,7 +295,7 @@ async function prepare(mode: 'mouse' | 'touch') {
     await afterPaint()
     if (!queued && !capture) return
     setLoadProgress('prepare', 12)
-    const graphics = canvas.getContext('webgl2', { antialias: profile === 'high', alpha: false })
+    const graphics = canvas.getContext('webgl2', { antialias: profile !== 'low', alpha: false })
     if (!graphics) {
       startupError = 'webglError'
       mark('webgl-unavailable')
@@ -287,7 +306,7 @@ async function prepare(mode: 'mouse' | 'touch') {
       profile = 'low'
       mark('quality-low')
     }
-    setMobileAssets(telegram && profile !== 'high')
+    setMobileAssets(telegram && profile === 'low')
     setLoadProgress('engine', 22)
     mark('mode-import')
     const { level0Main } = await import('./level0/main')
@@ -299,13 +318,17 @@ async function prepare(mode: 'mouse' | 'touch') {
       telegram,
       context: graphics,
       quality: profile,
-      active: hostActive && !document.hidden,
+      active: hostActive && !document.hidden && !platformPaused,
       immersive: () => { if (!host?.immersive()) enterImmersive() },
       onMode(mode) {
         if (mode === 'playing') {
           preparedRun = undefined
           mark('game-started')
-        } else if (!telegram) leaveImmersive()
+          platform.gameplayStart()
+        } else {
+          platform.gameplayStop()
+          if (!telegram) leaveImmersive()
+        }
         host?.setMode(mode)
         updateLaunch()
       },
@@ -323,7 +346,7 @@ async function prepare(mode: 'mouse' | 'touch') {
       refreshCampaign()
       return
     }
-    const autoStart = !capture && queued !== undefined && hostActive && !document.hidden &&
+    const autoStart = !capture && queued !== undefined && hostActive && !document.hidden && !platformPaused &&
       !document.querySelector('dialog[open], #settings-panel:not([hidden])')
     const requestedMode = queued
     cancelLaunch(autoStart)
@@ -370,7 +393,7 @@ function launch() {
 }
 
 function registerWebWorker() {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || import.meta.env.BASE_URL !== '/') return
   void navigator.serviceWorker.register('/sw.js').then(async () => {
     const ready = await navigator.serviceWorker.ready
     const seeded = new WeakSet<ServiceWorker>()
@@ -482,6 +505,7 @@ void afterPaint().then(() => {
   mark('shell-menu-ready')
   mark('menu-ready')
   host?.ready()
+  platform.gameplayReady()
   if (capture) {
     queued = 'mouse'
     void prepare('mouse')

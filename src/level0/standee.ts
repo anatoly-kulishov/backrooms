@@ -1,6 +1,4 @@
-import { level0Asset } from '../app/assets'
 import * as T from 'three'
-import { createGltfLoader } from './gltf'
 import { getLang } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
@@ -11,7 +9,7 @@ import {
   generatedCellStyle,
   generatedFurnitureLayout,
 } from './procedural'
-import { MODEL_ANISOTROPY, prepareLevel0Model, tuneTexture } from './quality'
+import { MODEL_ANISOTROPY, tuneTexture } from './quality'
 
 export type Greeting = {
   code: string
@@ -47,9 +45,7 @@ export type StandeeSpot = {
   silent?: boolean
 }
 
-const STANDEE_MODEL_URL = '/artwork/level0/caveman_cutout.glb'
 const STANDEE_HEIGHT = 2.15
-let standeePrototype: T.Object3D | undefined
 const CORNERS: ReadonlyArray<readonly [number, number]> = [
   [-1, -1],
   [1, -1],
@@ -57,11 +53,10 @@ const CORNERS: ReadonlyArray<readonly [number, number]> = [
   [1, 1],
 ]
 
-/**
- * Deterministic landmark placement: a guaranteed greeter just north of the
- * core, plus rare plain rooms further out.
- */
-export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
+/** Keep duplicate standees at least this many cells apart so they never stand together. */
+const STANDEE_CELL_GAP = 4
+
+function standeeCandidate(ix: number, iz: number): StandeeSpot | undefined {
   if (coreCell(ix, iz)) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
   if (generatedCellStyle(ix, iz) !== 'plain') return undefined
@@ -88,6 +83,40 @@ export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
     variant: Math.floor(variantSeed * 3) % 3,
     silent: !fixed && edgeHash(ix, iz, ix, iz, 109) < 0.22,
   }
+}
+
+/** Deterministic priority: the fixed greeter wins, otherwise stable cell hash order. */
+function standeeBeats(ax: number, az: number, bx: number, bz: number) {
+  const world = activeWorld()
+  const aFixed = ax === world.greeter[0] && az === world.greeter[1]
+  const bFixed = bx === world.greeter[0] && bz === world.greeter[1]
+  if (aFixed !== bFixed) return aFixed
+  const ah = edgeHash(ax, az, ax, az, 113)
+  const bh = edgeHash(bx, bz, bx, bz, 113)
+  if (ah !== bh) return ah < bh
+  return ax < bx || (ax === bx && az < bz)
+}
+
+/**
+ * Deterministic landmark placement: a guaranteed greeter just north of the
+ * core, plus rare plain rooms further out. Candidates near a higher-priority
+ * greeter are dropped so duplicates never appear next to each other.
+ */
+export function standeeInCell(ix: number, iz: number): StandeeSpot | undefined {
+  const spot = standeeCandidate(ix, iz)
+  if (!spot) return undefined
+  const world = activeWorld()
+  if (ix === world.greeter[0] && iz === world.greeter[1]) return spot
+  for (let dx = -STANDEE_CELL_GAP + 1; dx < STANDEE_CELL_GAP; dx++) {
+    for (let dz = -STANDEE_CELL_GAP + 1; dz < STANDEE_CELL_GAP; dz++) {
+      if (dx === 0 && dz === 0) continue
+      const nx = ix + dx
+      const nz = iz + dz
+      if (!standeeCandidate(nx, nz)) continue
+      if (!standeeBeats(ix, iz, nx, nz)) return undefined
+    }
+  }
+  return spot
 }
 
 /** Rotated footprint box for the standee base and cutout body. */
@@ -316,40 +345,8 @@ function makePrintTexture() {
   return tuneTexture(texture, { srgb: true, anisotropy: MODEL_ANISOTROPY })
 }
 
-/** Load the caveman cutout GLB once and normalize its scale, origin and facing. */
-export async function loadStandeeModel() {
-  const gltf = await createGltfLoader().loadAsync(level0Asset(STANDEE_MODEL_URL))
-  const model = prepareLevel0Model(gltf.scene)
-  model.updateMatrixWorld(true)
-  const box = new T.Box3().setFromObject(model)
-  const size = box.getSize(new T.Vector3())
-  const center = box.getCenter(new T.Vector3())
-  model.position.x -= center.x
-  model.position.z -= center.z
-  model.position.y -= box.min.y
-  const holder = new T.Group()
-  holder.name = 'caveman-cutout'
-  holder.add(model)
-  holder.scale.setScalar(STANDEE_HEIGHT / Math.max(0.001, size.y))
-  holder.updateMatrixWorld(true)
-  standeePrototype = holder
-}
-
+/** Printed cardboard man with a speaker box at his feet. */
 export function buildStandeeMesh(spot: StandeeSpot) {
-  if (!standeePrototype) return buildCardboardStandee(spot)
-  const group = standeePrototype.clone(true)
-  group.traverse(obj => {
-    if (obj instanceof T.Mesh) obj.userData.sharedGeometry = true
-  })
-  group.name = 'caveman-greeter'
-  group.position.set(spot.x, 0, spot.z)
-  group.rotation.y = spot.yaw
-  group.rotation.z = (spot.variant - 1) * 0.006
-  return group
-}
-
-/** Fallback printed cardboard man with a speaker box at his feet. */
-function buildCardboardStandee(spot: StandeeSpot) {
   const group = new T.Group()
   group.name = 'cardboard-greeter'
   group.position.set(spot.x, 0, spot.z)

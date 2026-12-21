@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { defineConfig } from 'vite'
+import { platformSupportsExternalLinks, platformSupportsTelegram, resolvePlatform } from './src/app/platform-config'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+const platform = resolvePlatform(process.env.VITE_PLATFORM)
+const rawBase = process.env.VITE_BASE?.trim()
+const base = !rawBase ? '/' : rawBase === '.' || rawBase === './' ? './' : rawBase.startsWith('/') ? (rawBase.endsWith('/') ? rawBase : rawBase + '/') : '/' + rawBase.replace(/^\/+|\/+$/g, '') + '/'
+const relativeBase = base === './'
 let dedicatedTelegram = false
+let outDir = 'dist'
 
 const sha256 = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex').slice(0, 16)
@@ -44,7 +50,6 @@ const DEFERRED_PUBLIC = [
   '/artwork/level0/switch-detail.webp',
   '/artwork/level0/stain.webp',
   '/artwork/level0/bacteria_lifeform.glb',
-  '/artwork/level0/caveman_cutout.glb',
   '/artwork/level0/furniture/boxes.glb',
   '/artwork/level0/furniture/cabinet.glb',
   '/artwork/level0/furniture/carton.glb',
@@ -93,7 +98,17 @@ function publicFiles(dir = 'public'): string[] {
   })
 }
 
+const PUBLIC_URL_TOKEN = /(["'`])\/(artwork|loading|icons|mobile)(?=\/|["'`])/g
+const PUBLIC_FILE_TOKEN = /(["'`])\/(manifest\.webmanifest|sw\.js|telegram-web-app\.js)/g
+
+function relativizePublicUrls(source: string) {
+  return source
+    .replace(PUBLIC_URL_TOKEN, '$1./$2')
+    .replace(PUBLIC_FILE_TOKEN, '$1./$2')
+}
+
 export default defineConfig({
+  base,
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     license: { fileName: 'THIRD-PARTY-NOTICES.md' },
@@ -111,17 +126,69 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'platform-build',
+      configResolved(config) {
+        outDir = config.build.outDir
+      },
+      transformIndexHtml(html) {
+        if (platformSupportsExternalLinks(platform) && process.env.VITE_TELEGRAM !== '1') return html
+        return html.replace(/\s*<footer class="menu-credit">[\s\S]*?<\/footer>/, '')
+      },
+      generateBundle(_, bundle) {
+        if (!relativeBase) return
+        for (const item of Object.values(bundle)) {
+          if (item.type === 'chunk') item.code = relativizePublicUrls(item.code)
+          else if (item.type === 'asset' && typeof item.source === 'string') {
+            if (item.fileName.endsWith('.css')) item.source = item.source.replace(/url\(\//g, 'url(./')
+          }
+        }
+      },
+      closeBundle() {
+        if (!platformSupportsTelegram(platform)) {
+          rmSync(join(outDir, 'telegram-web-app.js'), { force: true })
+        }
+        const indexPath = join(outDir, 'index.html')
+        let html = readFileSync(indexPath, 'utf8')
+          .replace(/(content="https?:\/\/[^"/]+)\/(?:\/|\.\/)+/g, '$1/')
+        if (relativeBase) html = html.replace(/(\s(?:src|href|data-src|poster)=")\/(?=[^"]*")/g, '$1./')
+        writeFileSync(indexPath, html)
+        if (!relativeBase) return
+        const manifestPath = join(outDir, 'manifest.webmanifest')
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
+        const rewrite = (value: unknown): unknown => {
+          if (typeof value === 'string') return value.startsWith('/') ? '.' + value : value
+          if (Array.isArray(value)) return value.map(rewrite)
+          if (value && typeof value === 'object') {
+            return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewrite(entry)]))
+          }
+          return value
+        }
+        writeFileSync(manifestPath, JSON.stringify(rewrite(manifest), null, 2) + '\n')
+      },
+    },
+    {
+      name: 'strip-console-log',
+      apply: 'build',
+      renderChunk(code) {
+        return code
+          .replace(/(^|[^\w.$])console\.(?:log|debug)\([^;]*?\)(?=;?\s*[$;}])/g, '$1void 0')
+      },
+    },
+    {
       name: 'social-preview-urls',
       apply: 'build',
-      transformIndexHtml(html) {
-        const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || 'backrooms-rose.vercel.app'
-        // Vite resolves the image placeholders to root-relative paths after this hook.
-        // Only prefix image metas: og:url is already absolute in index.html.
-        const origin = new URL(`https://${host}`).origin
-        return html.replace(
-          /(property="og:image"|name="twitter:image") content="(?!https?:\/\/)/g,
-          `$1 content="${origin}`,
-        )
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || 'backrooms-rose.vercel.app'
+          // Vite has already resolved the image placeholder to a root or relative path here.
+          const origin = new URL(`https://${host}`).origin
+          return html.replace(
+            /(property="og:image"|name="twitter:image") content="(?!https?:\/\/)([^"]*)"/g,
+            (_match, attr: string, path: string) =>
+              `${attr} content="${origin}/${path.replace(/^(?:\.\/|\/)+/, '')}"`,
+          )
+        },
       },
     },
     {
@@ -139,7 +206,7 @@ export default defineConfig({
       name: 'pwa-service-worker',
       apply: 'build',
       configResolved(config) {
-        dedicatedTelegram = config.env.VITE_TELEGRAM === '1'
+        dedicatedTelegram = config.env.VITE_TELEGRAM === '1' && platformSupportsTelegram(platform)
       },
       generateBundle(_, bundle) {
         if (dedicatedTelegram) return

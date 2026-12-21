@@ -15,9 +15,9 @@ import { buildLevel0 } from './scene'
 import { loadLevel0Furniture } from './furniture'
 import { Level0Ambience } from './ambience'
 import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './interact'
-import { StandeeVoice, standeeInCell, loadStandeeModel } from './standee'
+import { StandeeVoice, standeeInCell } from './standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/i18n'
-import { foundFootageEnabled, introEnabled, reducedFlashes, soundCaptions } from '../app/comfort'
+import { foundFootageEnabled, introEnabled, navigationHints, reducedFlashes, soundCaptions } from '../app/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/found-footage'
 import { hasEscaped } from '../app/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign'
@@ -30,7 +30,7 @@ import { soundArrow } from '../app/sound-captions'
 import { createSoundCaptionView } from '../app/sound-caption-view'
 import { haptic } from '../app/telegram'
 import { enterImmersive } from '../app/immersive'
-import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, type MenuMode } from '../app/menu'
+import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, setPauseTime, type MenuMode } from '../app/menu'
 import { mark } from '../app/ready'
 import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../app/view'
 import { lookSensitivity } from '../app/look'
@@ -57,6 +57,7 @@ const aim = document.querySelector<HTMLElement>('#aim')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const caption = document.querySelector<HTMLElement>('#caption')!
+const objective = document.querySelector<HTMLElement>('#objective')!
 const objectiveWaypoint = document.querySelector<HTMLElement>('#objective-waypoint')!
 const waypointArrow = objectiveWaypoint.querySelector<SVGElement>('svg')!
 const waypointDistance = document.querySelector<HTMLElement>('#waypoint-distance')!
@@ -146,9 +147,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
   })
-  const standeePromise = stage ? undefined : loadStandeeModel().catch(err => {
-    console.warn('Caveman cutout unavailable, keeping cardboard greeter', err)
-  })
   await RAPIER.init()
   mark('physics')
   runtime?.onLoadStage?.('physics')
@@ -158,7 +156,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   const scene = new T.Scene()
-  const [furniture] = await Promise.all([furniturePromise, standeePromise])
+  const furniture = await furniturePromise
   const metrics = createLevel0Metrics()
   const built = stage
     ? (await import('./stages')).buildStage(scene, sim, metrics)
@@ -206,7 +204,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     stop: () => audio.stopSpeech(),
   })
 
-  const renderer = new T.WebGLRenderer({ canvas, context: runtime?.context, antialias: quality === 'high' })
+  const renderer = new T.WebGLRenderer({ canvas, context: runtime?.context, antialias: quality !== 'low' })
   const antialias = renderer.getContext().getContextAttributes()?.antialias
   function configureShadows() {
     const size = profiles[quality].shadowSize
@@ -242,6 +240,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     lag = 0,
     time = 0,
     until = 0,
+    voiceCaption = '',
     nextBreath = 0,
     nextShadow = 0,
     nextTelemetry = 0,
@@ -471,7 +470,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       run.updateStage(machines.ready)
       respawn()
       trace('resume')
-      tell(t(machines.guide), 4)
+      if (navigationHints() === 'full') tell(t(machines.guide), 4)
       return
     }
     if (progress.radio) interact.use('radio')
@@ -495,7 +494,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     respawn()
     run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))
     trace('resume')
-    tell(t(nextGuide()), 4)
+    if (navigationHints() === 'full') tell(t(nextGuide()), 4)
   }
 
   function closeRun(outcome: RunResult['outcome'], realExit = false) {
@@ -517,6 +516,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   type Waypoint = { x: number; z: number; label: CopyKey }
   let waypointShown = ''
+  let waypointRoute: {
+    key: string
+    at: number
+    next?: { x: number; z: number }
+    distance: number
+  } | undefined
 
   function currentWaypoint(): Waypoint | undefined {
     if (machines) return undefined
@@ -545,30 +550,53 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function hideWaypoint() {
+    waypointRoute = undefined
     if (!waypointShown) return
     waypointShown = ''
     objectiveWaypoint.hidden = true
   }
 
-  /** Show direction and distance to the next objective once the player wanders far. */
+  /** Show direction and distance along the walkable route to the next objective. */
   function renderWaypoint(cellX: number, cellZ: number) {
-    const target = playing && !over ? currentWaypoint() : undefined
+    const target = navigationHints() === 'full' && playing && !over ? currentWaypoint() : undefined
     if (!target) {
       hideWaypoint()
       return
     }
     const dx = target.x - curr.x
     const dz = target.z - curr.z
-    const distance = Math.hypot(dx, dz)
+    const straight = Math.hypot(dx, dz)
     const outsideCore = !coreCell(cellX, cellZ)
-    if (distance < (outsideCore ? 4 : 16)) {
+    if (straight < (outsideCore ? 8 : 16)) {
       hideWaypoint()
       return
     }
-    const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw)
-    const right = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+    const routeKey = `${target.x.toFixed(2)}:${target.z.toFixed(2)}:${sealed ? 1 : 0}`
+    if (!waypointRoute || waypointRoute.key !== routeKey || time - waypointRoute.at >= 0.5) {
+      const route = sightNav.waypoints({ x: curr.x, z: curr.z }, { x: target.x, z: target.z }, sealed)
+      let next: { x: number; z: number } | undefined
+      let distance = straight
+      if (route?.length) {
+        distance = 0
+        let px = curr.x
+        let pz = curr.z
+        for (const point of route) {
+          distance += Math.hypot(point.x - px, point.z - pz)
+          px = point.x
+          pz = point.z
+        }
+        next = route.find(point => Math.hypot(point.x - curr.x, point.z - curr.z) > 0.75)
+          ?? route[route.length - 1]
+      }
+      waypointRoute = { key: routeKey, at: time, next, distance }
+    }
+    const aim = waypointRoute.next ?? target
+    const aimX = aim.x - curr.x
+    const aimZ = aim.z - curr.z
+    const forward = -aimX * Math.sin(yaw) - aimZ * Math.cos(yaw)
+    const right = aimX * Math.cos(yaw) - aimZ * Math.sin(yaw)
     const bearing = Math.round(Math.atan2(right, forward) * 180 / Math.PI)
-    const metres = Math.max(1, Math.round(distance))
+    const metres = Math.max(1, Math.round(waypointRoute.distance))
     const label = t(!stage && farTier(cellX, cellZ) >= 2 ? 'farWaypoint' : target.label)
     const key = `${bearing}:${metres}:${label}`
     if (key === waypointShown) return
@@ -1014,6 +1042,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     until = time + seconds
   }
 
+  /** Bottom subtitle slot: notices take turns with greeter speech instead of stacking. */
+  function renderCaption() {
+    const visible = Boolean(voiceCaption) && notice.hidden
+    if (caption.hidden !== !visible) caption.hidden = !visible
+    if (visible && caption.textContent !== voiceCaption) caption.textContent = voiceCaption
+  }
+
   function stationLabel() {
     const dial = interact.tuner.dial
     if (!dial) return ''
@@ -1194,6 +1229,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!prologueActive) saveProgress()
     standeeVoice.silence()
     caption.hidden = true
+    voiceCaption = ''
     soundCaptionView.clear()
     threatCaptionView.clear()
     audio.play(false)
@@ -1207,6 +1243,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (touch.active) touch.hide()
     menu.hidden = false
     aim.hidden = true
+    setPauseTime(prologueActive ? time : run.seconds)
     setMode('pause')
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
@@ -1220,6 +1257,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     jump = false
     standeeVoice.silence()
     caption.hidden = true
+    voiceCaption = ''
     soundCaptionView.clear()
     threatCaptionView.clear()
     haptic('error')
@@ -1252,6 +1290,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playerSprinting = false
     standeeVoice.silence()
     caption.hidden = true
+    voiceCaption = ''
     aim.classList.remove('valid')
     closeRun('escaped', realExit)
     firstPlay = false
@@ -1341,6 +1380,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     activateScreen()
     standeeVoice.reset()
     caption.hidden = true
+    voiceCaption = ''
     aim.classList.remove('valid')
     ambience.reset()
     sim.warp(spawn)
@@ -1505,6 +1545,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     scheduleFrame()
   }
 
+  let chairsRequested = false
+  function requestDeferredChairs() {
+    if (!deferChairs || stage || chairsRequested) return
+    chairsRequested = true
+    void loadChairModels(scene).then(() => { nextShadow = 0 })
+  }
+
   function startPlaying() {
     const retry = over
     if (over) {
@@ -1512,6 +1559,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       restartRun()
     }
     playing = true
+    requestDeferredChairs()
     setFreeLook(dragMode && !touch.active)
     scheduleFrame()
     runtime?.onMode?.('playing')
@@ -1543,7 +1591,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
     } else if (retry) {
       audio.cue('draw', 0.18)
-      tell(t(machines?.guide ?? 'intro'), 2.4)
+      if (!machines) tell(t('intro'), 2.4)
+      else if (navigationHints() === 'full') tell(t(machines.guide), 2.4)
     }
     if (!prologueActive) {
       run.visit(curr.x, curr.z)
@@ -1639,9 +1688,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let renderedPlay = false
   let objectiveShown = ''
   function renderObjective() {
-    const key = [machines && JSON.stringify(machines.hud(run.seconds)), wasChasing, run.signals.length, run.log.length, run.phase, sealed, interact.isOn('radio'), interact.isOn('crt')].join(':')
+    const navigation = navigationHints()
+    const key = [navigation, machines && JSON.stringify(machines.hud(run.seconds)), wasChasing, run.signals.length, run.log.length, run.phase, sealed, interact.isOn('radio'), interact.isOn('crt')].join(':')
     if (key === objectiveShown) return
     objectiveShown = key
+    if (navigation === 'off') {
+      objective.hidden = true
+      return
+    }
     renderRunHUD(hud())
   }
 
@@ -1669,7 +1723,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!seenLandmark && Math.hypot(curr.x - dampSpot.x, curr.z - dampSpot.z) < 1.35) {
       seenLandmark = true
       run.note('stainClue', 'start')
-      if (!run.signals.includes('stop')) tell(t('guideStop'), 4)
+      if (!run.signals.includes('stop') && navigationHints() === 'full') tell(t('guideStop'), 4)
     }
 
     if (!sealed && run.signals.length >= 2) {
@@ -1773,14 +1827,16 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     lastFarTier = tier
     if (tier > 0) {
       if (time >= nextFarHint && time >= until) {
-        tell(t(tier >= 2 ? 'guideFarHunt' : 'guideFar'), tier >= 2 ? 5 : 4.5)
+        if (tier >= 2 || navigationHints() === 'full') {
+          tell(t(tier >= 2 ? 'guideFarHunt' : 'guideFar'), tier >= 2 ? 5 : 4.5)
+        }
         nextFarHint = time + (tier >= 2 ? 35 : 55)
       }
       if (!run.protected && !wasChasing && time >= nextFarHunt) {
         const sent = farHunt(tier)
         nextFarHunt = time + (sent ? (tier >= 2 ? 9 + Math.random() * 3 : 14 + Math.random() * 4) : 4)
       }
-    } else {
+    } else if (navigationHints() === 'full') {
       const guide = run.hint(nextGuide())
       if (guide) tell(t(guide), 5)
     }
@@ -1919,9 +1975,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (voiceState.spot) {
       audio.cue('tune', 0.13, 0.48, { x: voiceState.spot.x, y: 1.35, z: voiceState.spot.z })
     }
-    const nextCaption = voiceState.caption
-    if (caption.hidden !== !nextCaption) caption.hidden = !nextCaption
-    if (nextCaption && caption.textContent !== nextCaption) caption.textContent = nextCaption
+    voiceCaption = voiceState.caption
     ambience.distant(eye, yaw, time, activeStandees, Math.random, poolAcoustics)
   }
 
@@ -1996,7 +2050,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playerSprinting = false
     if (prologueActive) {
       if (!playing) return
-      const frameSeconds = Math.min(0.05, elapsed / 1000)
+      const frameSeconds = Math.min(0.1, elapsed / 1000)
       time += frameSeconds
       const sway = foundFootageEnabled()
         ? handheldSway(time, 0, reducedFlashes())
@@ -2291,6 +2345,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     } else if (notice.hidden) {
       notice.hidden = false
     }
+    renderCaption()
     soundCaptionView.render(time, playing && !over && soundCaptions())
     threatCaptionView.render(time, playing && !over && soundCaptions())
     if (renderer.shadowMap.enabled && time >= nextShadow) {
@@ -2317,7 +2372,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (playing && !renderedPlay) {
       renderedPlay = true
       mark('first-play-frame')
-      if (deferChairs && !stage) void loadChairModels(scene).then(() => { nextShadow = 0 })
     }
     if (!markedFrame) {
       markedFrame = true
@@ -2524,6 +2578,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       console.warn('Prologue warm-up failed', err)
     }
   } else if (!stage && !introDone()) void preloadPrologueModels()
+  // Compile Level 0 materials before the player can leave the stockroom, so
+  // the cut after the fall does not stall on a black canvas.
+  try {
+    await renderer.compileAsync(scene, camera)
+  } catch (err) {
+    console.warn('Level 0 shader warm-up failed', err)
+  }
   runtime?.onLoadStage?.('ready')
   return controller
 }

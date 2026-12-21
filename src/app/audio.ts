@@ -74,6 +74,7 @@ export class Mixer {
 
   private readonly mobile: boolean
   private hostActive = true
+  private windowFocused = true
   private effects?: Promise<void>
   private speech?: Promise<void>
 
@@ -86,7 +87,7 @@ export class Mixer {
       if (saved > 0 && saved <= 100) this.previous = saved
     } catch { /* Storage is optional. */ }
     this.slider.valueAsNumber = sessionMuted() ? 0 : this.previous
-    this.unlock()
+    // The AudioContext is created lazily inside unlock() on the first gesture.
     if (!this.mobile) void this.titleMusic()
     this.slider.oninput = () => {
       if (this.title || !this.playing) this.unlock()
@@ -107,6 +108,14 @@ export class Mixer {
     window.addEventListener('touchend', resumeTitle, { passive: true })
     document.addEventListener('visibilitychange', () => this.volume())
     document.addEventListener('backrooms:lang', () => this.volume())
+    window.addEventListener('blur', () => {
+      this.windowFocused = false
+      this.volume()
+    })
+    window.addEventListener('focus', () => {
+      this.windowFocused = true
+      this.volume()
+    })
     this.volume()
   }
 
@@ -166,9 +175,13 @@ export class Mixer {
     if (!active) {
       this.stopSpeech()
       void this.ctx?.suspend().catch(() => {})
-    } else if (this.title && !document.hidden) {
+    } else if (this.title && this.hostAudible()) {
       this.resumeTitle()
     }
+  }
+
+  private hostAudible() {
+    return this.hostActive && this.windowFocused && !document.hidden
   }
 
   private volume() {
@@ -180,7 +193,7 @@ export class Mixer {
     this.readout.value = value ? value + '%' : t('off')
     // Menu: title music. In-game: SFX only. Pause: silence.
     const menuMusic = this.title && !this.playing && !!this.music
-    const live = this.hostActive && !document.hidden && value > 0 && (this.playing || menuMusic || this.tailing)
+    const live = this.hostAudible() && value > 0 && (this.playing || menuMusic || this.tailing)
     const now = this.ctx?.currentTime ?? 0
     if (this.ctx && this.master) {
       if (!live) {
@@ -191,7 +204,7 @@ export class Mixer {
       }
     }
     if (this.music && this.ctx) {
-      if (menuMusic && value > 0 && !document.hidden) {
+      if (menuMusic && value > 0 && this.hostAudible()) {
         smooth(this.music.level.gain, 0.4, now, 0.35)
       } else {
         this.music.level.gain.cancelScheduledValues(now)
@@ -422,7 +435,7 @@ export class Mixer {
 
   /** True while game audio is actively audible (not paused, muted or hidden). */
   get audible() {
-    return this.hostActive && this.playing && !this.title && this.slider.valueAsNumber > 0 && !document.hidden
+    return this.hostAudible() && this.playing && !this.title && this.slider.valueAsNumber > 0
   }
 
   /**

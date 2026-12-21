@@ -179,6 +179,51 @@ function makeWallTexture() {
   }, [2, 2])
 }
 
+function makeYellowWallpaperTexture() {
+  return canvasTexture(512, 512, (ctx, w, h) => {
+    const r = seeded(53)
+    ctx.fillStyle = '#cdb257'
+    ctx.fillRect(0, 0, w, h)
+    for (let x = 0; x < w; x += 64) {
+      const tone = x % 128 === 0 ? 248 : 214
+      ctx.fillStyle = `rgba(${tone},${tone - 22},${Math.floor(tone * 0.42)},0.2)`
+      ctx.fillRect(x, 0, 32, h)
+      ctx.fillStyle = 'rgba(98,78,28,0.16)'
+      ctx.fillRect(x, 0, 2, h)
+      ctx.fillStyle = 'rgba(248,230,164,0.18)'
+      ctx.fillRect(x + 3, 0, 1.5, h)
+    }
+    for (let i = 0; i < 24; i++) {
+      const x = r() * w, y = r() * h
+      const stain = ctx.createRadialGradient(x, y, 2, x, y, 30 + r() * 70)
+      stain.addColorStop(0, `rgba(96,74,26,${0.05 + r() * 0.07})`)
+      stain.addColorStop(1, 'rgba(96,74,26,0)')
+      ctx.fillStyle = stain
+      ctx.fillRect(x - 110, y - 110, 220, 220)
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = r() * w, y = r() * h
+      ctx.strokeStyle = 'rgba(106,82,30,0.3)'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + (r() - 0.5) * 26, y + 24 + r() * 44)
+      ctx.lineTo(x + (r() - 0.5) * 34, y + 58 + r() * 52)
+      ctx.stroke()
+    }
+    const grime = ctx.createLinearGradient(0, 0, 0, h)
+    grime.addColorStop(0, 'rgba(255,245,198,0.12)')
+    grime.addColorStop(0.7, 'rgba(120,96,38,0)')
+    grime.addColorStop(1, 'rgba(58,44,16,0.34)')
+    ctx.fillStyle = grime
+    ctx.fillRect(0, 0, w, h)
+    for (let y = 0; y < h; y += 8) {
+      ctx.fillStyle = `rgba(250,236,180,${0.02 + r() * 0.03})`
+      ctx.fillRect(0, y, w, 1)
+    }
+  }, [1.6, 1.2])
+}
+
 function makeCeilingTexture() {
   return canvasTexture(512, 512, (ctx, w, h) => {
     const r = seeded(31)
@@ -329,50 +374,169 @@ function makeClockTexture() {
 }
 
 function makeWindowTexture() {
-  return canvasTexture(512, 512, (ctx, w, h) => {
+  return canvasTexture(1024, 1024, (ctx, w, h) => {
+    const r = seeded(71)
     const sky = ctx.createLinearGradient(0, 0, 0, h)
-    sky.addColorStop(0, '#050c17')
-    sky.addColorStop(0.55, '#0c1a2b')
-    sky.addColorStop(1, '#162331')
+    sky.addColorStop(0, '#02060d')
+    sky.addColorStop(0.45, '#07121f')
+    sky.addColorStop(0.78, '#102536')
+    sky.addColorStop(1, '#233a49')
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, w, h)
-    const r = seeded(71)
-    for (let i = 0; i < 18; i++) {
-      const x = r() * w, y = 36 + r() * 190, radius = 40 + r() * 90
+
+    // Cold haze and a faint moon glow above the rooftops.
+    const moon = ctx.createRadialGradient(w * 0.72, h * 0.2, 8, w * 0.72, h * 0.2, 230)
+    moon.addColorStop(0, 'rgba(168,205,238,0.2)')
+    moon.addColorStop(0.35, 'rgba(68,102,134,0.1)')
+    moon.addColorStop(1, 'rgba(68,102,134,0)')
+    ctx.fillStyle = moon
+    ctx.fillRect(0, 0, w, h * 0.6)
+    for (let i = 0; i < 26; i++) {
+      const x = r() * w, y = 30 + r() * 320, radius = 90 + r() * 190
       const cloud = ctx.createRadialGradient(x, y, 2, x, y, radius)
-      cloud.addColorStop(0, 'rgba(70,96,126,0.14)')
-      cloud.addColorStop(1, 'rgba(70,96,126,0)')
+      cloud.addColorStop(0, 'rgba(64,92,122,0.12)')
+      cloud.addColorStop(1, 'rgba(64,92,122,0)')
       ctx.fillStyle = cloud
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
     }
-    let x = 0
-    while (x < w) {
-      const bw = 24 + r() * 44
-      const bh = 92 + r() * 165
+
+    const windowColor = (coolBias: number) => {
+      const pick = r()
+      if (pick < coolBias) return `rgba(166,212,248,${0.35 + r() * 0.45})`
+      if (pick < 0.18) return `rgba(128,226,206,${0.3 + r() * 0.35})`
+      return `rgba(244,199,112,${0.4 + r() * 0.48})`
+    }
+
+    const building = (
+      bx: number,
+      bw: number,
+      bh: number,
+      tint: number,
+      cellW: number,
+      cellH: number,
+      winW: number,
+      winH: number,
+      density: number,
+      coolBias: number,
+      roofDetail: boolean,
+    ) => {
       const top = h - bh
-      ctx.fillStyle = `rgb(${8 + Math.floor(r() * 8)},${14 + Math.floor(r() * 10)},${24 + Math.floor(r() * 12)})`
-      ctx.fillRect(x, top, bw, bh)
-      if (r() < 0.4) ctx.fillRect(x + bw * 0.3, top - 6, 5, 6)
-      for (let wy = top + 12; wy < h - 10; wy += 15) {
-        for (let wx = x + 7; wx < x + bw - 8; wx += 11) {
-          if (r() < 0.26) {
-            ctx.fillStyle = r() < 0.72
-              ? `rgba(238,196,112,${0.42 + r() * 0.42})`
-              : `rgba(176,216,255,${0.34 + r() * 0.32})`
-            ctx.fillRect(wx, wy, 4, 6)
+      ctx.fillStyle = `rgb(${6 + tint + Math.floor(r() * 5)},${11 + tint + Math.floor(r() * 6)},${20 + tint + Math.floor(r() * 8)})`
+      ctx.fillRect(bx, top, bw, bh)
+      if (roofDetail) {
+        if (r() < 0.45) ctx.fillRect(bx + bw * (0.2 + r() * 0.5), top - 14 - r() * 12, 5, 16 + r() * 12)
+        if (r() < 0.35) ctx.fillRect(bx + bw * 0.18, top - 8, bw * 0.28, 8)
+        if (r() < 0.25) {
+          ctx.fillStyle = 'rgba(130,170,205,0.5)'
+          ctx.fillRect(bx + bw * 0.62, top - 5, 3, 3)
+        }
+      }
+      const padX = Math.max(7, Math.round(cellW * 0.35))
+      for (let wy = top + cellH; wy < h - 18; wy += cellH) {
+        for (let wx = bx + padX; wx < bx + bw - padX - winW; wx += cellW) {
+          if (r() > density) continue
+          ctx.fillStyle = windowColor(coolBias)
+          ctx.fillRect(wx, wy, winW, winH)
+          if (winH > 10 && r() < 0.32) {
+            ctx.fillStyle = 'rgba(6,9,13,0.45)'
+            ctx.fillRect(wx + winW * 0.42, wy, 1.5, winH)
           }
         }
       }
-      x += bw + 2 + r() * 6
     }
-    for (let i = 0; i < 90; i++) {
-      ctx.strokeStyle = `rgba(170,205,235,${0.06 + r() * 0.12})`
-      ctx.lineWidth = 1
+
+    // Distant towers: low contrast silhouettes with pinprick lights.
+    let x = -20
+    while (x < w) {
+      const bw = 44 + r() * 72
+      const bh = 210 + r() * 260
+      building(x, bw, bh, -2, 15, 19, 4, 5, 0.13, 0.34, false)
+      x += bw + 3 + r() * 10
+    }
+    // Mid-distance blocks with setbacks and rooftop clutter.
+    x = -30
+    while (x < w) {
+      const bw = 70 + r() * 95
+      const bh = 170 + r() * 280
+      building(x, bw, bh, 0, 22, 27, 7, 9, 0.22, 0.3, true)
+      if (r() < 0.35) building(x + bw * 0.18, bw * 0.5, bh + 44 + r() * 60, 1, 20, 24, 6, 8, 0.14, 0.25, true)
+      x += bw + 8 + r() * 24
+    }
+    // Near buildings frame the bottom of the view with larger lit windows.
+    x = -40
+    while (x < w) {
+      const bw = 120 + r() * 130
+      const bh = 160 + r() * 180
+      building(x, bw, bh, 2, 34, 39, 12, 15, 0.29, 0.22, true)
+      if (r() < 0.4) {
+        const top = h - bh
+        ctx.fillStyle = 'rgba(4,8,14,0.65)'
+        ctx.fillRect(x, top, bw, 10)
+      }
+      x += bw + 14 + r() * 32
+    }
+
+    // Warm city glow and low haze soften the skyline base.
+    const haze = ctx.createLinearGradient(0, h * 0.62, 0, h)
+    haze.addColorStop(0, 'rgba(28,46,62,0)')
+    haze.addColorStop(0.65, 'rgba(32,50,64,0.18)')
+    haze.addColorStop(1, 'rgba(46,58,66,0.42)')
+    ctx.fillStyle = haze
+    ctx.fillRect(0, h * 0.62, w, h * 0.38)
+    const glow = ctx.createRadialGradient(w * 0.48, h * 0.9, 20, w * 0.48, h * 0.9, w * 0.55)
+    glow.addColorStop(0, 'rgba(210,164,92,0.1)')
+    glow.addColorStop(1, 'rgba(210,164,92,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(0, h * 0.55, w, h * 0.45)
+
+    // Rain streaks and droplets on the glass.
+    for (let i = 0; i < 130; i++) {
       const rx = r() * w, ry = r() * h
+      const len = 18 + r() * 70
+      ctx.strokeStyle = `rgba(176,208,236,${0.04 + r() * 0.12})`
+      ctx.lineWidth = 0.7 + r() * 1.1
       ctx.beginPath()
       ctx.moveTo(rx, ry)
-      ctx.lineTo(rx - 7, ry + 20 + r() * 28)
+      ctx.lineTo(rx - len * 0.22, ry + len)
       ctx.stroke()
+    }
+    for (let i = 0; i < 90; i++) {
+      const rx = r() * w, ry = r() * h
+      ctx.fillStyle = `rgba(190,220,244,${0.05 + r() * 0.12})`
+      ctx.beginPath()
+      ctx.ellipse(rx, ry, 1 + r() * 2, 2 + r() * 4, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  })
+}
+
+function makeWindowReflectionTexture() {
+  return canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h)
+    const sheen = ctx.createLinearGradient(0, h, w, 0)
+    sheen.addColorStop(0, 'rgba(190,220,255,0)')
+    sheen.addColorStop(0.42, 'rgba(190,220,255,0.09)')
+    sheen.addColorStop(0.55, 'rgba(190,220,255,0.02)')
+    sheen.addColorStop(0.72, 'rgba(190,220,255,0.07)')
+    sheen.addColorStop(1, 'rgba(190,220,255,0)')
+    ctx.fillStyle = sheen
+    ctx.fillRect(0, 0, w, h)
+    ctx.save()
+    ctx.translate(w * 0.5, h * 0.5)
+    ctx.rotate(-0.38)
+    ctx.fillStyle = 'rgba(200,225,255,0.055)'
+    ctx.fillRect(-w * 0.7, -h * 0.28, w * 1.4, h * 0.1)
+    ctx.fillStyle = 'rgba(200,225,255,0.035)'
+    ctx.fillRect(-w * 0.7, h * 0.1, w * 1.4, h * 0.05)
+    ctx.restore()
+    const r = seeded(19)
+    for (let i = 0; i < 28; i++) {
+      const x = r() * w, y = r() * h, radius = 10 + r() * 26
+      const fog = ctx.createRadialGradient(x, y, 0, x, y, radius)
+      fog.addColorStop(0, `rgba(210,230,250,${0.03 + r() * 0.04})`)
+      fog.addColorStop(1, 'rgba(210,230,250,0)')
+      ctx.fillStyle = fog
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
     }
   })
 }
@@ -479,11 +643,13 @@ export function createPrologue(audio: Mixer) {
 
   const floorMap = makeConcreteTexture()
   const wallMap = makeWallTexture()
+  const yellowWallMap = makeYellowWallpaperTexture()
   const ceilingMap = makeCeilingTexture()
   const cardMap = makeCardboardTexture()
   const posterMap = makePosterTexture()
   const clockMap = makeClockTexture()
   const windowMap = makeWindowTexture()
+  const windowReflectionMap = makeWindowReflectionTexture()
   const woodMap = makeWoodTexture()
   const hazardMap = makeHazardTexture()
   const serviceMap = makeServiceSignTexture()
@@ -537,10 +703,14 @@ export function createPrologue(audio: Mixer) {
   const whitePaper = new T.MeshStandardMaterial({ color: '#d9d4c1', roughness: 0.95, metalness: 0 })
   const greenLed = new T.MeshStandardMaterial({ color: '#163d26', emissive: '#6dff9e', emissiveIntensity: 1.4, roughness: 0.4 })
   const redMat = new T.MeshStandardMaterial({ color: '#8f2b22', roughness: 0.52, metalness: 0.3 })
-  const yellowWall = new T.MeshStandardMaterial({ color: '#d8c267', roughness: 0.92, metalness: 0, emissive: '#b9982b', emissiveIntensity: 0.32 })
+  const yellowWall = new T.MeshStandardMaterial({
+    color: yellowWallMap ? '#ffffff' : '#d8c267', roughness: 0.92, metalness: 0,
+    emissive: '#a98a26', emissiveIntensity: 0.26,
+    ...(yellowWallMap ? { map: yellowWallMap } : {}),
+  })
   const yellowFloor = new T.MeshStandardMaterial({ color: '#8f7e45', roughness: 0.97, metalness: 0, emissive: '#80681c', emissiveIntensity: 0.2 })
   const windowMat = new T.MeshBasicMaterial({
-    color: windowMap ? '#b7c6d8' : '#0d1c2d',
+    color: windowMap ? '#e6eef8' : '#0d1c2d',
     ...(windowMap ? { map: windowMap } : {}),
   })
 
@@ -630,12 +800,13 @@ export function createPrologue(audio: Mixer) {
     addPlane(2.0, 0.34, hazardMat, 0, 0.012, -8.25, 0, -Math.PI / 2)
   }
 
-  // The yellow room beyond the door hints at where the fall leads.
-  addBox(8.3, 0.2, 7.5, yellowFloor, 0, -0.35, -12.6)
-  addBox(8.3, 0.14, 7.5, ceilingMat, 0, 3.02, -12.6)
+  // The yellow room beyond the door hints at where the fall leads. Its shell
+  // starts behind the service wall so no bright sliver leaks into the store.
+  addBox(8.3, 0.2, 7.5, yellowFloor, 0, -0.35, -12.8)
+  addBox(8.3, 0.14, 7.5, ceilingMat, 0, 3.02, -12.8)
   addBox(8.3, 3.4, 0.18, yellowWall, 0, 1.35, -16.2)
-  addBox(0.18, 3.4, 7.5, yellowWall, -4.1, 1.35, -12.6)
-  addBox(0.18, 3.4, 7.5, yellowWall, 4.1, 1.35, -12.6)
+  addBox(0.18, 3.4, 7.5, yellowWall, -4.1, 1.35, -12.8)
+  addBox(0.18, 3.4, 7.5, yellowWall, 4.1, 1.35, -12.8)
   const yellowLight = new T.PointLight(0xffe083, 2.6, 12, 1.5)
   yellowLight.position.set(0, 2.2, -11.8)
   scene.add(yellowLight)
@@ -678,12 +849,21 @@ export function createPrologue(audio: Mixer) {
   scene.add(exitLight)
 
   // A torn panel on the right wall shows yellow wallpaper behind the store.
+  const tearMat = new T.MeshStandardMaterial({ color: '#151413', roughness: 1 })
   addBox(0.08, 1.9, 0.92, darkMetal, 4.0, 1.42, -7.7)
-  addBox(0.07, 1.76, 0.8, new T.MeshStandardMaterial({ color: '#151413', roughness: 1 }), 3.99, 1.42, -7.7)
-  const peeking = addPlane(0.62, 1.5, yellowWall, 3.94, 1.42, -7.7, -Math.PI / 2)
-  peeking.scale.set(0.94, 1, 1)
-  addBox(0.05, 1.78, 0.05, woodMat, 3.9, 1.42, -8.15)
-  addBox(0.05, 1.78, 0.05, woodMat, 3.9, 1.42, -7.25)
+  addBox(0.07, 1.78, 0.82, tearMat, 3.985, 1.42, -7.7)
+  const peeking = addPlane(0.64, 1.52, yellowWall, 3.955, 1.42, -7.7, -Math.PI / 2)
+  peeking.scale.set(0.96, 1, 1)
+  // Ragged wallpaper lips and exposed studs frame the breach.
+  const wallScrap = new T.MeshStandardMaterial({ color: '#b49a49', roughness: 0.94, metalness: 0 })
+  addBox(0.035, 1.78, 0.05, woodMat, 3.9, 1.42, -8.15)
+  addBox(0.035, 1.78, 0.05, woodMat, 3.9, 1.42, -7.25)
+  addBox(0.02, 0.1, 0.12, wallScrap, 3.92, 2.16, -8.02).rotation.x = 0.4
+  addBox(0.02, 0.14, 0.1, wallScrap, 3.92, 0.68, -7.44).rotation.x = -0.35
+  addBox(0.02, 0.08, 0.16, wallScrap, 3.92, 2.08, -7.38).rotation.x = -0.5
+  const cornerFill = new T.PointLight(0xd9e3ee, 0.48, 5.2, 1.8)
+  cornerFill.position.set(2.65, 2.25, -7.65)
+  scene.add(cornerFill)
 
   // Overhead fixtures with metal housings.
   const fixtures: Array<{ light: T.PointLight; panel: T.Mesh; base: number }> = []
@@ -710,39 +890,70 @@ export function createPrologue(audio: Mixer) {
     addCylinder(0.025, 0.025, 0.09, 8, metal, 1.7, 2.88, z)
     addCylinder(0.06, 0.04, 0.05, 8, redMat, 1.7, 2.82, z)
   }
+  const ventFrameMat = new T.MeshStandardMaterial({ color: '#596164', roughness: 0.46, metalness: 0.55 })
+  const ventBacking = new T.MeshStandardMaterial({ color: '#0d1012', roughness: 0.95, metalness: 0 })
   for (const x of [-1.8, 1.8]) {
-    const vent = addBox(0.9, 0.05, 0.34, darkMetal, x, 2.96, -4.4)
-    for (let i = 0; i < 6; i++) addBox(0.78, 0.02, 0.025, metal, x, 2.93, -4.54 + i * 0.055)
-    vent.receiveShadow = false
+    const zc = -4.4
+    // A ceiling grille hangs flush under the slab: backing, four-sided frame,
+    // angled louvers and corner screws all sit below the ceiling face.
+    addBox(0.84, 0.008, 0.28, ventBacking, x, 2.982, zc).receiveShadow = false
+    for (const side of [-1, 1]) {
+      addBox(0.04, 0.052, 0.38, ventFrameMat, x + side * 0.44, 2.962, zc)
+      addBox(0.92, 0.052, 0.04, ventFrameMat, x, 2.962, zc + side * 0.17)
+    }
+    for (let i = 0; i < 7; i++) {
+      const slat = addRoundedBox(0.78, 0.012, 0.05, 0.004, metal, x, 2.958, zc - 0.135 + i * 0.045, scene, 2)
+      slat.rotation.x = 0.55
+      slat.receiveShadow = false
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addCylinder(0.009, 0.009, 0.012, 6, metal, x + sx * 0.44, 2.933, zc + sz * 0.17).receiveShadow = false
+    }
   }
 
   // Recessed window with night city, glass and half-open blinds on the right wall.
   const windowGroup = new T.Group()
   windowGroup.position.set(4.0, 0, 0.55)
   scene.add(windowGroup)
+  const frameMat = new T.MeshStandardMaterial({ color: '#4d575b', roughness: 0.52, metalness: 0.38 })
   const glassMat = new T.MeshBasicMaterial({
-    color: '#8fb4e0', transparent: true, opacity: 0.06, depthWrite: false,
+    color: '#9dc0e8', transparent: true, opacity: 0.05, depthWrite: false,
+  })
+  const reflectionMat = new T.MeshBasicMaterial({
+    ...(windowReflectionMap ? { map: windowReflectionMap } : {}),
+    color: '#cfe3ff',
+    transparent: true,
+    opacity: windowReflectionMap ? 0.75 : 0.08,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
   })
   addPlane(1.68, 1.48, windowMat, 0.27, 1.91, 0, -Math.PI / 2, 0, windowGroup)
   addPlane(1.56, 1.34, glassMat, 0.17, 1.91, 0, -Math.PI / 2, 0, windowGroup)
-  addBox(0.16, 1.56, 0.075, darkMetal, -0.02, 1.91, -0.79, windowGroup)
-  addBox(0.16, 1.56, 0.075, darkMetal, -0.02, 1.91, 0.79, windowGroup)
-  addBox(0.16, 0.08, 1.65, darkMetal, -0.02, 2.61, 0, windowGroup)
+  addPlane(1.56, 1.34, reflectionMat, 0.16, 1.91, 0, -Math.PI / 2, 0, windowGroup)
+  addBox(0.16, 1.56, 0.075, frameMat, -0.02, 1.91, -0.79, windowGroup)
+  addBox(0.16, 1.56, 0.075, frameMat, -0.02, 1.91, 0.79, windowGroup)
+  addBox(0.16, 0.08, 1.65, frameMat, -0.02, 2.61, 0, windowGroup)
+  addBox(0.2, 0.05, 1.66, frameMat, 0.04, 1.625, 0, windowGroup)
   addBox(0.26, 0.09, 1.76, woodMat, -0.03, 1.2, 0, windowGroup)
-  addBox(0.07, 1.34, 0.055, darkMetal, 0.13, 1.91, 0, windowGroup)
-  const blindMat = new T.MeshStandardMaterial({ color: '#cfcbbb', roughness: 0.92, metalness: 0, side: T.DoubleSide })
-  const blindDark = new T.MeshStandardMaterial({ color: '#8d8a7d', roughness: 0.75, metalness: 0.1 })
-  const blindCord = new T.MeshStandardMaterial({ color: '#dedbcb', roughness: 0.8 })
-  addBox(0.08, 0.05, 1.54, blindDark, 0.085, 2.54, 0, windowGroup)
+  addBox(0.045, 1.34, 0.045, frameMat, 0.13, 1.91, 0, windowGroup)
+  addBox(0.04, 0.04, 1.56, frameMat, 0.13, 1.91, 0, windowGroup)
+  const blindMat = new T.MeshStandardMaterial({ color: '#b8b4a3', roughness: 0.72, metalness: 0.08, side: T.DoubleSide })
+  const blindDark = new T.MeshStandardMaterial({ color: '#6f6d62', roughness: 0.62, metalness: 0.14 })
+  const blindTape = new T.MeshStandardMaterial({ color: '#c9c5b4', roughness: 0.88, metalness: 0 })
+  const blindCord = new T.MeshStandardMaterial({ color: '#c2bdab', roughness: 0.82 })
+  addBox(0.075, 0.045, 1.54, blindDark, 0.085, 2.55, 0, windowGroup)
   for (let i = 0; i < 8; i++) {
-    const slat = addBox(0.05, 0.02, 1.46, blindMat, 0.085, 1.73 + i * 0.102, 0, windowGroup)
-    slat.rotation.z = 0.48
+    const slat = addRoundedBox(0.04, 0.013, 1.46, 0.004, blindMat, 0.085, 1.735 + i * 0.102, 0, windowGroup, 2)
+    slat.rotation.z = 0.45 + (i % 3 - 1) * 0.015
   }
-  addBox(0.055, 0.03, 1.46, blindDark, 0.085, 1.69, 0, windowGroup)
-  for (const z of [-0.33, 0.33]) addCylinder(0.0035, 0.0035, 0.86, 6, blindCord, 0.1, 2.11, z, windowGroup)
-  addCylinder(0.004, 0.004, 1.3, 6, blindCord, 0.055, 1.86, 0.61, windowGroup)
-  addCylinder(0.012, 0.012, 0.055, 8, plastic, 0.055, 1.22, 0.61, windowGroup)
-  const windowLight = new T.PointLight(0x8fb7ff, 0.38, 4.5, 1.9)
+  addRoundedBox(0.045, 0.024, 1.46, 0.006, blindDark, 0.085, 1.69, 0, windowGroup, 2)
+  // Fabric ladder tapes run across the slats.
+  for (const z of [-0.36, 0, 0.36]) {
+    addBox(0.004, 0.84, 0.016, blindTape, 0.058, 2.12, z, windowGroup)
+  }
+  addCylinder(0.0045, 0.0045, 1.3, 6, blindCord, 0.05, 1.86, 0.61, windowGroup)
+  addCylinder(0.011, 0.011, 0.052, 8, plastic, 0.05, 1.22, 0.61, windowGroup)
+  const windowLight = new T.PointLight(0x8fb7ff, 0.42, 4.5, 1.9)
   windowLight.position.set(3.5, 1.9, 0.55)
   scene.add(windowLight)
 
@@ -841,14 +1052,15 @@ export function createPrologue(audio: Mixer) {
       y += h + 0.012
     }
   }
-  for (const z of [-6.2, -5.1, -4.0, -2.9]) addBoxStack(-3.15, 1.66, z, 1, 0.12)
-  for (const z of [-6.5, -5.3, -4.1]) addBoxStack(3.15, 1.66, z, 1, 0.12)
-  for (const z of [-6.2, -4.9, -3.6]) addBoxStack(-3.15, 0.31, z, 1, 0.12)
-  for (const z of [-6.1, -4.5]) addBoxStack(-3.15, 1.0, z, 1, 0.14)
-  for (const z of [-6.4, -5.1, -3.8]) addBoxStack(3.15, 0.31, z, 1, 0.12)
-  for (const z of [-6.2, -4.4]) addBoxStack(3.15, 1.0, z, 1, 0.14)
-  for (const z of [-7.1, -3.3]) addBoxStack(-3.2, 2.29, z, 1, 0.12)
-  for (const z of [-6.6, -4.0]) addBoxStack(3.2, 2.29, z, 1, 0.12)
+  for (const z of [-6.2, -5.1, -4.0, -2.9]) addBoxStack(-3.15, 1.66, z, 1, 0.06)
+  for (const z of [-6.5, -5.3, -4.1]) addBoxStack(3.15, 1.66, z, 1, 0.06)
+  for (const z of [-6.2, -4.9, -3.6]) addBoxStack(-3.15, 0.31, z, 1, 0.06)
+  for (const z of [-6.1, -4.5]) addBoxStack(-3.15, 1.0, z, 1, 0.06)
+  for (const z of [-6.4, -5.1, -3.8]) addBoxStack(3.15, 0.31, z, 1, 0.06)
+  for (const z of [-6.2, -4.4]) addBoxStack(3.15, 1.0, z, 1, 0.06)
+  // Keep top-shelf cartons inside the rack footprint: no carton floats past the end.
+  for (const z of [-6.2, -3.3]) addBoxStack(-3.15, 2.29, z, 1, 0.06)
+  for (const z of [-6.6, -4.0]) addBoxStack(3.15, 2.29, z, 1, 0.06)
   addBoxStack(-2.75, 0, 2.45, 2, 0.08)
   addBoxStack(1.05, 0, 4.55, 2, 0.08)
   addBoxStack(-2.9, 0, -1.35, 1, 0.05)
@@ -1061,9 +1273,9 @@ export function createPrologue(audio: Mixer) {
   lampLight.position.copy(lampLightPos)
   scene.add(lampLight)
 
-  // Textured office chair in front of the desk.
+  // Textured office chair in front of the desk, facing the workstation.
   addModel('/artwork/level0/props/office_chair.glb', {
-    x: 2.55, y: 0, z: 3.82, ry: 0, scale: 0.95,
+    x: 2.55, y: 0, z: 3.82, ry: Math.PI, scale: 0.95,
   })
 
   // Extra office clutter: waste bin, coiled cable and a wall calendar.
@@ -1148,7 +1360,9 @@ export function createPrologue(audio: Mixer) {
       const drop = k * k * 5.4
       camera.position.set(x, ROOM.eye - drop, z)
       camera.rotation.set(input.pitch - k * 0.42, input.yaw + k * 0.12, k * 0.38, 'YXZ')
-      return { done: falling >= FALL_TIME, falling: true }
+      // Cut to Level 0 soon after the camera drops below the floor instead of
+      // holding a long black frame for the rest of the fall animation.
+      return { done: drop >= ROOM.eye + 0.55, falling: true }
     }
 
     const mx = (-Math.sin(input.yaw) * input.forward + Math.cos(input.yaw) * input.right)

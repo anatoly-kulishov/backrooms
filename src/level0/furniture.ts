@@ -90,13 +90,39 @@ function surfaceAttribute(count: number, family: number) {
   return new T.BufferAttribute(data, 1, true)
 }
 
+/** Copy a geometry into packed float attributes so transforms cannot wrap quantized data. */
+function floatGeometry(geometry: T.BufferGeometry) {
+  const positionSource = geometry.getAttribute('position')
+  const normalSource = geometry.getAttribute('normal')
+  const source = new T.BufferGeometry()
+  const positions = new Float32Array(positionSource.count * 3)
+  for (let i = 0; i < positionSource.count; i++) {
+    positions[i * 3] = positionSource.getX(i)
+    positions[i * 3 + 1] = positionSource.getY(i)
+    positions[i * 3 + 2] = positionSource.getZ(i)
+  }
+  source.setAttribute('position', new T.BufferAttribute(positions, 3))
+  if (normalSource) {
+    const normals = new Float32Array(normalSource.count * 3)
+    for (let i = 0; i < normalSource.count; i++) {
+      normals[i * 3] = normalSource.getX(i)
+      normals[i * 3 + 1] = normalSource.getY(i)
+      normals[i * 3 + 2] = normalSource.getZ(i)
+    }
+    source.setAttribute('normal', new T.BufferAttribute(normals, 3))
+  }
+  return source
+}
+
 /** Collapse a GLB model into one vertex-coloured geometry for instancing. */
 function bakeGeometry(root: T.Object3D) {
   root.updateMatrixWorld(true)
   const parts: T.BufferGeometry[] = []
   root.traverse(obj => {
     if (!(obj instanceof T.Mesh)) return
-    const source = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
+    const indexed = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
+    const source = floatGeometry(indexed)
+    if (indexed !== obj.geometry) indexed.dispose()
     source.applyMatrix4(obj.matrixWorld)
     const raw = Array.isArray(obj.material) ? obj.material[0] : obj.material
     const mat = raw as (T.Material & {

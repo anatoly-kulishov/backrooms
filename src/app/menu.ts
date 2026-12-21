@@ -16,6 +16,7 @@ const stageReturnLeads = {
   level1: 'level1ReturnLead', level2: 'level2ReturnLead', poolrooms: 'poolroomsReturnLead', level3: 'level3ReturnLead', level4: 'level4ReturnLead',
 } as const
 let resumeOnRotate = false
+let pauseSeconds: number | undefined
 
 function menu() {
   return document.querySelector('main')!
@@ -23,6 +24,10 @@ function menu() {
 
 function playButton() {
   return menu().querySelector<HTMLButtonElement>('#play')!
+}
+
+export function setPauseTime(seconds: number | undefined) {
+  pauseSeconds = seconds
 }
 
 export function refreshMenuLabels() {
@@ -51,6 +56,7 @@ export function refreshMenuLabels() {
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
   const realExit = mode === 'complete' && result?.realExit === true
+  const prologue = root.classList.contains('in-prologue')
   if (mode === 'pause') {
     title.textContent = t('paused')
     playLabel.textContent = t('resume')
@@ -69,14 +75,27 @@ export function refreshMenuLabels() {
     playLabel.textContent = t(continuing ? 'continueRun' : 'enter')
   }
   if (kicker) {
-    kicker.hidden = !finished
-    kicker.textContent = finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
+    kicker.hidden = !finished && mode !== 'pause'
+    kicker.textContent = mode === 'pause'
+      ? (prologue ? t('prologueName') : levelName(levelId))
+      : finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
   }
+  const objective = [
+    document.getElementById('objective-current')?.textContent?.trim(),
+    document.getElementById('objective-count')?.textContent?.trim(),
+  ].filter(Boolean).join(' · ')
   if (tagline) {
-    tagline.textContent = mode === 'complete'
-      ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
-      : mode === 'over' ? t('overLead')
-        : t(levelLeads[levelId])
+    tagline.textContent = mode === 'pause'
+      ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
+      : mode === 'complete'
+        ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
+        : mode === 'over' ? t('overLead')
+          : t(levelLeads[levelId])
+  }
+  const pauseMeta = document.getElementById('pause-meta')!
+  pauseMeta.hidden = mode !== 'pause' || pauseSeconds === undefined
+  if (!pauseMeta.hidden) {
+    pauseMeta.textContent = `${t('statTime')} ${runTime(pauseSeconds ?? 0)}`
   }
   if (summary) summary.hidden = !finished
   if (recordNote) recordNote.hidden = !finished || !recordNote.textContent
@@ -95,7 +114,7 @@ export function refreshMenuLabels() {
   const next = finished && hasNextLevel()
   nextLevel.hidden = !next
   menu().dataset.next = String(next)
-  document.getElementById('export-report')!.hidden = mode === 'title' || (finished && !result)
+  document.getElementById('export-report')!.hidden = !finished || !result
   document.getElementById('share-result')!.hidden = !finished || !result
   document.getElementById('daily-run')!.hidden = mode !== 'title' || (day && !continuing)
 }

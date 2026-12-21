@@ -1,9 +1,9 @@
 import type { PerspectiveCamera, WebGLRenderer } from 'three'
 
 export const profiles = {
-  low: { pixels: 960 * 540, dpr: 1, shadowSize: 0, shadowInterval: Infinity, anisotropy: 2, menuFps: 10 },
-  balanced: { pixels: 1280 * 720, dpr: 1.35, shadowSize: 512, shadowInterval: 0.24, anisotropy: 4, menuFps: 15 },
-  high: { pixels: 1920 * 1080, dpr: 1.6, shadowSize: 1024, shadowInterval: 0.12, anisotropy: 16, menuFps: 30 },
+  low: { pixels: 1280 * 720, dpr: 1.5, shadowSize: 0, shadowInterval: Infinity, anisotropy: 4, menuFps: 10 },
+  balanced: { pixels: 1920 * 1080, dpr: 2, shadowSize: 512, shadowInterval: 0.24, anisotropy: 8, menuFps: 15 },
+  high: { pixels: 2560 * 1440, dpr: 2.5, shadowSize: 1024, shadowInterval: 0.12, anisotropy: 16, menuFps: 30 },
 } as const
 
 export type Quality = keyof typeof profiles
@@ -45,7 +45,7 @@ export class FrameBudget {
 
   sample(ms: number, current: Quality): Quality {
     if (current === 'low' || ms <= 0) return current
-    if (ms > 26) this.slow++
+    if (ms > 42) this.slow++
     if (++this.samples < 60) return current
     this.slowWindows = this.slow >= 30 ? this.slowWindows + 1 : 0
     this.samples = this.slow = 0

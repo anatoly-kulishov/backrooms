@@ -8,6 +8,41 @@ import type { Motion } from '../shared/motion'
 
 const loader = createGltfLoader()
 
+/**
+ * The supplied STOP model has a post poking through the sign centre and a
+ * thin untextured back. Trim the post to the sign bottom and add a textured
+ * face on the rear so the sign reads from both sides of the room.
+ */
+export function repairMirroredStop(root: T.Object3D) {
+  const post = root.getObjectByName('post')
+  const octagon = root.getObjectByName('octagon')
+  const face = root.getObjectByName('mirrored_face')
+  if (!(octagon instanceof T.Mesh)) return root
+  octagon.geometry.computeBoundingBox()
+  const octBox = octagon.geometry.boundingBox
+  if (!octBox) return root
+  if (post instanceof T.Mesh) {
+    post.geometry.computeBoundingBox()
+    const postBox = post.geometry.boundingBox
+    if (postBox) {
+      const signBottom = octagon.position.y + octBox.min.y * octagon.scale.y
+      const height = postBox.max.y - postBox.min.y
+      if (height > 0 && signBottom > 0) {
+        post.scale.y = signBottom / height
+        post.position.y = -postBox.min.y * post.scale.y
+      }
+    }
+  }
+  if (face instanceof T.Mesh) {
+    const back = face.clone(true)
+    back.name = 'mirrored_face_back'
+    back.rotation.y = Math.PI
+    back.position.z = octagon.position.z + octBox.min.z * octagon.scale.z - 0.001
+    face.parent?.add(back)
+  }
+  return root
+}
+
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   const [stop, fieldCase, windowModel] = await Promise.all([
@@ -18,6 +53,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
   // Model faces +Z, rotate to face the doorway (toward -Z).
+  repairMirroredStop(stop.scene)
   prepareLevel0Model(stop.scene)
   stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
   stop.scene.rotation.y = Math.PI
