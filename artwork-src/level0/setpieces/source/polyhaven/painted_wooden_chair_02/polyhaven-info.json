@@ -1,0 +1,54 @@
+{
+  "name": "Painted Wooden Chair 02",
+  "categories": [
+    "furniture",
+    "seating"
+  ],
+  "type": 2,
+  "tags": [
+    "old",
+    "wooden",
+    "vintage",
+    "antique",
+    "farmhouse",
+    "seat",
+    "dining",
+    "chair"
+  ],
+  "authors": {
+    "Kirill Sannikov": "All"
+  },
+  "info": null,
+  "date_published": 1710288000,
+  "staging": null,
+  "max_resolution": [
+    4096,
+    4096
+  ],
+  "polycount": 1246,
+  "texel_density": 2688.0788346365334,
+  "dimensions": [
+    639.3895149230957,
+    662.097692489624,
+    1263.7710904044432
+  ],
+  "files_hash": "fc80666ad28251b4ecc506fe5ddce50f3204bdf0",
+  "description": "Free 4K model of a painted wooden dining chair with distressed vintage farmhouse charm, worn paint and realistic wood grain - ideal for antique interiors.",
+  "sponsors": [
+    "121968951",
+    "7934315"
+  ],
+  "category_id": "11261ec6-df2b-5150-9904-684d2558070d",
+  "category": "Furniture/Seating/Chairs",
+  "attributes": {
+    "condition": [
+      "worn"
+    ],
+    "material": [
+      "wood"
+    ]
+  },
+  "img_version": "1cf40606",
+  "download_count": 14720,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/painted_wooden_chair_02.png?width=256&height=256&format=webp&v=1cf40606"
+}

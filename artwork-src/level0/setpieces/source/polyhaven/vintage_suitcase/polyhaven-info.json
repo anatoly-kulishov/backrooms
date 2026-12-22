@@ -1,0 +1,56 @@
+{
+  "donated": true,
+  "name": "Vintage Suitcase",
+  "categories": [
+    "decorative",
+    "props"
+  ],
+  "type": 2,
+  "tags": [
+    "vintage",
+    "old",
+    "hand made",
+    "stickers",
+    "travel",
+    "garbage",
+    "suitcase",
+    "trunk",
+    "rustic",
+    "luggage",
+    "worn",
+    "aged"
+  ],
+  "authors": {
+    "Maximilian Schuster": "All"
+  },
+  "info": null,
+  "staging": null,
+  "date_published": 1705881600,
+  "max_resolution": [
+    8192,
+    8192
+  ],
+  "polycount": 16474,
+  "texel_density": 4542.008996519132,
+  "dimensions": [
+    1608.1829071044922,
+    239.17551338672638,
+    567.9050989929237
+  ],
+  "files_hash": "990b81368d2e3271bc560aa3b47dbf44e80e8d32",
+  "description": "Free 8K vintage suitcase model with worn green leather, stitched edges, rusted clasps and weathered travel stickers, showing rustic, hand-made aged character.",
+  "category_id": "11f0d2e2-263e-5698-99b4-219eb209f3b3",
+  "category": "Apparel & Personal Items/Bags & Luggage",
+  "attributes": {
+    "condition": [
+      "worn"
+    ],
+    "material": [
+      "leather",
+      "metal"
+    ]
+  },
+  "img_version": "98a717b3",
+  "download_count": 12470,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/vintage_suitcase.png?width=256&height=256&format=webp&v=98a717b3"
+}

@@ -6,6 +6,7 @@ import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, noclip, no
 import { LEVEL0_GRAFFITI } from '../src/level0/graffiti'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
+import { level0SetPieceSolids } from '../src/level0/set-pieces'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
 import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/wing'
 import {
@@ -77,7 +78,8 @@ test('layout includes shift walls, props and procedural wing without ducts', () 
   assert.equal(level0Solids().some(solid => solid[6] === 'vent'), false)
   assert.equal(
     level0Layout.length,
-    level0Solids().length + shiftWalls.length + level0Wing.solids.length + level0PropSolids().length,
+    level0Solids().length + shiftWalls.length + level0Wing.solids.length +
+      level0PropSolids().length + level0SetPieceSolids().length,
   )
 })
 

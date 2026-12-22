@@ -1,0 +1,62 @@
+{
+  "donated": true,
+  "name": "Ladder Sectioned 01",
+  "type": 2,
+  "info": null,
+  "authors": {
+    "MP": "All"
+  },
+  "date_published": 1672790400,
+  "staging": null,
+  "sponsors": [
+    "3267566"
+  ],
+  "categories": [
+    "industrial",
+    "tools",
+    "collection: the_shed"
+  ],
+  "tags": [
+    "scaffolding",
+    "foldable",
+    "folding",
+    "steps",
+    "metal",
+    "building",
+    "construction",
+    "workshop",
+    "garage",
+    "shed"
+  ],
+  "max_resolution": [
+    4096,
+    4096
+  ],
+  "polycount": 29140,
+  "texel_density": 2063.2193619837185,
+  "dimensions": [
+    661.5026593208313,
+    177.62134224176407,
+    2134.558429243043
+  ],
+  "files_hash": "13918cbf2df2d0f0321d29546ed2da162b44887a",
+  "description": "Free 4K sectioned folding metal ladder with flat treads, orange safety caps and straps, telescoping industrial finish with light wear.",
+  "category_id": "35e65347-76a7-53d6-b3b7-117229a4548e",
+  "category": "Tools & Equipment/Workshop Equipment/Ladders",
+  "collections": [
+    "the_shed"
+  ],
+  "attributes": {
+    "condition": [
+      "worn"
+    ],
+    "material": [
+      "metal",
+      "rubber",
+      "plastic"
+    ]
+  },
+  "img_version": "82e59413",
+  "download_count": 7898,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/ladder_sectioned_01.png?width=256&height=256&format=webp&v=82e59413"
+}

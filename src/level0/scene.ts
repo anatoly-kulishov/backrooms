@@ -25,6 +25,7 @@ import type { Level0Metrics } from './metrics'
 import { createLevel0Nav } from './nav'
 import { currentLayout } from './layout'
 import { buildLevel0Props } from './props'
+import { buildLevel0SetPieces, loadLevel0SetPieceAssets } from './set-pieces'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
@@ -528,6 +529,12 @@ export async function buildLevel0(
   trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
+  const setPieces = buildLevel0SetPieces(scene)
+  const setPiecesReady = loadLevel0SetPieceAssets()
+    .then(assets => setPieces.attach(assets))
+    .catch(err => {
+      console.warn('Level 0 set piece models unavailable', err)
+    })
   for (const object of scene.children) {
     if (beforeProps.has(object)) continue
     object.traverse(obj => {
@@ -546,6 +553,7 @@ export async function buildLevel0(
   const assetsReady = Promise.all([
     deferChairs ? undefined : loadChairModels(scene),
     modelsReady,
+    setPiecesReady,
     lore.ready,
     entity.dressedReady,
   ]).then(() => undefined)
@@ -1212,6 +1220,7 @@ export async function buildLevel0(
     trailMesh.visible = routeHintsEnabled()
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
+    setPieces.update(time, soften)
     lampLayer.pulse(time, soften, dip)
   }
 

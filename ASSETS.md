@@ -18,6 +18,20 @@ The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural T
 
 Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`. The prologue and Level 0 lore station load these models via `src/level0/prop-models.ts`; the player sees their procedural placeholders until the textured models arrive.
 
+## Level 0 set pieces
+
+`scripts/build-setpieces.py` prepares the Level 0 set-piece source GLBs in `artwork-src/level0/setpieces/` from archived downloads in `artwork-src/level0/setpieces/source/` (see `artwork-src/level0/setpieces/SOURCES.md`). `scripts/optimize-models.py --setpieces` writes meshopt-compressed desktop GLBs with WebP textures to `public/artwork/level0/setpieces/` and compact mobile copies to `public/mobile/artwork/level0/setpieces/`. The runtime attaches them through `src/level0/set-pieces.ts`; the footprints stay project geometry. Attribution and license text ship in `public/artwork/level0/setpieces/ATTRIBUTION.txt`.
+
+| Local files | Source | Author | License |
+|---|---|---|---|
+| `public/artwork/level0/setpieces/hatch.glb` | [Rooftop Access Hatch](https://tevy.dev/models/rooftop-access-hatch) | tevy.dev | CC0 1.0 |
+| `public/artwork/level0/setpieces/ladder.glb` | [Poly Haven Ladder Sectioned 01](https://polyhaven.com/a/ladder_sectioned_01) | MP | CC0 1.0 |
+| `public/artwork/level0/setpieces/furniture_pile.glb` | Poly Haven [Television 02](https://polyhaven.com/a/television_02), [Sofa 01](https://polyhaven.com/a/Sofa_01), [Sofa 02](https://polyhaven.com/a/sofa_02), [Green Chair 01](https://polyhaven.com/a/GreenChair_01), [Painted Wooden Cabinet](https://polyhaven.com/a/painted_wooden_cabinet), [Painted Wooden Chair 02](https://polyhaven.com/a/painted_wooden_chair_02), [Vintage Wooden Drawer 01](https://polyhaven.com/a/vintage_wooden_drawer_01), [Wooden Table 02](https://polyhaven.com/a/WoodenTable_02) | Benny Weimer, Kirill Sannikov, James Ray Cock, Fran Calvente | CC0 1.0 |
+| `public/artwork/level0/setpieces/hazmat.glb` | [Backrooms Movie : Hazmat](https://sketchfab.com/3d-models/backrooms-movie-hazmat-997c1fa3c2a54a62bc27b8a8b21985fe) | Set Planer | CC BY 4.0 |
+| `public/artwork/level0/setpieces/hazmat_case.glb` | [Async Flight Case](https://sketchfab.com/3d-models/async-flight-case-0019eb94f708434b856890c70cc625fa) | OmarVFX | CC BY 4.0 |
+
+The pile is eight decimated Poly Haven props joined into one mesh with a single 1024 px PBR atlas. The hazmat model is decimated, its transmission visor is replaced by an opaque visor, and the pair is animated procedurally from its skeleton. Rebuild with `python3 scripts/build-setpieces.py && python3 scripts/optimize-models.py --setpieces`.
+
 ## Level 0 textures
 
 | Local file | Source | License |
@@ -177,6 +191,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
 - Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus beveled procedural crates and project radio and CRT models in `src/level0/interact.ts`. The starting room uses outlet and switch plates, and stains come from `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
+- Reference set pieces: the ladder hatch, furniture pile with flickering CRT, animated hazmat pair and armchair-room footprints are assembled at runtime in `src/level0/set-pieces.ts` from authored GLBs listed under Level 0 set pieces; the footprints stay project geometry.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). The shader adds procedural wood grain, fabric weave, cardboard flutes, CRT scanlines and roughness variation per material family. Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`. Run `python3 scripts/build-level0-surfaces.py` to regenerate the wall, carpet and ceiling maps from `artwork-src/level0/surfaces/`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.
@@ -193,6 +208,7 @@ Run `python3 scripts/build-mobile.py` from the repository root. The verified too
 - `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills plus a 720 × 450 `freight.webp` poster.
 - `artwork/level0/` contains the three chairs and the 24 extracted pack props with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models.
 - `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets.ts` selects these copies on mobile; the same source attributions apply.
+- `artwork/level0/setpieces/` contains mobile copies of the five Level 0 set-piece GLBs with 256 px or 512 px WebP textures and meshopt geometry. Rebuild them with `python3 scripts/optimize-models.py --setpieces`. `src/app/assets.ts` selects these copies on mobile; the same attributions and `public/artwork/level0/setpieces/ATTRIBUTION.txt` apply.
 - Wall maps are capped at 768 px. Ceiling and carpet color, normal and roughness maps are capped at 512 px. Normal vectors are renormalized after resizing. The same batches are encoded as KTX2/Basis files (ETC1S for color/roughness, UASTC for normals) by `python3 scripts/build-ktx2.py`, which needs KTX-Software 4.4+ (`ktx` or `KTX_BIN`).
 - `audio/` contains mono tracks encoded from the source banks at 24 kHz with target bitrates of 32 kbit/s for Ogg Opus and 56 kbit/s for MP3. The 53 sounds and 14 greetings retain the cue offsets in `src/app/sounds.json` and `src/app/greeter.json`. The menu uses the first 12 seconds of the title with fades. If Web Audio cannot decode the preferred format, the mixer tries the alternate format once.
 - Run `node --import tsx --test tests/mobile-assets.test.ts` to check model data, profile selection and audio fallback. After a codec or source change, decode both banks in a browser and compare each cue at its original offset, including the final cue.

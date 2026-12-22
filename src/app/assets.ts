@@ -30,6 +30,11 @@ const mobileVariants = new Set([
   'furniture/dresser.glb',
   'furniture/sofa.glb',
   'furniture/table.glb',
+  'setpieces/hatch.glb',
+  'setpieces/ladder.glb',
+  'setpieces/furniture_pile.glb',
+  'setpieces/hazmat.glb',
+  'setpieces/hazmat_case.glb',
 ].map(file => '/artwork/level0/' + file))
 for (const prop of [
   'boxes',

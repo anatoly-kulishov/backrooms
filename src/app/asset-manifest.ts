@@ -63,6 +63,11 @@ const LEVEL0_MODELS = [
   '/artwork/level0/field_case.glb',
   '/artwork/level0/mirrored_stop.glb',
   '/artwork/level0/window.glb',
+  '/artwork/level0/setpieces/hatch.glb',
+  '/artwork/level0/setpieces/ladder.glb',
+  '/artwork/level0/setpieces/furniture_pile.glb',
+  '/artwork/level0/setpieces/hazmat.glb',
+  '/artwork/level0/setpieces/hazmat_case.glb',
 ] as const
 
 const LEVEL0_PROPS = [

@@ -1,10 +1,12 @@
 """Build optimized desktop and mobile GLBs from artwork-src originals.
 
-Desktop keeps original texture resolution. Chairs use near-lossless WebP
-for PNGs. Drawn story and device textures use WebP quality 92.
-Mobile caps textures at 512 px and uses WebP quality 85. Geometry uses
-lossless-visual meshopt quantization with int16 positions/normals/UVs, which
-keeps world-space bounds within 1 mm of the source meshes.
+Desktop keeps original texture resolution for chairs, story props and devices;
+set-piece models use per-asset WebP caps and quality in SETPIECE_MODELS.
+Chairs use near-lossless WebP for PNGs. Drawn story and device textures use
+WebP quality 92. Mobile caps textures at 512 px and uses WebP quality 85 (set
+pieces use 256-512 px caps). Geometry uses lossless-visual meshopt quantization
+with int16 positions/normals/UVs, which keeps world-space bounds within 1 mm of
+the source meshes.
 """
 import argparse
 import os
@@ -22,6 +24,15 @@ MODELS = ['armchair.glb', 'ladderback_chair.glb', 'sunk_chair.glb']
 STORY = ['greeter.glb', 'almond.glb']
 DEVICES = [f'devices/{name}.glb' for name in ('radio', 'crt', 'stockroom_cabinet', 'outlet', 'switch', 'vhs')]
 PROPS = SRC / 'props'
+SETPIECES = SRC / 'setpieces'
+# name -> (desktop cap or None, desktop quality, mobile cap, mobile quality)
+SETPIECE_MODELS = {
+    'hatch': (None, 86, (256, 256), 80),
+    'ladder': ((512, 512), 84, (256, 256), 80),
+    'furniture_pile': ((1024, 1024), 82, (512, 512), 80),
+    'hazmat': ((1024, 1024), 85, (512, 512), 80),
+    'hazmat_case': ((512, 512), 84, (256, 256), 80),
+}
 
 
 def cli():
@@ -59,6 +70,33 @@ def optimize_props(desktop=True, mobile=True):
                 run('meshopt', textures, MOBILE / 'props' / name, '--level', 'high')
 
 
+def optimize_setpieces(desktop=True, mobile=True):
+    """Rebuild the authored Level 0 set-piece models with compact WebP textures."""
+    (DESKTOP / 'setpieces').mkdir(parents=True, exist_ok=True)
+    (MOBILE / 'setpieces').mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for name, (desktop_cap, desktop_quality, mobile_cap, mobile_quality) in SETPIECE_MODELS.items():
+            source = SETPIECES / f'{name}.glb'
+            if not source.exists():
+                raise SystemExit(f'Missing source model: {source}')
+            if desktop:
+                resized = work / f'{name}.desktop-resized.glb'
+                if desktop_cap:
+                    run('resize', source, resized, '--width', desktop_cap[0], '--height', desktop_cap[1])
+                else:
+                    resized = source
+                textures = work / f'{name}.desktop-textures.glb'
+                run('webp', resized, textures, '--formats', '*', '--quality', desktop_quality, '--effort', '100')
+                run('meshopt', textures, DESKTOP / 'setpieces' / f'{name}.glb', '--level', 'high')
+            if mobile:
+                resized = work / f'{name}.mobile-resized.glb'
+                run('resize', source, resized, '--width', mobile_cap[0], '--height', mobile_cap[1])
+                textures = work / f'{name}.mobile-textures.glb'
+                run('webp', resized, textures, '--formats', '*', '--quality', mobile_quality, '--effort', '100')
+                run('meshopt', textures, MOBILE / 'setpieces' / f'{name}.glb', '--level', 'high')
+
+
 def optimize(desktop=True, mobile=True, models=None):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -81,6 +119,7 @@ def optimize(desktop=True, mobile=True, models=None):
                 run('meshopt', textures, MOBILE / name, '--level', 'high')
     if not models:
         optimize_props(desktop=desktop, mobile=mobile)
+        optimize_setpieces(desktop=desktop, mobile=mobile)
 
 
 if __name__ == '__main__':
@@ -89,7 +128,12 @@ if __name__ == '__main__':
     parser.add_argument('--desktop', action='store_true', help='write only desktop models')
     parser.add_argument('--story', action='store_true', help='select greeter and almond water')
     parser.add_argument('--devices', action='store_true', help='select radio, CRT, stockroom cabinet, wall plates and VHS')
+    parser.add_argument('--setpieces', action='store_true', help='select Level 0 set-piece models')
     args = parser.parse_args()
-    selected = (STORY if args.story else []) + (DEVICES if args.devices else [])
-    optimize(desktop=not args.mobile or args.desktop, mobile=not args.desktop or args.mobile,
-             models=selected)
+    desktop = not args.mobile or args.desktop
+    mobile = not args.desktop or args.mobile
+    if args.setpieces:
+        optimize_setpieces(desktop=desktop, mobile=mobile)
+    else:
+        selected = (STORY if args.story else []) + (DEVICES if args.devices else [])
+        optimize(desktop=desktop, mobile=mobile, models=selected)

@@ -97,6 +97,41 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
   }
 })
 
+test('Level 0 set-piece models keep desktop and mobile WebP variants', () => {
+  const limits = {
+    hatch: [30, 24],
+    ladder: [160, 90],
+    furniture_pile: [450, 240],
+    hazmat: [760, 300],
+    hazmat_case: [50, 30],
+  } as const
+  for (const name of Object.keys(limits) as Array<keyof typeof limits>) {
+    const url = `/artwork/level0/setpieces/${name}.glb`
+    assert.ok(levelPublicAssets('level0').includes(url), `${name} missing from level manifest`)
+    assert.ok(DEFERRED_ASSETS.includes(url), `${name} missing from deferred warming`)
+    assert.equal(level0Asset(url, true), '/mobile' + url)
+    const desktop = glb('public' + url)
+    const mobile = glb('public' + level0Asset(url, true))
+    assert.ok(statSync('public' + url).size < limits[name][0] * 1024, `${name} desktop budget`)
+    assert.ok(statSync('public' + level0Asset(url, true)).size < limits[name][1] * 1024, `${name} mobile budget`)
+    assert.ok(mobile.bytes.length < desktop.bytes.length, `${name} mobile larger than desktop`)
+    for (const [label, model, limit] of [['desktop', desktop, 1024], ['mobile', mobile, 512]] as const) {
+      for (const ext of ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp']) {
+        assert.ok(model.doc.extensionsRequired.includes(ext), `${name} ${label} missing ${ext}`)
+      }
+      assert.ok(model.doc.images.length > 0)
+      for (const image of model.doc.images) {
+        const size = webpSize(imageBytes(model, image.bufferView))
+        assert.ok(size && Math.max(...size) <= limit, `${name} ${label} invalid or oversized WebP`)
+      }
+    }
+    assert.equal(mobile.doc.images.length, desktop.doc.images.length)
+    for (const key of ['scenes', 'nodes', 'meshes', 'materials', 'accessors']) {
+      assert.deepEqual(mobile.doc[key], desktop.doc[key], `${name} mobile changed ${key}`)
+    }
+  }
+})
+
 test('story props and devices retain UVs, PBR maps and placement on both profiles', async () => {
   // Node has no image decoder. Check the actual embedded WebP bytes separately.
   const loader = createGltfLoader().register(() => ({

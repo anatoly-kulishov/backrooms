@@ -1,0 +1,53 @@
+{
+  "date_published": 1629244800,
+  "name": "Vintage Wooden Drawer 01",
+  "categories": [
+    "furniture",
+    "shelves",
+    "table"
+  ],
+  "type": 2,
+  "staging": null,
+  "tags": [
+    "vintage",
+    "old",
+    "filing",
+    "drawer",
+    "office",
+    "wooden",
+    "worn",
+    "cabinet"
+  ],
+  "authors": {
+    "James Ray Cock": "All"
+  },
+  "max_resolution": [
+    8192,
+    8192
+  ],
+  "polycount": 5184,
+  "description": "Free 8K model of a vintage wooden six-drawer filing cabinet with worn patina and brass label handles - ideal for period office, study, or furniture scenes.",
+  "category_id": "f4401003-06dc-5a1f-97c1-f7a27a1c88d4",
+  "category": "Furniture/Storage Furniture/Drawers & Dressers",
+  "img_version": "bbe53104",
+  "geonodes": true,
+  "texel_density": 1104.975044834068,
+  "attributes": {
+    "condition": [
+      "worn"
+    ],
+    "material": [
+      "wood",
+      "brass"
+    ],
+    "geonodes": true
+  },
+  "dimensions": [
+    1715.1139974594116,
+    1006.912887096405,
+    1090.839296579361
+  ],
+  "files_hash": "e69bd9d075f5690013ddc01c1ce9534cab9c0657",
+  "download_count": 28991,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/vintage_wooden_drawer_01.png?width=256&height=256&format=webp&v=bbe53104"
+}

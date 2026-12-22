@@ -11,12 +11,13 @@ import {
 } from './procedural'
 import { coreCell } from './plan'
 import { level0PropSolids } from './props'
+import { level0SetPieceSolids } from './set-pieces'
 import { standeeInCell, standeeSolid } from './standee'
 import { activeWorld, edgeKey } from './world'
 
 import type { Solid } from '../shared/types'
 
-const CORE_PROPS = [...level0PropSolids()]
+const CORE_PROPS = [...level0PropSolids(), ...level0SetPieceSolids()]
 const FURNITURE_MARGIN = 0.22
 const AGENT_RADIUS = 0.22
 /** Divides CELL exactly, so corridor centerlines and cell interiors stay on grid. */

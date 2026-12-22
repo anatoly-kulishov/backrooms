@@ -1,0 +1,56 @@
+{
+  "name": "Painted Wooden Cabinet",
+  "categories": [
+    "furniture",
+    "shelves"
+  ],
+  "type": 2,
+  "tags": [
+    "old",
+    "worn",
+    "antique",
+    "wooden",
+    "vintage",
+    "colonial",
+    "farmhouse",
+    "storage",
+    "aged",
+    "rustic",
+    "weathered"
+  ],
+  "authors": {
+    "Kirill Sannikov": "All"
+  },
+  "info": null,
+  "date_published": 1708300800,
+  "staging": null,
+  "max_resolution": [
+    4096,
+    4096
+  ],
+  "polycount": 2227,
+  "texel_density": 975.0750687842874,
+  "dimensions": [
+    1194.674551486969,
+    616.6356205940247,
+    1181.8697528215125
+  ],
+  "sponsors": [
+    "77433244"
+  ],
+  "files_hash": "f8cce862d9eaac61abef0246a662aa937ec04332",
+  "description": "Free 4K model: a weathered painted wooden cabinet with chipped farmhouse paint, colonial details, two drawers and double-door storage - rustic, antique character.",
+  "category_id": "14debc4f-6ceb-597a-a824-8de173aa95a9",
+  "category": "Furniture/Storage Furniture/Cabinets & Cupboards",
+  "attributes": {
+    "condition": [
+      "weathered"
+    ],
+    "material": [
+      "wood"
+    ]
+  },
+  "img_version": "fb205a21",
+  "download_count": 19198,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/painted_wooden_cabinet.png?width=256&height=256&format=webp&v=fb205a21"
+}

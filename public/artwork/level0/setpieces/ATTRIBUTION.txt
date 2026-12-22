@@ -1,0 +1,27 @@
+Level 0 set-piece models
+
+CC BY 4.0 attribution (https://creativecommons.org/licenses/by/4.0/):
+
+- Backrooms Movie : Hazmat by Set Planer
+  https://sketchfab.com/3d-models/backrooms-movie-hazmat-997c1fa3c2a54a62bc27b8a8b21985fe
+  Changes: welded and simplified mesh, extra UV sets/tangents/vertex colours removed,
+  transparent visor replaced with an opaque dark visor, textures resized and converted to WebP.
+
+- Async Flight Case by OmarVFX
+  https://sketchfab.com/3d-models/async-flight-case-0019eb94f708434b856890c70cc625fa
+  Changes: textures resized and converted to WebP, geometry compressed with meshopt.
+
+CC0 1.0 public-domain sources (https://creativecommons.org/publicdomain/zero/1.0/):
+
+- Rooftop Access Hatch by tevy.dev - https://tevy.dev/models/rooftop-access-hatch
+- Ladder Sectioned 01 by MP - https://polyhaven.com/a/ladder_sectioned_01
+- Television 02 by Benny Weimer - https://polyhaven.com/a/television_02
+- Sofa 01 by Kirill Sannikov - https://polyhaven.com/a/Sofa_01
+- Sofa 02 by Kirill Sannikov - https://polyhaven.com/a/sofa_02
+- Green Chair 01 by Kirill Sannikov - https://polyhaven.com/a/GreenChair_01
+- Painted Wooden Cabinet by Kirill Sannikov - https://polyhaven.com/a/painted_wooden_cabinet
+- Painted Wooden Chair 02 by Kirill Sannikov - https://polyhaven.com/a/painted_wooden_chair_02
+- Vintage Wooden Drawer 01 by James Ray Cock - https://polyhaven.com/a/vintage_wooden_drawer_01
+- Wooden Table 02 by Fran Calvente - https://polyhaven.com/a/WoodenTable_02
+
+Full source archive and build notes: artwork-src/level0/setpieces/SOURCES.md
