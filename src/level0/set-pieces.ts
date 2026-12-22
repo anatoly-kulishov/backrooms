@@ -13,9 +13,14 @@ const HATCH_Z = 2 * CELL
 const PILE_X = 5 * CELL
 const PILE_Z = 0
 const PILE_YAW = Math.PI / 2
-/** Two hazmat walkers crossing the wing hub cell (4,1). */
+/** Two hazmat walkers crossing the wing hub cell (4,1) on parallel lanes. */
 const HAZMAT_A = { x: 4 * CELL - 1.05, z: CELL - 1.05 }
 const HAZMAT_B = { x: 4 * CELL + 1.05, z: CELL + 1.05 }
+const HAZMAT_LANE = 0.52
+const HAZMAT_LAG = 0.22
+const HAZMAT_REACT_NEAR = 4.0
+const HAZMAT_REACT_FAR = 5.4
+const HAZMAT_ALERT_RATE = 6.0
 /** Footprints in the armchair room, leading from the south doorway past the chair. */
 const FOOTPRINT_START = { x: CELL + 0.42, z: CELL - 2.1 }
 
@@ -74,8 +79,10 @@ export function level0SetPieceSolids(): Solid[] {
   ]
 }
 
+export type SetPieceViewer = { x: number; z: number }
+
 export type Level0SetPieces = {
-  update(time: number, soften?: boolean): void
+  update(time: number, soften?: boolean, viewer?: SetPieceViewer): void
   attach(assets: SetPieceAssets): void
 }
 
@@ -230,8 +237,8 @@ function createHazmatFigure(
   return { root, model, strideOffset, carrying, bones }
 }
 
-function poseHazmat(figure: HazmatFigure, time: number, walking: number) {
-  const stride = Math.sin(time * 6.4 + figure.strideOffset) * (0.22 + 0.24 * walking)
+function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: number) {
+  const stride = Math.sin(time * 6.4 + figure.strideOffset) * (0.22 + 0.24 * walking) * (1 - alert)
   const swing = stride * 1.35
   const { bones } = figure
   rotateBone(bones.thighL, -swing)
@@ -240,15 +247,16 @@ function poseHazmat(figure: HazmatFigure, time: number, walking: number) {
   rotateBone(bones.calfR, 0.08 + Math.max(0, stride) * 1.0)
   if (figure.carrying) {
     // Right arm steadies the flight case, left arm swings gently.
-    rotateBone(bones.upperArmR, -0.06, 0.54)
+    rotateBone(bones.upperArmR, -0.06 - 0.06 * alert, 0.54 + 0.04 * alert)
     rotateBone(bones.lowerArmR, -0.18, 0)
     rotateBone(bones.upperArmL, stride * 0.9, -0.58)
     rotateBone(bones.lowerArmL, -0.12, 0)
   } else {
+    // The unburdened walker raises a hand to halt when the player approaches.
     rotateBone(bones.upperArmL, stride * 1.2, -0.58)
-    rotateBone(bones.upperArmR, -stride * 1.2, 0.58)
+    rotateBone(bones.upperArmR, -stride * 1.2 - 1.05 * alert, 0.58 - 0.28 * alert)
     rotateBone(bones.lowerArmL, -0.14, 0)
-    rotateBone(bones.lowerArmR, -0.14, 0)
+    rotateBone(bones.lowerArmR, -0.14 - 0.35 * alert, 0)
   }
 }
 
@@ -261,25 +269,36 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
   const dx = bx - ax
   const dz = bz - az
   const length = Math.hypot(dx, dz)
-  // One slow round trip every ~18 seconds.
+  const perpX = -dz / length
+  const perpZ = dx / length
   const omega = (Math.PI * 1.15) / length
-  const lag = 0.36
-  let yawLeader = Math.atan2(dx, dz)
-  let yawFollower = yawLeader
+  const startYaw = Math.atan2(dx, dz)
+  let patrolPhase = 0
+  let alert = 0
+  let alerted = false
+  let yawLeader = startYaw
+  let yawFollower = startYaw
   let leader: HazmatFigure | undefined
   let follower: HazmatFigure | undefined
   let tvScreen: T.MeshStandardMaterial | undefined
   let attached = false
 
+  function laneOf(figure: HazmatFigure) {
+    return figure.carrying ? HAZMAT_LANE : -HAZMAT_LANE
+  }
+
   function place(figure: HazmatFigure, phase: number, yaw: number, time: number) {
     const s = 0.5 + 0.5 * Math.sin(phase)
-    figure.root.position.set(ax + dx * s, 0, az + dz * s)
-    const walking = Math.abs(Math.cos(phase))
+    const lane = laneOf(figure)
+    figure.root.position.set(ax + dx * s + perpX * lane, 0, az + dz * s + perpZ * lane)
+    const walking = Math.abs(Math.cos(phase)) * (1 - alert)
     const bob = Math.abs(Math.sin(time * 6.4 + figure.strideOffset)) * 0.018 * walking
     figure.model.position.y = HAZMAT_MODEL_BASE_Y + bob
-    figure.model.rotation.z = Math.sin(time * 3.2) * 0.022 * walking
+    figure.model.rotation.z =
+      Math.sin(time * 3.2) * 0.022 * walking +
+      Math.sin(time * 8.5 + figure.strideOffset) * 0.008 * alert
     figure.root.rotation.y = yaw
-    poseHazmat(figure, time, walking)
+    poseHazmat(figure, time, walking, alert)
   }
 
   function turn(current: number, target: number, rate: number, dt: number) {
@@ -287,6 +306,13 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
     while (diff > Math.PI) diff -= Math.PI * 2
     while (diff < -Math.PI) diff += Math.PI * 2
     return current + diff * (1 - Math.exp(-rate * dt))
+  }
+
+  function mixYaw(from: number, to: number, amount: number) {
+    let diff = to - from
+    while (diff > Math.PI) diff -= Math.PI * 2
+    while (diff < -Math.PI) diff += Math.PI * 2
+    return from + diff * amount
   }
 
   function attach(next: SetPieceAssets) {
@@ -342,26 +368,48 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
     follower = createHazmatFigure(assets.hazmat, false, 0.42, assets.hazmatCase)
     hazmatGroup.add(leader.root, follower.root)
     scene.add(hazmatGroup)
-    place(leader, 0, yawLeader, 0)
-    place(follower, -lag, yawFollower, 0)
+    place(leader, patrolPhase, yawLeader, 0)
+    place(follower, patrolPhase - HAZMAT_LAG, yawFollower, 0)
   }
 
   let lastTime = 0
-  function update(time: number, soften = false) {
-    const dt = Math.min(0.1, Math.max(0, time - lastTime))
+  function update(time: number, soften = false, viewer?: SetPieceViewer) {
+    const dt = Math.min(0.5, Math.max(0, time - lastTime))
     lastTime = time
     if (leader && follower) {
-      const phase = time * omega
-      const phaseFollower = phase - lag
+      if (viewer) {
+        const nearest = Math.min(
+          Math.hypot(viewer.x - leader.root.position.x, viewer.z - leader.root.position.z),
+          Math.hypot(viewer.x - follower.root.position.x, viewer.z - follower.root.position.z),
+        )
+        if (nearest < HAZMAT_REACT_NEAR) alerted = true
+        else if (nearest > HAZMAT_REACT_FAR) alerted = false
+      } else {
+        alerted = false
+      }
+      const targetAlert = alerted ? 1 : 0
+      alert += (targetAlert - alert) * (1 - Math.exp(-HAZMAT_ALERT_RATE * dt))
+      if (Math.abs(targetAlert - alert) < 0.002) alert = targetAlert
+      patrolPhase += dt * omega * (1 - alert)
+
+      const phaseLeader = patrolPhase
+      const phaseFollower = patrolPhase - HAZMAT_LAG
       // Velocity sign along A->B comes from cos(phase); during the brief
       // turnaround keep the previous heading until the direction settles.
-      const dirLeader = Math.cos(phase) >= 0 ? 1 : -1
+      const dirLeader = Math.cos(phaseLeader) >= 0 ? 1 : -1
       const dirFollower = Math.cos(phaseFollower) >= 0 ? 1 : -1
-      const targetLeader = Math.atan2(dx * dirLeader, dz * dirLeader)
-      const targetFollower = Math.atan2(dx * dirFollower, dz * dirFollower)
-      yawLeader = turn(yawLeader, targetLeader, 2.1, dt)
-      yawFollower = turn(yawFollower, targetFollower, 2.1, dt)
-      place(leader, phase, yawLeader, time)
+      let targetLeader = Math.atan2(dx * dirLeader, dz * dirLeader)
+      let targetFollower = Math.atan2(dx * dirFollower, dz * dirFollower)
+      if (viewer && alert > 0.01) {
+        const toViewer = (figure: HazmatFigure) =>
+          Math.atan2(viewer.x - figure.root.position.x, viewer.z - figure.root.position.z)
+        targetLeader = mixYaw(targetLeader, toViewer(leader), alert)
+        targetFollower = mixYaw(targetFollower, toViewer(follower), alert)
+      }
+      const turnRate = 2.1 + alert * 5
+      yawLeader = turn(yawLeader, targetLeader, turnRate, dt)
+      yawFollower = turn(yawFollower, targetFollower, turnRate, dt)
+      place(leader, phaseLeader, yawLeader, time)
       place(follower, phaseFollower, yawFollower, time)
     }
     if (tvScreen) {

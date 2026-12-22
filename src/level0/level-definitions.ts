@@ -45,7 +45,7 @@ export type LevelDefinition = {
   saveSchema: ZodType
   load(): Promise<LevelModule>
   build(context: LevelBuildContext): Promise<LevelBuilt>
-  update(built: LevelBuilt, time: number): void
+  update(built: LevelBuilt, time: number, viewer?: { x: number; z: number }): void
   dispose(scene: T.Scene): void
 }
 
@@ -95,9 +95,9 @@ function makeDefinition(id: CampaignLevel): LevelDefinition {
     async build(context) {
       return (await load()).build(context)
     },
-    update(built, time) {
+    update(built, time, viewer) {
       if (meta.kind === 'stage') (built as StageBuilt).pulse(time)
-      else (built as Level0Built).pulse(time)
+      else (built as Level0Built).pulse(time, viewer)
     },
     dispose(scene) {
       disposeScene(scene)

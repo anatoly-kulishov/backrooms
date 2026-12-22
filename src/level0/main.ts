@@ -2815,7 +2815,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         ].join('\n')
       }
     }
-    definition.update(built, time)
+    definition.update(built, time, { x: curr.x, z: curr.z })
     interact.update(time)
     let focused: ReturnType<typeof interact.target>
     if (playing && !over) {

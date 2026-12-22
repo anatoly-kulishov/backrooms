@@ -131,6 +131,53 @@ test('Level 0 carries the ladder hatch, furniture pile, hazmat pair and footprin
   assert.notEqual(tvAfter, tvBefore)
 })
 
+test('hazmat pair keeps separate lanes and stops to face a nearby player', async () => {
+  const scene = new Scene()
+  const pieces = buildLevel0SetPieces(scene, await assets())
+  const livePair = scene.getObjectByName('set-hazmat-pair')
+  assert.ok(livePair)
+  const liveLeader = livePair.children[0]
+  const liveFollower = livePair.children[1]
+  let time = 0
+  let minGap = Infinity
+  for (let i = 0; i < 300; i++) {
+    time += 0.05
+    pieces.update(time)
+    minGap = Math.min(minGap, liveLeader.position.distanceTo(liveFollower.position))
+  }
+  assert.ok(minGap > 0.9, `hazmat walkers overlap at ${minGap.toFixed(2)} m`)
+
+  const viewer = { x: 4 * CELL, z: CELL }
+  for (let i = 0; i < 80; i++) {
+    time += 0.05
+    pieces.update(time, false, viewer)
+  }
+  const heldLeader = liveLeader.position.clone()
+  const heldFollower = liveFollower.position.clone()
+  for (let i = 0; i < 20; i++) {
+    time += 0.05
+    pieces.update(time, false, viewer)
+  }
+  assert.ok(liveLeader.position.distanceTo(heldLeader) < 0.05, 'leader should stop near player')
+  assert.ok(liveFollower.position.distanceTo(heldFollower) < 0.05, 'follower should stop near player')
+  for (const figure of [liveLeader, liveFollower]) {
+    const dx = viewer.x - figure.position.x
+    const dz = viewer.z - figure.position.z
+    const distance = Math.hypot(dx, dz)
+    const facing = (Math.sin(figure.rotation.y) * dx + Math.cos(figure.rotation.y) * dz) / distance
+    assert.ok(facing > 0.9, `walker should face player, dot ${facing.toFixed(2)}`)
+  }
+
+  const away = { x: 4 * CELL + 20, z: CELL + 20 }
+  const resumeFrom = liveLeader.position.clone()
+  for (let i = 0; i < 60; i++) {
+    time += 0.05
+    pieces.update(time, false, away)
+  }
+  assert.ok(liveLeader.position.distanceTo(resumeFrom) > 0.15, 'walkers resume after player leaves')
+  assert.ok(liveLeader.position.distanceTo(liveFollower.position) > 0.9)
+})
+
 test('set pieces stay within low-end draw call and triangle budgets', async () => {
   const scene = new Scene()
   buildLevel0SetPieces(scene, await assets())

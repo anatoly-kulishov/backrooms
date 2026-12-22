@@ -25,7 +25,7 @@ import type { Level0Metrics } from './metrics'
 import { createLevel0Nav } from './nav'
 import { currentLayout } from './layout'
 import { buildLevel0Props } from './props'
-import { buildLevel0SetPieces, loadLevel0SetPieceAssets } from './set-pieces'
+import { buildLevel0SetPieces, loadLevel0SetPieceAssets, type SetPieceViewer } from './set-pieces'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
@@ -652,9 +652,6 @@ export async function buildLevel0(
   const CORE_LAMPS_KEY = '__core__'
   const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
   const lampLayer = createLampLayer(scene)
-  const peelMaterial = new T.MeshBasicMaterial({
-    color: '#17130d', transparent: true, opacity: 0.58, depthWrite: false, side: T.DoubleSide,
-  })
 
   function coreLampPlacements(): LampPlacement[] {
     const list: LampPlacement[] = []
@@ -802,9 +799,6 @@ export async function buildLevel0(
       const door = new T.Group()
       door.position.set(spot.decal.x, 0, spot.decal.z)
       door.rotation.y = spot.decal.yaw
-      const peel = new T.Mesh(new T.PlaneGeometry(0.86, 1.88), peelMaterial)
-      peel.position.set(0, 1.04, 0.008)
-      door.add(peel)
       // Match the authored blue tape door so soft walls read as part of the same rule.
       const doorW = 1.02
       const doorH = 2.12
@@ -1189,7 +1183,7 @@ export async function buildLevel0(
     dip = undefined
   }
 
-  function pulse(time: number) {
+  function pulse(time: number, viewer?: SetPieceViewer) {
     const soften = reducedFlashes()
     if (dip) {
       const age = time - dip.start
@@ -1220,7 +1214,7 @@ export async function buildLevel0(
     trailMesh.visible = routeHintsEnabled()
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
-    setPieces.update(time, soften)
+    setPieces.update(time, soften, viewer)
     lampLayer.pulse(time, soften, dip)
   }
 
