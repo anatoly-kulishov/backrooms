@@ -9,6 +9,10 @@ Backrooms Movie Ladderback Restaurant Chair by fordev3d
 https://sketchfab.com/3d-models/backrooms-movie-ladderback-restaurant-chair-1ce6e2e3f9914fa49e6b20264b52438f
 Backrooms Movie - Acurrate Chair Movie by estefannih7
 https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb
+Backrooms Movie : Hazmat by Set Planer, simplified mesh, resized textures and WebP.
+https://sketchfab.com/3d-models/backrooms-movie-hazmat-997c1fa3c2a54a62bc27b8a8b21985fe
+Async Flight Case by OmarVFX, resized textures and WebP.
+https://sketchfab.com/3d-models/async-flight-case-0019eb94f708434b856890c70cc625fa
 
 Wallpaper 04 by @mvyasu, resized WebP and KTX2/Basis texture variants with renormalized normal map.
 https://github.com/avbr1982-png/yasus-backrooms-materials
@@ -21,6 +25,17 @@ Ceiling tiles by amini-allight, resized color, normal and roughness maps and KTX
 https://github.com/amini-allight/backrooms-textures
 Creepy (CrEEP) by TokyoGeisha, 12-second mono excerpt with fades.
 https://opengameart.org/content/creepy
+Level 0 set pieces: Rooftop Access Hatch by tevy.dev, Ladder Sectioned 01 by MP, Television 02 by Benny Weimer, Sofa 01, Sofa 02, Green Chair 01, Painted Wooden Cabinet and Painted Wooden Chair 02 by Kirill Sannikov, Vintage Wooden Drawer 01 by James Ray Cock, Wooden Table 02 by Fran Calvente; simplified geometry and resized WebP textures.
+https://tevy.dev/models/rooftop-access-hatch
+https://polyhaven.com/a/ladder_sectioned_01
+https://polyhaven.com/a/television_02
+https://polyhaven.com/a/Sofa_01
+https://polyhaven.com/a/sofa_02
+https://polyhaven.com/a/GreenChair_01
+https://polyhaven.com/a/painted_wooden_cabinet
+https://polyhaven.com/a/painted_wooden_chair_02
+https://polyhaven.com/a/vintage_wooden_drawer_01
+https://polyhaven.com/a/WoodenTable_02
 
 Basis Universal transcoder (basis_transcoder.js and basis_transcoder.wasm), Apache License 2.0.
 https://github.com/BinomialLLC/basis_universal

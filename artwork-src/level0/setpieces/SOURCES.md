@@ -32,17 +32,3 @@ Only CC0 1.0 and CC BY 4.0 sources are used. CC BY assets keep author credit in
 
 Original `polyhaven-info.json` and `LICENSE-PolyHaven-CC0.txt` files remain next
 to every Poly Haven source folder.
-
-## Archived sources not shipped
-
-These downloaded CC0 / CC BY 4.0 candidates are kept in `source/` for later
-style swaps but are not loaded by the game.
-
-| Source | Author | License | Note |
-|---|---|---|---|
-| [Backrooms Rigged Hazmat](https://sketchfab.com/3d-models/backrooms-rigged-hazmat-64d0069ed0cc420d8b3158ab8a3e6405) | Loco | CC BY 4.0 | Rigged walk animation, tactical backpack suit |
-| [ASYNC Hazmat Suit](https://sketchfab.com/3d-models/async-hazmat-suit-c71072fd19544c3f8c611bbf17e69e6c) | d3athytears | CC BY 4.0 | Clean yellow suit, 20-bone skeleton |
-| [Gilla - Furniture Pack (25 props)](https://sketchfab.com/3d-models/gilla-furniture-pack-25-props-4b4d41a091a741b2927cdcbc09b539e6) | stripes | CC BY 4.0 | Pastel modern furniture, not used in the pile |
-| Quaternius Character Hazmat (`source/cc0/quaternius-character-hazmat.glb`) | Quaternius | CC0 1.0 | Low-poly toon style, original at https://poly.pizza/m/z3TSQYx1Kn |
-| Rooftop Access Hatch LOD2 (`source/cc0/tevy-rooftop-access-hatch-lod2.glb`) | tevy.dev | CC0 1.0 | Lower LOD spare |
-| Poly Haven Sofa 03, Arm Chair 01, Vintage Suitcase, Wooden Table 01 | Fran Calvente, Kirill Sannikov, Maximilian Schuster, Ethan Place | CC0 1.0 | Spare furniture variants, not packed into the pile |

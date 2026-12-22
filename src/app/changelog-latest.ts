@@ -2,6 +2,19 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.8',
+    highlights: {
+      ru: [
+        'Три сценки Уровня 0 переведены на авторские модели: люк с лестницей, куча старой мебели с мерцающим CRT-телевизором и пара ходоков в жёлтой химзащите с чёрным кейсом. Ходьба пары анимируется по скелету',
+        'Куча мебели собрана из восьми моделей Poly Haven в один меш с общей PBR-текстурой, а все пять моделей сценок получили meshopt-сжатие, WebP-текстуры и отдельные лёгкие мобильные копии',
+      ],
+      en: [
+        'Three Level 0 set pieces now use authored models: a ladder and service hatch, a heap of old furniture with a flickering CRT television, and two yellow hazmat walkers carrying a black case. The pair walks using its skeleton',
+        'The furniture heap joins eight Poly Haven props into one mesh with a shared PBR atlas, and all five set-piece models ship with meshopt compression, WebP textures and separate lightweight mobile copies',
+      ],
+    },
+  },
+  {
     version: '0.9.7',
     highlights: {
       ru: [
