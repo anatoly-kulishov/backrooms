@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
+import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0Spawn, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
 import { LEVEL0_GRAFFITI } from '../src/level0/graffiti'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
@@ -111,7 +111,7 @@ test('Being chase speed stays near player walk speed', () => {
 test('Level 0 navigation routes through doorways across main rooms and wing', () => {
   const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
   assert.equal(nav.cells.length, cells.length + level0Wing.cells.length)
-  const start = { x: 0, z: 0 }
+  const start = { x: level0Spawn.x, z: level0Spawn.z }
   const wingTarget = { x: 5 * CELL, z: CELL }
   const route = nav.waypoints(start, wingTarget, false)
   assert.ok(route && route.length >= 1)
@@ -138,23 +138,23 @@ test('sealed shift doorway forces the Being to detour around the loop', () => {
 
 test('Being sight is blocked by walls and open through aligned doorways', () => {
   const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
-  assert.equal(nav.hasSight({ x: 0, z: 0 }, { x: CELL, z: 0 }, false), true)
-  assert.equal(nav.hasSight({ x: 0, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
+  assert.equal(nav.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false), true)
+  assert.equal(nav.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
   assert.equal(nav.hasSight({ x: -1.6, z: 1.6 }, { x: CELL - 1.5, z: 1.6 }, false), false)
-  assert.equal(nav.isWalkable({ x: 0, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
-  assert.equal(nav.isWalkable({ x: 0, z: 0 }, { x: CELL, z: 0 }, false), true)
+  assert.equal(nav.isWalkable({ x: CELL, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
+  assert.equal(nav.isWalkable({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false), true)
   const restrictedPatrol = createLevel0Nav(level0Wing.cells, level0Wing.links, {
-    allowCell: (x, z) => x === 0 && z === 0,
+    allowCell: (x, z) => x === 1 && z === 0,
   })
   assert.equal(
-    restrictedPatrol.hasSight({ x: 0, z: 0 }, { x: CELL, z: 0 }, false),
+    restrictedPatrol.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false),
     true,
     'patrol bounds must not block sight through an open doorway',
   )
   const lowBlocked = createLevel0Nav(level0Wing.cells, level0Wing.links, {
     sightCell: (x, z) => !(x === 1 && z === 0),
   })
-  assert.equal(lowBlocked.hasSight({ x: 0, z: 0 }, { x: CELL, z: 0 }, false), false)
+  assert.equal(lowBlocked.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false), false)
 })
 
 test('every Level 0 room has at least two exits, even after the shift seal', () => {

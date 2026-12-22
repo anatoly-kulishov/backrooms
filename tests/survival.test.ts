@@ -136,11 +136,11 @@ test('a dismissed hound dissolves before leaving the scene', () => {
   assert.equal(scene.children.length, children - 1, 'dissolved hound should be removed')
 })
 
-test('survival spawn starts in the Level 0 entry cell facing the STOP sign', () => {
+test('survival spawn starts behind the entry furniture pile facing north', () => {
   configureWorld('level0', 42)
   const spawn = survivalSpawn(42)
   assert.deepEqual(survivalSpawn(42), spawn)
-  assert.deepEqual(spawn, { x: 0, y: 0, z: 0, yaw: Math.PI })
+  assert.deepEqual(spawn, { x: 0, y: 0, z: -1.55, yaw: Math.PI })
 })
 
 test('survival doors drop into a clear room away from the door and story cells', () => {

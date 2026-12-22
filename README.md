@@ -44,7 +44,7 @@ The third signal unlocks a bonus recording. With both devices on, use the radio 
 
 The generated halls change across six depth stages. As you travel farther from the starting rooms, lights dim, the hum shifts and furniture tilts and sinks. The same seed gives each room the same depth.
 
-Three reference set pieces sit in the east wing: a ladder climbing into a dark wall tunnel in the north-east room, a mound of furniture with a flickering CRT television in the open room beyond it, and two hazmat walkers carrying a black case across the hub room. Footprints in the armchair room lead from the south doorway toward the chair. The set pieces use authored GLBs with credits in `ASSETS.md`.
+The entry room holds a central mound of old furniture with a flickering CRT television facing the spawn, followed by the north rooms with the mirrored STOP sign. The east wing holds a ladder climbing into a dark wall tunnel in the north-east room and two hazmat walkers carrying a black case across the hub room. Footprints in the armchair room lead from the south doorway toward the chair. The set pieces use authored GLBs with credits in `ASSETS.md`.
 
 <details>
 <summary>Optional route spoiler</summary>

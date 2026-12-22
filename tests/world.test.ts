@@ -75,14 +75,18 @@ test('old six-cell island connects to the core and every generated cell has an i
   }
 })
 
-function walk(sim: Motion, [ix, iz]: WorldCell) {
-  for (let frame = 0; frame < 110; frame++) {
+function walkTo(sim: Motion, tx: number, tz: number) {
+  for (let frame = 0; frame < 170; frame++) {
     const { x, z } = sim.position
-    const dx = ix * CELL - x, dz = iz * CELL - z
+    const dx = tx - x, dz = tz - z
     if (Math.hypot(dx, dz) < 0.1) return
     sim.step({ forward: 1, right: 0, yaw: Math.atan2(-dx, -dz), sprint: false, jump: false })
   }
-  assert.fail('capsule blocked approaching ' + [ix, iz] + ' at ' + JSON.stringify(sim.position))
+  assert.fail('capsule blocked approaching ' + [tx, tz] + ' at ' + JSON.stringify(sim.position))
+}
+
+function walk(sim: Motion, [ix, iz]: WorldCell) {
+  walkTo(sim, ix * CELL, iz * CELL)
 }
 
 test('Rapier capsule walks every story route, returns after sealing, and never needs crouch', () => {
@@ -107,11 +111,17 @@ test('Rapier capsule walks every story route, returns after sealing, and never n
         }
       }
       sim.world.step()
-      for (const cell of world.route) walk(sim, cell)
+      const pathNav = navigation()
+      const follow = (cell: WorldCell, sealed: boolean) => {
+        const goal = { x: cell[0] * CELL, z: cell[1] * CELL }
+        const points = pathNav.waypoints({ x: sim.position.x, z: sim.position.z }, goal, sealed) ?? [goal]
+        for (const point of points) walkTo(sim, point.x, point.z)
+      }
+      for (const cell of world.route) follow(cell, false)
       const tv = storyCrtItem()
       assert.ok(Math.hypot(tv.x - sim.position.x, tv.z - sim.position.z, 1.65 - 0.78) < 2.4)
       sim.setSolid(shiftWalls[0], true)
-      for (const cell of [...world.route].reverse()) walk(sim, cell)
+      for (const cell of [...world.route].reverse()) follow(cell, true)
       assert.ok(!sim.crouched)
     } finally {
       sim.world.free()

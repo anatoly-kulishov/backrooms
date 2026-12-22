@@ -40,8 +40,8 @@ export function buildSunkChairFallback(plastic: T.Material) {
 }
 
 /** Crates that carry the interactive radio and CRT in the start room. */
-export const radioCrate = { x: -1.9, z: -1.55, w: 0.72, h: 0.48, d: 0.52 }
-export const crtCrate = { x: 1.85, z: -1.55, w: 0.8, h: 0.48, d: 0.58 }
+export const radioCrate = { x: -1.9, z: -1.75, w: 0.72, h: 0.48, d: 0.52 }
+export const crtCrate = { x: 1.85, z: -1.75, w: 0.8, h: 0.48, d: 0.58 }
 const tapeCrateX = CELL * 2.35
 
 const ARMCHAIR = { w: 1.464, d: 1.386, h: 1.49 }

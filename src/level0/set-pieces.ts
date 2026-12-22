@@ -5,9 +5,9 @@ import type { Level0Nav, NavCell, NavPoint } from './nav'
 import { loadPropModel } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
 import { CELL, WALL, ladderTunnel } from './plan'
-import { level0SetPieceSolids, PILE_X, PILE_Z } from './set-piece-solids'
+import { level0SetPieceSolids, PILE_SCALE, PILE_X, PILE_Z } from './set-piece-solids'
 
-const PILE_YAW = Math.PI / 2
+const PILE_YAW = 0
 /** Two hazmat walkers crossing the wing hub cell (4,1) on parallel lanes. */
 const HAZMAT_A = { x: 4 * CELL - 1.05, z: CELL - 1.05 }
 const HAZMAT_B = { x: 4 * CELL + 1.05, z: CELL + 1.05 }
@@ -513,6 +513,7 @@ export function buildLevel0SetPieces(
     pileGroup.name = 'set-furniture-pile'
     pileGroup.position.set(PILE_X, 0, PILE_Z)
     pileGroup.rotation.y = PILE_YAW
+    pileGroup.scale.setScalar(PILE_SCALE)
     const pile = prepareStatic(assets.pile.clone(true), 0.11)
     pileGroup.add(pile)
 

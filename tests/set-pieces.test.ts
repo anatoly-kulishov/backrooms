@@ -5,7 +5,7 @@ import { Box3, Mesh, Scene, Texture, Vector3 } from 'three'
 import { createGltfLoader } from '../src/engine/render/gltf'
 import { level0Wing } from '../src/level0/layout'
 import { createLevel0Nav } from '../src/level0/nav'
-import { CELL, CEILING, WALL, ladderTunnel } from '../src/level0/plan'
+import { CELL, CEILING, WALL, ladderTunnel, level0Spawn, noclip } from '../src/level0/plan'
 import { corridorLow } from '../src/level0/procedural'
 import {
   buildLevel0SetPieces,
@@ -100,12 +100,11 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
 
   const pile = boxOf(scene.getObjectByName('set-furniture-pile'))
   const pileSize = pile.getSize(new Vector3())
-  const pileCellX = 5 * CELL
-  assert.ok(pile.min.x > pileCellX - CELL / 2 && pile.max.x < pileCellX + CELL / 2)
+  assert.ok(pile.min.x > -CELL / 2 && pile.max.x < CELL / 2)
   assert.ok(pile.min.z > -CELL / 2 && pile.max.z < CELL / 2)
   assert.ok(pile.min.y > -0.12 && pile.max.y < CEILING, `pile vertical bounds ${pile.min.y}..${pile.max.y}`)
-  assert.ok(pileSize.x > 1 && pileSize.x < 2.2, `pile width ${pileSize.x}`)
-  assert.ok(pileSize.z > 1.5 && pileSize.z < 2.6, `pile depth ${pileSize.z}`)
+  assert.ok(pileSize.x > 2 && pileSize.x < 2.6, `pile width ${pileSize.x}`)
+  assert.ok(pileSize.z > 1.5 && pileSize.z < 2.1, `pile depth ${pileSize.z}`)
   const pileTriangles = trianglesIn(scene.getObjectByName('set-furniture-pile'))
   assert.ok(pileTriangles > 300 && pileTriangles < 12_000, `pile triangles ${pileTriangles}`)
 
@@ -254,11 +253,17 @@ test('set piece colliders cover the ladder foot and the whole pile', async () =>
   assert.ok(pile[2] + pile[5] / 2 >= bounds.max.z - 0.05, 'pile collider north')
   assert.ok(pile[1] - pile[4] / 2 <= bounds.min.y + 0.1, 'pile collider base')
   assert.ok(pile[1] + pile[4] / 2 >= bounds.max.y - 0.05, 'pile collider top')
-  // Keep a walkable ring around the mound inside cell (5,0).
-  assert.ok(pile[0] - pile[3] / 2 > 5 * CELL - CELL / 2 + 1)
-  assert.ok(pile[0] + pile[3] / 2 < 5 * CELL + CELL / 2 - 1)
-  assert.ok(pile[2] - pile[5] / 2 > -CELL / 2 + 1)
-  assert.ok(pile[2] + pile[5] / 2 < CELL / 2 - 1)
+  // Keep a walkable ring around the mound inside the entry room.
+  assert.ok(pile[0] - pile[3] / 2 > -CELL / 2 + 0.8)
+  assert.ok(pile[0] + pile[3] / 2 < CELL / 2 - 0.8)
+  assert.ok(pile[2] - pile[5] / 2 > -CELL / 2 + 0.8)
+  assert.ok(pile[2] + pile[5] / 2 < CELL / 2 - 0.8)
+  // The spawn stands behind the mound and outside the blue tape trigger.
+  assert.ok(pile[2] - pile[5] / 2 > level0Spawn.z + 0.6, 'pile leaves spawn clearance')
+  assert.ok(
+    Math.hypot(level0Spawn.x - noclip.trigger.x, level0Spawn.z - noclip.trigger.z) > noclip.trigger.radius,
+    'spawn sits outside the blue tape trigger',
+  )
 })
 
 test('wing wall is open behind the ladder tunnel but solid at the sill', () => {

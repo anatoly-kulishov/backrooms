@@ -259,15 +259,15 @@ test('warehouse machinery masks walking footsteps for the Being', () => {
 
 test('Being catches a close runner crossing in front instead of missing them', () => {
   const being = buildEntity(new Scene(), level0Wing)
-  being.body.position.set(0, 0, 0)
-  const eye = new Vector3(-2.4, 1.65, 0)
+  being.body.position.set(0, 0, -1.0)
+  const eye = new Vector3(-2.4, 1.65, -1.0)
   const look = new Vector3(1, 0, 0)
   let result = being.update(eye, look, 1 / 60, 0, {
-    player: { x: -2.4, z: 0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
+    player: { x: -2.4, z: -1.0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
   })
   for (let i = 1; i < 5; i++) {
     result = being.update(eye, look, 1 / 60, i / 60, {
-      player: { x: -2.4, z: 0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
+      player: { x: -2.4, z: -1.0, vx: 0, vz: 7.5, speed: 7.5, sprinting: true },
     })
   }
   assert.equal(result.chasing, true)
@@ -275,15 +275,15 @@ test('Being catches a close runner crossing in front instead of missing them', (
 
 test('Being stops to listen after losing sight before starting the search', () => {
   const being = buildEntity(new Scene(), level0Wing)
-  being.body.position.set(0, 0, 0)
+  being.body.position.set(0, 0, -1.0)
   const look = new Vector3(1, 0, 0)
-  const closeEye = new Vector3(1.2, 1.65, 0)
+  const closeEye = new Vector3(1.2, 1.65, -1.0)
   let started = being.update(closeEye, look, 1 / 60, 0, {
-    player: { x: 1.2, z: 0, speed: 0 },
+    player: { x: 1.2, z: -1.0, speed: 0 },
   })
   for (let i = 1; i < 4; i++) {
     started = being.update(closeEye, look, 1 / 60, 0, {
-      player: { x: 1.2, z: 0, speed: 0 },
+      player: { x: 1.2, z: -1.0, speed: 0 },
     })
   }
   assert.equal(started.state, 'chase')
@@ -445,6 +445,10 @@ test('walk from spawn around the STOP mesh, toggle its switch and return to both
     await add('mirrored_stop', 0.25, CELL * 2 - 0.18, Math.PI)
     await add('field_case', 0.72, -CELL / 2 + 0.46, -0.42)
     sim.world.step()
+    walk(1.95, -0.9)
+    walk(1.95, 2.0)
+    walk(0, 2.0)
+    walk(0, 3.4)
     walk(0, 9.15)
     walk(1.7, 9.15)
     walk(1.7, 11.6)
@@ -452,8 +456,13 @@ test('walk from spawn around the STOP mesh, toggle its switch and return to both
     sim.setSolid(shiftWalls[0], true)
     walk(1.7, 9.15)
     walk(0, 9.15)
-    walk(0, -0.95)
+    walk(0, 3.4)
+    walk(0, 2.0)
+    walk(1.95, 1.9)
+    walk(1.95, -0.9)
+    walk(-0.6, -1.0)
     assert.equal(use('radio').on, true)
+    walk(0.6, -1.0)
     assert.equal(use('crt').on, true)
   } finally { sim.world.free() }
 })
@@ -495,13 +504,13 @@ test('the first close strike has a visible cue and can be dodged at 10 fps', () 
   configureWorld('level0', 42)
   for (const dodge of [false, true]) {
     const being = buildEntity(new Scene(), level0Wing)
-    being.body.position.set(0, 0, 0)
+    being.body.position.set(CELL, 0, 0)
     const look = new Vector3(1, 0, 0)
     let warnedAt = -1
     let caughtAt = -1
     for (let frame = 0; frame < 14; frame++) {
       const z = dodge && warnedAt >= 0 ? 2.4 : 0.4
-      const result = being.update(new Vector3(0, 1.65, z), look, 0.1, frame / 10, { player: { x: 0, z } })
+      const result = being.update(new Vector3(CELL, 1.65, z), look, 0.1, frame / 10, { player: { x: CELL, z } })
       if (result.cue === 'attack' && warnedAt < 0) warnedAt = frame
       if (result.caught) {
         caughtAt = frame

@@ -151,11 +151,11 @@ function worldCenter(ix: number, iz: number) {
   return { x: ix * CELL, z: iz * CELL }
 }
 
-/** Spawn in the middle of the first cell, facing north toward the doorway and STOP. */
-export const level0Spawn = { x: 0, y: 0, z: 0, yaw: Math.PI }
+/** Spawn behind the furniture pile in the entry room, facing north toward it. */
+export const level0Spawn = { x: 0, y: 0, z: -1.55, yaw: Math.PI }
 
 /** Carpet stain landmark in the start room. */
-export const dampSpot = { x: -1.15, z: 1.4, radius: 0.55 }
+export const dampSpot = { x: -1.75, z: 1.2, radius: 0.55 }
 
 /** Northern room containing the mirrored STOP signal. */
 export const northCell = worldCenter(0, 2)
@@ -185,7 +185,7 @@ export const noclipWall: Solid = [
 export const noclip = {
   wall: { x: noclipWall[0], y: 1.4, z: noclipWall[2] },
   /** Trigger just in front of the panel (inside the room). */
-  trigger: { x: 0, z: -CELL / 2 + WALL / 2 + 0.62, radius: 0.78 },
+  trigger: { x: 0, z: -CELL / 2 + WALL / 2 + 0.38, radius: 0.66 },
   /** Land in cell (2,1), facing back into the maze. */
   exit: { x: 2 * CELL, y: 0, z: CELL, yaw: Math.PI },
 }
