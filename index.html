@@ -335,7 +335,7 @@
                 <div class="setting-row setting-reset">
                   <span class="setting-copy">
                     <span data-i18n="resetProgress">Reset progress</span>
-                    <small id="reset-progress-hint" data-i18n="resetProgressHint">Clears checkpoints, unlocked levels, records and collection. Settings are kept.</small>
+                    <small id="reset-progress-hint" data-i18n="resetProgressHint">Clears checkpoints, unlocked levels, records, Survival best time and collection. Settings are kept.</small>
                   </span>
                   <button type="button" class="menu-action" id="reset-progress" aria-describedby="reset-progress-hint" data-i18n="resetProgressAction">Reset</button>
                 </div>
@@ -393,6 +393,10 @@
                 <div id="error" role="alert"></div>
                 <div id="share-status" role="status"></div>
                 <div class="secondary-actions" role="group" aria-label="More actions" data-i18n-aria="menuGroupActions">
+                  <button type="button" class="menu-action" id="skip-prologue" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
+                    <span data-i18n="skipIntro">Skip intro</span>
+                  </button>
                   <button type="button" class="menu-action" id="continue-run" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
                     <span data-i18n="continueRun">Continue run</span>
@@ -436,10 +440,6 @@
                   <button type="button" class="menu-action" id="show-credits" aria-haspopup="dialog" aria-controls="credits">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8v1m0 3v5"/></svg>
                     <span data-i18n="credits">Credits</span>
-                  </button>
-                  <button type="button" class="menu-action" id="skip-prologue" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
-                    <span data-i18n="skipIntro">Skip intro</span>
                   </button>
                   <button type="button" class="menu-action" id="menu-more" aria-haspopup="dialog" aria-controls="more-actions" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
@@ -567,7 +567,7 @@
     <dialog id="reset-progress-dialog" class="controls-card" aria-labelledby="reset-progress-title" aria-describedby="reset-progress-body">
       <div class="controls-card-body">
         <h2 id="reset-progress-title" data-i18n="resetProgressTitle">Reset all progress?</h2>
-        <p id="reset-progress-body" class="controls-card-goal" data-i18n="resetProgressBody">Checkpoints, unlocked levels, records and collection will be deleted. Settings stay.</p>
+        <p id="reset-progress-body" class="controls-card-goal" data-i18n="resetProgressBody">Checkpoints, unlocked levels, records, Survival best time and collection will be deleted. Settings stay.</p>
         <div class="actions">
           <button type="button" id="reset-progress-cancel" class="menu-action" data-i18n="cancelLoad" autofocus>Cancel</button>
           <button type="button" id="reset-progress-confirm" class="controls-card-ok" data-i18n="resetProgressConfirm">Erase progress</button>

@@ -324,6 +324,30 @@ try {
     'KTX2 surfaces decode without WebP fallback',
   )
 
+  check(await page.evaluate(() => document.documentElement.dataset.survival === 'true'), 'public entry opens Survival')
+  await page.waitForFunction(() => document.documentElement.classList.contains('in-prologue'), undefined, { timeout: 15000 })
+  check(await page.evaluate(() => document.querySelector('#survival-hud').hidden), 'Survival HUD stays hidden in the stockroom')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => {
+    const menu = document.querySelector('main')
+    return menu && !menu.hidden && menu.dataset.mode === 'pause'
+  }, undefined, { timeout: 5000 })
+  const prologueLead = (await page.locator('.tagline').textContent()) ?? ''
+  check(/Магазин|store closed/.test(prologueLead), 'Survival prologue pause keeps the stockroom lead')
+  await page.locator('#menu-more').click()
+  check(await page.locator('#more-actions').evaluate(dialog => dialog.open), 'Survival prologue More opens')
+  check(
+    (await page.locator('#more-actions-list > button:not([hidden])').first().getAttribute('id')) === 'skip-prologue',
+    'Skip intro is offered first during the Survival prologue',
+  )
+  await page.locator('#skip-prologue').click()
+  await page.waitForFunction(() => {
+    return !document.documentElement.classList.contains('in-prologue') &&
+      !document.querySelector('#survival-hud').hidden &&
+      document.querySelector('main').hidden
+  }, undefined, { timeout: 15000 })
+  check(true, 'Skip intro starts the Survival run')
+
   check(pageErrors.length === 0, `No page errors: ${pageErrors.slice(0, 2).join(' | ')}`)
   })
   await context.close()

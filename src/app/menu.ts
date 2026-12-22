@@ -137,7 +137,7 @@ export function refreshMenuLabels() {
     tagline.textContent = survival
       ? mode === 'over'
         ? t(root.classList.contains('over-hound') ? 'survivalHoundLead' : 'survivalOverLead')
-        : mode === 'pause' ? t('survivalLead') : t('survivalLead')
+        : mode === 'pause' && prologue ? t('prologueIntro') : t('survivalLead')
       : mode === 'pause'
         ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
         : mode === 'complete'
@@ -156,7 +156,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
   document.getElementById('show-levels')!.hidden = true
   document.getElementById('restart-level')!.hidden = mode !== 'pause'
-  document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || survival || !root.classList.contains('in-prologue')
+  document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
   document.getElementById('show-leaderboard')!.hidden = (mode !== 'title' && mode !== 'pause') || survival
   document.getElementById('continue-run')!.hidden = mode !== 'title' || survival || !progress || continuing
   document.getElementById('new-run')!.hidden = mode !== 'title' || survival || !continuing
