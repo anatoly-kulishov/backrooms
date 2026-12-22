@@ -53,6 +53,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
+## Размеры сборок 0.9.7
+
+Замер 22.12.2026 на macOS после `npm run build`: финальный standalone `dist/` содержит 225 файлов и весит 38 МБ распакованно. Новые модели и печатные атласы добавили около 3 МБ. Платформенные цели в 0.9.7 отдельно не перемерялись; ориентир остаётся по замерам 0.9.6 ниже.
+
 ## Размеры сборок 0.9.6
 
 Замеры 22.12.2026 на macOS после `npm run check:platforms`; финальный standalone `dist/` содержит 204 файла. Новые loop-ролики меню и загрузки добавили около 4 МБ в распакованную сборку, мобильные варианты лежат в `public/mobile/loading/` и в установочный precache не входят.

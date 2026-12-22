@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.7',
+    highlights: {
+      ru: [
+        'Восемь ключевых объектов Уровня 0 и пролога переработаны в Blender: картонный гость, Almond Water, радио, CRT, розетки, выключатели, тумба пролога и кассета VHS. У моделей детализированные корпуса, PBR-материалы, meshopt-сжатие и отдельные мобильные копии',
+        'Лор-материалы получили авторский вид: объявление M.E.G., дневник и журнал ASYNC со схемой, фактурная бумага со сгибами, штампами и рукописными пометками, восемь настенных трафаретов с изношенной краской, обновлённый плакат пролога и отдельные атласы для русского и английского языков',
+        'Процедурные модели остались резервным вариантом при ошибке загрузки, а игра загружает только атлас выбранного языка',
+      ],
+      en: [
+        'Eight key Level 0 and prologue objects were rebuilt in Blender: the cardboard greeter, Almond Water, radio, CRT, outlets, switches, the prologue cabinet and the VHS tape. The models add detailed shells, PBR materials, meshopt compression and separate mobile copies',
+        'Lore materials gained authored art: the M.E.G. notice, diary and ASYNC log with a schematic, textured paper with folds, stamps and handwritten notes, eight wall stencils with worn paint, an updated prologue poster and separate Russian and English atlases',
+        'Procedural models remain as fallbacks when loading fails, and the game downloads only the atlas for the selected language',
+      ],
+    },
+  },
+  {
     version: '0.9.6',
     highlights: {
       ru: [

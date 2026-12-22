@@ -162,6 +162,10 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 - Авторские надписи Level 0: `M.E.G. RULE / DO NOT RUN` на западной стене стартовой комнаты (правило M.E.G. «не беги, пока оно не увидело») и трафарет `ASYNC / THRESHOLD 04` на северной стене дальнего крыла рядом со станцией ASYNC (терминология Async Research Institute).
 - Blender-модели стеновых приборов (`blender/stage_props.py`): `breaker_box`, `pressure_gauge`, `fire_extinguisher`, `lifebuoy` заменили часть плоских процедурных деталей на этапах. Напольные `barrel`, `pallet_jack`, `lockers` получили коллайдеры в `src/level0/stage-plan.ts` и расставлены у глухих стен вне маршрутов к пультам и выходам.
 
+## 5.2 Авторские печатные материалы 0.9.7
+
+В 0.9.7 плоские canvas-заглушки заменены отдельными макетами. Тексты остаются в `src/app/i18n.ts`, а графика собирается в `lore-ru.webp` и `lore-en.webp` через `scripts/build-lore-print.py`, в `wall-marks.webp` через `blender/wall_marks.py` и в `safety-poster.webp` через `scripts/build-safety-poster.py`. Для русского и английского языков выпускаются отдельные атласы, игра загружает только выбранный язык. Модели гостя, бутылки, приборов и кассеты VHS собираются в Blender и остаются с процедурным резервом при ошибке загрузки.
+
 ## 6. Источники
 
 ### Внешние
