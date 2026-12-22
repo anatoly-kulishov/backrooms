@@ -120,7 +120,7 @@ Recapture stills at 2560×1440 WebP ~0.94, supersampled from a 3840×2160 buffer
 |---|---|---|
 | `src/app/title.ogg` | [Creepy (CrEEP)](https://opengameart.org/content/creepy) by TokyoGeisha | CC0 1.0 |
 
-Loops on splash and in the menu. Stops when a level starts, leaving ambience, footsteps, and heartbeat.
+Loops on splash and in the menu. Stops when a level starts, leaving ambience, footsteps, and heartbeat. `tools/sound-bank.mjs` contains an experimental synthesized title loop, but it overwrites `src/app/title.ogg` only when run with `--title`.
 
 ## Rejected / do not use without license check
 

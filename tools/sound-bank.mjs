@@ -331,7 +331,11 @@ writeFileSync('src/app/sounds.json', '{\n' + Object.entries(cues).map(([name, cu
   '  "' + name + '": ' + JSON.stringify(cue)).join(',\n') + '\n}\n')
 console.log(Object.keys(cues).length, 'cues,', cursor / sr, 'seconds')
 
-// Title music. Eight bars at 75 BPM. Let the tails and dotted echoes wrap
+// Experimental synthesized title loop. The shipped menu track is the external
+// CC0 Creepy (CrEEP) by TokyoGeisha in src/app/title.ogg, so only overwrite it
+// when explicitly requested with `node tools/sound-bank.mjs --title`.
+if (process.argv.includes('--title')) {
+// Eight bars at 75 BPM. Let the tails and dotted echoes wrap
 // into the next phrase so the splash and the main menu share one loop.
 const beat = 0.8
 const cycle = frames(32 * beat)
@@ -393,3 +397,4 @@ const music = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-
   { input: Buffer.from(stereo.buffer), stdio: ['pipe', 'inherit', 'inherit'] })
 if (music.error) throw music.error
 if (music.status !== 0) process.exit(1)
+}
