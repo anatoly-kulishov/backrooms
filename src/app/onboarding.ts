@@ -1,7 +1,7 @@
 import { t, type CopyKey } from './i18n'
 import type { CampaignLevel } from '../shared/run-report'
 import { showDialog } from './dialogs'
-import { markSafetyNoticeSeen, safetyNoticeSeen } from './comfort'
+import { markSafetyNoticeSeen, reducedFlashes, safetyNoticeSeen, setReducedFlashes } from './comfort'
 import { levelMeta } from './level-registry'
 
 export function deviceLoadingTips(touch: boolean, telegram: boolean, levelId: CampaignLevel = 'level0', survival = false): CopyKey[] {
@@ -48,6 +48,16 @@ export function bindSafetyNotice() {
   const title = document.querySelector<HTMLElement>('#safety-title')
   if (!dialog || !ok || safetyNoticeSeen()) return
   dialog.addEventListener('cancel', event => event.preventDefault())
+  const flashes = document.querySelector<HTMLInputElement>('#safety-flashes-toggle')
+  const settingsFlashes = document.querySelector<HTMLInputElement>('#flashes-toggle')
+  if (flashes) {
+    flashes.checked = reducedFlashes()
+    flashes.addEventListener('change', () => {
+      const on = setReducedFlashes(flashes.checked)
+      document.documentElement.classList.toggle('reduce-flashes', on)
+      if (settingsFlashes) settingsFlashes.checked = on
+    })
+  }
   ok.addEventListener('click', () => {
     markSafetyNoticeSeen()
     dialog.close()

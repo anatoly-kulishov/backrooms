@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.5',
+    highlights: {
+      ru: [
+        'Добавлен экран «Авторы и лицензии» с атрибуцией сторонних моделей, текстур, звука и библиотек. Файл мебели переименован в sunk_chair',
+        'В окне первого запуска появился переключатель «Уменьшить вспышки», а кнопка настроек убрана из сетки меню: настройки открываются шестерёнкой в верхней панели',
+        'В сборке для CrazyGames реклама отключена до Full Launch. Одинокая последняя кнопка меню занимает всю ширину, а уровни в списке идут вертикально',
+      ],
+      en: [
+        'Added a Credits and licenses screen for third-party models, textures, audio and libraries. The furniture asset is now named sunk_chair',
+        'The first-launch notice now has a Reduce flashing switch, and the Settings button left the menu grid: settings open from the gear in the top bar',
+        'CrazyGames builds keep ads off until Full Launch. A lone last menu action spans the full row, and level choices stack vertically',
+      ],
+    },
+  },
+  {
     version: '0.9.4',
     highlights: {
       ru: [

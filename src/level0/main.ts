@@ -2672,6 +2672,24 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     return true
   }
 
+  /** Dev capture helper: reopen or seal the shifting doorway without touching run records. */
+  function devSetSealed(on: boolean) {
+    sealed = on
+    for (const solid of shiftWalls) sim.setSolid(solid, on)
+    for (const mesh of shiftMeshes) mesh.visible = on
+    redraw = true
+    scheduleFrame()
+    return true
+  }
+
+  function devSetView(viewYaw: number, viewPitch: number) {
+    yaw = viewYaw
+    pitch = T.MathUtils.clamp(viewPitch, -1.45, 1.45)
+    redraw = true
+    scheduleFrame()
+    return true
+  }
+
   function devSnapshot(): DevSnapshot {
     const perf = metrics.snapshot()
     const being = entity.body.position
@@ -2717,6 +2735,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         return spot ? devTeleportTo(spot.x, spot.z, spot.yaw, spot.pitch) : false
       },
       teleportTo: devTeleportTo,
+      setView: devSetView,
+      setSealed: devSetSealed,
       setGod(on) { devGod = on },
       setBeingOff(on) {
         devBeingOff = on

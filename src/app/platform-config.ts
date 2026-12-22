@@ -25,9 +25,12 @@ export function platformSupportsTelegram(id: PlatformId): boolean {
   return id === 'standalone'
 }
 
-/** Store builds may request capped interstitial ads through their own SDK. */
+/**
+ * Store builds may request capped interstitial ads through their own SDK.
+ * CrazyGames starts ad-free: Basic Launch forbids ads until Full Launch.
+ */
 export function platformSupportsAds(id: PlatformId): boolean {
-  return id !== 'standalone'
+  return id === 'yandex' || id === 'vk'
 }
 
 export function currentPlatformId(): PlatformId {

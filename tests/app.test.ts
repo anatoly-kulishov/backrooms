@@ -77,7 +77,7 @@ test('offline precache covers every startup asset and all listed files exist', (
       referenced.add(match[0])
     }
   }
-  const optionalChairs = /^\/artwork\/level0\/(?:armchair|ladderback_chair|movie_chair)\.glb$/
+  const optionalChairs = /^\/artwork\/level0\/(?:armchair|ladderback_chair|sunk_chair)\.glb$/
   for (const path of referenced) {
     if (OPTIONAL_LOADING_LOOP.test(path)) {
       assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)

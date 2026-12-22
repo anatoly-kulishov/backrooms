@@ -202,7 +202,7 @@ async function pauseFlow(lang) {
     )
     if (failAt === 'settings') failures.push('injected failure for trace diagnostics')
     const panel = page.locator('#settings-panel')
-    await page.locator('#show-settings').click()
+    await page.locator('#settings-toggle').click()
     check(await panel.evaluate(dialog => dialog.open), `${lang} settings open from pause`)
     await auditSettingsTabs(page, `pause-${lang}`)
     await page.keyboard.press('Escape')
@@ -215,11 +215,11 @@ async function pauseFlow(lang) {
       `${lang} closing settings stays on pause`,
     )
     check(
-      await page.evaluate(() => document.activeElement?.id === 'show-settings'),
+      await page.evaluate(() => document.activeElement?.id === 'settings-toggle'),
       `${lang} focus returns to the settings opener`,
     )
     check(await page.evaluate(() => window.__dev.snapshot().playing === false), `${lang} closing settings does not resume`)
-    await page.locator('#show-settings').click()
+    await page.locator('#settings-toggle').click()
     await page.locator('#settings-close').click()
     check(!(await panel.evaluate(dialog => dialog.open)), `${lang} close button closes settings`)
     await page.locator('#play').click()
@@ -263,6 +263,14 @@ try {
   check((await page.locator('#safety-title').textContent())?.trim().length > 0, 'safety notice has a title')
   await page.keyboard.press('Escape')
   check(await notice.evaluate(dialog => dialog.open), 'Escape keeps the safety notice open')
+  await page.locator('#safety-flashes-toggle').check()
+  check(
+    await page.evaluate(() => document.documentElement.classList.contains('reduce-flashes') &&
+      localStorage.getItem('backrooms.reduceFlashes') === '1'),
+    'Reduce flashing toggles from the safety notice',
+  )
+  check(await page.locator('#flashes-toggle').isChecked(), 'Settings mirror the safety notice toggle')
+  await page.locator('#safety-flashes-toggle').uncheck()
   await page.locator('#safety-ok').click()
   check(!(await notice.evaluate(dialog => dialog.open)), 'safety notice closes after confirmation')
   check(await page.evaluate(() => localStorage.getItem('backrooms.safetyNotice') === '1'), 'safety notice flag is stored')
@@ -275,6 +283,14 @@ try {
   check(await page.locator('#controls-onboard').evaluate(dialog => dialog.open), 'How to play opens')
   await page.locator('#controls-onboard-ok').click()
   check(!(await page.locator('#controls-onboard').evaluate(dialog => dialog.open)), 'How to play closes')
+
+  await page.locator('#show-credits').click()
+  const credits = page.locator('#credits')
+  check(await credits.evaluate(dialog => dialog.open), 'Credits opens')
+  check((await credits.locator('#credits-list li').count()) >= 10, 'Credits lists attributed assets')
+  check((await credits.textContent()).includes('CC BY 4.0'), 'Credits name the license')
+  await credits.locator('.dialog-close').click()
+  check(!(await credits.evaluate(dialog => dialog.open)), 'Credits closes')
 
   await page.locator('#settings-toggle').click()
   const settings = page.locator('#settings-panel')

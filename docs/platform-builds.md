@@ -36,6 +36,7 @@ With `VITE_BASE=./` Vite emits relative `./assets/...` links, the build rewrites
 | Telegram SDK `/telegram-web-app.js` | kept for `/tg/` preview and `VITE_TELEGRAM=1` | removed from `dist` | removed from `dist` | removed from `dist` |
 | Platform SDK adapter | localStorage | Yandex Games SDK v2 | VK Bridge | CrazyGames SDK v3 |
 | Campaign save mirror | localStorage | Yandex player data + localStorage fallback | VK storage + localStorage fallback | SDK data + localStorage fallback |
+| Interstitial ads | none | results screen, 2 min cap | results screen, 2 min cap | none (Basic Launch stays ad-free) |
 
 The GitHub credit in the top bar is removed from the HTML during platform builds and hidden at runtime through `html.no-external-links`. No Telegram bot, donation or third-party links exist in the game UI.
 
@@ -48,9 +49,21 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 - `onPause()` merges SDK lifecycle events with visibility and blur into the existing pause and audio suspension path.
 - `getLanguage()` drives the default English/Russian language when the player has no saved choice.
 - `saveData()` and `loadData()` mirror campaign state through `bindPlatformCampaignSync()` in `src/app/platform-saves.ts`. The game remains playable with localStorage if platform storage fails or is full.
-- `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. `AdScheduler` in `src/app/ads.ts` shows at most one results-screen interstitial per two minutes on store builds, stores the last timestamp in `sessionStorage` under `backrooms.ad.lastShown`, and never requests ads on standalone, Telegram or developer previews.
+- `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. `AdScheduler` in `src/app/ads.ts` shows at most one results-screen interstitial per two minutes on Yandex and VK builds, stores the last timestamp in `sessionStorage` under `backrooms.ad.lastShown`, and never requests ads on standalone, CrazyGames Basic Launch, Telegram or developer previews. CrazyGames ads stay off in `platformSupportsAds()` until a Full Launch build is prepared.
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
+
+## Размеры сборок 0.9.5
+
+Замеры 22.12.2026 на macOS, Playwright Chromium, холодный контекст без service worker.
+
+| Цель | Размер | Файлы | Старт до управления |
+|---|---:|---:|---|
+| standalone ZIP (`VITE_BASE=./`) | 31 МБ распаковано, 21 МБ архив | 192 | не замерялся отдельно; путь `./assets` и `./basis` проверен |
+| yandex | около 31 МБ распаковано | - | лимит площадки 100 МБ выполняется с запасом |
+| crazygames | около 31 МБ распаковано | - | desktop 18,56 МБ, android-эмуляция 17,52 МБ, 0,85 с и 2,14 с |
+
+Для CrazyGames ориентиры Basic Launch: 50 МБ initial, 250 МБ total, 1500 файлов; 20 МБ initial для мобильной главной. Уровень 0 укладывается в оба лимита, но Android-замер вплотную к 20 МБ, и это эмуляция Chromium, а не физический телефон. Переснять на реальном устройстве перед заявкой.
 
 ## Release checks
 

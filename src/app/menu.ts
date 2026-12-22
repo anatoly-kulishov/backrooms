@@ -113,7 +113,7 @@ export function refreshMenuLabels() {
   if (build) build.textContent = mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
   document.getElementById('run-details')!.hidden = !finished || !result || Boolean(result?.survival)
   document.getElementById('show-controls')!.hidden = finished
-  document.getElementById('show-settings')!.hidden = finished
+  document.getElementById('show-credits')!.hidden = finished
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
   document.getElementById('show-levels')!.hidden = mode !== 'title' || survival
   document.getElementById('restart-level')!.hidden = mode !== 'pause' || survival
@@ -180,9 +180,8 @@ export function closeMenuChrome() {
 export function bindMenuChrome() {
   bindDialogs()
   const toggle = document.getElementById('settings-toggle')!
-  const menuButton = document.getElementById('show-settings')!
   const badge = document.getElementById('network-badge')!
-  const openers = [toggle, menuButton, badge]
+  const openers = [toggle, badge]
   const panel = document.querySelector<HTMLDialogElement>('#settings-panel')!
   let lastOpener: HTMLElement = toggle
   for (const opener of openers) {

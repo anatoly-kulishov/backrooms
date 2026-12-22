@@ -87,7 +87,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.4</span>
+            <span data-version-label>v0.9.5</span>
           </button>
         </div>
         <div class="volume">
@@ -430,9 +430,9 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1m-9 3h7"/></svg>
                     <span data-i18n="controls">Controls</span>
                   </button>
-                  <button type="button" class="menu-action" id="show-settings" aria-haspopup="dialog" aria-controls="settings-panel" aria-expanded="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M15 7h5M4 17h5M13 17h7M11 4v6M9 14v6"/></svg>
-                    <span data-i18n="settings">Settings</span>
+                  <button type="button" class="menu-action" id="show-credits" aria-haspopup="dialog" aria-controls="credits">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8v1m0 3v5"/></svg>
+                    <span data-i18n="credits">Credits</span>
                   </button>
                   <button type="button" class="menu-action" id="skip-prologue" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
@@ -538,6 +538,16 @@
         <ol id="leaderboard-entries" class="leaderboard-entries"></ol>
       </div>
     </dialog>
+    <dialog id="credits" class="controls-card" aria-labelledby="credits-title">
+      <div class="controls-card-body">
+        <header class="dialog-head">
+          <h2 tabindex="-1" id="credits-title" data-i18n="creditsTitle">Credits</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
+        <p class="controls-card-goal" data-i18n="creditsLead">Third-party art, audio and libraries used in the game.</p>
+        <ul id="credits-list" class="credits-list"></ul>
+      </div>
+    </dialog>
     <dialog id="reset-progress-dialog" class="controls-card" aria-labelledby="reset-progress-title" aria-describedby="reset-progress-body">
       <div class="controls-card-body">
         <h2 id="reset-progress-title" data-i18n="resetProgressTitle">Reset all progress?</h2>
@@ -564,7 +574,17 @@
           <h2 tabindex="-1" id="safety-title" data-i18n="safetyTitle">Content warning</h2>
         </header>
         <p id="safety-body" data-i18n="safetyBody">This game contains a horror atmosphere, sudden noises, flashing fluorescent lights and scenes of pursuit by entities.</p>
-        <p class="controls-card-goal" data-i18n="safetyFlashes">If you are sensitive to flashing light, turn on Reduce flashing in Settings &gt; Gameplay.</p>
+        <p class="controls-card-goal" data-i18n="safetyFlashes">If you are sensitive to flashing light, turn on Reduce flashing below. You can change it later in Settings &gt; Gameplay.</p>
+        <label class="setting-row setting-toggle safety-flashes">
+          <span class="setting-copy">
+            <span data-i18n="reduceFlashes">Reduce flashing</span>
+            <small data-i18n="flashesHint">Softens lamp, CRT and exposure flicker.</small>
+          </span>
+          <span class="switch">
+            <input id="safety-flashes-toggle" type="checkbox" role="switch" aria-label="Reduce flashing" data-i18n-aria="reduceFlashes" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
         <button type="button" id="safety-ok" class="controls-card-ok" data-i18n="safetyOk">I understand</button>
       </div>
     </dialog>

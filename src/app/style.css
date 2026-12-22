@@ -478,6 +478,10 @@ main:not([data-next='true']) #play:enabled svg, main:not([data-next='true']) #ne
   line-height: 1.25;
 }
 .secondary-actions button:hover { background: var(--hover); border-color: var(--accent); }
+/* A lone last item in the two-column grid takes the full row. */
+.secondary-actions > button:not([hidden]):nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+  grid-column: 1 / -1;
+}
 .secondary-actions svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
 @media (max-width: 519px) {
   .menu-options > .actions { grid-template-columns: minmax(0, 1fr); }
@@ -728,7 +732,7 @@ kbd, .onboard-icon {
 }
 .changelog-items li, #collection-entries li { margin-top: 8px; }
 li::marker { color: var(--accent); }
-.level-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 10px; }
+.level-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .level-list .menu-action {
   width: 100%;
   min-height: 84px;
@@ -780,6 +784,17 @@ li::marker { color: var(--accent); }
 .journal-records .journal-record { display: block; padding-block: 12px; }
 .journal-record strong { display: block; margin-bottom: 4px; color: var(--accent-lit); font: 600 14px/1.4 var(--mono); }
 .journal-record p { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.credits-list li {
+  display: grid;
+  gap: 2px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.credits-list li:first-child { border-top: 0; }
+.credits-list strong { color: var(--accent-lit); font: 600 14px/1.4 var(--mono); }
+.credits-list span { color: var(--muted); font-size: 13px; }
+.credits-list small { color: var(--muted); font: 400 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+.safety-flashes { margin-block: 12px; padding-block: 8px; border-block: 1px solid var(--line); }
 .leaderboard-pick, .setting-toggle {
   display: flex;
   gap: 12px;

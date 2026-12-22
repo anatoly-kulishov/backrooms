@@ -116,7 +116,7 @@ async function swapChair(
 
 async function swapSunkChair(scene: T.Scene) {
   try {
-    const gltf = await loader.loadAsync(level0Asset('/artwork/level0/movie_chair.glb'))
+    const gltf = await loader.loadAsync(level0Asset('/artwork/level0/sunk_chair.glb'))
     const chair = prepareModel(gltf.scene)
     placeSunkChair(chair)
     scene.add(chair)

@@ -9,6 +9,7 @@ import { reducedFlashes } from './app/comfort'
 import { applyPlatformLanguage, bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
 import { enterImmersive, leaveImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome, refreshMenuLabels } from './app/menu'
+import { bindCredits } from './app/credits'
 import { bindControlsOnboarding, bindSafetyNotice, createTipRotator, deviceLoadingTips } from './app/onboarding'
 import { mark } from './app/ready'
 import { bindRunView, runTime } from './app/run-view'
@@ -117,6 +118,7 @@ function syncLevel() {
 }
 syncLevel()
 bindControlsOnboarding()
+bindCredits()
 bindSafetyNotice()
 const loadingTips = createTipRotator(loadTip, () => deviceLoadingTips(root.classList.contains('touch'), telegram, levelId, survival))
 

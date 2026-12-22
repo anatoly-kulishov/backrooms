@@ -35,6 +35,8 @@ export type DevApi = {
   spots(): DevSpot[]
   teleport(id: string): boolean
   teleportTo(x: number, z: number, yaw?: number, pitch?: number): boolean
+  setView(yaw: number, pitch: number): boolean
+  setSealed(on: boolean): boolean
   setGod(on: boolean): void
   setBeingOff(on: boolean): void
   finish(realExit: boolean): void

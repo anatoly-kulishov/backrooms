@@ -43,9 +43,9 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
   const limits = {
     armchair: [700, 220],
     ladderback_chair: [1220, 100],
-    movie_chair: [820, 190],
+    sunk_chair: [820, 190],
   } as const
-  for (const name of ['armchair', 'movie_chair', 'ladderback_chair'] as const) {
+  for (const name of ['armchair', 'sunk_chair', 'ladderback_chair'] as const) {
     const url = '/artwork/level0/' + name + '.glb'
     const sourcePath = 'public' + url
     const mobilePath = 'public' + level0Asset(url, true)

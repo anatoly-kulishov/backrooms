@@ -40,7 +40,7 @@ test('parlor chair solid blocks the capsule instead of being walked through', ()
 })
 
 test('movie chair and fallback intersect the solid wall beside the south opening', async () => {
-  const file = readFileSync('public/artwork/level0/movie_chair.glb')
+  const file = readFileSync('public/artwork/level0/sunk_chair.glb')
   // Keep the actual mesh and node transforms without decoding embedded images in Node.
   const jsonLength = file.readUInt32LE(12)
   const doc = JSON.parse(file.toString('utf8', 20, 20 + jsonLength))

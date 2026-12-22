@@ -111,7 +111,8 @@ test('platform flag resolves known targets and defaults to standalone', () => {
   assert.equal(platformSupportsCloud('standalone'), true)
   assert.equal(platformSupportsTelegram('standalone'), true)
   assert.equal(platformSupportsAds('standalone'), false)
-  for (const id of ['yandex', 'vk', 'crazygames'] as const) assert.equal(platformSupportsAds(id), true)
+  assert.equal(platformSupportsAds('crazygames'), false, 'Basic Launch stays ad-free')
+  for (const id of ['yandex', 'vk'] as const) assert.equal(platformSupportsAds(id), true)
 })
 
 test('factory returns adapters with platform capabilities', () => {
@@ -120,6 +121,7 @@ test('factory returns adapters with platform capabilities', () => {
     assert.equal(adapter.id, id)
     assert.equal(adapter.supportsExternalLinks, id === 'standalone')
     assert.equal(adapter.supportsCloud, id === 'standalone')
+    assert.equal(adapter.capabilities.ads, id === 'yandex' || id === 'vk', id)
   }
 })
 

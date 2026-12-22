@@ -187,6 +187,14 @@ P0 блокирует запуск или приводит к потере да�
 - Пауза: smoke проходит цепочку меню → игра → пауза → журнал → настройки → пауза → результат в RU и EN. Escape закрывает только настройки, журнал возвращает на паузу, режим паузы сохраняется, фокус возвращается на кнопку настроек, продолжение не перезагружает сцену.
 - Touch: `npm run scenario:touch` в эмуляции Chromium 844x390 проверяет одновременные стик и обзор, отпускание пальцев, `pointercancel`, паузу вторым пальцем, сброс стика, portrait-паузу и возврат в landscape. Это лабораторная проверка, физические Android/iOS и Telegram остаются в ручном чек-листе.
 
+## Проверка 0.9.5
+
+- Версия 0.9.5 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.
+- `npm test` 248/248, `npm run build` и `npm run test:precache` 4/4.
+- `npm run smoke` покрывает переключатель вспышек в первом окне, синхронизацию с настройками, экран Credits и открытие настроек из верхней панели.
+- `npm run check:platforms` проходит для yandex, vk, crazygames, standalone-zip и standalone; в crazygames-сборке реклама выключена.
+- Материалы для площадок: `npm run capture:store` и `npm run capture:clips` собраны в `docs/media/store/` и `docs/media/clips/`.
+
 ## Проверка 0.9.4
 
 - Версия 0.9.4 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.

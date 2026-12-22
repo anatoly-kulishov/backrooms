@@ -20,7 +20,7 @@ Local: ladderback_chair.glb
 Backrooms Movie - Acurrate Chair Movie
 Author: estefannih7
 Source: https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb
-Local: movie_chair.glb
+Local: sunk_chair.glb
 Modifications: embedded textures resized to a 1024 px maximum.
 
 Backrooms Blender Kit
