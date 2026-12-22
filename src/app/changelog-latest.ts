@@ -2,6 +2,19 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.4',
+    highlights: {
+      ru: [
+        'Стрелка маршрута больше не подписывает дальний ЭЛТ как возврат к ядру. Подпись, расстояние и направление всегда относятся к одной цели, а предупреждение об опасности показывается отдельно',
+        'После закрытия петли подсказка ведёт к радио и телевизору в стартовой комнате, а дверь из скотча остаётся финальной целью',
+      ],
+      en: [
+        'The waypoint arrow no longer labels the far CRT as a return to the core. Label, distance and bearing always describe the same target, while the danger warning appears separately',
+        'After the loop closes, the waypoint points to the radio and TV in the starting room, then to the blue tape door as the final objective',
+      ],
+    },
+  },
+  {
     version: '0.9.3',
     highlights: {
       ru: [

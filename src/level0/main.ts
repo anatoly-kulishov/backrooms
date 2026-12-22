@@ -45,6 +45,7 @@ import { Level0Encounters, crtInteractId, type EncounterEvent } from './encounte
 import { surfaceAt } from './surface'
 import { createLevel0Nav } from './nav'
 import { farAmbushCandidates, farTier, type FarTier } from './far'
+import { resolveWaypoint, waypointHiddenByRange, type Waypoint } from './waypoint'
 import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreByInteractId, loreInteractId, realExitProgress } from './lore'
 import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/dev-mode'
@@ -628,7 +629,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     return 'guideVoice'
   }
 
-  type Waypoint = { x: number; z: number; label: CopyKey }
   let waypointShown = ''
   let waypointRoute: {
     key: string
@@ -638,24 +638,23 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   } | undefined
 
   function currentWaypoint(): Waypoint | undefined {
-    if (stage) return undefined
-    const target = (x: number, z: number, label: CopyKey): Waypoint => ({ x, z, label })
-    if (run.signals.length >= 2) {
-      if (!sealed) return target(noclip.trigger.x, noclip.trigger.z, 'objectiveExit')
-      for (const [id, key] of [['radio', 'useRadio'], ['crt', 'useCrt']] as const) {
-        if (interact.isOn(id)) continue
-        const spot = interact.position(id)
-        if (spot) return target(spot.x, spot.z, key)
-      }
-      return target(noclip.trigger.x, noclip.trigger.z, 'objectiveExit')
-    }
-    if (!run.signals.includes('voice')) {
-      const spot = interact.position(VOICE)
-      return spot ? target(spot.x, spot.z, 'useVoice')
-        : target(world.greeter[0] * CELL, world.greeter[1] * CELL, 'useVoice')
-    }
-    if (!run.signals.includes('screen')) return target(screen.x, screen.z, 'useSignalTv')
-    return target(noclip.trigger.x, noclip.trigger.z, 'objectiveExit')
+    const point = (spot: { x: number; z: number } | undefined) =>
+      spot ? { x: spot.x, z: spot.z } : undefined
+    const voice = interact.position(VOICE)
+    const radio = point(interact.position('radio'))
+    const crt = point(interact.position('crt'))
+    return resolveWaypoint({
+      stage: Boolean(stage),
+      signals: run.signals,
+      sealed,
+      radioOn: interact.isOn('radio'),
+      crtOn: interact.isOn('crt'),
+      voice: voice ? { x: voice.x, z: voice.z } : { x: world.greeter[0] * CELL, z: world.greeter[1] * CELL },
+      screen: { x: screen.x, z: screen.z },
+      radio,
+      crt,
+      exit: { x: noclip.trigger.x, z: noclip.trigger.z },
+    })
   }
 
   function hideWaypoint() {
@@ -675,12 +674,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const dx = target.x - curr.x
     const dz = target.z - curr.z
     const straight = Math.hypot(dx, dz)
-    const outsideCore = !coreCell(cellX, cellZ)
-    if (straight < (outsideCore ? 8 : 16)) {
+    if (waypointHiddenByRange(straight, cellX, cellZ)) {
       hideWaypoint()
       return
     }
-    const routeKey = `${target.x.toFixed(2)}:${target.z.toFixed(2)}:${sealed ? 1 : 0}`
+    const routeKey = `${target.id}:${target.x.toFixed(2)}:${target.z.toFixed(2)}:${sealed ? 1 : 0}`
     if (!waypointRoute || waypointRoute.key !== routeKey || time - waypointRoute.at >= 0.5) {
       const route = sightNav.waypoints({ x: curr.x, z: curr.z }, { x: target.x, z: target.z }, sealed)
       let next: { x: number; z: number } | undefined
@@ -706,8 +704,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const right = aimX * Math.cos(yaw) - aimZ * Math.sin(yaw)
     const bearing = Math.round(Math.atan2(right, forward) * 180 / Math.PI)
     const metres = Math.max(1, Math.round(waypointRoute.distance))
-    const label = t(!stage && farTier(cellX, cellZ) >= 2 ? 'farWaypoint' : target.label)
-    const key = `${bearing}:${metres}:${label}`
+    const label = t(target.label)
+    const key = `${target.id}:${bearing}:${metres}:${label}`
     if (key === waypointShown) return
     waypointShown = key
     objectiveWaypoint.hidden = false

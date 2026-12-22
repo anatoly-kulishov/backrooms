@@ -77,7 +77,7 @@ Escaping Level 0 unlocks the Freight Depot. **Choose level** revisits unlocked l
 
 The game stores checkpoints and records in the browser. **Continue run** restores the last safe position, device states, journal and elapsed play time. Loading gives you a 20-second break from pursuit. If a new generator version cannot load a checkpoint, you keep your unlocked levels and past records. Before your first win, the first capture in a run returns you to the latest signal or the starting room. A second capture ends that run.
 
-Version 0.9.3 removes Pipe Dreams, Poolrooms, Engine Room and Abandoned Office from the campaign. Level 0 and Freight Depot keep their saved progress and records. An old depot checkpoint at a power switch resumes in the receiving room and keeps the elapsed time.
+Version 0.9.3 removes Pipe Dreams, Poolrooms, Engine Room and Abandoned Office from the campaign. Level 0 and Freight Depot keep their saved progress and records. An old depot checkpoint at a power switch resumes in the receiving room and keeps the elapsed time. Version 0.9.4 fixes waypoint labels: the arrow always names its actual target, while the far-zone danger warning stays separate.
 
 Results include active play time, signal order, unique rooms, chases, escapes and events you noticed and survived. Best times are separate for each level, generator version and difficulty. Finish unseen for **Unseen**, collect all three signals for **Explorer**, notice an anomaly for **Observer** or escape a chase for **Runner**.
 

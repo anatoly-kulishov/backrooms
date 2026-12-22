@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -24,7 +24,10 @@
     "check:platforms": "node scripts/check-platforms.mjs",
     "smoke": "node scripts/smoke.mjs",
     "smoke:levels": "node scripts/smoke.mjs --levels",
+    "scenario:hud": "node scripts/hud-scenario.mjs",
+    "scenario:touch": "node scripts/touch-scenario.mjs",
     "pilot:nav": "node --import tsx tools/nav-pilot.mts",
+    "perf:baseline": "node --import tsx tools/mobile-baseline.mts",
     "icons": "node scripts/build-icons.mjs",
     "splash": "node scripts/capture-splash.mjs",
     "voices": "node --import tsx tools/voice-bank.mjs",
@@ -42,6 +45,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@recast-navigation/core": "^0.44.0",

@@ -1,8 +1,9 @@
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
  * Store smoke test against the production build. Run `npm run build` first.
@@ -91,9 +92,159 @@ const check = (condition, message) => {
   if (!condition) failures.push(message)
   else process.stdout.write(`ok ${message}\n`)
 }
+const TRACE_DIR = resolve('test-results/traces')
+const traceAll = process.argv.includes('--trace')
+const failAt = process.env.SMOKE_FAIL_AT
+
+async function withTrace(context, name, body) {
+  const before = failures.length
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: true })
+  try {
+    await body()
+  } catch (error) {
+    failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
+  } finally {
+    const failed = failures.length > before
+    if (failed || traceAll) {
+      mkdirSync(TRACE_DIR, { recursive: true })
+      const path = join(TRACE_DIR, `${name}-${failed ? 'failure' : 'trace'}.zip`)
+      await context.tracing.stop({ path })
+      console.log(`${failed ? 'failure' : 'diagnostic'} trace: ${path}`)
+    } else {
+      await context.tracing.stop().catch(() => {})
+    }
+  }
+}
+
+async function auditOpen(page, selector, label) {
+  const results = await new AxeBuilder({ page }).include(selector).analyze()
+  const violations = results.violations
+  if (violations.length) {
+    console.log(`axe ${label}: ${violations.map(item => `${item.id}(${item.impact},${item.nodes.length})`).join(', ')}`)
+    if (process.env.DEBUG_AXE) {
+      for (const item of violations) {
+        for (const node of item.nodes.slice(0, 5)) {
+          console.log('  ', item.id, node.target.join(' '), node.failureSummary?.replace(/\n/g, ' '))
+        }
+      }
+    }
+  }
+  const serious = violations.filter(item => item.impact === 'serious' || item.impact === 'critical')
+  check(
+    serious.length === 0,
+    `axe ${label}: no serious or critical violations${serious.length
+      ? ': ' + serious.map(item => `${item.id}(${item.nodes.length})`).join(', ')
+      : ''}`,
+  )
+}
+
+async function auditSettingsTabs(page, label) {
+  // The panel animates opacity for 160ms; scanning mid-fade invents contrast errors.
+  await page.waitForTimeout(250)
+  for (const tab of ['audio', 'gameplay', 'graphics', 'profile']) {
+    await page.locator(`[data-settings-tab="${tab}"]`).click()
+    await page.waitForTimeout(250)
+    await auditOpen(page, '#settings-panel', `${label}/settings-${tab}`)
+  }
+}
+
+const pausedCopy = { ru: 'ПАУЗА', en: 'PAUSED' }
+
+async function pauseFlow(lang) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: lang === 'ru' ? 'ru-RU' : 'en-US',
+  })
+  await withTrace(context, `smoke-pause-${lang}`, async () => {
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', error => errors.push(String(error)))
+    await page.addInitScript(scriptLang => {
+      try {
+        localStorage.setItem('backrooms.safetyNotice', '1')
+        localStorage.setItem('backrooms.lang', scriptLang)
+        localStorage.setItem('backrooms.campaign.v1', JSON.stringify({
+          version: 1, order: 2, unlocked: 5, progress: {}, records: {}, collection: {},
+        }))
+        sessionStorage.setItem('backrooms.introDone', '1')
+      } catch { /* Optional storage. */ }
+    }, lang)
+    await page.goto(`${origin}/?dev=1&seed=42&skipPrologue=1&level=level0`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('html.menu-ready', { timeout: 30000 })
+    await page.locator('#play').click()
+    await page.waitForFunction(() => window.__dev?.snapshot().playing === true, undefined, { timeout: 90000 })
+    check(await page.evaluate(() => document.querySelector('main').hidden === true), `${lang} menu to game starts`)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => {
+      const menu = document.querySelector('main')
+      return menu && !menu.hidden && menu.dataset.mode === 'pause'
+    }, undefined, { timeout: 5000 })
+    check(await page.evaluate(() => window.__dev.snapshot().playing === false), `${lang} Escape pauses the game`)
+    check(
+      (await page.locator('main h1').textContent())?.trim() === pausedCopy[lang],
+      `${lang} pause title is localized`,
+    )
+    await page.waitForTimeout(320)
+    await auditOpen(page, 'main', `pause-${lang}/pause`)
+    const journal = page.locator('#journal')
+    await page.locator('#show-journal').click()
+    check(await journal.evaluate(dialog => dialog.open), `${lang} journal opens from pause`)
+    await page.waitForTimeout(250)
+    await auditOpen(page, '#journal', `pause-${lang}/journal`)
+    await journal.locator('.dialog-close').click()
+    check(!(await journal.evaluate(dialog => dialog.open)), `${lang} journal closes back to pause`)
+    check(
+      await page.evaluate(() => {
+        const menu = document.querySelector('main')
+        return menu.dataset.mode === 'pause' && !menu.hidden
+      }),
+      `${lang} closing journal stays on pause`,
+    )
+    if (failAt === 'settings') failures.push('injected failure for trace diagnostics')
+    const panel = page.locator('#settings-panel')
+    await page.locator('#show-settings').click()
+    check(await panel.evaluate(dialog => dialog.open), `${lang} settings open from pause`)
+    await auditSettingsTabs(page, `pause-${lang}`)
+    await page.keyboard.press('Escape')
+    check(!(await panel.evaluate(dialog => dialog.open)), `${lang} Escape closes settings only`)
+    check(
+      await page.evaluate(() => {
+        const menu = document.querySelector('main')
+        return menu.dataset.mode === 'pause' && !menu.hidden
+      }),
+      `${lang} closing settings stays on pause`,
+    )
+    check(
+      await page.evaluate(() => document.activeElement?.id === 'show-settings'),
+      `${lang} focus returns to the settings opener`,
+    )
+    check(await page.evaluate(() => window.__dev.snapshot().playing === false), `${lang} closing settings does not resume`)
+    await page.locator('#show-settings').click()
+    await page.locator('#settings-close').click()
+    check(!(await panel.evaluate(dialog => dialog.open)), `${lang} close button closes settings`)
+    await page.locator('#play').click()
+    await page.waitForFunction(
+      () => window.__dev?.snapshot().playing === true && document.querySelector('main').hidden === true,
+      undefined,
+      { timeout: 5000 },
+    )
+    check(true, `${lang} pause to game resumes without reloading`)
+    await page.evaluate(() => window.__dev.finish(false))
+    await page.waitForFunction(() => {
+      const menu = document.querySelector('main')
+      return window.__dev?.snapshot().over === true && menu && !menu.hidden && menu.dataset.mode === 'complete'
+    }, undefined, { timeout: 5000 })
+    await page.waitForTimeout(350)
+    await auditOpen(page, 'main', `pause-${lang}/result`)
+    check(true, `${lang} result screen opens after finishing the run`)
+    check(errors.length === 0, `${lang} pause flow has no page errors`)
+  })
+  await context.close()
+}
 
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ru-RU' })
+  await withTrace(context, 'smoke-menu', async () => {
   const page = await context.newPage()
   const pageErrors = []
   const requests = []
@@ -128,6 +279,7 @@ try {
   await page.locator('#settings-toggle').click()
   const settings = page.locator('#settings-panel')
   check(await settings.evaluate(dialog => dialog.open), 'Settings opens')
+  await auditSettingsTabs(page, 'title')
   await page.locator('[data-settings-tab="gameplay"]').click()
   check(
     await page.locator('[data-settings-panel="gameplay"]').isVisible(),
@@ -150,41 +302,47 @@ try {
   )
 
   check(pageErrors.length === 0, `No page errors: ${pageErrors.slice(0, 2).join(' | ')}`)
+  })
   await context.close()
+
+  await pauseFlow('ru')
+  await pauseFlow('en')
 
   if (process.argv.includes('--levels')) {
     for (const level of ['level0', 'level1']) {
       const levelContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU' })
-      const levelPage = await levelContext.newPage()
-      const levelErrors = []
-      levelPage.on('pageerror', error => levelErrors.push(String(error)))
-      await levelPage.addInitScript(() => {
-        localStorage.setItem('backrooms.safetyNotice', '1')
-        localStorage.setItem('backrooms.campaign.v1', JSON.stringify({
-          version: 1, order: 2, unlocked: 5, progress: {}, records: {}, collection: {},
-        }))
+      await withTrace(levelContext, `smoke-${level}`, async () => {
+        const levelPage = await levelContext.newPage()
+        const levelErrors = []
+        levelPage.on('pageerror', error => levelErrors.push(String(error)))
+        await levelPage.addInitScript(() => {
+          localStorage.setItem('backrooms.safetyNotice', '1')
+          localStorage.setItem('backrooms.campaign.v1', JSON.stringify({
+            version: 1, order: 2, unlocked: 5, progress: {}, records: {}, collection: {},
+          }))
+        })
+        await levelPage.goto(`${origin}/?dev=1&explore=1&seed=42&level=${level}`, { waitUntil: 'domcontentloaded' })
+        await levelPage.waitForSelector('html.menu-ready', { timeout: 30000 })
+        await levelPage.locator('#play').click()
+        await levelPage.waitForFunction(
+          () => document.querySelector('#loading')?.hasAttribute('hidden') === true,
+          undefined,
+          { timeout: 90000 },
+        )
+        await levelPage.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 20000 })
+        const entered = await levelPage.evaluate(() => window.__exploreGo(0, 0, 0))
+        await levelPage.waitForTimeout(1800)
+        const snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
+        check(entered === true && snapshot.playing === true && snapshot.levelId === level, `${level} starts and keeps rendering`)
+        if (level === 'level1') {
+          await levelPage.evaluate(() => window.__exploreGo(16.2, 10.7, Math.PI))
+          await levelPage.keyboard.down('KeyW')
+          await levelPage.waitForFunction(() => window.__dev.snapshot().over === true, undefined, { timeout: 5000 })
+          await levelPage.keyboard.up('KeyW')
+          check(await levelPage.locator('#result-kicker').isVisible(), 'level1 freight lift completes the run')
+        }
+        check(levelErrors.length === 0, `${level} has no page errors: ${levelErrors.slice(0, 1).join(' | ')}`)
       })
-      await levelPage.goto(`${origin}/?dev=1&explore=1&seed=42&level=${level}`, { waitUntil: 'domcontentloaded' })
-      await levelPage.waitForSelector('html.menu-ready', { timeout: 30000 })
-      await levelPage.locator('#play').click()
-      await levelPage.waitForFunction(
-        () => document.querySelector('#loading')?.hasAttribute('hidden') === true,
-        undefined,
-        { timeout: 90000 },
-      )
-      await levelPage.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 20000 })
-      const entered = await levelPage.evaluate(() => window.__exploreGo(0, 0, 0))
-      await levelPage.waitForTimeout(1800)
-      const snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
-      check(entered === true && snapshot.playing === true && snapshot.levelId === level, `${level} starts and keeps rendering`)
-      if (level === 'level1') {
-        await levelPage.evaluate(() => window.__exploreGo(16.2, 10.7, Math.PI))
-        await levelPage.keyboard.down('KeyW')
-        await levelPage.waitForFunction(() => window.__dev.snapshot().over === true, undefined, { timeout: 5000 })
-        await levelPage.keyboard.up('KeyW')
-        check(await levelPage.locator('#result-kicker').isVisible(), 'level1 freight lift completes the run')
-      }
-      check(levelErrors.length === 0, `${level} has no page errors: ${levelErrors.slice(0, 1).join(' | ')}`)
       await levelContext.close()
     }
   }

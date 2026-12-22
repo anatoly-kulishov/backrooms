@@ -1,6 +1,6 @@
 # Чек-лист релиза
 
-Короткий порядок подготовки и проверки выпуска The Backrooms. Команды выполняются из корня репозитория. Готовим версию 0.9.3.
+Короткий порядок подготовки и проверки выпуска The Backrooms. Команды выполняются из корня репозитория. Готовим версию 0.9.4.
 
 ## 1. Версия и changelog
 
@@ -25,7 +25,7 @@
 - `docs/improvement-roadmap.md`: срез версии и готовность;
 - `docs/ui-audit.md`: фактические проверки выпуска;
 - `docs/ui-plan.md` и `docs/backrooms-lore-research.md`: ссылки и имена файлов;
-- `docs/perf-baseline.md`, `docs/store-listing.md`, `docs/nav-pilot.md` и `public/mobile/CREDITS.txt`: замеры, тексты площадок, пилот навигации и мобильные атрибуции;
+- `docs/perf-baseline.md`, `docs/mobile-baseline.md`, `docs/store-listing.md`, `docs/nav-pilot.md` и `public/mobile/CREDITS.txt`: замеры, протокол мобильной базы, тексты площадок, пилот навигации и мобильные атрибуции;
 - `src/app/changelog-latest.ts`: заметные игрокам изменения на двух языках без длинных и средних тире.
 
 ## 3. Автоматические проверки
@@ -37,6 +37,8 @@ npm run test:precache
 npm run check:platforms
 npm run smoke
 npm run smoke:levels
+npm run scenario:hud
+npm run scenario:touch
 git diff --check
 ```
 
