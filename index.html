@@ -110,15 +110,17 @@
             </svg>
           </button>
           <dialog id="settings-panel" class="settings-panel" aria-labelledby="settings-title" hidden>
-            <header class="dialog-head">
-              <h2 id="settings-title" data-i18n="settings">Settings</h2>
-              <button type="button" class="dialog-close" id="settings-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
-            </header>
-            <div class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria="settingsSections">
-              <button type="button" class="settings-tab" id="settings-tab-audio" role="tab" aria-controls="settings-panel-audio" aria-selected="true" data-settings-tab="audio" data-i18n="settingsAudio">Audio</button>
-              <button type="button" class="settings-tab" id="settings-tab-gameplay" role="tab" aria-controls="settings-panel-gameplay" aria-selected="false" tabindex="-1" data-settings-tab="gameplay" data-i18n="settingsGameplay">Gameplay</button>
-              <button type="button" class="settings-tab" id="settings-tab-graphics" role="tab" aria-controls="settings-panel-graphics" aria-selected="false" tabindex="-1" data-settings-tab="graphics" data-i18n="settingsGraphics">Graphics</button>
-              <button type="button" class="settings-tab" id="settings-tab-profile" role="tab" aria-controls="settings-panel-profile" aria-selected="false" tabindex="-1" data-settings-tab="profile" data-i18n="settingsProfile">Profile</button>
+            <div class="settings-top">
+              <header class="dialog-head">
+                <h2 id="settings-title" data-i18n="settings">Settings</h2>
+                <button type="button" class="dialog-close" id="settings-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+              </header>
+              <div class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria="settingsSections">
+                <button type="button" class="settings-tab" id="settings-tab-audio" role="tab" aria-controls="settings-panel-audio" aria-selected="true" data-settings-tab="audio" data-i18n="settingsAudio">Audio</button>
+                <button type="button" class="settings-tab" id="settings-tab-gameplay" role="tab" aria-controls="settings-panel-gameplay" aria-selected="false" tabindex="-1" data-settings-tab="gameplay" data-i18n="settingsGameplay">Gameplay</button>
+                <button type="button" class="settings-tab" id="settings-tab-graphics" role="tab" aria-controls="settings-panel-graphics" aria-selected="false" tabindex="-1" data-settings-tab="graphics" data-i18n="settingsGraphics">Graphics</button>
+                <button type="button" class="settings-tab" id="settings-tab-profile" role="tab" aria-controls="settings-panel-profile" aria-selected="false" tabindex="-1" data-settings-tab="profile" data-i18n="settingsProfile">Profile</button>
+              </div>
             </div>
             <div class="settings-tab-panels">
               <section id="settings-panel-audio" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-audio" data-settings-panel="audio" tabindex="0">

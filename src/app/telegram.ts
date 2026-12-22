@@ -92,7 +92,8 @@ export function connectTelegram(callbacks: {
     for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
       const safe = app.safeAreaInset?.[edge] ?? 0
       const content = app.contentSafeAreaInset?.[edge] ?? 0
-      const inset = Math.max(Number.isFinite(safe) ? safe : 0, Number.isFinite(content) ? content : 0, 0)
+      // contentSafeAreaInset is measured from the device safe area, so the two add up.
+      const inset = Math.max((Number.isFinite(safe) ? safe : 0) + (Number.isFinite(content) ? content : 0), 0)
       root.style.setProperty(`--telegram-inset-${edge}`, `${inset}px`)
     }
     callbacks.resize()
