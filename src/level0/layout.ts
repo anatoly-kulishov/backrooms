@@ -2,6 +2,8 @@ import type { MotionWorld } from '../engine/physics/character'
 import { level0Solids, level0Spawn, shiftWalls } from './plan'
 import { buildWing } from './wing'
 import { level0PropSolids } from './props'
+import { poleRoomSolids } from './pole-room'
+import { filmSetSolids } from './film-sets'
 import { level0SetPieceSolids } from './set-pieces'
 import { activeWorld } from './world'
 
@@ -13,6 +15,8 @@ function buildLayout() {
     ...shiftWalls,
     ...wing.solids,
     ...level0PropSolids(),
+    ...poleRoomSolids(),
+    ...filmSetSolids(),
     ...level0SetPieceSolids(),
   ]
   const motion: MotionWorld = { solids, start: level0Spawn, localFloors: true }

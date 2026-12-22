@@ -6,6 +6,8 @@ import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0Spaw
 import { LEVEL0_GRAFFITI } from '../src/level0/graffiti'
 import { level0Layout, level0Wing } from '../src/level0/layout'
 import { level0PropSolids } from '../src/level0/props'
+import { poleRoomSolids } from '../src/level0/pole-room'
+import { filmSetSolids } from '../src/level0/film-sets'
 import { level0SetPieceSolids } from '../src/level0/set-pieces'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
 import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/wing'
@@ -79,8 +81,21 @@ test('layout includes shift walls, props and procedural wing without ducts', () 
   assert.equal(
     level0Layout.length,
     level0Solids().length + shiftWalls.length + level0Wing.solids.length +
-      level0PropSolids().length + level0SetPieceSolids().length,
+      level0PropSolids().length + poleRoomSolids().length + filmSetSolids().length + level0SetPieceSolids().length,
   )
+})
+
+test('film pole room keeps the straight path from the entry to STOP open', () => {
+  const poles = poleRoomSolids()
+  assert.equal(poles.length, 4)
+  for (const pole of poles) {
+    assert.equal(pole[6], 'prop')
+    assert.ok(Math.abs(pole[0]) > 1.2 && Math.abs(pole[0]) < CELL / 2 - 0.3)
+    assert.ok(pole[2] > CELL / 2 && pole[2] < CELL * 1.5)
+  }
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
+  assert.equal(nav.hasSight({ x: 0, z: 3.2 }, { x: 0, z: 7.6 }, false), true)
+  assert.equal(nav.isWalkable({ x: 0, z: 3.2 }, { x: 0, z: 7.6 }, false), true)
 })
 
 test('cells sit on the module grid', () => {

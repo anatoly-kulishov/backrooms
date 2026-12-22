@@ -397,6 +397,38 @@ function makeServiceSignTexture() {
   })
 }
 
+function makeStoreSignTexture() {
+  return canvasTexture(768, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#223042'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#d8c38a'
+    ctx.lineWidth = 8
+    ctx.strokeRect(8, 8, w - 16, h - 16)
+    ctx.fillStyle = '#f2e3b5'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 54px Georgia, serif'
+    ctx.fillText("CAP'N CLARK'S", w / 2, 56)
+    ctx.font = 'bold 44px Georgia, serif'
+    ctx.fillText('OTTOMAN EMPIRE', w / 2, 112)
+  })
+}
+
+function makeBreakerLabelTexture() {
+  return canvasTexture(256, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#c9c4ad'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#2b2922'
+    ctx.lineWidth = 5
+    ctx.strokeRect(4, 4, w - 8, h - 8)
+    ctx.fillStyle = '#1f1d17'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 48px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText('BREAKER', w / 2, h / 2 + 2)
+  })
+}
+
 const STOCKROOM_CABINET = '/artwork/level0/devices/stockroom_cabinet.glb'
 const PROLOGUE_PROP_URLS = [
   STOCKROOM_CABINET,
@@ -644,6 +676,27 @@ export function createPrologue(audio: Mixer) {
   addBox(0.07, 1.78, 0.82, tearMat, 3.985, 1.42, -7.7)
   const peeking = addPlane(0.64, 1.52, yellowWall, 3.955, 1.42, -7.7, -Math.PI / 2)
   peeking.scale.set(0.96, 1, 1)
+  // The film's glowing slit in the wall: a vertical seam of warm light inside the breach.
+  const slitMat = new T.MeshStandardMaterial({
+    color: '#fff3cf',
+    emissive: '#ffe3a1',
+    emissiveIntensity: 2.2,
+    roughness: 0.35,
+    side: T.DoubleSide,
+  })
+  const tearSlit = addPlane(0.085, 1.5, slitMat, 3.945, 1.42, -7.7, -Math.PI / 2)
+  tearSlit.name = 'prologue-glow-slit'
+  const tearSlitWide = addPlane(0.035, 1.1, slitMat, 3.94, 1.36, -7.56, -Math.PI / 2)
+  tearSlitWide.rotation.z = 0.12
+  const slitLight = new T.PointLight(0xffe2a0, 0.85, 4.5, 1.7)
+  slitLight.position.set(3.35, 1.5, -7.65)
+  scene.add(slitLight)
+  // A smaller seam beside the breaker panel, where the store wall has started to give.
+  const breakerSlit = addPlane(0.045, 1.05, slitMat, -4.005, 1.48, -1.62, Math.PI / 2)
+  breakerSlit.rotation.z = -0.08
+  const breakerSlitLight = new T.PointLight(0xffe0a0, 0.34, 2.6, 1.9)
+  breakerSlitLight.position.set(-3.72, 1.55, -1.62)
+  scene.add(breakerSlitLight)
   // Ragged wallpaper lips and exposed studs frame the breach.
   const wallScrap = new T.MeshStandardMaterial({ color: '#b49a49', roughness: 0.94, metalness: 0 })
   addBox(0.035, 1.78, 0.05, woodMat, 3.9, 1.42, -8.15)
@@ -772,6 +825,23 @@ export function createPrologue(audio: Mixer) {
   addBox(0.035, 0.05, 0.16, metal, -3.91, 1.45, -0.7)
   addBox(0.05, 0.18, 0.24, new T.MeshStandardMaterial({ color: '#d6b132', roughness: 0.8 }), -3.92, 1.72, -0.7)
   for (const z of [-0.83, -0.7, -0.57]) addBox(0.025, 0.05, 0.025, greenLed, -3.9, 1.82, z)
+  const breakerMap = makeBreakerLabelTexture()
+  const breakerLabel = new T.MeshStandardMaterial({
+    map: breakerMap,
+    color: breakerMap ? '#ffffff' : '#c9c4ad',
+    roughness: 0.86,
+  })
+  addPlane(0.28, 0.105, breakerLabel, -3.945, 1.75, -0.7, Math.PI / 2)
+  const storeSignMap = makeStoreSignTexture()
+  const storeSignMat = new T.MeshStandardMaterial({
+    map: storeSignMap,
+    color: storeSignMap ? '#ffffff' : '#223042',
+    roughness: 0.74,
+    emissive: storeSignMap ? '#b8a067' : '#000000',
+    emissiveMap: storeSignMap ?? null,
+    emissiveIntensity: storeSignMap ? 0.2 : 0,
+  })
+  addPlane(2.9, 0.6, storeSignMat, 0, 2.42, 4.945, Math.PI)
   addCylinder(0.075, 0.075, 0.42, 12, redMat, 3.95, 1.25, -8.15)
   addCylinder(0.035, 0.045, 0.09, 8, darkMetal, 3.95, 1.52, -8.15)
   addBox(0.05, 0.08, 0.18, darkMetal, 3.98, 1.34, -8.15)
@@ -1140,6 +1210,10 @@ export function createPrologue(audio: Mixer) {
     }
     exitLight.intensity = 0.9 + Math.sin(time * 2.4) * 0.08
     screenLight.intensity = 0.58 + Math.sin(time * 5.2) * 0.04
+    const slitPulse = reducedFlashes() ? 0.8 : 0.8 + Math.sin(time * 3.7) * 0.12 + Math.sin(time * 11.3) * 0.05
+    slitMat.emissiveIntensity = 2.0 + slitPulse * 0.35
+    slitLight.intensity = 0.72 + slitPulse * 0.18
+    breakerSlitLight.intensity = 0.28 + slitPulse * 0.08
 
     const doorTarget = z < -7.4 ? 1 : 0
     doorOpen += (doorTarget - doorOpen) * Math.min(1, dt * 4.2)

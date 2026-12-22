@@ -9,22 +9,27 @@ import {
   CHUNK_SIZE,
   GENERATED_MESSAGE_VARIANTS,
   corridorLow,
+  generatedCeilingGlitches,
   generatedCellSolids,
   generatedFurnitureLayout,
   generatedLampPattern,
   generatedLandmark,
   generatedRegion,
   generatedRegions,
+  generatedStructuralGlitches,
   type GeneratedFurnitureItem,
   type GeneratedLandmark,
   type LampState,
 } from './procedural'
+import { ceilingGlitchMeshes, structuralGlitchMeshes } from './glitch-view'
 import { createFurnitureLayer, type FurnitureAssets } from './furniture'
 import { createLampLayer, type LampPlacement } from './lamps'
 import type { Level0Metrics } from './metrics'
 import { createLevel0Nav } from './nav'
 import { currentLayout } from './layout'
 import { buildLevel0Props } from './props'
+import { buildPoleRoom } from './pole-room'
+import { buildFilmSets } from './film-sets'
 import { buildLevel0SetPieces, loadLevel0SetPieceAssets, type SetPieceViewer } from './set-pieces'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
@@ -96,6 +101,44 @@ export function worldUvMeters(
     else uv.setXY(i, x / tileU, y / tileV)
   }
   uv.needsUpdate = true
+}
+
+function stopSignTexture() {
+  if (typeof document === 'undefined') return undefined
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  const cx = 128, cy = 128, radius = 118
+  ctx.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const angle = Math.PI / 8 + i * Math.PI / 4
+    const x = cx + Math.cos(angle) * radius
+    const y = cy + Math.sin(angle) * radius
+    if (i === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.closePath()
+  ctx.fillStyle = '#a92a20'
+  ctx.fill()
+  ctx.lineWidth = 9
+  ctx.strokeStyle = '#e5ded0'
+  ctx.stroke()
+  // Grime and scratches.
+  const grad = ctx.createLinearGradient(0, 0, 256, 256)
+  grad.addColorStop(0, 'rgba(30, 20, 14, 0)')
+  grad.addColorStop(1, 'rgba(30, 20, 14, 0.3)')
+  ctx.fillStyle = grad
+  ctx.fill()
+  ctx.fillStyle = '#ece7db'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = 'bold 82px "Arial Narrow", Arial, sans-serif'
+  ctx.fillText('STOP', cx, cy + 6)
+  const tex = new T.CanvasTexture(canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  return tuneTexture(tex, { srgb: true, anisotropy: 4 })
 }
 
 type LandmarkMaterials = {
@@ -320,6 +363,35 @@ export async function buildLevel0(
     roughness: 0.72,
     metalness: 0.12,
   })
+  const glitchPileMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0.02,
+    dithering: true,
+  })
+  const glitchDarkMat = new T.MeshStandardMaterial({
+    color: '#0a0907',
+    roughness: 1,
+    metalness: 0,
+    side: T.DoubleSide,
+  })
+  const glitchEmissiveMat = new T.MeshStandardMaterial({
+    color: '#fff2d0',
+    emissive: '#ffe8b0',
+    emissiveIntensity: 1.1,
+    roughness: 0.4,
+    metalness: 0,
+  })
+  const stopSignMap = stopSignTexture()
+  const stopSignMat = new T.MeshStandardMaterial({
+    map: stopSignMap,
+    color: stopSignMap ? '#ffffff' : '#a92a20',
+    transparent: !!stopSignMap,
+    alphaTest: stopSignMap ? 0.35 : 0,
+    side: T.DoubleSide,
+    roughness: 0.82,
+    metalness: 0.04,
+  })
   const furnitureMats: Record<string, T.MeshStandardMaterial> = {
     'furn-wood': new T.MeshStandardMaterial({ color: '#8f7544', roughness: 0.72, metalness: 0.04 }),
     'furn-fabric': new T.MeshStandardMaterial({ color: '#6f6a55', roughness: 0.95, metalness: 0 }),
@@ -378,7 +450,9 @@ export async function buildLevel0(
       }),
     }
   }
-  for (const material of [wallMat, floorMat, ceilMat]) applyRoomDarkness(material)
+  for (const material of [wallMat, floorMat, ceilMat, glitchPileMat, glitchDarkMat, glitchEmissiveMat, stopSignMat]) {
+    applyRoomDarkness(material)
+  }
   for (const mats of Object.values(regionMats)) {
     applyRoomDarkness(mats.wall)
     applyRoomDarkness(mats.floor)
@@ -387,6 +461,11 @@ export async function buildLevel0(
 
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
+    if (key === 'glitch-pile') return glitchPileMat
+    if (key === 'glitch-dark') return glitchDarkMat
+    if (key === 'glitch-emissive') return glitchEmissiveMat
+    if (key === 'glitch-metal') return metalMat
+    if (key === 'stop-sign') return stopSignMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
     const split = key.indexOf(':')
     if (split < 0) return wallMat
@@ -529,6 +608,8 @@ export async function buildLevel0(
   trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
+  buildPoleRoom(scene)
+  buildFilmSets(scene)
   const setPieceNav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
     allowCell: (x, z) => !corridorLow(x, z),
     radius: 0.3,
@@ -761,11 +842,22 @@ export async function buildLevel0(
         if (mark) chunkMarks.push(mark)
         if (furnitureLayer) chunkFurniture.push(...generatedFurnitureLayout(ix, iz))
         chunkLamps.push(...cellLampPlacements(ix, iz))
+        for (const feature of generatedStructuralGlitches(ix, iz)) {
+          for (const part of structuralGlitchMeshes(feature, region.id)) {
+            ;(buckets[part.key] ??= []).push(part.geometry)
+          }
+        }
+        for (const feature of generatedCeilingGlitches(ix, iz)) {
+          for (const part of ceilingGlitchMeshes(feature, region.id)) {
+            ;(buckets[part.key] ??= []).push(part.geometry)
+          }
+        }
         for (const solid of generatedCellSolids(ix, iz)) {
           const [x, y, z, w, h, d, finish] = solid
           if (finish === 'prop') continue
           if (sim && finish !== 'ceiling') handles.push(sim.addSolid(solid))
           if (finish.startsWith('furn-') && furnitureLayer) continue
+          if (finish.startsWith('glitch-')) continue
           const geo = new T.BoxGeometry(w, h, d)
           const key = finish === 'floor'
             ? `floor:${region.id}`
@@ -792,10 +884,11 @@ export async function buildLevel0(
       const merged = mergeGeometries(list, false)
       list.forEach(geo => geo.dispose())
       if (merged) {
-        const family = key.split(':')[0]
+        const family = key.includes(':') ? key.split(':')[0] : key
         const mesh = new T.Mesh(merged, chunkMaterial(key))
-        mesh.receiveShadow = family === 'floor' || family === 'wall' || family === 'ceiling' || key === 'metal'
-        mesh.castShadow = family === 'wall' || key === 'metal'
+        mesh.receiveShadow = family === 'floor' || family === 'wall' || family === 'ceiling' ||
+          key === 'metal' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
+        mesh.castShadow = family === 'wall' || key === 'metal' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
         group.add(mesh)
       }
     }

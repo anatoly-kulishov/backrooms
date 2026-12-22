@@ -13,6 +13,13 @@ export { level0Depth as generatedCorruption } from './depth'
 import type { Solid } from '../shared/types'
 import { activeWorld, edgeKey, hashInt } from './world'
 import { GENERATED_WARNING_COUNT } from './graffiti'
+import {
+  ceilingGlitches,
+  glitchSolids,
+  structuralGlitches,
+  type CeilingGlitch,
+  type StructuralGlitch,
+} from './glitches'
 
 const OPEN_RATE = 0.68
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -557,6 +564,22 @@ export function generatedStructureSolids(ix: number, iz: number): Solid[] {
   return []
 }
 
+/** Architectural glitches stay out of narrow generated corridors. */
+export function generatedStructuralGlitches(ix: number, iz: number): StructuralGlitch[] {
+  if (coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') return []
+  const features = structuralGlitches(ix, iz)
+  if (!features.length) return []
+  // Keep furnished and partitioned cells clean so glitch colliders never trap a prop or block a stub.
+  if (generatedFurnitureLayout(ix, iz).length > 0 || generatedInteriorObstacles(ix, iz).length > 0) return []
+  return features
+}
+
+/** Ceiling damage is visual only and also appears in normal rooms and halls. */
+export function generatedCeilingGlitches(ix: number, iz: number): CeilingGlitch[] {
+  if (coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') return []
+  return ceilingGlitches(ix, iz)
+}
+
 const SINK = [0, 0.1, 0.3, 0.52, 0.77, 0.94] as const
 const HEIGHT: Record<GeneratedFurnitureType, number> = {
   table: 1.23, chair: 1.375, carton: 0.56, boxes: 0.92,
@@ -867,6 +890,7 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
   solids.push(...generatedInteriorObstacles(ix, iz))
   solids.push(...generatedStructureSolids(ix, iz))
   solids.push(...generatedFurniture(ix, iz))
+  for (const glitch of generatedStructuralGlitches(ix, iz)) solids.push(...glitchSolids(glitch))
   return solids
 }
 
