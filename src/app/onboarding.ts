@@ -71,5 +71,4 @@ export function bindControlsOnboarding() {
   const dialog = document.querySelector<HTMLDialogElement>('#controls-onboard')!
   const trigger = document.getElementById('show-controls')!
   trigger.addEventListener('click', () => showDialog(dialog, trigger, document.getElementById('controls-onboard-title')!))
-  document.getElementById('controls-onboard-ok')!.addEventListener('click', () => dialog.close())
 }

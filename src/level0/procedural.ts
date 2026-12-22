@@ -892,8 +892,8 @@ export function generatedLampPattern(ix: number, iz: number) {
   const dying = (salt: number): LampState => (cellRandom(ix, iz, salt) < 0.32 ? 'dim' : 'dead')
   if (kind === 'corridor') {
     if (low) {
-      const state: LampState = dim ? 'dim' : 'lit'
-      return { dim, offsets: [[0, 0, state]] as Array<[number, number, LampState]> }
+      // Low maintenance passages stay unlit: only distant room spill reaches them.
+      return { dim: true, offsets: [] as Array<[number, number, LampState]> }
     }
     const first: LampState = dim
       ? (cellRandom(ix, iz, 14) < 0.3 ? 'lit' : 'dim')

@@ -1,6 +1,6 @@
 import { DEFERRED_ASSETS, SHELL_ASSETS } from '../../src/app/asset-manifest'
 
-export const OPTIONAL_LOADING_LOOP = /^\/loading\/loop\.(?:mp4|webm)$/
+export const OPTIONAL_LOADING_LOOP = /^\/loading\/(?:loop|halls-loop|menu-loop)\.(?:mp4|webm)$/
 
 export function readCorePublic(): string[] {
   return [...SHELL_ASSETS]

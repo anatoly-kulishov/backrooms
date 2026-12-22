@@ -58,8 +58,8 @@ export type Level0Switch = {
 /** Wall toggles mounted beside core doorways. */
 export const level0Switches: readonly Level0Switch[] = [
   { id: 'switch-start-south', x: CELL * 0.42, y: 1.22, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0, cell: [0, 0] },
-  { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.55, axis: 1, cell: [0, 0] },
-  { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.55, axis: 1, cell: [0, 1] },
+  { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.4, axis: 1, cell: [0, 0] },
+  { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.4, axis: 1, cell: [0, 1] },
   { id: 'switch-start-west-faulty', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.18, z: CELL * 0.32, axis: 1, cell: [0, 0], faulty: true },
   { id: 'switch-stop', x: (CELL + GATE_WIDTH) / 4, y: 1.22, z: CELL * 2.5 - WALL / 2 - 0.02, axis: 0, cell: [0, 2] },
 ]

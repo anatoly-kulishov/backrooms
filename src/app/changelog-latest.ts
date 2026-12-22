@@ -2,6 +2,27 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.6',
+    highlights: {
+      ru: [
+        'Публичный вход теперь ведёт в «Выживание» на Уровне 0: после пролога забег начинается в стартовой комнате, а двери переносят в случайные сгенерированные залы. Давление растёт без потолка после первых 90 секунд, Существо и события ускоряются, а передышка после погони сокращается плавно',
+        'Гончая получила хриплый рык и рычание, предупреждающие звуки и подписи, обход по навигации и эффект растворения при потере следа. Если Существо гонится за игроком и он залезает в низкий проход, Существо резко свистит и вызывает гончую через 1,5 секунды вместо обычных 7 секунд стоянки',
+        'Свет снова работает по комнатам: выключатели стоят внутри своих комнат и гасят только своё помещение, соседние комнаты остаются освещёнными, а дальние залы темнеют, пока игрок не подойдёт ближе. Низкие проходы остались без ламп',
+        'В сгенерированных комнатах чаще встречаются кресло, радио и интерактивный телевизор. Картонные гости больше не молчат и слышны с большего расстояния, а мягкие стены отмечены синей лентой в стиле авторской двери',
+        'Загрузочный экран показывает реальный первый кадр старта, в главном меню и на загрузке крутятся loop-ролики, а для телефонов подготовлены отдельные лёгкие версии. Меню, HUD и пауза поправлены под узкие экраны',
+        'Производительность: убраны пересборки шейдеров из-за динамических источников света сгенерированных телевизоров, шейдер темноты упрощён, растворение гончей готовится заранее, а мобильные loop-ролики занимают 65-90 КБ вместо 470-590 КБ',
+      ],
+      en: [
+        'The public entry now opens Survival on Level 0: after the prologue the run starts in the entry room and doors drop the player into random generated halls. Pressure grows without a ceiling after the first 90 seconds, the Being and events speed up, and the post-chase break shrinks smoothly',
+        'The hound gained a guttural growl and snarl, warning sounds and captions, navigation-aware routing and a dissolve effect when it loses the trail. If the Being is chasing the player into a low passage, it lets out a sharp whistle and summons the hound in 1.5 seconds instead of the usual 7 seconds of camping',
+        'Room lighting works again: wall switches sit inside their own rooms and darken only that room while neighbours stay lit, and distant halls stay dark until the player approaches. Low passages remain unlit',
+        'Generated rooms more often repeat the armchair, radio and interactive TV. Cardboard greeters no longer stay silent and can be heard from farther away, and soft walls carry blue tape like the authored door',
+        'The loading screen shows the real first playable frame, the title menu and loading screen play loop videos, and phones get separate lightweight versions. Menu, HUD and pause layouts were tightened for narrow screens',
+        'Performance: generated TVs no longer add or remove point lights and trigger level shader recompiles, the darkness shader is cheaper, the hound dissolve shader is prepared at spawn, and mobile loop videos weigh 65-90 KB instead of 470-590 KB',
+      ],
+    },
+  },
+  {
     version: '0.9.5',
     highlights: {
       ru: [

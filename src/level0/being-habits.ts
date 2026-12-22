@@ -4,6 +4,8 @@ export type BeingEnvironment = {
   stage?: CampaignLevel
   /** Machinery near the freight lift masks footsteps. */
   masking?: boolean
+  /** Survival pressure; grows linearly with run time and sharpens the Being's senses. */
+  pressure?: number
 }
 
 export type BeingHabit = {
@@ -50,6 +52,15 @@ export function beingHabit(environment: BeingEnvironment = {}): BeingHabit {
       habit.hearingScale = 0.65
       habit.searchTime += 6
     }
+  }
+  const pressure = Math.max(0, environment.pressure ?? 0)
+  if (pressure > 0) {
+    const rise = pressure / (1 + pressure)
+    habit.id = 'survival'
+    habit.visionRange += 8 * rise
+    habit.hearingScale += 0.6 * rise
+    habit.chaseSpeed += 1 * rise
+    habit.lungeSpeed += 1.2 * rise
   }
   return habit
 }

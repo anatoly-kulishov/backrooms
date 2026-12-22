@@ -186,6 +186,8 @@ async function pauseFlow(lang) {
     )
     await page.waitForTimeout(320)
     await auditOpen(page, 'main', `pause-${lang}/pause`)
+    await page.locator('#menu-more').click()
+    check(await page.locator('#more-actions').evaluate(dialog => dialog.open), `${lang} more actions open from pause`)
     const journal = page.locator('#journal')
     await page.locator('#show-journal').click()
     check(await journal.evaluate(dialog => dialog.open), `${lang} journal opens from pause`)
@@ -279,11 +281,16 @@ try {
   await page.waitForSelector('html.menu-ready', { timeout: 30000 })
   check(!(await notice.evaluate(dialog => dialog.open)), 'safety notice stays closed after reload')
 
+  if (await page.locator('#menu-more').isVisible()) {
+    await page.locator('#menu-more').click()
+    check(await page.locator('#more-actions').evaluate(dialog => dialog.open), 'More actions opens from menu')
+  }
   await page.locator('#show-controls').click()
   check(await page.locator('#controls-onboard').evaluate(dialog => dialog.open), 'How to play opens')
-  await page.locator('#controls-onboard-ok').click()
+  await page.locator('#controls-onboard .dialog-close').click()
   check(!(await page.locator('#controls-onboard').evaluate(dialog => dialog.open)), 'How to play closes')
 
+  if (await page.locator('#menu-more').isVisible()) await page.locator('#menu-more').click()
   await page.locator('#show-credits').click()
   const credits = page.locator('#credits')
   check(await credits.evaluate(dialog => dialog.open), 'Credits opens')

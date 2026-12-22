@@ -14,7 +14,7 @@ import { standeeInCell } from '../src/level0/standee'
 import { storyCrtItem } from '../src/level0/procedural'
 import { configureWorld } from '../src/level0/world'
 import { createStagePlan, warehouseWalkway } from '../src/level0/stage-plan'
-import { buildEntity, LISTEN_TIME } from '../src/level0/wing'
+import { buildEntity, buildWing, LISTEN_TIME } from '../src/level0/wing'
 import { BASE_BEING_HABIT, beingHabit } from '../src/level0/being-habits'
 import { Motion } from '../src/engine/physics/character'
 import { addBoxCollider } from '../src/level0/models'
@@ -188,6 +188,30 @@ test('crouching reduces hearing to 2.5 m and protected players cannot start a ch
   assert.equal(listen(0.4, false, true).state, 'roam')
 })
 
+test('Being stops smoothly at a low duct instead of jittering at the threshold', () => {
+  const world = configureWorld('level0', 42)
+  const being = buildEntity(new Scene(), buildWing(world.seed))
+  being.setDormant(false)
+  being.place(-10.8, 5.4)
+  let time = 0
+  let pz = 7.9
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
+  for (let i = 0; i < 170; i++) {
+    if (i === 60) pz = 10.8
+    being.update(new Vector3(-10.8, 1.2, pz), new Vector3(0, 0, 1), 1 / 60, time, {
+      player: { x: -10.8, z: pz, speed: 0, crouched: pz > 8.3 },
+    })
+    time += 1 / 60
+    if (i >= 120) {
+      const { x, z } = being.body.position
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+      minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z)
+    }
+  }
+  assert.ok(maxX - minX < 0.005, `x jitter ${maxX - minX}`)
+  assert.ok(maxZ - minZ < 0.005, `z jitter ${maxZ - minZ}`)
+})
+
 test('almond water masking shortens the Being hearing radius', () => {
   function listen(distance: number, mask: number) {
     const being = buildEntity(new Scene(), level0Wing)
@@ -210,6 +234,13 @@ test('Being habits follow warehouse machinery', () => {
   assert.equal(quietFreight.hearingScale, 1)
   assert.ok(busyFreight.hearingScale < quietFreight.hearingScale)
   assert.ok(busyFreight.searchTime > quietFreight.searchTime)
+  const calmSurvival = beingHabit({ pressure: 0.5 })
+  const hotSurvival = beingHabit({ pressure: 2 })
+  assert.ok(calmSurvival.visionRange > BASE_BEING_HABIT.visionRange)
+  assert.ok(hotSurvival.visionRange > calmSurvival.visionRange)
+  assert.ok(hotSurvival.hearingScale > calmSurvival.hearingScale)
+  assert.ok(hotSurvival.chaseSpeed > calmSurvival.chaseSpeed)
+  assert.ok(hotSurvival.lungeSpeed > calmSurvival.lungeSpeed)
 })
 
 test('warehouse machinery masks walking footsteps for the Being', () => {

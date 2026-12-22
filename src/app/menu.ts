@@ -3,6 +3,7 @@ import { titleChoice } from './run-choice'
 import { t, tFormat } from './i18n'
 import { campaignSelection, dailySeed } from './campaign'
 import { levelLeads, levelName } from './campaign-view'
+import { levelMeta } from './level-registry'
 import { currentRunResult, hasNextLevel, runTime } from './run-view'
 import { isSurvival, readSurvivalBest } from './survival'
 import { bindActionCode, keyLabel, loadKeyBindings } from './keybindings'
@@ -20,6 +21,44 @@ function menu() {
 
 function playButton() {
   return menu().querySelector<HTMLButtonElement>('#play')!
+}
+
+const secondaryActions = document.querySelector<HTMLElement>('.menu-options > .secondary-actions')!
+const menuMore = document.getElementById('menu-more') as HTMLButtonElement
+const moreDialog = document.getElementById('more-actions') as HTMLDialogElement
+const moreList = document.getElementById('more-actions-list')!
+const secondaryButtons = [...secondaryActions.querySelectorAll<HTMLButtonElement>(':scope > button')]
+  .filter(button => button !== menuMore)
+
+/** Keep title and pause to a 2x2 grid; overflow secondary actions move under "More". */
+function syncMoreActions(mode: MenuMode) {
+  for (const button of secondaryButtons) {
+    if (button.parentElement !== secondaryActions) secondaryActions.insertBefore(button, menuMore)
+  }
+  menuMore.hidden = true
+  if (mode !== 'title' && mode !== 'pause') return
+  const primary = [...document.querySelectorAll<HTMLButtonElement>('.menu-options > .actions > button')]
+    .filter(button => !button.hidden).length
+  const visible = secondaryButtons.filter(button => !button.hidden)
+  if (primary + visible.length <= 4) return
+  const keep = Math.max(0, 3 - primary)
+  for (const button of visible.slice(keep)) moreList.append(button)
+  menuMore.hidden = false
+}
+
+function bindMoreActions() {
+  menuMore.addEventListener('click', () => {
+    const first = moreList.querySelector<HTMLElement>('button:not([hidden])') ??
+      moreDialog.querySelector<HTMLElement>('.dialog-close')
+    showDialog(moreDialog, menuMore, first ?? undefined)
+  })
+  // Close the category before its action opens another dialog; focus stays on the menu.
+  moreDialog.addEventListener('click', event => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button')
+    if (!button || !moreDialog.contains(button) || button.type === 'submit') return
+    moreDialog.close()
+    menuMore.focus({ preventScroll: true })
+  }, true)
 }
 
 export function setPauseTime(seconds: number | undefined) {
@@ -83,8 +122,11 @@ export function refreshMenuLabels() {
   }
   if (kicker) {
     kicker.hidden = !finished && mode !== 'pause'
+    const pauseMeta = mode === 'pause' && pauseSeconds !== undefined
+      ? ` · ${t('statTime')} ${runTime(pauseSeconds)}`
+      : ''
     kicker.textContent = mode === 'pause'
-      ? (prologue ? t('prologueName') : survival ? t('survival') : levelName(levelId))
+      ? `${prologue ? t('prologueName') : survival ? t('survival') : levelName(levelId)}${pauseMeta}`
       : finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
   }
   const objective = [
@@ -93,7 +135,9 @@ export function refreshMenuLabels() {
   ].filter(Boolean).join(' · ')
   if (tagline) {
     tagline.textContent = survival
-      ? mode === 'over' ? t('survivalOverLead') : mode === 'pause' ? t('survivalLead') : t('survivalLead')
+      ? mode === 'over'
+        ? t(root.classList.contains('over-hound') ? 'survivalHoundLead' : 'survivalOverLead')
+        : mode === 'pause' ? t('survivalLead') : t('survivalLead')
       : mode === 'pause'
         ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
         : mode === 'complete'
@@ -101,34 +145,30 @@ export function refreshMenuLabels() {
           : mode === 'over' ? t('overLead')
             : t(levelLeads[levelId])
   }
-  const pauseMeta = document.getElementById('pause-meta')!
-  pauseMeta.hidden = mode !== 'pause' || pauseSeconds === undefined
-  if (!pauseMeta.hidden) {
-    pauseMeta.textContent = `${t('statTime')} ${runTime(pauseSeconds ?? 0)}`
-  }
   if (summary) summary.hidden = !finished
   if (recordNote) recordNote.hidden = !finished || !recordNote.textContent
-  if (leave) leave.hidden = mode === 'title' && !survival
+  if (leave) leave.hidden = mode === 'title'
   const build = menu().querySelector<HTMLElement>('.build > span')
-  if (build) build.textContent = mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
+  if (build) build.textContent = survival ? t('survival') : mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
   document.getElementById('run-details')!.hidden = !finished || !result || Boolean(result?.survival)
   document.getElementById('show-controls')!.hidden = finished
   document.getElementById('show-credits')!.hidden = finished
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
-  document.getElementById('show-levels')!.hidden = mode !== 'title' || survival
-  document.getElementById('restart-level')!.hidden = mode !== 'pause' || survival
+  document.getElementById('show-levels')!.hidden = true
+  document.getElementById('restart-level')!.hidden = mode !== 'pause'
   document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || survival || !root.classList.contains('in-prologue')
   document.getElementById('show-leaderboard')!.hidden = (mode !== 'title' && mode !== 'pause') || survival
   document.getElementById('continue-run')!.hidden = mode !== 'title' || survival || !progress || continuing
   document.getElementById('new-run')!.hidden = mode !== 'title' || survival || !continuing
   document.getElementById('same-seed')!.hidden = !finished || !result || survival
-  document.getElementById('survival')!.hidden = survival || mode !== 'title'
+  document.getElementById('survival')!.hidden = survival || mode !== 'title' || !levelMeta(levelId).survival
   const next = finished && hasNextLevel()
   nextLevel.hidden = !next
   menu().dataset.next = String(next)
   document.getElementById('export-report')!.hidden = !finished || !result || survival
   document.getElementById('share-result')!.hidden = !finished || !result || survival
-  document.getElementById('daily-run')!.hidden = mode !== 'title' || survival || (day && !continuing)
+  document.getElementById('daily-run')!.hidden = true
+  syncMoreActions(mode)
 }
 
 export function setMenuMode(mode: MenuMode) {
@@ -179,6 +219,7 @@ export function closeMenuChrome() {
 
 export function bindMenuChrome() {
   bindDialogs()
+  bindMoreActions()
   const toggle = document.getElementById('settings-toggle')!
   const badge = document.getElementById('network-badge')!
   const openers = [toggle, badge]

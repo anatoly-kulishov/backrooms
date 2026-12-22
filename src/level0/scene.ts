@@ -34,6 +34,9 @@ import { createPresenceItem, resetPresenceItem, updatePresenceItem, type Presenc
 import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from './standee'
 import { buildEntity } from './wing'
 import { generatedNoclipInCell } from './noclip'
+import { applyRoomDarkness, setRoomDarkCells, setRoomDarkViewer } from './room-dark'
+import { buildGeneratedArmchairFallback, generatedArmchairInCell, generatedArmchairSolid, type GeneratedExtra } from './generated-extras'
+import { placeProp } from './prop-models'
 import { WORLD_ANISOTROPY, tuneTexture } from '../engine/render/materials'
 import { loadKtx2Texture } from '../engine/render/textures'
 import { activeWorld, hashInt } from './world'
@@ -257,6 +260,7 @@ export async function buildLevel0(
   furniture?: FurnitureAssets,
   metrics?: Level0Metrics,
   deferChairs = false,
+  ambientPresences = true,
 ) {
   const { solids: level0Layout, wing: level0Wing } = currentLayout()
   const [
@@ -373,6 +377,13 @@ export async function buildLevel0(
       }),
     }
   }
+  for (const material of [wallMat, floorMat, ceilMat]) applyRoomDarkness(material)
+  for (const mats of Object.values(regionMats)) {
+    applyRoomDarkness(mats.wall)
+    applyRoomDarkness(mats.floor)
+    applyRoomDarkness(mats.ceiling)
+  }
+
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
     if (key.startsWith('furn-')) return furnitureMats[key] ?? wallMat
@@ -578,6 +589,9 @@ export async function buildLevel0(
   // Switch circuits and the sealed room only kill their own lamps.
   const eventBlackouts = new Set<string>()
   const lampsOff = (key: string) => blackouts.has(key) || eventBlackouts.has(key)
+  const syncDarkCells = () => setRoomDarkCells(new Set([...blackouts, ...eventBlackouts]))
+  syncDarkCells()
+
   const { alteredCells } = activeWorld()
   type CoreLight = {
     ix: number
@@ -713,6 +727,7 @@ export async function buildLevel0(
     const chunkMarks: GeneratedLandmark[] = []
     const chunkFurniture: GeneratedFurnitureItem[] = []
     const chunkLamps: LampPlacement[] = []
+    const chunkArmchairs: GeneratedExtra[] = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
         const ix = chx * CHUNK + dx
@@ -725,7 +740,12 @@ export async function buildLevel0(
           chunkStandees.push(standee)
           if (sim) handles.push(sim.addSolid(standeeSolid(standee)))
         }
-        const presence = presenceInCell(ix, iz)
+        const armchair = generatedArmchairInCell(ix, iz)
+        if (armchair) {
+          chunkArmchairs.push(armchair)
+          if (sim) handles.push(sim.addSolid(generatedArmchairSolid(armchair)))
+        }
+        const presence = ambientPresences ? presenceInCell(ix, iz) : undefined
         if (presence) chunkPresences.push(presence)
         const mark = generatedLandmark(ix, iz)
         if (mark) chunkMarks.push(mark)
@@ -772,10 +792,28 @@ export async function buildLevel0(
     for (const [ix, iz] of chunkCells) {
       const spot = generatedNoclipInCell(ix, iz)
       if (!spot) continue
-      const peel = new T.Mesh(new T.PlaneGeometry(0.58, 1.86), peelMaterial)
-      peel.position.set(spot.decal.x, 1.04, spot.decal.z)
-      peel.rotation.y = spot.decal.yaw
-      group.add(peel)
+      const door = new T.Group()
+      door.position.set(spot.decal.x, 0, spot.decal.z)
+      door.rotation.y = spot.decal.yaw
+      const peel = new T.Mesh(new T.PlaneGeometry(0.86, 1.88), peelMaterial)
+      peel.position.set(0, 1.04, 0.008)
+      door.add(peel)
+      // Match the authored blue tape door so soft walls read as part of the same rule.
+      const doorW = 1.02
+      const doorH = 2.12
+      const doorY = 0.06 + doorH / 2
+      const strip = 0.048
+      const over = 0.085
+      const addTape = (w: number, h: number, x: number, y: number) => {
+        const mesh = new T.Mesh(new T.BoxGeometry(w, h, 0.01), tapeMat)
+        mesh.position.set(x, y, 0.016)
+        door.add(mesh)
+      }
+      addTape(doorW + 2 * over, strip, 0, doorY + doorH / 2)
+      addTape(doorW + 2 * over, strip, 0, doorY - doorH / 2)
+      addTape(strip, doorH + 2 * over, -doorW / 2, doorY)
+      addTape(strip, doorH + 2 * over, doorW / 2, doorY)
+      group.add(door)
     }
     for (const mark of chunkMarks) addLandmark(group, mark)
     for (const standee of chunkStandees) {
@@ -785,8 +823,18 @@ export async function buildLevel0(
         obj.castShadow = true
         obj.receiveShadow = true
       })
+      darkenMaterials(model)
       group.add(model)
       standeeObjects.push({ mesh: model, x: standee.x, z: standee.z })
+    }
+    const armchairFallbacks: Array<{ extra: GeneratedExtra; fallback: T.Group }> = []
+    for (const extra of chunkArmchairs) {
+      const fallback = buildGeneratedArmchairFallback()
+      fallback.position.set(extra.x, 0, extra.z)
+      fallback.rotation.y = extra.yaw
+      darkenMaterials(fallback)
+      group.add(fallback)
+      armchairFallbacks.push({ extra, fallback })
     }
     for (const spot of chunkPresences) {
       const model = buildPresenceMesh(spot)
@@ -812,6 +860,27 @@ export async function buildLevel0(
     const lampStart = performance.now()
     lampLayer.setChunk(chunkKey, chunkLamps)
     metrics?.recordLampUpdate(performance.now() - lampStart)
+    for (const { extra, fallback } of armchairFallbacks) {
+      void placeProp(group, '/artwork/level0/armchair.glb', {
+        x: extra.x,
+        y: 0,
+        z: extra.z,
+        ry: extra.yaw,
+        castShadow: true,
+        receiveShadow: true,
+      }).then(model => {
+        if (!model) return
+        if (chunks.get(chunkKey)?.group !== group) {
+          model.removeFromParent()
+          return
+        }
+        darkenMaterials(model)
+        model.traverse(object => {
+          if (object instanceof T.Mesh) object.userData.sharedGeometry = true
+        })
+        fallback.removeFromParent()
+      })
+    }
     return chunk
   }
 
@@ -944,6 +1013,7 @@ export async function buildLevel0(
       else target.delete(key)
     }
     if (!keys.size) return
+    syncDarkCells()
     let coreChanged = false
     for (const key of keys) {
       if (!coreLights.has(key)) continue
@@ -972,6 +1042,7 @@ export async function buildLevel0(
   }
 
   function lampEnvironment(x: number, z: number, sight: LampSight) {
+    setRoomDarkViewer(x, z)
     function* lamps() {
       yield* coreLamps
       for (const chunk of chunks.values()) yield* chunk.lamps
@@ -1203,6 +1274,17 @@ export async function buildLevel0(
   function resetCrtPower() {
     return furnitureLayer?.resetCrtPower() ?? false
   }
+
+  const darkenMaterials = (root: T.Object3D) => {
+    root.traverse(object => {
+      if (!(object instanceof T.Mesh) || object instanceof T.SkinnedMesh) return
+      const mats = Array.isArray(object.material) ? object.material : [object.material]
+      for (const material of mats) {
+        if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
+      }
+    })
+  }
+  darkenMaterials(scene)
 
   return {
     rooms: cells.length + level0Wing.cells.length,

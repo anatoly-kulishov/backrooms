@@ -35,6 +35,10 @@
   <body>
     <div id="game" role="region" aria-label="The Backrooms">
       <canvas id="view" aria-label="The Backrooms"></canvas>
+      <video id="menu-loop" class="menu-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
+        <source data-src="/loading/menu-loop.webm" type="video/webm" />
+        <source data-src="/loading/menu-loop.mp4" type="video/mp4" />
+      </video>
       <div id="grain" aria-hidden="true"></div>
       <div id="camcorder" hidden aria-hidden="true">
         <div class="camcorder-top">
@@ -87,7 +91,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.5</span>
+            <span data-version-label>v0.9.6</span>
           </button>
         </div>
         <div class="volume">
@@ -355,7 +359,6 @@
                 <p class="tagline" data-i18n="tagline">Level 0. Fluorescent hum. Wrong geometry.</p>
                 <p id="record-note" class="record-note" hidden></p>
                 <p id="selection-note" class="selection-note" hidden></p>
-                <p id="pause-meta" class="pause-meta" hidden></p>
               </div>
               <div class="menu-options">
                 <div class="actions">
@@ -400,7 +403,7 @@
                   </button>
                   <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-                    <span data-i18n="levelChoose">Choose level</span>
+                    <span data-i18n="levelChoose">Levels</span>
                   </button>
                   <button type="button" class="menu-action" id="daily-run" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>
@@ -437,6 +440,10 @@
                   <button type="button" class="menu-action" id="skip-prologue" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
                     <span data-i18n="skipIntro">Skip intro</span>
+                  </button>
+                  <button type="button" class="menu-action" id="menu-more" aria-haspopup="dialog" aria-controls="more-actions" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
+                    <span data-i18n="moreActions">More</span>
                   </button>
                 </div>
               </div>
@@ -487,6 +494,15 @@
         <button type="button" id="changelog-more" class="menu-action changelog-more" data-i18n="changelogMore" hidden>Show older versions</button>
       </div>
     </dialog>
+    <dialog id="more-actions" class="controls-card more-actions" aria-labelledby="more-actions-title">
+      <div class="controls-card-body">
+        <header class="dialog-head">
+          <h2 tabindex="-1" id="more-actions-title" data-i18n="moreActions">More</h2>
+          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+        </header>
+        <div id="more-actions-list" class="secondary-actions more-actions-list"></div>
+      </div>
+    </dialog>
     <dialog id="journal" class="controls-card" aria-labelledby="journal-title">
       <div class="controls-card-body">
         <header class="dialog-head">
@@ -502,7 +518,7 @@
     <dialog id="levels" class="controls-card" aria-labelledby="levels-title">
       <div class="controls-card-body">
         <header class="dialog-head">
-          <h2 id="levels-title" data-i18n="levelChoose">Choose level</h2>
+          <h2 id="levels-title" data-i18n="levelChoose">Levels</h2>
           <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
         </header>
         <ul id="level-list" class="level-list"></ul>
@@ -613,7 +629,6 @@
           </li>
         </ul>
         <p class="controls-card-goal" data-i18n="onboardGoal">Find the damp stain and the north room, close the loop, power the radio and CRT, then enter the blue tape door.</p>
-        <button type="button" id="controls-onboard-ok" class="controls-card-ok" data-i18n="onboardOk">Got it</button>
       </div>
     </dialog>
     <div id="touch-controls" role="region" data-i18n-aria="controls" hidden>
@@ -646,9 +661,11 @@
       </div>
     </div>
     <pre hidden></pre>
-    <div id="loading" role="region" data-i18n-aria="loading" hidden>
+    <div id="loading" role="region" data-i18n-aria="loading" data-preview="halls" hidden>
       <div id="loading-tip" class="loading-tip"></div>
       <img class="loading-frame stockroom" data-src="/loading/stockroom.webp" alt="" fetchpriority="high" />
+      <img class="loading-frame doorway" data-src="/loading/doorway.webp" alt="" decoding="async" />
+      <img class="loading-frame spawn" data-src="/loading/spawn.webp" alt="" fetchpriority="high" decoding="async" />
       <img class="loading-frame armchair" data-src="/loading/armchair.webp" alt="" loading="lazy" decoding="async" />
       <img class="loading-frame depth" data-src="/loading/depth.webp" alt="" loading="lazy" decoding="async" />
       <video class="loading-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">

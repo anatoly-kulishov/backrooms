@@ -10,7 +10,9 @@ import { buildLevel0Interactables } from '../src/level0/interact'
 import { buildPresenceMesh } from '../src/level0/presences'
 import { buildStageVisitor } from '../src/level0/visitors'
 import { crtInteractId } from '../src/level0/encounters'
-import { CELL } from '../src/level0/plan'
+import { CELL, WALL, coreCell } from '../src/level0/plan'
+import { generatedExtrasInCell } from '../src/level0/generated-extras'
+import { activeWorld, configureWorld } from '../src/level0/world'
 import { FURNITURE_HALF, furnitureTypes } from '../src/level0/procedural'
 import { litByLocalLamps } from '../src/level0/scene'
 import { level0Switches, wallPlatePoint } from '../src/level0/props'
@@ -283,6 +285,46 @@ test('baked furniture geometry and its LOD keep the GLB bounds', async () => {
       `${type} LOD vertical bounds drifted outside the model`,
     )
     assert.ok(assets[type].lodTriangles < assets[type].fullTriangles)
+  }
+})
+
+test('generated plain rooms repeat the armchair, radio and CRT deterministically', () => {
+  const previous = activeWorld()
+  try {
+    configureWorld('level0', 42, previous.version)
+    const counts = { armchair: 0, radio: 0, crt: 0 }
+    for (let ix = -8; ix <= 8; ix++) {
+      for (let iz = -8; iz <= 8; iz++) {
+        const extras = generatedExtrasInCell(ix, iz)
+        if (!extras.length) continue
+        assert.ok(!coreCell(ix, iz), `generated extra placed in core cell ${ix},${iz}`)
+        const corners = new Set<string>()
+        for (const extra of extras) {
+          counts[extra.kind]++
+          assert.ok(Math.abs(extra.x - ix * CELL) <= CELL / 2 - WALL)
+          assert.ok(Math.abs(extra.z - iz * CELL) <= CELL / 2 - WALL)
+          const corner = `${extra.sx},${extra.sz}`
+          assert.ok(!corners.has(corner), `two generated extras share a corner in ${ix},${iz}`)
+          corners.add(corner)
+        }
+        assert.deepEqual(generatedExtrasInCell(ix, iz), extras)
+      }
+    }
+    assert.ok(counts.armchair > 5, `too few armchairs: ${counts.armchair}`)
+    assert.ok(counts.radio > 3, `too few radios: ${counts.radio}`)
+    assert.ok(counts.crt > 3, `too few CRTs: ${counts.crt}`)
+  } finally {
+    configureWorld(previous.levelId, previous.seed, previous.version)
+  }
+})
+
+test('every wall switch sits inside the room whose circuit it toggles', () => {
+  for (const item of level0Switches) {
+    const point = wallPlatePoint(item.x, item.y, item.z, item.axis)
+    const cx = item.cell[0] * CELL
+    const cz = item.cell[1] * CELL
+    assert.ok(Math.abs(point.x - cx) <= CELL / 2 - WALL, `${item.id} x is outside its cell`)
+    assert.ok(Math.abs(point.z - cz) <= CELL / 2 - WALL, `${item.id} z is outside its cell`)
   }
 })
 

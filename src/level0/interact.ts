@@ -1,4 +1,6 @@
 import * as T from 'three'
+import type { Solid } from '../shared/types'
+import { applyRoomDarkness } from './room-dark'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { CopyKey } from '../app/i18n'
 import { reducedFlashes } from '../app/comfort'
@@ -106,7 +108,7 @@ function startRoomCrt(source: T.BufferGeometry, screen: T.MeshStandardMaterial) 
   }
   geometry.addGroup(start, position.count - start, glow.getX(start))
   geometry.setAttribute('uv', uv)
-  const body = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 })
+  const body = applyRoomDarkness(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }))
   const model = new T.Mesh(geometry, [body, screen])
   model.name = 'start-room-crt'
   model.scale.set(crtCrate.w / 0.84, crtCrate.h / 0.44, crtCrate.d / 0.56)
@@ -119,6 +121,8 @@ export type InteractOptions = {
   voice?: { x: number; z: number }
   /** Forward the powered state to the instanced furniture screen shader. */
   setCrtPower?: (x: number, y: number, z: number, on: boolean) => void
+  addSolid?: (solid: Solid) => number
+  removeSolid?: (handle: number) => void
 }
 
 /** Two inspectable props in the start room: a portable radio and a CRT. */
@@ -140,6 +144,9 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   const panel = new T.MeshStandardMaterial({ color: '#4d473b', roughness: 0.66, metalness: 0.06 })
   const plasticLight = new T.MeshStandardMaterial({ color: '#454137', roughness: 0.64, metalness: 0.05 })
   const paperLabel = new T.MeshStandardMaterial({ color: '#c9c0a4', roughness: 0.9, metalness: 0 })
+  for (const material of [wood, woodDark, plastic, metal, grille, antenna, woodLight, metalDark, panel, plasticLight, paperLabel]) {
+    applyRoomDarkness(material)
+  }
   const screenMap = crtScreenTexture()
   const screenMaterial = (emit: number) => new T.MeshStandardMaterial({
     ...(screenMap ? { map: screenMap, emissiveMap: screenMap } : {}),
@@ -204,88 +211,116 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     if (!options.stage) scene.add(group)
   }
 
-  // Radio on the south-west crate.
-  const radio = new T.Group()
-  const rb = createModelBuilder()
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    rb.cylinder(metalDark, 0.018, 0.022, 0.024, [sx * 0.16, 0.012, sz * 0.065], undefined, 10)
-  }
-  rb.add(plastic, new RoundedBoxGeometry(0.42, 0.21, 0.2, 3, 0.028), { position: [0, 0.125, 0] })
-  rb.add(panel, new RoundedBoxGeometry(0.39, 0.17, 0.02, 2, 0.015), { position: [0, 0.125, 0.104] })
-  for (const sx of [-1, 1]) rb.box(metalDark, [0.024, 0.04, 0.032], [sx * 0.11, 0.245, -0.02])
-  rb.box(metalDark, [0.26, 0.026, 0.038], [0, 0.27, -0.02])
-  rb.sphere(metal, [0.032, 0.032, 0.012], [-0.105, 0.13, 0.12], undefined, 10, 6)
-  rb.torus(metalDark, 0.031, 0.006, [0.1, 0.1, 0.125], undefined, 6, 16)
-  for (const x of [0.06, 0.095, 0.13]) rb.box(panel, [0.026, 0.014, 0.012], [x, 0.054, 0.119])
-  rb.box(metalDark, [0.022, 0.006, 0.012], [0.155, 0.193, 0.12])
-  radio.add(rb.build({ castShadow: true, receiveShadow: true }))
+  function createRadio(ledMaterial: T.MeshStandardMaterial) {
+    const group = new T.Group()
+    group.add(crate(radioCrate.w, radioCrate.h, radioCrate.d))
+    const radio = new T.Group()
+    radio.position.y = radioCrate.h
+    const rb = createModelBuilder()
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      rb.cylinder(metalDark, 0.018, 0.022, 0.024, [sx * 0.16, 0.012, sz * 0.065], undefined, 10)
+    }
+    rb.add(plastic, new RoundedBoxGeometry(0.42, 0.21, 0.2, 3, 0.028), { position: [0, 0.125, 0] })
+    rb.add(panel, new RoundedBoxGeometry(0.39, 0.17, 0.02, 2, 0.015), { position: [0, 0.125, 0.104] })
+    for (const sx of [-1, 1]) rb.box(metalDark, [0.024, 0.04, 0.032], [sx * 0.11, 0.245, -0.02])
+    rb.box(metalDark, [0.26, 0.026, 0.038], [0, 0.27, -0.02])
+    rb.sphere(metal, [0.032, 0.032, 0.012], [-0.105, 0.13, 0.12], undefined, 10, 6)
+    rb.torus(metalDark, 0.031, 0.006, [0.1, 0.1, 0.125], undefined, 6, 16)
+    for (const x of [0.06, 0.095, 0.13]) rb.box(panel, [0.026, 0.014, 0.012], [x, 0.054, 0.119])
+    rb.box(metalDark, [0.022, 0.006, 0.012], [0.155, 0.193, 0.12])
+    radio.add(rb.build({ castShadow: true, receiveShadow: true }))
 
-  const radioGrille = new T.Mesh(new T.CircleGeometry(0.064, 20), grille)
-  radioGrille.position.set(-0.105, 0.13, 0.117)
-  radio.add(radioGrille)
-  for (let i = -3; i <= 3; i++) {
-    const bar = new T.Mesh(new T.BoxGeometry(0.012, 0.105, 0.006), metal)
-    bar.position.set(-0.105 + i * 0.016, 0.13, 0.121)
-    radio.add(bar)
+    const radioGrille = new T.Mesh(new T.CircleGeometry(0.064, 20), grille)
+    radioGrille.position.set(-0.105, 0.13, 0.117)
+    radio.add(radioGrille)
+    for (let i = -3; i <= 3; i++) {
+      const bar = new T.Mesh(new T.BoxGeometry(0.012, 0.105, 0.006), metal)
+      bar.position.set(-0.105 + i * 0.016, 0.13, 0.121)
+      radio.add(bar)
+    }
+    const dial = new T.Mesh(new T.CylinderGeometry(0.028, 0.03, 0.024, 16), metal)
+    dial.rotation.x = Math.PI / 2
+    dial.position.set(0.1, 0.1, 0.122)
+    radio.add(dial)
+    const dialCap = new T.Mesh(new T.CylinderGeometry(0.017, 0.017, 0.006, 12), metalDark)
+    dialCap.rotation.x = Math.PI / 2
+    dialCap.position.set(0.1, 0.1, 0.136)
+    radio.add(dialCap)
+    const smallKnob = new T.Mesh(new T.CylinderGeometry(0.015, 0.017, 0.02, 12), metalDark)
+    smallKnob.rotation.x = Math.PI / 2
+    smallKnob.position.set(0.17, 0.1, 0.12)
+    radio.add(smallKnob)
+    const radioLed = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), ledMaterial)
+    radioLed.position.set(0.175, 0.16, 0.12)
+    radioLed.userData.ownedMaterial = true
+    radio.add(radioLed)
+    const radioAerial = new T.Group()
+    radioAerial.position.set(0.18, 0.235, -0.06)
+    radioAerial.rotation.z = -0.22
+    radioAerial.rotation.x = -0.12
+    const aerialBase = new T.Mesh(new T.CylinderGeometry(0.014, 0.016, 0.03, 10), metalDark)
+    aerialBase.position.y = 0.015
+    const aerialLower = new T.Mesh(new T.CylinderGeometry(0.007, 0.008, 0.22, 8), antenna)
+    aerialLower.position.y = 0.14
+    const aerialUpper = new T.Mesh(new T.CylinderGeometry(0.0045, 0.006, 0.22, 8), antenna)
+    aerialUpper.position.y = 0.36
+    const aerialTip = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), metal)
+    aerialTip.position.y = 0.475
+    radioAerial.add(aerialBase, aerialLower, aerialUpper, aerialTip)
+    radio.add(radioAerial)
+    group.add(radio)
+    return { group, unit: radio }
   }
-  const dial = new T.Mesh(new T.CylinderGeometry(0.028, 0.03, 0.024, 16), metal)
-  dial.rotation.x = Math.PI / 2
-  dial.position.set(0.1, 0.1, 0.122)
-  radio.add(dial)
-  const dialCap = new T.Mesh(new T.CylinderGeometry(0.017, 0.017, 0.006, 12), metalDark)
-  dialCap.rotation.x = Math.PI / 2
-  dialCap.position.set(0.1, 0.1, 0.136)
-  radio.add(dialCap)
-  const smallKnob = new T.Mesh(new T.CylinderGeometry(0.015, 0.017, 0.02, 12), metalDark)
-  smallKnob.rotation.x = Math.PI / 2
-  smallKnob.position.set(0.17, 0.1, 0.12)
-  radio.add(smallKnob)
-  const radioLed = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), led)
-  radioLed.position.set(0.175, 0.16, 0.12)
-  radio.add(radioLed)
-  const radioAerial = new T.Group()
-  radioAerial.position.set(0.18, 0.235, -0.06)
-  radioAerial.rotation.z = -0.22
-  radioAerial.rotation.x = -0.12
-  const aerialBase = new T.Mesh(new T.CylinderGeometry(0.014, 0.016, 0.03, 10), metalDark)
-  aerialBase.position.y = 0.015
-  const aerialLower = new T.Mesh(new T.CylinderGeometry(0.007, 0.008, 0.22, 8), antenna)
-  aerialLower.position.y = 0.14
-  const aerialUpper = new T.Mesh(new T.CylinderGeometry(0.0045, 0.006, 0.22, 8), antenna)
-  aerialUpper.position.y = 0.36
-  const aerialTip = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), metal)
-  aerialTip.position.y = 0.475
-  radioAerial.add(aerialBase, aerialLower, aerialUpper, aerialTip)
-  radio.add(radioAerial)
-  const radioCrateGroup = crate(radioCrate.w, radioCrate.h, radioCrate.d)
+
+  function createCrt(screenMat: T.MeshStandardMaterial, withLight = true) {
+    const group = new T.Group()
+    let screenCenter: T.Vector3
+    if (options.crtModel) {
+      const model = startRoomCrt(options.crtModel, screenMat)
+      model.userData.sharedGeometry = true
+      model.traverse(object => {
+        if (object instanceof T.Mesh) object.userData.ownedMaterial = true
+      })
+      group.add(model)
+      // Keep the tuner just in front of the highest point of the curved glass.
+      screenCenter = new T.Vector3(0, 0.78, 0.227).multiply(model.scale)
+    } else {
+      group.add(crate(crtCrate.w, crtCrate.h, crtCrate.d))
+      const shell = new T.Mesh(new RoundedBoxGeometry(0.62, 0.46, 0.48, 3, 0.045), plastic)
+      shell.position.y = crtCrate.h + 0.23
+      const bezel = new T.Mesh(new RoundedBoxGeometry(0.49, 0.33, 0.04, 2, 0.018), plasticLight)
+      bezel.position.set(0, shell.position.y, 0.233)
+      const face = new T.Mesh(new T.PlaneGeometry(0.42, 0.275), screenMat)
+      face.position.set(0, shell.position.y, 0.255)
+      face.userData.ownedMaterial = true
+      group.add(shell, bezel, face)
+      screenCenter = face.position.clone()
+      screenCenter.z += 0.002
+    }
+    // Generated stations must not add or remove PointLights: every light count
+    // change recompiles the whole level's materials and causes traversal hitches.
+    const light = withLight ? new T.PointLight(0x9fc8ad, 0, 3.6, 1.8) : undefined
+    if (light) {
+      light.position.copy(screenCenter)
+      light.position.z += 0.2
+      group.add(light)
+    }
+    return { group, light, screenCenter }
+  }
+
+  // Radio on the south-west crate.
+  const madeRadio = createRadio(led)
+  const radioCrateGroup = madeRadio.group
+  const radio = madeRadio.unit
   place(radioCrateGroup, radioCrate.x, radioCrate.z, 0)
   place(radio, radioCrate.x, radioCrate.z, radioCrate.h)
-  shadow(radio)
+  shadow(radioCrateGroup)
 
   // CRT on the south-east crate.
-  const crt = new T.Group()
-  let screenCenter: T.Vector3
-  if (options.crtModel) {
-    const model = startRoomCrt(options.crtModel, screen)
-    crt.add(model)
-    // Keep the tuner just in front of the highest point of the curved glass.
-    screenCenter = new T.Vector3(0, 0.78, 0.227).multiply(model.scale)
-  } else {
-    crt.add(crate(crtCrate.w, crtCrate.h, crtCrate.d))
-    const shell = new T.Mesh(new RoundedBoxGeometry(0.62, 0.46, 0.48, 3, 0.045), plastic)
-    shell.position.y = crtCrate.h + 0.23
-    const bezel = new T.Mesh(new RoundedBoxGeometry(0.49, 0.33, 0.04, 2, 0.018), plasticLight)
-    bezel.position.set(0, shell.position.y, 0.233)
-    const face = new T.Mesh(new T.PlaneGeometry(0.42, 0.275), screen)
-    face.position.set(0, shell.position.y, 0.255)
-    crt.add(shell, bezel, face)
-    screenCenter = face.position.clone()
-    screenCenter.z += 0.002
-  }
-  const crtLight = new T.PointLight(0x9fc8ad, 0, 3.6, 1.8)
-  crtLight.position.copy(screenCenter)
-  crtLight.position.z += 0.2
-  crt.add(crtLight)
+  const madeCrt = createCrt(screen)
+  const crt = madeCrt.group
+  const crtLight = madeCrt.light!
+  const screenCenter = madeCrt.screenCenter
   place(crt, crtCrate.x, crtCrate.z, 0)
   shadow(crt)
   const tuner = new Tuner()
@@ -371,6 +406,20 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     base: { x: number; y: number; z: number }
   }
   const dynamicCrts = new Map<InteractId, DynamicCrt>()
+  type DynamicStation = {
+    spot: Spot
+    group: T.Group
+    kind: 'radio' | 'crt'
+    light?: T.PointLight
+    screen?: T.MeshStandardMaterial
+    led?: T.MeshStandardMaterial
+    solid?: number
+  }
+  const dynamicStations = new Map<InteractId, DynamicStation>()
+
+  function findSpot(id: InteractId) {
+    return spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot ?? dynamicStations.get(id)?.spot
+  }
 
   function target(
     eye: T.Vector3,
@@ -378,7 +427,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     canSee?: (x: number, z: number) => boolean,
   ): InteractId | undefined {
     let best: { id: InteractId; score: number } | undefined
-    for (const spot of [...spots, ...[...dynamicCrts.values()].map(item => item.spot)]) {
+    for (const spot of [...spots, ...[...dynamicCrts.values()].map(item => item.spot), ...[...dynamicStations.values()].map(item => item.spot)]) {
       if (spot.id === VOICE || spot.id === STORY_CRT) {
         if (Math.round(eye.x / CELL) !== Math.round(spot.x / CELL) ||
             Math.round(eye.z / CELL) !== Math.round(spot.z / CELL)) continue
@@ -398,7 +447,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   }
 
   function use(id: InteractId): InteractResult {
-    const spot = spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
+    const spot = findSpot(id)
     if (!spot) throw new Error(`Unknown interactable: ${id}`)
     if (spot.kind === 'voice') {
       const known = state[id]
@@ -455,6 +504,24 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     if (id === STORY_CRT && !state[id]) {
       return { id, kind: 'crt', on: false, cue: 'click', message: 'signalAlready',
         x: spot.x, y: spot.y, z: spot.z }
+    }
+    const station = dynamicStations.get(id)
+    if (station) {
+      const nextOn = !state[id]
+      state[id] = nextOn
+      if (station.kind === 'radio') {
+        if (station.led) station.led.emissiveIntensity = nextOn ? 1.2 : 0.08
+        return {
+          id, kind: 'radio', on: nextOn, cue: nextOn ? 'tune' : 'click',
+          message: nextOn ? 'radioOn' : 'radioOff', x: spot.x, y: spot.y, z: spot.z,
+        }
+      }
+      if (station.light) station.light.intensity = nextOn ? 0.55 : 0
+      if (station.screen) station.screen.emissiveIntensity = nextOn ? 0.9 : 0
+      return {
+        id, kind: 'crt', on: nextOn, cue: nextOn ? 'signal' : 'click',
+        message: nextOn ? 'crtOn' : 'crtOff', x: spot.x, y: spot.y, z: spot.z,
+      }
     }
     const on = spot.kind === 'radio' ? tuner.press(state[id]) : !state[id]
     state[id] = on
@@ -525,13 +592,101 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     }
   }
 
+  function activateGeneratedStation(request: {
+    id: InteractId
+    kind: 'radio' | 'crt'
+    x: number
+    y: number
+    z: number
+    yaw: number
+  }) {
+    if (dynamicStations.has(request.id)) return true
+    let group: T.Group
+    let spot: Spot
+    let light: T.PointLight | undefined
+    let screen: T.MeshStandardMaterial | undefined
+    let ledMaterial: T.MeshStandardMaterial | undefined
+    if (request.kind === 'radio') {
+      const ownLed = led.clone()
+      ownLed.userData = { ...ownLed.userData, ownedMaterial: true }
+      ownLed.emissiveIntensity = 0.08
+      ledMaterial = ownLed
+      const made = createRadio(ownLed)
+      group = made.group
+      spot = {
+        id: request.id, kind: 'radio', label: 'useRadio',
+        x: request.x, y: request.y + radioCrate.h + 0.2, z: request.z, radius: 2.4,
+      }
+    } else {
+      screen = screenMaterial(0)
+      screen.userData = { ...screen.userData, ownedMaterial: true }
+      const made = createCrt(screen, false)
+      group = made.group
+      light = made.light
+      spot = {
+        id: request.id, kind: 'crt', label: 'useCrt',
+        x: request.x, y: request.y + made.screenCenter.y, z: request.z, radius: 2.5,
+      }
+    }
+    group.position.set(request.x, request.y, request.z)
+    group.rotation.y = request.yaw
+    group.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+    shadow(group)
+    scene.add(group)
+    let solid: number | undefined
+    const halfW = (request.kind === 'radio' ? radioCrate.w : 0.8) / 2
+    const halfD = (request.kind === 'radio' ? radioCrate.d : 0.58) / 2
+    const c = Math.abs(Math.cos(request.yaw))
+    const s = Math.abs(Math.sin(request.yaw))
+    if (options.addSolid) {
+      solid = options.addSolid([
+        request.x,
+        (request.kind === 'radio' ? 0.42 : 0.5),
+        request.z,
+        halfW * 2 * c + halfD * 2 * s,
+        request.kind === 'radio' ? 0.84 : 1,
+        halfW * 2 * s + halfD * 2 * c,
+        'prop',
+      ])
+    }
+    const station: DynamicStation = { spot, group, kind: request.kind, light, screen, led: ledMaterial, solid }
+    dynamicStations.set(request.id, station)
+    state[request.id] = false
+    return true
+  }
+
+  function deactivateGeneratedStation(id?: InteractId) {
+    for (const [key, item] of [...dynamicStations]) {
+      if (id !== undefined && key !== id) continue
+      scene.remove(item.group)
+      const owned = new Set<T.Material>()
+      item.group.traverse(object => {
+        if (!(object instanceof T.Mesh)) return
+        if (!object.userData.sharedGeometry) object.geometry.dispose()
+        if (object.userData.ownedMaterial && !Array.isArray(object.material)) owned.add(object.material)
+      })
+      for (const material of owned) material.dispose()
+      if (item.solid !== undefined && options.removeSolid) options.removeSolid(item.solid)
+      delete state[key]
+      dynamicStations.delete(key)
+    }
+  }
+
+  function hasGeneratedStation(id: InteractId) {
+    return dynamicStations.has(id)
+  }
+
   function hint(id: InteractId): CopyKey | undefined {
     if (id === 'radio' && state.radio && tuner.unlocked) return tuner.canTune ? 'tuneRadio' : 'tuneOff'
-    return (spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot)?.label
+    return findSpot(id)?.label
   }
 
   function position(id: InteractId) {
-    const spot = spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
+    const spot = findSpot(id)
     return spot ? { x: spot.x, y: spot.y, z: spot.z } : undefined
   }
 
@@ -539,6 +694,10 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     const spot = spots.find(item => item.id === id)
     if (spot?.kind === 'switch' && spot.cell) return circuitOn(spot.cell)
     return state[id] === true
+  }
+
+  function isExit(id: InteractId) {
+    return findSpot(id)?.kind === 'exit'
   }
 
   function reset(): Array<[number, number]> {
@@ -552,6 +711,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     circuits.clear()
     tuner.reset()
     deactivateFarCrt()
+    deactivateGeneratedStation()
     state[VOICE] = false
     state.radio = false
     state.crt = false
@@ -588,6 +748,12 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
         item.light.intensity = 0
       }
     }
+    for (const item of dynamicStations.values()) {
+      if (!state[item.spot.id]) continue
+      if (item.light) item.light.intensity = reduced ? 0.48 : 0.48 + Math.sin(time * 19.7) * 0.08
+      if (item.screen) item.screen.emissiveIntensity = reduced ? 0.82 : 0.82 + Math.sin(time * 23.1) * 0.12
+      if (item.led) item.led.emissiveIntensity = reduced ? 0.95 : 0.9 + Math.sin(time * 7.3) * 0.22
+    }
   }
 
   // One switch per circuit, even when two plates share it.
@@ -610,7 +776,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     update,
     activateFarCrt,
     deactivateFarCrt,
+    activateGeneratedStation,
+    deactivateGeneratedStation,
+    hasGeneratedStation,
     isOn,
+    isExit,
   }
 }
 

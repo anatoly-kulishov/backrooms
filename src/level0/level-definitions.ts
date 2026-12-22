@@ -23,6 +23,8 @@ export type LevelBuildContext = {
   metrics?: Level0Metrics
   furniture?: FurnitureAssets
   deferChairs?: boolean
+  /** Decorative watchers and ambient hounds; off in Survival. */
+  ambientPresences?: boolean
 }
 
 export type LevelModule = {
@@ -70,7 +72,14 @@ function makeDefinition(id: CampaignLevel): LevelDefinition {
         }))
       : import('./scene').then(module => ({
           build: async (context: LevelBuildContext) =>
-            module.buildLevel0(context.scene, context.sim, context.furniture, context.metrics, context.deferChairs),
+            module.buildLevel0(
+              context.scene,
+              context.sim,
+              context.furniture,
+              context.metrics,
+              context.deferChairs,
+              context.ambientPresences,
+            ),
         }))
     return loaded
   }

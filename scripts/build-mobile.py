@@ -47,13 +47,32 @@ def audio(name):
                         str(OUT / 'audio' / f'{name}.{extension}')], check=True)
 
 
+def loop(name):
+    source = PUBLIC / 'loading' / f'{name}.mp4'
+    if not source.exists():
+        return
+    mobile_mp4 = OUT / 'loading' / f'{name}.mp4'
+    subprocess.run([
+        'ffmpeg', '-v', 'error', '-y', '-i', str(source),
+        '-vf', 'scale=960:540,fps=20', '-c:v', 'libx264', '-preset', 'slow',
+        '-crf', '32', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', str(mobile_mp4),
+    ], check=True)
+    subprocess.run([
+        'ffmpeg', '-v', 'error', '-y', '-i', str(mobile_mp4),
+        '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '38', '-row-mt', '1',
+        '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', str(OUT / 'loading' / f'{name}.webm'),
+    ], check=True)
+
+
 if __name__ == '__main__':
     for folder in [LEVEL, 'loading', 'audio']:
         (OUT / folder).mkdir(parents=True, exist_ok=True)
     texture(Path('loading/doorway.webp'), 1280, 72)
-    for still in ['stockroom', 'armchair', 'depth']:
+    for still in ['spawn', 'stockroom', 'armchair', 'depth']:
         texture(Path(f'loading/{still}.webp'), 1280, 72)
     texture(Path('loading/freight.webp'), 720, 75)
+    for loop_name in ['loop', 'halls-loop', 'menu-loop']:
+        loop(loop_name)
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',
                      'backrooms-ceiling-tile-diffuse', 'backrooms-ceiling-tile-normal',
                      'backrooms-ceiling-tile-roughness', 'carpet011-color', 'carpet011-normal',

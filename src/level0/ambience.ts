@@ -69,7 +69,7 @@ export class Level0Ambience {
       .map(lure => ({ lure, distance: Math.hypot(lure.x - listener.x, lure.z - listener.z) }))
       .filter(item => item.distance > 4.5 && item.distance < 15)
       .sort((a, b) => a.distance - b.distance)[0]
-    if (nearestLure && random() < 0.55) {
+    if (nearestLure && random() < 0.78) {
       target = nearestLure.lure
       kind = random() < 0.62 ? 'chime' : 'whisper'
     } else {
@@ -86,7 +86,7 @@ export class Level0Ambience {
       const level = (kind === 'chime' ? 1.65 : 1.25) * gain * (0.85 + random() * 0.3)
       this.mix.distant(kind, level, pan)
     }
-    this.nextDistant = time + 6 + random() * 7
+    this.nextDistant = time + 4.5 + random() * 5
   }
 
   /** Call once per physics step with the actions that actually happened. */

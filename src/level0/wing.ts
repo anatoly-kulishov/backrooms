@@ -111,7 +111,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   const stage = activeWorld().stage
   const quietPatrolAfter = stage ? 24 : 15 + hashInt(wing.seed ^ 0x1534e1b5) * 14
   let patrolDraw = 0
-  const patrolRoll = () => stage ? Math.random() : hashInt(wing.seed ^ Math.imul(++patrolDraw, 0x51e46c91))
+  let randomized = false
+  const patrolRoll = () => stage || randomized ? Math.random() : hashInt(wing.seed ^ Math.imul(++patrolDraw, 0x51e46c91))
   const highCell = (x: number, z: number) => stage ? stage.wing.cells.some(([ix, iz]) => ix === x && iz === z) : !corridorLow(x, z)
   let state: EntityState = 'roam'
   function allowedCell(x: number, z: number) {
@@ -250,6 +251,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let stallTime = 0
   let quietTime = 0
   let twitch = 0
+  let avoidSign: 1 | -1 | 0 = 0
   let nextPaceChange = 4 + patrolRoll() * 5
   let hurryUntil = 0
 
@@ -456,11 +458,14 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       body.position.z = free.z
       moved += push
     }
+    // A last-known point can sit just beyond a low passage the Being cannot
+    // enter. Aim at the nearest reachable point instead of grinding the edge.
+    const reachableGoal = nav.pointFree(goal.x, goal.z, sealed) ? goal : nav.depenetrate(goal, sealed)
     const navStart = metrics ? performance.now() : 0
-    const route = nav.waypoints(body.position, goal, sealed)
+    const route = nav.waypoints(body.position, reachableGoal, sealed)
     if (metrics) metrics.recordNav(performance.now() - navStart)
     if (!route) return { moved, dx: lastDx, dz: lastDz, routed: false }
-    let waypoint = route[route.length - 1] ?? goal
+    let waypoint = route[route.length - 1] ?? reachableGoal
     for (const point of route) {
       if (Math.hypot(point.x - body.position.x, point.z - body.position.z) > 0.18) {
         waypoint = point
@@ -477,23 +482,26 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const from = { x: body.position.x, z: body.position.z }
     const ahead = { x: from.x + dirX * step, z: from.z + dirZ * step }
     if (nav.canStep(from, ahead, sealed)) {
+      avoidSign = 0
       body.position.x = ahead.x
       body.position.z = ahead.z
       return { moved: moved + step, dx: dirX, dz: dirZ, routed: true }
     }
     // Straight step hit a sofa, pillar or partition: take the free heading closest to the waypoint.
+    // Keep the previous side of avoidance to avoid frame-by-frame left/right twitching.
     const desired = Math.atan2(dirZ, dirX)
+    const signs: Array<1 | -1> = avoidSign === 0 ? [1, -1] : [avoidSign, avoidSign === 1 ? -1 : 1]
     const pick = (distance: number) => {
-      let best: { x: number; z: number; dx: number; dz: number; score: number } | undefined
+      let best: { x: number; z: number; dx: number; dz: number; score: number; sign: 1 | -1 } | undefined
       for (let k = 1; k <= 16; k++) {
-        for (const sign of [1, -1]) {
+        for (const sign of signs) {
           const ang = desired + sign * k * (Math.PI / 16)
           const rx = Math.cos(ang)
           const rz = Math.sin(ang)
           const next = { x: from.x + rx * distance, z: from.z + rz * distance }
           if (!nav.canStep(from, next, sealed)) continue
           const score = Math.hypot(waypoint.x - next.x, waypoint.z - next.z) + k * 0.01
-          if (!best || score < best.score) best = { x: next.x, z: next.z, dx: rx, dz: rz, score }
+          if (!best || score < best.score) best = { x: next.x, z: next.z, dx: rx, dz: rz, score, sign }
         }
       }
       return best
@@ -502,6 +510,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     // speed does not scale with the frame rate.
     const best = pick(step) ?? pick(step * 0.5) ?? pick(step * 0.25)
     if (!best) return { moved, dx: lastDx, dz: lastDz, routed: true }
+    avoidSign = best.sign
     const localStep = Math.hypot(best.x - from.x, best.z - from.z)
     body.position.x = best.x
     body.position.z = best.z
@@ -517,6 +526,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       return { dist: Number.POSITIVE_INFINITY, cue, chasing: false, caught: false, state }
     }
 
+    randomized = input?.environment?.pressure !== undefined
     const habit = beingHabit(input?.environment)
     anchorCell = nav.cellAt(body.position.x, body.position.z)
     const player = input?.player
@@ -1038,11 +1048,15 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   }
 
   /** Move the Being to a generated-hall anchor and rebuild its patrol there. */
-  function place(x: number, z: number) {
+  function place(x: number, z: number, faceYaw?: number) {
     if (dormant) {
       dormant = false
     }
     reset()
+    if (faceYaw !== undefined) {
+      yaw = faceYaw
+      body.rotation.y = yaw
+    }
     body.visible = true
     wallShadow.visible = true
     body.position.set(x, 0, z)

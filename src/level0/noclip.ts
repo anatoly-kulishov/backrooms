@@ -67,8 +67,11 @@ export function generatedNoclipInCell(ix: number, iz: number): GeneratedNoclip |
       z: nz * CELL - dz * (face - 0.9),
     },
     decal: {
-      x: cx + dx * (face - 0.012),
-      z: cz + dz * (face - 0.012),
+      // Positive-axis walls belong to this cell and sit WALL inside the grid
+      // boundary; negative-axis walls belong to the neighbour. Keep the mark
+      // on the room face of whichever wall is shared.
+      x: cx + dx * (CELL / 2 - (dx > 0 ? WALL : 0) - 0.014),
+      z: cz + dz * (CELL / 2 - (dz > 0 ? WALL : 0) - 0.014),
       yaw: dx !== 0 ? (dx > 0 ? -Math.PI / 2 : Math.PI / 2) : dz > 0 ? Math.PI : 0,
     },
   }

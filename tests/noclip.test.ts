@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CELL, coreCell } from '../src/level0/plan'
+import { CELL, WALL, coreCell } from '../src/level0/plan'
 import { configureWorld, activeWorld } from '../src/level0/world'
 import { generatedCellKind, corridorLow, isLevel0EdgeOpen } from '../src/level0/procedural'
 import { generatedNoclipInCell, generatedNoclipHit } from '../src/level0/noclip'
@@ -56,4 +56,19 @@ test('soft wall trigger sits in front of the wall and exits just inside the neig
   assert.ok(hit)
   assert.deepEqual(hit.cell, spot.cell)
   assert.equal(generatedNoclipHit(spot.trigger.x, spot.trigger.z, -spot.dx, -spot.dz), undefined)
+})
+
+
+test('generated tape door decals sit on the room face of both positive and negative walls', () => {
+  for (const spot of scan(42)) {
+    const [ix, iz] = spot.cell
+    const cx = ix * CELL, cz = iz * CELL
+    const x = spot.decal.x - cx
+    const z = spot.decal.z - cz
+    if (spot.dx > 0) assert.ok(x <= CELL / 2 - WALL, `x decal ${x} buried in positive wall`)
+    if (spot.dx < 0) assert.ok(x >= -CELL / 2, `x decal ${x} behind negative wall`)
+    if (spot.dz > 0) assert.ok(z <= CELL / 2 - WALL, `z decal ${z} buried in positive wall`)
+    if (spot.dz < 0) assert.ok(z >= -CELL / 2, `z decal ${z} behind negative wall`)
+    assert.ok(Math.abs(x) < CELL / 2 && Math.abs(z) < CELL / 2)
+  }
 })

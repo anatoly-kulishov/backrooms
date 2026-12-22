@@ -1,11 +1,13 @@
 /**
  * Capture loader art into public/loading/.
  *
- * Stills: doorway, armchair, depth, stockroom (2560x1440 WebP, supersampled from 4K).
- * Loop:   --loop renders a 5 s seamless stockroom first-room shot into loop.mp4 + loop.webm
- *         (1920x1080). --all captures both.
+ * Stills: spawn, doorway, armchair, depth, stockroom (2560x1440 WebP, supersampled from 4K).
+ * Loops:  --loop renders 5 s seamless shots into loop.mp4/webm (stockroom),
+ *         halls-loop.mp4/webm (Level 0 spawn) and menu-loop.mp4/webm (title doorway).
+ *         --halls-loop / --menu-loop build only that loop. --spawn-still captures only spawn.webp.
+ *         --all captures stills and loops.
  *
- * Usage: node scripts/capture-splash.mjs [--loop|--all]
+ * Usage: node scripts/capture-splash.mjs [--loop|--halls-loop|--menu-loop|--spawn-still|--all]
  * Launches a Vite preview server after `npm run build` (or uses dev on :5173).
  */
 import { spawn } from 'node:child_process'
@@ -14,14 +16,20 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
-const STILLS = ['doorway', 'armchair', 'depth', 'stockroom']
+const STILLS = ['spawn', 'doorway', 'armchair', 'depth', 'stockroom']
 const OUT = 'public/loading'
-const LOOP_PRESET = 'stockroom'
+const LOOPS = [
+  { preset: 'stockroom', out: 'loop' },
+  { preset: 'spawn', out: 'halls-loop' },
+  { preset: 'doorway', out: 'menu-loop' },
+]
 const LOOP_FPS = 24
 const LOOP_SECONDS = 5
 const args = new Set(process.argv.slice(2))
-const wantStills = !args.has('--loop') || args.has('--all')
-const wantLoop = args.has('--loop') || args.has('--all')
+const loopFilter = args.has('--halls-loop') ? 'halls-loop' : args.has('--menu-loop') ? 'menu-loop' : undefined
+const onlySpawn = args.has('--spawn-still')
+const wantStills = args.has('--all') || onlySpawn || (!args.has('--loop') && !loopFilter)
+const wantLoop = args.has('--all') || (!onlySpawn && (args.has('--loop') || Boolean(loopFilter)))
 
 async function waitReady(page) {
   await page.waitForFunction(() => window.__splashReady === true, null, { timeout: 45000 })
@@ -41,7 +49,7 @@ async function captureStills(browser, base) {
   // Render at 3840x2160, then downsample to 2560x1440 for crisp edges.
   const page = await openShotPage(browser, base, { width: 2560, height: 1440 }, 1.5)
   try {
-    for (const name of STILLS) {
+    for (const name of onlySpawn ? ['spawn'] : STILLS) {
       const ok = await page.evaluate(name => window.__splashGo(name), name)
       if (!ok) throw new Error(`preset ${name} missing`)
       // Let shadows and any deferred chunk work settle before reading pixels.
@@ -75,16 +83,16 @@ async function captureStills(browser, base) {
   }
 }
 
-async function captureLoop(browser, base) {
+async function captureLoop(browser, base, preset, out) {
   await mkdir(OUT, { recursive: true })
   const page = await openShotPage(browser, base, { width: 1920, height: 1080 }, 1)
   try {
-    const ok = await page.evaluate(preset => window.__splashGo(preset), LOOP_PRESET)
-    if (!ok) throw new Error(`${LOOP_PRESET} preset missing`)
+    const ok = await page.evaluate(preset => window.__splashGo(preset), preset)
+    if (!ok) throw new Error(`${preset} preset missing`)
     await page.waitForTimeout(350)
 
     const frames = LOOP_FPS * LOOP_SECONDS
-    const mp4 = `${OUT}/loop.mp4`
+    const mp4 = `${OUT}/${out}.mp4`
     const ffmpeg = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
       '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(LOOP_FPS), '-i', '-',
@@ -102,7 +110,7 @@ async function captureLoop(browser, base) {
     const [code] = await closed
     if (code !== 0) throw new Error(`ffmpeg exited with ${code}`)
 
-    const webm = `${OUT}/loop.webm`
+    const webm = `${OUT}/${out}.webm`
     const vp9 = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
       '-i', mp4,
@@ -138,7 +146,10 @@ await withServer(async base => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
     if (wantStills) await captureStills(browser, base)
-    if (wantLoop) await captureLoop(browser, base)
+    if (wantLoop) {
+      const selected = loopFilter ? LOOPS.filter(loop => loop.out === loopFilter) : LOOPS
+      for (const loop of selected) await captureLoop(browser, base, loop.preset, loop.out)
+    }
   } finally {
     await browser.close()
   }

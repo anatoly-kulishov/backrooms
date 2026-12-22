@@ -82,7 +82,7 @@ function standeeCandidate(ix: number, iz: number): StandeeSpot | undefined {
     yaw: Math.atan2(-sx, -sz),
     language: Math.floor(languageSeed * greetings.length) % greetings.length,
     variant: Math.floor(variantSeed * 3) % 3,
-    silent: !fixed && edgeHash(ix, iz, ix, iz, 109) < 0.22,
+    silent: false,
   }
 }
 
@@ -442,7 +442,7 @@ export type StandeeSettings = {
   visible?: (spot: StandeeSpot) => boolean
 }
 
-const STOP_DISTANCE = 8.5
+const STOP_DISTANCE = 11
 const REPEAT_GAP = 6
 
 export type StandeeSpeaker = {
@@ -531,7 +531,7 @@ export class StandeeVoice {
     let started: StandeeSpot | undefined
     if (!this.activeSpot) {
       let nearest: StandeeSpot | undefined
-      let distance = 5.4
+      let distance = 7.2
       for (const spot of spots) {
         if (spot.silent) continue
         if (settings.visible && !settings.visible(spot)) continue

@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
 import { copy } from '../src/app/i18n'
 import { isTelegramEntry } from '../src/app/telegram'
+import { loadingPreview } from '../src/app/loading-preview'
 import {
   clampFieldOfView,
   clampLookSensitivity,
@@ -240,6 +241,25 @@ test('interface copy keeps one label per meaning without exact duplicates', () =
     }
     assert.ok(count > 100, `${lang}: expected parsed copy keys`)
   }
+})
+
+test('loading preview matches the first scene after loading', () => {
+  const base = {
+    levelId: 'level0' as const,
+    capture: false,
+    skipPrologue: false,
+    introEnabled: true,
+    introDone: false,
+    played: false,
+    resuming: false,
+  }
+  assert.equal(loadingPreview(base), 'prologue')
+  assert.equal(loadingPreview({ ...base, introDone: true }), 'halls')
+  assert.equal(loadingPreview({ ...base, introEnabled: false }), 'halls')
+  assert.equal(loadingPreview({ ...base, played: true }), 'halls')
+  assert.equal(loadingPreview({ ...base, skipPrologue: true }), 'halls')
+  assert.equal(loadingPreview({ ...base, resuming: true }), 'halls')
+  assert.equal(loadingPreview({ ...base, levelId: 'level1' }), 'stage')
 })
 
 test('look sensitivity clamps values and falls back for bad storage', () => {

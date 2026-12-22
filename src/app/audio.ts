@@ -745,6 +745,217 @@ export class Mixer {
     }
   }
 
+  /** A sharp two-note whistle: the Being calls the hound into the low passage. */
+  beingWhistle(position: SoundPoint, intensity = 1, occluded = false) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || intensity < 0.01) return
+    const { gain, pan } = spatial(this.listener, this.yaw, position)
+    const volume = Math.min(0.95, gain ** 0.72 * intensity * 1.25) * (occluded ? 0.68 : 1)
+    if (volume < 0.006) return
+    const now = ctx.currentTime
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    panner.connect(input)
+    const master = ctx.createGain()
+    master.gain.setValueAtTime(volume, now)
+    const wall = ctx.createBiquadFilter()
+    wall.type = 'lowpass'
+    wall.frequency.value = occluded ? 900 : 17000
+    wall.Q.value = 0.4
+    master.connect(wall).connect(panner)
+    const cleanup: AudioNode[] = [master, wall, panner]
+
+    const duration = 0.72
+    const vibrato = ctx.createOscillator()
+    vibrato.type = 'sine'
+    vibrato.frequency.value = 7.4
+    const vibratoGain = ctx.createGain()
+    vibratoGain.gain.value = 34
+    vibrato.connect(vibratoGain)
+    vibrato.start(now)
+    vibrato.stop(now + duration + 0.05)
+    cleanup.push(vibrato, vibratoGain)
+
+    let lastVoice: OscillatorNode | undefined
+    const note = (
+      type: OscillatorType,
+      from: number,
+      peak: number,
+      to: number,
+      start: number,
+      length: number,
+      level: number,
+    ) => {
+      const osc = ctx.createOscillator()
+      osc.type = type
+      osc.frequency.setValueAtTime(from, now + start)
+      osc.frequency.exponentialRampToValueAtTime(peak, now + start + length * 0.32)
+      osc.frequency.exponentialRampToValueAtTime(to, now + start + length)
+      vibratoGain.connect(osc.frequency)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now + start)
+      env.gain.exponentialRampToValueAtTime(level, now + start + 0.025)
+      env.gain.setValueAtTime(level, now + start + length * 0.68)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + start + length)
+      osc.connect(env).connect(master)
+      osc.start(now + start)
+      osc.stop(now + start + length + 0.03)
+      cleanup.push(osc, env)
+      lastVoice = osc
+    }
+    note('sine', 1180, 1620, 1380, 0, 0.3, 0.66)
+    note('triangle', 1590, 1760, 1060, 0.27, 0.42, 0.34)
+    note('sine', 2360, 3240, 2760, 0, 0.3, 0.11)
+
+    const air = ctx.createBufferSource()
+    air.buffer = this.noiseBuffer(ctx)
+    air.loop = true
+    const airFilter = ctx.createBiquadFilter()
+    airFilter.type = 'bandpass'
+    airFilter.Q.value = 7
+    airFilter.frequency.setValueAtTime(2400, now)
+    airFilter.frequency.linearRampToValueAtTime(2800, now + 0.6)
+    const airEnv = ctx.createGain()
+    airEnv.gain.setValueAtTime(0.0001, now)
+    airEnv.gain.exponentialRampToValueAtTime(0.13, now + 0.05)
+    airEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.68)
+    air.connect(airFilter).connect(airEnv).connect(master)
+    air.start(now)
+    air.stop(now + duration + 0.03)
+    cleanup.push(air, airFilter, airEnv)
+
+    if (lastVoice) {
+      ;(lastVoice as OscillatorNode).onended = () => {
+        for (const node of cleanup) node.disconnect()
+      }
+    }
+  }
+
+  /** Guttural hound growl or snarl: throat rumble, modulation and a wet rasp. */
+  houndGrowl(position: SoundPoint, intensity = 1, snarl = false, occluded = false) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || intensity < 0.01) return
+    const { gain, pan } = spatial(this.listener, this.yaw, position)
+    const volume = Math.min(0.95, gain ** 0.72 * intensity * 1.5) * (occluded ? 0.72 : 1)
+    if (volume < 0.006) return
+    const now = ctx.currentTime
+    const duration = snarl ? 0.46 : 0.9
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    panner.connect(input)
+    const master = ctx.createGain()
+    master.gain.setValueAtTime(volume, now)
+    const wall = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 560 : 18000,
+      Q: 0.5,
+    })
+    master.connect(wall).connect(panner)
+
+    const cleanup: AudioNode[] = [master, wall, panner]
+
+    const throat = ctx.createGain()
+    const tremolo = ctx.createGain()
+    tremolo.gain.value = 0.52
+    const lfo = ctx.createOscillator()
+    lfo.type = 'sine'
+    lfo.frequency.setValueAtTime(snarl ? 27 : 18, now)
+    lfo.frequency.linearRampToValueAtTime(snarl ? 21 : 14, now + duration)
+    const lfoGain = ctx.createGain()
+    lfoGain.gain.value = 0.48
+    lfo.connect(lfoGain).connect(tremolo.gain)
+    const throatFilter = ctx.createBiquadFilter()
+    throatFilter.type = 'lowpass'
+    throatFilter.Q.value = 3.4
+    throatFilter.frequency.setValueAtTime(snarl ? 620 : 330, now)
+    throatFilter.frequency.exponentialRampToValueAtTime(snarl ? 320 : 210, now + duration)
+    const shaper = ctx.createWaveShaper()
+    const curve = new Float32Array(256)
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / (curve.length - 1)) * 2 - 1
+      curve[i] = Math.tanh(x * 3.2)
+    }
+    shaper.curve = curve
+    const throatEnv = ctx.createGain()
+    throatEnv.gain.setValueAtTime(0.0001, now)
+    throatEnv.gain.exponentialRampToValueAtTime(snarl ? 0.78 : 0.58, now + (snarl ? 0.025 : 0.07))
+    throatEnv.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    const osc = (type: OscillatorType, from: number, mid: number, to: number, level: number, detune = 0) => {
+      const voice = ctx.createOscillator()
+      voice.type = type
+      voice.detune.value = detune
+      voice.frequency.setValueAtTime(from, now)
+      voice.frequency.exponentialRampToValueAtTime(mid, now + duration * 0.22)
+      voice.frequency.exponentialRampToValueAtTime(to, now + duration)
+      const levelNode = ctx.createGain()
+      levelNode.gain.value = level
+      voice.connect(levelNode).connect(throat)
+      voice.start(now)
+      voice.stop(now + duration + 0.04)
+      cleanup.push(voice, levelNode)
+    }
+    osc('sawtooth', snarl ? 104 : 72, snarl ? 128 : 84, snarl ? 54 : 46, 0.55)
+    osc('square', snarl ? 52 : 36, snarl ? 66 : 42, snarl ? 33 : 27, 0.34, 8)
+    osc('sawtooth', snarl ? 208 : 145, snarl ? 176 : 120, snarl ? 86 : 68, 0.12, -11)
+    throat.connect(throatFilter).connect(shaper).connect(tremolo).connect(throatEnv).connect(master)
+    lfo.start(now)
+    lfo.stop(now + duration + 0.05)
+    cleanup.push(throat, tremolo, lfo, lfoGain, throatFilter, shaper, throatEnv)
+
+    const rasp = ctx.createBufferSource()
+    rasp.buffer = this.noiseBuffer(ctx)
+    rasp.loop = true
+    const raspFilter = ctx.createBiquadFilter()
+    raspFilter.type = 'bandpass'
+    raspFilter.Q.value = snarl ? 2.3 : 1.7
+    raspFilter.frequency.setValueAtTime(snarl ? 1500 : 760, now)
+    raspFilter.frequency.exponentialRampToValueAtTime(snarl ? 520 : 310, now + duration)
+    const raspEnv = ctx.createGain()
+    raspEnv.gain.setValueAtTime(0.0001, now)
+    raspEnv.gain.exponentialRampToValueAtTime(snarl ? 0.48 : 0.26, now + (snarl ? 0.015 : 0.1))
+    raspEnv.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    rasp.connect(raspFilter).connect(raspEnv).connect(master)
+    rasp.start(now)
+    rasp.stop(now + duration + 0.04)
+    cleanup.push(rasp, raspFilter, raspEnv)
+
+    const sub = ctx.createOscillator()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(snarl ? 94 : 68, now)
+    sub.frequency.exponentialRampToValueAtTime(snarl ? 44 : 35, now + duration * 0.8)
+    const subEnv = ctx.createGain()
+    subEnv.gain.setValueAtTime(0.0001, now)
+    subEnv.gain.exponentialRampToValueAtTime(0.45, now + 0.02)
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.9)
+    sub.connect(subEnv).connect(master)
+    sub.start(now)
+    sub.stop(now + duration + 0.02)
+    cleanup.push(sub, subEnv)
+
+    if (snarl) {
+      const bark = ctx.createBufferSource()
+      bark.buffer = this.noiseBuffer(ctx)
+      bark.loop = true
+      const barkFilter = ctx.createBiquadFilter()
+      barkFilter.type = 'bandpass'
+      barkFilter.Q.value = 1.1
+      barkFilter.frequency.setValueAtTime(2300, now)
+      barkFilter.frequency.exponentialRampToValueAtTime(680, now + 0.2)
+      const barkEnv = ctx.createGain()
+      barkEnv.gain.setValueAtTime(0.0001, now)
+      barkEnv.gain.exponentialRampToValueAtTime(0.4, now + 0.008)
+      barkEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+      bark.connect(barkFilter).connect(barkEnv).connect(master)
+      bark.start(now)
+      bark.stop(now + 0.25)
+      cleanup.push(bark, barkFilter, barkEnv)
+    }
+
+    rasp.onended = () => {
+      for (const node of cleanup) node.disconnect()
+    }
+  }
+
   /** Descending scream and sub-bass hit when the Being spots or strikes the player. */
   beingShriek(position: SoundPoint, intensity = 1, occluded = false, minGain = 0) {
     const ctx = this.ctx, input = this.input

@@ -5,7 +5,8 @@ import { bindChangelog } from './app/changelog-ui'
 import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
 import { devModeEnabled, mountDevPanel } from './app/dev-mode'
 import { initCloud } from './app/cloud'
-import { reducedFlashes } from './app/comfort'
+import { introEnabled, reducedFlashes } from './app/comfort'
+import { loadingPreview } from './app/loading-preview'
 import { applyPlatformLanguage, bindLanguageControls, t, tFormat, type CopyKey } from './app/i18n'
 import { enterImmersive, leaveImmersive } from './app/immersive'
 import { bindMenuChrome, clearLandscapeAsk, closeMenuChrome, refreshMenuLabels } from './app/menu'
@@ -32,7 +33,15 @@ const vitals = startWebVitals()
 Object.assign(window, { __backroomsVitals: () => vitals.snapshot() })
 const platform = createPlatformAdapter()
 const ads = new AdScheduler()
-const survival = isSurvival(url.searchParams)
+let survival = isSurvival(url.searchParams)
+const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
+// Survival is the only public mode for now; dev and capture URLs keep access to internal levels.
+if (!survival && !capture && !url.searchParams.has('dev')) {
+  const seeded = survivalUrl(url)
+  history.replaceState(history.state, '', seeded.href)
+  url.href = seeded.href
+  survival = true
+}
 if (survival && survivalSeed(url) === undefined) {
   const seeded = survivalUrl(url)
   history.replaceState(history.state, '', seeded.href)
@@ -40,7 +49,6 @@ if (survival && survivalSeed(url) === undefined) {
 }
 const autoSurvival = survival ? consumeSurvivalAuto() : false
 const telegram = platform.capabilities.telegram && isTelegramEntry(url, import.meta.env.VITE_TELEGRAM === '1')
-const capture = ['splashShot', 'shot', 'being', 'explore'].some(name => url.searchParams.has(name))
 root.dataset.platform = platform.id
 root.dataset.survival = String(survival)
 const externalLinksAllowed = platform.capabilities.externalLinks && !telegram
@@ -66,6 +74,55 @@ const qualityReload = document.querySelector<HTMLButtonElement>('#quality-reload
 const loading = document.querySelector<HTMLElement>('#loading')!
 const pictures = loading.querySelectorAll<HTMLImageElement>('.loading-frame')
 const loop = loading.querySelector<HTMLVideoElement>('video.loading-loop')!
+const menuLoop = document.querySelector<HTMLVideoElement>('#menu-loop')!
+let menuLoopStarted = false
+function syncMenuLoop() {
+  const visible = !root.classList.contains('played') && !queued &&
+    menu.dataset.mode === 'title' && root.dataset.level === 'level0' && !document.hidden &&
+    !reducedMotion.matches && !reducedFlashes()
+  if (!visible) {
+    menuLoop.pause()
+    if (root.classList.contains('played') || queued) root.classList.remove('menu-loop-ready')
+    return
+  }
+  if (menuLoopStarted) {
+    if (menuLoop.paused) void menuLoop.play().catch(() => {})
+    return
+  }
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  if (!navigator.onLine || connection?.saveData) return
+  menuLoopStarted = true
+  menuLoop.muted = true
+  if (!menuLoop.querySelector('source[src]')) {
+    const base = compactLoading() ? '/mobile/loading/menu-loop' : '/loading/menu-loop'
+    menuLoop.querySelectorAll<HTMLSourceElement>('source').forEach(source => {
+      source.src = base + (source.type === 'video/webm' ? '.webm' : '.mp4')
+    })
+    menuLoop.load()
+  }
+  void menuLoop.play().catch(() => {
+    menuLoopStarted = false
+    root.classList.remove('menu-loop-ready')
+  })
+}
+menuLoop.addEventListener('playing', () => {
+  menuLoop.classList.add('ready')
+  root.classList.add('menu-loop-ready')
+})
+let loopPreview: string | undefined
+function setLoopPreview(preview: 'prologue' | 'halls') {
+  const mobile = compactLoading()
+  const base = preview === 'halls'
+    ? mobile ? '/mobile/loading/halls-loop' : '/loading/halls-loop'
+    : mobile ? '/mobile/loading/loop' : '/loading/loop'
+  if (loopPreview === base) return
+  loopPreview = base
+  loop.classList.remove('ready')
+  loop.querySelectorAll<HTMLSourceElement>('source').forEach(source => {
+    source.src = base + (source.type === 'video/webm' ? '.webm' : '.mp4')
+  })
+  loop.load()
+}
 const LOADING_FADE_MS = 420
 const coarse = matchMedia('(pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -173,9 +230,29 @@ function compactLoading() {
   return telegram || root.classList.contains('touch')
 }
 
+function currentLoadingPreview() {
+  const played = root.classList.contains('played')
+  const selection = campaignSelection()
+  const choice = titleChoice(selection, played)
+  const resuming = !survival && Boolean(selection.resume && choice.progress && choice.continuing)
+  let introDone = false
+  try { introDone = sessionStorage.getItem('backrooms.introDone') === '1' } catch { /* Optional storage. */ }
+  return loadingPreview({
+    levelId,
+    capture,
+    skipPrologue: url.searchParams.has('skipPrologue'),
+    introEnabled: introEnabled(),
+    introDone,
+    played,
+    resuming,
+  })
+}
+
 function renderSplash() {
   clearTimeout(loadingHideTimer)
   const show = Boolean(queued)
+  const preview = currentLoadingPreview()
+  loading.dataset.preview = preview
   root.classList.toggle('run-loading', show)
   menu.inert = show
   if (show) menu.setAttribute('aria-hidden', 'true')
@@ -185,26 +262,25 @@ function renderSplash() {
     loading.hidden = false
     loading.classList.remove('leaving')
     loadingCancel.focus({ preventScroll: true })
-    if (reducedMotion.matches || reducedFlashes()) {
+    applySources(pictures, compactLoading())
+    syncMenuLoop()
+    if (preview === 'stage' || reducedMotion.matches || reducedFlashes()) {
       loop.pause()
       return
     }
-    applySources(pictures, compactLoading())
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     if (!navigator.onLine || connection?.saveData) return
     // The pre-rendered loop is small enough to start with the splash instead
     // of waiting for a long load that may never happen on fast devices.
     loop.muted = true
-    if (!loop.querySelector('source[src]')) {
-      applySources(loop.querySelectorAll('source'))
-      loop.load()
-    }
+    setLoopPreview(preview)
     void loop.play().catch(() => {})
     return
   }
   if (loading.hidden) {
     loop.pause()
     root.classList.remove('run-loading')
+    syncMenuLoop()
     return
   }
   if (reducedMotion.matches) {
@@ -223,8 +299,8 @@ function renderSplash() {
   }, LOADING_FADE_MS)
 }
 loop.addEventListener('playing', () => loop.classList.add('ready'))
-reducedMotion.addEventListener('change', renderSplash)
-document.getElementById('flashes-toggle')!.addEventListener('change', renderSplash)
+reducedMotion.addEventListener('change', () => { renderSplash(); syncMenuLoop() })
+document.getElementById('flashes-toggle')!.addEventListener('change', () => { renderSplash(); syncMenuLoop() })
 
 function afterPaint() {
   return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -454,7 +530,7 @@ document.getElementById('rotate')!.addEventListener('close', () => {
 document.getElementById('rotate-back')!.addEventListener('click', () => {
   document.querySelector<HTMLDialogElement>('#rotate')!.close()
 })
-document.addEventListener('visibilitychange', activity)
+document.addEventListener('visibilitychange', () => { activity(); syncMenuLoop() })
 window.addEventListener('blur', () => window.setTimeout(() => { if (!document.hasFocus()) cancelLaunch() }, 0))
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented) return
@@ -544,6 +620,7 @@ menu.removeAttribute('aria-hidden')
 play.disabled = false
 updateLaunch()
 root.classList.add('menu-ready')
+syncMenuLoop()
 void afterPaint().then(() => {
   mark('shell-menu-ready')
   mark('menu-ready')

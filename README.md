@@ -53,7 +53,11 @@ After recording the screen signal, walk into the flickering CRT in the far halls
 
 ### Survival
 
-**Survival** in the title menu starts an endless run in the generated Level 0 halls. There are no signals, objectives or exit: keep moving, break line of sight and stay out of the Being. Pressure rises over three minutes, so encounters and chases come closer together and the regroup window after an escape shortens. The best time is stored separately from campaign records and cleared by **Reset progress**. The run URL keeps `?survival=1&seed=<n>`, and the results screen shows run time, rooms and chases.
+The public entry opens **Survival** on Level 0: after the stockroom prologue the run starts in the Level 0 entry room at the spawn view. There are no signals, objectives or exits. Most doors loop into a random clear generated room, while radios, TVs, switches, notes and the cardboard greeters remain interactive. Keep moving, break line of sight and stay out of the Being. Pressure grows without a ceiling from the first 90 seconds, so the Being, encounters and chases speed up and the regroup window shortens smoothly. Generated plain rooms may repeat the armchair, a radio or a CRT station.
+
+Low passages are unlit and safe from the Being, but a hound can enter them. Standing in a low passage for 7 seconds brings the hound after a warning at 4 seconds. If the Being is chasing you when you enter a low passage, it whistles and calls the hound in 1.5 seconds. Escaping the passage makes the hound dissolve and lose the trail. Distant rooms stay dark until you approach, and wall switches darken only the room on their own circuit.
+
+The best time is stored separately from campaign records and cleared by **Reset progress**. The run URL keeps `?survival=1&seed=<n>`, and the results screen shows run time, rooms and chases. Campaign levels remain available through development URLs with `?dev=1`.
 
 ### Level 0 records and the white door
 
@@ -77,7 +81,7 @@ Escaping Level 0 unlocks the Freight Depot. **Choose level** revisits unlocked l
 
 The game stores checkpoints and records in the browser. **Continue run** restores the last safe position, device states, journal and elapsed play time. Loading gives you a 20-second break from pursuit. If a new generator version cannot load a checkpoint, you keep your unlocked levels and past records. Before your first win, the first capture in a run returns you to the latest signal or the starting room. A second capture ends that run.
 
-Version 0.9.3 removes Pipe Dreams, Poolrooms, Engine Room and Abandoned Office from the campaign. Level 0 and Freight Depot keep their saved progress and records. An old depot checkpoint at a power switch resumes in the receiving room and keeps the elapsed time. Version 0.9.4 fixes waypoint labels: the arrow always names its actual target, while the far-zone danger warning stays separate. Version 0.9.5 adds the Credits and licenses screen, puts the Reduce flashing switch into the first-launch notice, removes the duplicate Settings menu button and keeps CrazyGames builds ad-free until Full Launch.
+Version 0.9.3 removes Pipe Dreams, Poolrooms, Engine Room and Abandoned Office from the campaign. Level 0 and Freight Depot keep their saved progress and records. An old depot checkpoint at a power switch resumes in the receiving room and keeps the elapsed time. Version 0.9.4 fixes waypoint labels: the arrow always names its actual target, while the far-zone danger warning stays separate. Version 0.9.5 adds the Credits and licenses screen, puts the Reduce flashing switch into the first-launch notice, removes the duplicate Settings menu button and keeps CrazyGames builds ad-free until Full Launch. Version 0.9.6 makes Survival the public entry after the prologue, adds the hound summon whistle and dissolve effect, restores per-room switch lighting and distant room darkness, repeats armchair, radio and TV props in generated halls, and adds loop videos to the title menu and loading screen with lightweight mobile versions.
 
 Results include active play time, signal order, unique rooms, chases, escapes and events you noticed and survived. Best times are separate for each level, generator version and difficulty. Finish unseen for **Unseen**, collect all three signals for **Explorer**, notice an anomaly for **Observer** or escape a chase for **Runner**.
 

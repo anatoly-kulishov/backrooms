@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { CELL, CEILING } from './plan'
-import { CRAWL_HEIGHT, corridorLow, generatedFurniture, generatedLampPattern } from './procedural'
+import { generatedFurniture, generatedLampPattern } from './procedural'
 import { lampFixtureBox } from './lamps'
 
 export type RoomVisibilityCheck = {
@@ -24,9 +24,7 @@ export function isGeneratedRoomVisible(
   )
   if (!check.frustum.intersectsBox(room)) return false
 
-  const low = corridorLow(ix, iz)
-  const lampY = low ? CRAWL_HEIGHT : CEILING - 0.05
-  const scale = low ? 0.72 : 1
+  const lampY = CEILING - 0.05
   const box = new T.Box3()
   // A low chair can be in frame even when all eye-height probes miss.
   for (const [x, y, z, w, h, d] of generatedFurniture(ix, iz)) {
@@ -43,7 +41,7 @@ export function isGeneratedRoomVisible(
     if (state === 'dead') continue
     const lx = cx + ox
     const lz = cz + oz
-    lampFixtureBox(lx, lampY, lz, scale, box)
+    lampFixtureBox(lx, lampY, lz, 1, box)
     if (!check.frustum.intersectsBox(box)) continue
     // Characteristic points of the visible fixture shell, not just one abstract lamp point.
     const hx = (box.max.x - box.min.x) / 2

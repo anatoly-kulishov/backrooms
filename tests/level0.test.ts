@@ -681,6 +681,18 @@ test('generated landmarks include damp carpet, arrows and stay still warnings', 
 })
 
 
+test('low crawl corridors stay unlit without ceiling fixtures', () => {
+  let low = 0
+  for (let x = -12; x <= 12; x++) {
+    for (let z = -12; z <= 12; z++) {
+      if (coreCell(x, z) || !corridorLow(x, z)) continue
+      low++
+      assert.deepEqual(generatedLampPattern(x, z).offsets, [], `low passage ${x},${z} has a lamp`)
+    }
+  }
+  assert.ok(low > 0)
+})
+
 test('low crawl corridors exist without loft clutter in generated space', () => {
   let low: [number, number] | undefined
   for (let x = -10; x <= 10; x++) {

@@ -3,6 +3,7 @@ import * as T from 'three'
 import { createGltfLoader } from '../engine/render/gltf'
 import { CELL, WALL } from './plan'
 import { officeChair, parlorChair, placeSunkChair } from './props'
+import { applyRoomDarkness } from './room-dark'
 import { prepareModel } from '../engine/render/materials'
 import type { Motion } from '../engine/physics/character'
 
@@ -43,6 +44,17 @@ export function repairMirroredStop(root: T.Object3D) {
   return root
 }
 
+function darkenModel(root: T.Object3D) {
+  root.traverse(object => {
+    if (!(object instanceof T.Mesh)) return
+    const mats = Array.isArray(object.material) ? object.material : [object.material]
+    for (const material of mats) {
+      if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
+    }
+  })
+  return root
+}
+
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   const [stop, fieldCase, windowModel] = await Promise.all([
@@ -54,7 +66,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
   // Model faces +Z, rotate to face the doorway (toward -Z).
   repairMirroredStop(stop.scene)
-  prepareModel(stop.scene)
+  darkenModel(prepareModel(stop.scene))
   stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
   stop.scene.rotation.y = Math.PI
   scene.add(stop.scene)
@@ -62,7 +74,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
   // Dark field case left at the lower-right end of the blue tape door frame.
   const wallFace = -CELL / 2 + WALL
-  prepareModel(fieldCase.scene, { castShadow: true, receiveShadow: true })
+  darkenModel(prepareModel(fieldCase.scene, { castShadow: true, receiveShadow: true }))
   fieldCase.scene.position.set(0.72, 0, wallFace + 0.3)
   fieldCase.scene.rotation.y = -0.42
   scene.add(fieldCase.scene)
@@ -70,7 +82,7 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
   // Four-pane window with a tall silhouette pressed against the glass, on the
   // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.
-  prepareModel(windowModel.scene)
+  darkenModel(prepareModel(windowModel.scene))
   windowModel.scene.position.set(-CELL / 2 + WALL, 0, -0.45)
   windowModel.scene.rotation.y = Math.PI / 2
   scene.add(windowModel.scene)
@@ -106,7 +118,7 @@ async function swapChair(
 ) {
   try {
     const gltf = await loader.loadAsync(level0Asset(url))
-    plant(gltf.scene, x, z, yaw)
+    darkenModel(plant(gltf.scene, x, z, yaw))
     scene.add(gltf.scene)
     scene.getObjectByName(fallback)?.removeFromParent()
   } catch (err) {
@@ -117,7 +129,7 @@ async function swapChair(
 async function swapSunkChair(scene: T.Scene) {
   try {
     const gltf = await loader.loadAsync(level0Asset('/artwork/level0/sunk_chair.glb'))
-    const chair = prepareModel(gltf.scene)
+    const chair = darkenModel(prepareModel(gltf.scene))
     placeSunkChair(chair)
     scene.add(chair)
     scene.getObjectByName('sunk-fallback')?.removeFromParent()

@@ -1,5 +1,6 @@
 import { CELL, coreCell } from './plan'
 import { farTier, type FarTier } from './far'
+import { survivalGapScale } from './survival'
 import {
   corridorLow,
   generatedCellKind,
@@ -126,8 +127,7 @@ export class Level0Encounters {
 
   private gap(tier: FarTier = 0) {
     const [min, max] = tier >= 2 ? this.deepGap : tier === 1 ? this.farGap : [this.minGap, this.maxGap]
-    const scale = 1 - 0.65 * this.pressure
-    return (min + this.rand() * Math.max(0, max - min)) * scale
+    return (min + this.rand() * Math.max(0, max - min)) * survivalGapScale(this.pressure)
   }
 
   changes() { return [...this.changed.values()] }
@@ -321,7 +321,7 @@ export class Level0Encounters {
 
   /** Advance encounter scheduling. Player position is in world metres. */
   update(time: number, player: { x: number; z: number }, quiet = false, pressure = 0): EncounterTick {
-    this.pressure = Math.max(0, Math.min(1, pressure))
+    this.pressure = Math.max(0, pressure)
     let ended: EncounterEvent | undefined
     if (this.active && time >= this.active.until) {
       ended = this.active
@@ -354,7 +354,7 @@ export class Level0Encounters {
     }
     if (this.pressure > 0) {
       const maxWait = (tier >= 2 ? this.deepGap[1] : tier === 1 ? this.farGap[1] : this.maxGap) *
-        (1 - 0.65 * this.pressure)
+        survivalGapScale(this.pressure)
       if (this.nextAt > time + maxWait) this.nextAt = time + maxWait
     }
     if (time < this.nextAt) {

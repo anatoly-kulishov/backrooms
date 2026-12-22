@@ -11,6 +11,7 @@ export const SHELL_ASSETS = [
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
+  '/loading/spawn.webp',
   '/loading/doorway.webp',
   '/loading/stockroom.webp',
 ] as const
@@ -107,7 +108,7 @@ export const LEVEL_ASSET_MANIFEST: Partial<Record<CampaignLevel, LevelAssetManif
     textures: LEVEL0_TEXTURES,
     models: [...LEVEL0_MODELS, '/loading/armchair.webp', '/loading/depth.webp'],
     props: LEVEL0_PROPS,
-    stills: ['/loading/doorway.webp', '/loading/stockroom.webp', '/loading/armchair.webp', '/loading/depth.webp'],
+    stills: ['/loading/spawn.webp', '/loading/doorway.webp', '/loading/stockroom.webp', '/loading/armchair.webp', '/loading/depth.webp'],
     audio: SHARED_AUDIO,
   },
   level1: {

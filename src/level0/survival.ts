@@ -1,22 +1,29 @@
-import { CELL, coreCell } from './plan'
+import { CELL, coreCell, level0Spawn } from './plan'
 import { generatedCellKind, generatedCellSolids, generatedFurniture, generatedLampPattern } from './procedural'
 
-/** 0 at the start of a survival run, 1 after three minutes of pressure. */
+/** Pressure grows linearly with time: 1.0 after 90 seconds and keeps climbing. */
+export const SURVIVAL_PRESSURE_SECONDS = 90
+
 export function survivalPressure(seconds: number) {
-  return Math.min(1, Math.max(0, seconds / 180))
+  return Math.max(0, seconds) / SURVIVAL_PRESSURE_SECONDS
 }
 
-/** Regroup window after breaking a chase: 18 seconds at the start, 4 at peak pressure. */
+/** Regroup window after breaking a chase, decaying continuously toward 1.5 seconds. */
 export function survivalRest(pressure: number) {
-  return 18 - 14 * Math.max(0, Math.min(1, pressure))
+  return 1.5 + 16.5 * Math.exp(-2 * Math.max(0, pressure))
+}
+
+/** Event gap multiplier: keeps shrinking as pressure grows, without a hard floor. */
+export function survivalGapScale(pressure: number) {
+  return 1 / (1 + 1.6 * Math.max(0, pressure))
+}
+
+/** Far-hunt delay multiplier: keeps shrinking as pressure grows, without a hard floor. */
+export function survivalHuntScale(pressure: number) {
+  return 1 / (1 + 2 * Math.max(0, pressure))
 }
 
 export type SurvivalSpawn = { x: number; y: number; z: number; yaw: number }
-
-const ANCHORS: ReadonlyArray<readonly [number, number]> = [
-  [12, 12], [12, -12], [-12, 12], [-12, -12],
-  [12, 0], [-12, 0], [0, 12], [0, -12],
-]
 
 // Candidate feet positions inside a 5.4 m cell, keeping clear of wall faces.
 const OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -54,15 +61,27 @@ export function survivalClearPoint(ix: number, iz: number, options: { roomsOnly?
   return undefined
 }
 
+/** Start in the authored Level 0 entry cell facing the STOP sign. */
+export function survivalSpawn(_seed: number): SurvivalSpawn {
+  return { ...level0Spawn }
+}
+
+const DOOR_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [12, 12], [12, -12], [-12, 12], [-12, -12],
+  [12, 0], [-12, 0], [0, 12], [0, -12],
+]
+
 /**
- * A clear generated room far from the authored core. Story cells, signals,
- * radio, CRT and exits stay out of a survival run's route.
+ * Where a survival door drops the player: a clear generated room away from the
+ * authored core and away from the door they just used.
  */
-export function survivalSpawn(seed: number): SurvivalSpawn {
-  const anchors = ANCHORS.length
-  const start = Math.abs(Math.trunc(seed)) % anchors
+export function survivalDoorDestination(seed: number, fromX: number, fromZ: number, doorIndex = 0): SurvivalSpawn {
+  const anchors = DOOR_ANCHORS.length
+  const start = Math.abs(Math.trunc(seed + doorIndex * 17 + 5)) % anchors
+  const fromIx = Math.round(fromX / CELL)
+  const fromIz = Math.round(fromZ / CELL)
   for (let offset = 0; offset < anchors; offset++) {
-    const [ax, az] = ANCHORS[(start + offset) % anchors]
+    const [ax, az] = DOOR_ANCHORS[(start + offset) % anchors]
     for (let radius = 0; radius <= 6; radius++) {
       for (let dx = -radius; dx <= radius; dx++) {
         for (let dz = -radius; dz <= radius; dz++) {
@@ -70,15 +89,21 @@ export function survivalSpawn(seed: number): SurvivalSpawn {
           const ix = ax + dx
           const iz = az + dz
           if (coreCell(ix, iz)) continue
+          if (Math.abs(ix - fromIx) < 3 && Math.abs(iz - fromIz) < 3) continue
           if (generatedCellKind(ix, iz) !== 'room') continue
           if (!generatedLampPattern(ix, iz).offsets.some(([, , state]) => state !== 'dead')) continue
           const point = survivalClearPoint(ix, iz)
           if (point) {
-            return { x: point.x, y: 0, z: point.z, yaw: ((ix * 7 + iz * 13) & 3) * Math.PI / 2 }
+            return {
+              x: point.x,
+              y: 0,
+              z: point.z,
+              yaw: ((ix * 7 + iz * 13 + doorIndex) & 3) * Math.PI / 2,
+            }
           }
         }
       }
     }
   }
-  return { x: 12 * CELL, y: 0, z: 12 * CELL, yaw: 0 }
+  return { ...level0Spawn }
 }

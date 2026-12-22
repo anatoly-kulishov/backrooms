@@ -64,6 +64,8 @@ test('white door stays locked until the three truth records, then opens the real
   const interact = buildLevel0Interactables(new Scene())
   assert.ok(interact.position(REALITY_EXIT_ID))
   assert.equal(interact.hint(REALITY_EXIT_ID), 'useRealityExit')
+  assert.equal(interact.isExit(REALITY_EXIT_ID), true)
+  assert.equal(interact.isExit(loreInteractId('meg-notice')), false)
   const locked = interact.use(REALITY_EXIT_ID)
   assert.equal(locked.kind, 'exit')
   assert.equal(locked.on, false)

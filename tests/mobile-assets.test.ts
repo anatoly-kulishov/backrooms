@@ -104,10 +104,16 @@ test('asset profile only redirects generated variants', () => {
     const unchanged = '/artwork/level0/bacteria_lifeform.glb'
     assert.equal(level0Asset(unchanged), unchanged)
     assert.ok(statSync('public' + level0Asset(normal)).size < 300000)
-    for (const still of ['doorway', 'stockroom', 'armchair', 'depth']) {
+    for (const still of ['spawn', 'doorway', 'stockroom', 'armchair', 'depth']) {
       const loading = '/loading/' + still + '.webp'
       assert.equal(level0Asset(loading, true), '/mobile' + loading)
       assert.ok(statSync('public' + level0Asset(loading)).size < 80000)
+    }
+    for (const loop of ['loop', 'halls-loop', 'menu-loop']) {
+      for (const extension of ['mp4', 'webm']) {
+        const path = 'public/mobile/loading/' + loop + '.' + extension
+        assert.ok(statSync(path).size < 120000, `${path} is too heavy for mobile`)
+      }
     }
   } finally {
     setMobileAssets(false)

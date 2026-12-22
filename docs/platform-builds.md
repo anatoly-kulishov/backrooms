@@ -53,17 +53,17 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
-## Размеры сборок 0.9.5
+## Размеры сборок 0.9.6
 
-Замеры 22.12.2026 на macOS, Playwright Chromium, холодный контекст без service worker.
+Замеры 22.12.2026 на macOS после `npm run check:platforms`; финальный standalone `dist/` содержит 204 файла. Новые loop-ролики меню и загрузки добавили около 4 МБ в распакованную сборку, мобильные варианты лежат в `public/mobile/loading/` и в установочный precache не входят.
 
 | Цель | Размер | Файлы | Старт до управления |
 |---|---:|---:|---|
-| standalone ZIP (`VITE_BASE=./`) | 31 МБ распаковано, 21 МБ архив | 192 | не замерялся отдельно; путь `./assets` и `./basis` проверен |
-| yandex | около 31 МБ распаковано | - | лимит площадки 100 МБ выполняется с запасом |
-| crazygames | около 31 МБ распаковано | - | desktop 18,56 МБ, android-эмуляция 17,52 МБ, 0,85 с и 2,14 с |
+| standalone ZIP (`VITE_BASE=./`) | 35 МБ распаковано, 24 МБ архив | 204 | не замерялся отдельно; путь `./assets` и `./basis` проверен |
+| yandex | около 35 МБ распаковано | - | лимит площадки 100 МБ выполняется с запасом |
+| crazygames | около 35 МБ распаковано | - | в 0.9.6 не перемерялся; ориентир 0.9.5: desktop 18,56 МБ, android-эмуляция 17,52 МБ, 0,85 с и 2,14 с |
 
-Для CrazyGames ориентиры Basic Launch: 50 МБ initial, 250 МБ total, 1500 файлов; 20 МБ initial для мобильной главной. Уровень 0 укладывается в оба лимита, но Android-замер вплотную к 20 МБ, и это эмуляция Chromium, а не физический телефон. Переснять на реальном устройстве перед заявкой.
+Для CrazyGames ориентиры Basic Launch: 50 МБ initial, 250 МБ total, 1500 файлов; 20 МБ initial для мобильной главной. Сборка по размеру укладывается в лимиты, но Android-замер 0.9.5 был вплотную к 20 МБ, и это эмуляция Chromium, а не физический телефон. Переснять на реальном устройстве перед заявкой.
 
 ## Release checks
 
