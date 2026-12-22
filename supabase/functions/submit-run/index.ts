@@ -8,7 +8,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const LEVELS = new Set(['level0', 'level1', 'poolrooms', 'level3'])
+const LEVELS = new Set(['level0', 'level1'])
 const OUTCOMES = new Set(['escaped', 'caught', 'abandoned', 'paused'])
 const BADGES = new Set(['unseen', 'explorer', 'observer', 'runner'])
 const SIGNALS = new Set(['stop', 'voice', 'screen'])
@@ -17,9 +17,7 @@ const EVENTS = new Set([
   'guideStop', 'guideVoice', 'guideScreen', 'guideReturn', 'guidePower',
   'stainClue', 'voiceReady', 'screenHum', 'chaseLost', 'firstCaught',
   'soundAlert', 'soundAttack', 'loopSeal', 'exitReady', 'roomChanged',
-  'stageLight', 'stageGate', 'stageLift', 'stageDrain', 'stagePump', 'stageFan',
-  'stageLevel1', 'stagePool', 'stageLevel3', 'stageTimeout', 'stageBlocked', 'stageReady',
-  'stageCapacity', 'stageSwitchAway',
+  'stageLevel1', 'stageReady',
   'tuneMatched', 'tuneHint',
 ])
 
@@ -108,13 +106,9 @@ Deno.serve(async (req: Request) => {
   const log = cleanLog(body.log)
   const phase = typeof body.phase === 'string' &&
     ['intro', 'explore', 'hunt', 'return', 'rest'].includes(body.phase) ? body.phase : 'explore'
-  const stage = body.stage && typeof body.stage === 'object' ? {
-    active: stringList((body.stage as Record<string, unknown>).active, new Set(['light', 'gate', 'lift', 'drain', 'pump', 'fan']), 6),
-    ready: Boolean((body.stage as Record<string, unknown>).ready),
-  } : undefined
   const payload = {
     levelId, signals, sealed: Boolean(body.sealed), radio: Boolean(body.radio), crt: Boolean(body.crt),
-    phase, seed, log, stage, version, difficulty, outcome, elapsed, distance, rooms, events,
+    phase, seed, log, version, difficulty, outcome, elapsed, distance, rooms, events,
     anomalies, chases, escapes, captures, badges,
   }
 

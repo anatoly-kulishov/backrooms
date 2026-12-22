@@ -9,7 +9,7 @@ import {
 } from './cloud'
 import { t, tFormat, type CopyKey } from './i18n'
 import { levelName } from './campaign-view'
-import { visibleCampaignLevels } from './content-flags'
+import { campaignLevels } from './level-registry'
 
 const badgeKeys: Record<string, CopyKey> = {
   unseen: 'badgeUnseen',
@@ -116,11 +116,10 @@ export function bindLeaderboardView() {
   }
 
   function renderOptions() {
-    const visible = visibleCampaignLevels()
-    const selected = visible.includes(select.value as CampaignLevel)
+    const selected = campaignLevels.includes(select.value as CampaignLevel)
       ? select.value as CampaignLevel
       : campaignSelection().levelId
-    select.replaceChildren(...visible.map(level => {
+    select.replaceChildren(...campaignLevels.map(level => {
       const option = document.createElement('option')
       option.value = level
       option.textContent = levelName(level)

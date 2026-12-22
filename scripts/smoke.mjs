@@ -153,7 +153,7 @@ try {
   await context.close()
 
   if (process.argv.includes('--levels')) {
-    for (const level of ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4']) {
+    for (const level of ['level0', 'level1']) {
       const levelContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU' })
       const levelPage = await levelContext.newPage()
       const levelErrors = []
@@ -175,14 +175,15 @@ try {
       await levelPage.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 20000 })
       const entered = await levelPage.evaluate(() => window.__exploreGo(0, 0, 0))
       await levelPage.waitForTimeout(1800)
-      let snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
-      if (snapshot.stage) {
-        await levelPage.evaluate(() => window.__dev.setStageReady())
-        await levelPage.waitForTimeout(250)
-        snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
+      const snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
+      check(entered === true && snapshot.playing === true && snapshot.levelId === level, `${level} starts and keeps rendering`)
+      if (level === 'level1') {
+        await levelPage.evaluate(() => window.__exploreGo(16.2, 10.7, Math.PI))
+        await levelPage.keyboard.down('KeyW')
+        await levelPage.waitForFunction(() => window.__dev.snapshot().over === true, undefined, { timeout: 5000 })
+        await levelPage.keyboard.up('KeyW')
+        check(await levelPage.locator('#result-kicker').isVisible(), 'level1 freight lift completes the run')
       }
-      check(entered === true && snapshot.playing === true, `${level} starts and keeps rendering`)
-      check(!snapshot.stage || snapshot.stage.ready === true, `${level} stage equipment reaches ready`)
       check(levelErrors.length === 0, `${level} has no page errors: ${levelErrors.slice(0, 1).join(' | ')}`)
       await levelContext.close()
     }

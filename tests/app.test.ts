@@ -24,7 +24,6 @@ import { isBetterRun, parseRunRecord } from '../src/app/record'
 import { soundArrow } from '../src/app/sound-captions'
 import { createSoundCaptionView } from '../src/app/sound-caption-view'
 import { LEVEL_REGISTRY, levelMeta } from '../src/app/level-registry'
-import { isLevelVisible, parseContentMode, visibleCampaignLevels } from '../src/app/content-flags'
 import { runLogEvents } from '../src/shared/run-report'
 import { OPTIONAL_LOADING_LOOP, readCorePublic, readDeferredPublic } from './helpers/precache'
 
@@ -267,11 +266,9 @@ test('field of view and vertical look settings clamp and parse safely', () => {
   assert.equal(parseInvertY(null), false)
 })
 
-test('stage ambience beds exist in the shared sound bank', () => {
-  for (const name of ['depot', 'pipes', 'poolhall', 'engine', 'office']) {
-    const cue = sounds[name]
-    assert.ok(cue && cue[0] >= 0 && cue[1] >= 6, name)
-  }
+test('warehouse ambience exists in the shared sound bank', () => {
+  const cue = sounds.depot
+  assert.ok(cue && cue[0] >= 0 && cue[1] >= 6)
 })
 
 test('comfort flags and best-run records reject malformed storage', () => {
@@ -365,7 +362,7 @@ test('safety notice is shown once per device and survives blocked storage', () =
 })
 
 test('level registry keeps campaign order and valid copy keys', () => {
-  assert.deepEqual(LEVEL_REGISTRY.map(level => level.id), ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4'])
+  assert.deepEqual(LEVEL_REGISTRY.map(level => level.id), ['level0', 'level1'])
   const ids = LEVEL_REGISTRY.map(level => level.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(LEVEL_REGISTRY.filter(level => level.survival).length, 1)
@@ -377,18 +374,6 @@ test('level registry keeps campaign order and valid copy keys', () => {
     if (meta.kind === 'stage') assert.ok(runLogEvents.includes(meta.goal as (typeof runLogEvents)[number]), meta.goal)
   }
   assert.throws(() => levelMeta('unknown' as never), RangeError)
-})
-
-test('content flags hide post-release levels in demo mode without changing saves order', () => {
-  assert.equal(parseContentMode(undefined), 'full')
-  assert.equal(parseContentMode('demo'), 'demo')
-  assert.equal(parseContentMode(' DEMO '), 'demo')
-  assert.equal(parseContentMode('other'), 'full')
-  assert.deepEqual(visibleCampaignLevels('full'), ['level0', 'level1', 'level2', 'poolrooms', 'level3', 'level4'])
-  assert.deepEqual(visibleCampaignLevels('demo'), ['level0', 'level1'])
-  assert.equal(isLevelVisible('level1', 'demo'), true)
-  assert.equal(isLevelVisible('level4', 'demo'), false)
-  assert.equal(isLevelVisible('level4', 'full'), true)
 })
 
 test('menu and HUD keys and placeholders exist in both languages', () => {

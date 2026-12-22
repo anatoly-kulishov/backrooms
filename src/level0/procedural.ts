@@ -4,12 +4,12 @@ import {
   GATE_WIDTH,
   WALL,
   WALL_H,
-  cells,
   coreCell,
   isLevel0Gateway,
   wideOpeningSolids,
-  wingCells,
 } from './plan'
+import { depthStage } from './depth'
+export { level0Depth as generatedCorruption } from './depth'
 import type { Solid } from '../shared/types'
 import { activeWorld, edgeKey, hashInt } from './world'
 import { GENERATED_WARNING_COUNT } from './graffiti'
@@ -472,6 +472,7 @@ const FURNITURE_COLLIDERS: Record<GeneratedFurnitureType, LocalFurnitureBox[]> =
     [0.79, 0.37, 0, 0.14, 0.74, 0.82, FURN.velvet],
   ],
   table: [
+    [0.31, 1.02, -0.08, 0.5, 0.42, 0.36, FURN.dark],
     [0, 0.74, 0, 1.24, 0.08, 0.74, FURN.wood],
     [-0.53, 0.36, -0.3, 0.07, 0.72, 0.07, FURN.wood],
     [0.53, 0.36, -0.3, 0.07, 0.72, 0.07, FURN.wood],
@@ -499,7 +500,7 @@ export const FURNITURE_HALF: Record<GeneratedFurnitureType, [number, number]> = 
   dresser: [0.57, 0.29],
 }
 
-const CORE_CELLS = [...cells, ...wingCells]
+
 const CORNERS: Array<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 
 function partitionQuadrant(ix: number, iz: number): [number, number] | undefined {
@@ -556,14 +557,10 @@ export function generatedStructureSolids(ix: number, iz: number): Solid[] {
   return []
 }
 
-/** 0 near authored rooms, rising to 1 far from the core: reality decays slowly. */
-export function generatedCorruption(ix: number, iz: number) {
-  if (coreCell(ix, iz)) return 0
-  let nearest = Infinity
-  for (const [cx, cz] of CORE_CELLS) {
-    nearest = Math.min(nearest, Math.max(Math.abs(ix - cx), Math.abs(iz - cz)))
-  }
-  return Math.min(1, Math.max(0, (nearest - 1) / 11))
+const SINK = [0, 0.1, 0.3, 0.52, 0.77, 0.94] as const
+const HEIGHT: Record<GeneratedFurnitureType, number> = {
+  table: 1.23, chair: 1.375, carton: 0.56, boxes: 0.92,
+  sofa: 0.95, crt: 0.96, cabinet: 1.36, dresser: 1.18,
 }
 
 function cornerYaw(sx: number, sz: number, random: number) {
@@ -641,7 +638,17 @@ export function storyCrtItem(): GeneratedFurnitureItem {
 function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
   if (coreCell(ix, iz)) return []
   const story = activeWorld().storyIndex(ix, iz)
-  if (story !== undefined) return story === activeWorld().route.length - 1 ? [storyCrtItem()] : []
+  const stage = depthStage(ix, iz)
+  if (story !== undefined) {
+    if (story === activeWorld().route.length - 1) return [storyCrtItem()]
+    // One workstation per depth band, even when the route turns sideways.
+    if (iz !== -[2, 3, 5, 7, 8, 10][stage] || activeWorld().route[story - 1]?.[1] === iz) return []
+    const base = { z: iz * CELL - 1.45, tiltX: 0, tiltZ: 0 }
+    return [
+      { ...base, type: 'table', x: ix * CELL + 1.94, y: stage ? -HEIGHT.table * SINK[stage] : 0, yaw: -Math.PI / 2 },
+      { ...base, type: 'chair', x: ix * CELL + 1.18, y: stage ? -HEIGHT.chair * SINK[stage] : 0, yaw: Math.PI / 2 },
+    ]
+  }
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return []
   const style = generatedCellStyle(ix, iz)
@@ -661,7 +668,7 @@ function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
   const corners = CORNERS.filter(([sx, sz]) => !(blocked && sx === blocked[0] && sz === blocked[1]))
   const count = Math.min(rawCount, corners.length)
   const start = Math.floor(cellRandom(ix, iz, 40) * corners.length)
-  const severity = generatedCorruption(ix, iz)
+  const severity = SINK[stage]
   const items: GeneratedFurnitureItem[] = []
   let groupType: GeneratedFurnitureType | undefined
   for (let i = 0; i < count; i++) {
@@ -687,15 +694,18 @@ function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
       x = cx + sx * (1.46 + cellRandom(ix, iz, 41 + i) * 0.08)
       z = cz + sz * (1.46 + cellRandom(ix, iz, 51 + i) * 0.08)
     }
-    let y = 0
+    const strength = severity + (stage ? (cellRandom(ix, iz, 151 + i) - 0.5) * 0.06 : 0)
+    let y = strength ? -HEIGHT[type] * strength : 0
     let tiltX = 0
     let tiltZ = 0
-    // Chairs stay upright: a leaning seat reads as a broken model, not as decay.
-    if (type !== 'chair' && (anomaly || cellRandom(ix, iz, 141 + i) < 0.025 + 0.975 * severity)) {
-      const strength = anomaly ? 0.7 + 0.3 * severity : 0.12 + 0.88 * severity
-      y = -cellRandom(ix, iz, 151 + i) * 0.3 * strength
+    if (stage && (anomaly || cellRandom(ix, iz, 141 + i) < severity)) {
       tiltX = (cellRandom(ix, iz, 161 + i) - 0.5) * 0.32 * strength
       tiltZ = (cellRandom(ix, iz, 171 + i) - 0.5) * 0.32 * strength
+      // A few inverted pieces emerge from the ceiling instead of the carpet.
+      if (anomaly && stage >= 3 && type !== 'crt') {
+        tiltX += Math.PI
+        y = CEILING + HEIGHT[type] * strength
+      }
       const wallFace = CELL / 2 - WALL / 2
       const penetration = (0.08 + cellRandom(ix, iz, 181 + i) * 0.22) * strength
       if (!isFullyOpenEdge(ix, iz, ix + sx, iz)) {
@@ -732,6 +742,20 @@ export function generatedFurnitureLayout(ix: number, iz: number): GeneratedFurni
     let remaining = mod(cx + cz, 3) === 0 ? 1 : 2
     const [tx, tz] = activeWorld().storyCrt
     const containsStory = Math.floor(tx / 2) === cx && Math.floor(tz / 2) === cz
+    // The route occupies one chunk per row here. In a six-chunk row
+    // containing that chunk, at least three neighbours take just one
+    // slot each, so even a double workstation fits the ten-slot budget.
+    if (cz >= -5 && cz <= -1) {
+      const anchor = cachedWorld.route.find(([, rz]) => rz === (cz === -1 ? -2 : z + 1))!
+      const offset = Math.abs(cx - Math.floor(anchor[0] / CHUNK_SIZE))
+      if (offset > 0 && offset <= 3) remaining = 1
+      if (offset === 0) {
+        for (let i = 0; i < chunk.length; i++) {
+          if (cachedWorld.storyIndex(x + (i >> 1), z + (i % 2)) === undefined) chunk[i] = []
+        }
+        remaining = 4
+      }
+    }
     const first = containsStory ? (tx - x) * 2 + tz - z : Math.floor(cellRandom(cx, cz, 462) * 4)
     for (let i = 0; i < 4; i++) {
       const items = chunk[(first + i) % 4]
@@ -751,7 +775,8 @@ export function furnitureCacheSize() {
 /** Collider solids for every piece placed in a cell. */
 export function generatedFurniture(ix: number, iz: number): Solid[] {
   return generatedFurnitureLayout(ix, iz).flatMap(item =>
-    FURNITURE_COLLIDERS[item.type].map(local => placedSolid(item, local)),
+    FURNITURE_COLLIDERS[item.type].map(local => placedSolid(item, local))
+      .filter(([, y, , , h]) => y + h / 2 > 0 && y - h / 2 < CEILING),
   )
 }
 

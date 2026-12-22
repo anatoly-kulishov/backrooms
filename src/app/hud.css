@@ -305,10 +305,10 @@ body:has(main:not([hidden])) .hud {
 #objective[data-state='ready'] {
   --status: var(--success);
 }
-#objective[data-state='hunt'], #objective[data-urgent='true'] {
+#objective[data-state='hunt'] {
   --status: var(--danger);
 }
-#objective[data-state='hunt'] #objective-current, #objective-timer {
+#objective[data-state='hunt'] #objective-current {
   color: var(--status);
 }
 .objective-head, #objective-waypoint, .sound-captions {
@@ -331,11 +331,6 @@ body:has(main:not([hidden])) .hud {
   content: '·';
   margin-right: 8px;
   color: var(--muted);
-}
-#objective-timer {
-  font-weight: 600;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 #objective-waypoint {
   margin-top: 4px;

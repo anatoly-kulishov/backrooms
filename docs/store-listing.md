@@ -8,8 +8,8 @@
 - Автор: Anatoly Kulishov
 - RU, до 120 символов: Жёлтые комнаты, гул ламп и Существо, которое слышит шаги. Присед, тишина и выход через синюю дверь.
 - EN, до 120 символов: Yellow rooms, humming lamps and a Being that hears your steps. Crouch, stay quiet and find the blue tape door.
-- RU, карточка: Исследуйте бесконечные жёлтые офисы, ищите сигналы, скрывайтесь от Существа и выберитесь через грузовой склад. Пять уровней, режим выживания, практика без Существа, гибкие настройки звука и управления и найденная запись VHS.
-- EN, card: Explore endless yellow offices, find two signals, evade the Being and escape through the freight depot. Five levels, Survival mode, practice without the Being, flexible audio and control settings and found-footage VHS overlay.
+- RU, карточка: Исследуйте бесконечные жёлтые офисы, ищите сигналы, скрывайтесь от Существа и выберитесь через грузовой склад. В кампании два уровня. Есть выживание, практика без Существа, настройки звука и управления и режим записи VHS.
+- EN, card: Explore endless yellow offices, find two signals, evade the Being and escape through the freight depot. The two-level campaign comes with Survival, practice without the Being, audio and control settings, and a found-footage VHS overlay.
 
 ## Теги и категории
 
@@ -21,7 +21,7 @@ Horror, First-person, Puzzle, Survival, Single-player, Liminal, Atmospheric, 3D.
 2. Картонный гость и его субтитр.
 3. STOP-комната с зеркальной вывеской.
 4. Погоня или момент рядом с Существом, HUD с подсказкой.
-5. Freight Depot с воротами и лифтом.
+5. Грузовой склад с жёлтой разметкой и лифтом.
 6. Результаты забега с рекордом и бейджами.
 
 Требования площадок: обложка под соответствующий формат, 4-6 скриншотов без рамок браузера. Видео 10-20 секунд: меню, пролог, коридор, Существо, выход. Ролик собирается из `loop`-лупа и записей экрана, без спойлера концовки.

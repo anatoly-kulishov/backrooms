@@ -5,6 +5,7 @@ footprint at Y = 0. Run through blender/stages.sh.
 """
 from pathlib import Path
 import math
+import sys
 import bpy
 from mathutils import Vector
 
@@ -26,10 +27,13 @@ PALETTE = {
     "cardboard": ("#9c8151", 0.94, 0.0),
     "cardboardDark": ("#7d653e", 0.96, 0.0),
     "tape": ("#c2a977", 0.78, 0.0),
-    "wrap": ("#b8c2be", 0.34, 0.04),
+    "paper": ("#d5cab0", 0.93, 0.0),
+    "ink": ("#2e302a", 0.93, 0.0),
+    "strap": ("#383f35", 0.78, 0.0),
+    "upright": ("#394e4a", 0.8, 0.35),
+    "beam": ("#a66532", 0.73, 0.28),
+    "galvanized": ("#737978", 0.5, 0.78),
     "red": ("#9e2f24", 0.56, 0.2),
-    "ring": ("#d8d3c2", 0.6, 0.0),
-    "enamel": ("#d9d6c4", 0.35, 0.02),
 }
 MATS = {}
 
@@ -120,15 +124,6 @@ def rod(name, a, b, radius, key, vertices=10):
     return finish(obj, key, min(radius * 0.3, delta.length * 0.1), 1)
 
 
-def ball(name, center, radius, key, segments=16, rings=10):
-    bpy.ops.mesh.primitive_uv_sphere_add(
-        segments=segments, ring_count=rings, radius=radius, location=xyz(*center),
-    )
-    obj = bpy.context.object
-    obj.name = name
-    return finish(obj, key, 0.0)
-
-
 def torus(name, center, major, minor, key, facing="wall", segments=24, rings=8):
     bpy.ops.mesh.primitive_torus_add(
         major_segments=segments, minor_segments=rings,
@@ -140,12 +135,6 @@ def torus(name, center, major, minor, key, facing="wall", segments=24, rings=8):
     if facing == "wall":
         obj.rotation_euler.x = math.pi / 2
     return finish(obj, key, 0.0)
-
-
-def bar(name, center, size, key, angle, bevel=0.01):
-    obj = box(name, center, size, key, bevel=bevel)
-    obj.rotation_euler.y = -angle
-    return obj
 
 
 def export(name):
@@ -204,32 +193,105 @@ def build_leak_pipe():
     export("leak_pipe")
 
 
+def carton(name, center, size, key="cardboard"):
+    x, y, z = center
+    w, h, d = size
+    box(name, center, size, key, bevel=0.012, segments=1)
+    box("Kraft sealing tape", (x, y + h / 2 + 0.002, z), (0.055, 0.004, d - 0.012), "tape", bevel=0)
+    for side in (-1, 1):
+        face = z + side * (d / 2 + 0.001)
+        label_x = x + w * 0.21
+        label_y = y + h * 0.06
+        box("Stock label", (label_x, label_y, face), (0.12, 0.066, 0.002), "paper", bevel=0)
+        box("Label heading", (label_x, label_y + 0.02, face + side * 0.0012),
+            (0.087, 0.006, 0.001), "ink", bevel=0)
+        for offset, width in ((-0.037, 0.004), (-0.026, 0.007), (-0.013, 0.003),
+                              (0, 0.005), (0.011, 0.004), (0.024, 0.006), (0.037, 0.003)):
+            box("Barcode", (label_x + offset, label_y - 0.013, face + side * 0.0012),
+                (width, 0.023, 0.001), "ink", bevel=0)
+
+
 def build_pallet_stack():
     reset()
-    # Pallet: three runners, cross boards and top deck.
-    for x in (-0.58, 0, 0.58):
-        box("Pallet runner", (x, 0.06, 0), (0.1, 0.12, 0.9), "woodDark", bevel=0.01)
-    for z in (-0.38, -0.13, 0.13, 0.38):
-        box("Pallet cross", (0, 0.145, z), (1.3, 0.035, 0.15), "wood", bevel=0.008)
-    for z in (-0.39, -0.13, 0.13, 0.39):
-        box("Pallet deck", (0, 0.19, z), (1.34, 0.045, 0.14), "wood", bevel=0.008)
-    # Cartons stacked on the pallet.
-    for x in (-0.33, 0.33):
-        box("Carton", (x, 0.48, 0), (0.61, 0.54, 0.78), "cardboard", bevel=0.02)
-        box("Carton tape", (x, 0.755, 0), (0.07, 0.008, 0.79), "tape", bevel=0.002)
-        for sx in (-1, 1):
-            box("Carton flap", (x + sx * 0.15, 0.755, 0), (0.29, 0.012, 0.77),
-                "cardboardDark", bevel=0.004)
-    box("Top carton", (0.04, 0.99, -0.02), (0.7, 0.42, 0.7), "cardboard", bevel=0.02)
-    box("Top carton tape", (0.04, 1.205, -0.02), (0.075, 0.008, 0.71), "tape", bevel=0.002)
-    for sx in (-1, 1):
-        box("Top flap", (0.04 + sx * 0.17, 1.205, -0.02), (0.34, 0.012, 0.69),
-            "cardboardDark", bevel=0.004)
-    # Shrink wrap bands curled over the stack.
-    for z in (-0.37, 0.37):
-        box("Wrap band", (0, 0.69, z), (1.29, 0.96, 0.018), "wrap", bevel=0.004)
-    box("Wrap top", (0, 1.22, -0.02), (0.74, 0.012, 0.75), "wrap", bevel=0.004)
+    for x in (-0.55, 0, 0.55):
+        box("Pallet runner", (x, 0.06, 0), (0.1, 0.12, 0.86), "woodDark", bevel=0.01)
+    for z in (-0.355, -0.117, 0.117, 0.355):
+        box("Pallet cross", (0, 0.139, z), (1.3, 0.038, 0.14), "wood", bevel=0.008)
+    for z in (-0.365, -0.122, 0.122, 0.365):
+        box("Pallet deck", (0, 0.179, z), (1.32, 0.042, 0.13), "wood", bevel=0.008)
+    carton("Lower carton", (-0.327, 0.47, 0), (0.61, 0.54, 0.78))
+    carton("Lower carton", (0.327, 0.47, 0), (0.61, 0.54, 0.78), "cardboardDark")
+    carton("Top carton", (0.04, 0.965, -0.01), (0.7, 0.45, 0.76))
+    for x in (-0.22, 0.27):
+        for z in (-0.3925, 0.3925):
+            box("Pallet band", (x, 0.69, z), (0.022, 0.998, 0.004), "strap", bevel=0)
+        box("Band over lid", (x, 1.192, 0), (0.022, 0.004, 0.789), "strap", bevel=0)
     export("pallet_stack")
+
+
+def build_storage_rack():
+    reset()
+    # Reference footprint matches one 1.6 x 0.82 m rack solid.
+    for x in (-0.747, 0.747):
+        for z in (-0.354, 0.354):
+            box("Folded steel upright", (x, 1.225, z), (0.072, 2.45, 0.074), "upright", bevel=0.004, segments=1)
+            box("Floor anchor plate", (x, 0.01, z), (0.102, 0.02, 0.11), "galvanized", bevel=0.004, segments=1)
+            box("End cap", (x, 2.442, z), (0.074, 0.015, 0.075), "metalDark", bevel=0.002, segments=1)
+            side = math.copysign(1, z)
+            for row in range(13):
+                box("Adjustable shelf slot", (x, 0.24 + row * 0.164, side * 0.392),
+                    (0.013, 0.025, 0.002), "metalDark", bevel=0)
+    for x in (-0.747, 0.747):
+        for y in (0.24, 1.18, 2.26):
+            box("End frame tie", (x, y, 0), (0.032, 0.032, 0.665), "upright", bevel=0.002, segments=1)
+        for start_y, end_y, side in [(0.24, 1.18, 1), (1.18, 2.26, -1)]:
+            rod("End frame brace", (x, start_y, 0.3 * side), (x, end_y, -0.3 * side),
+                0.018, "galvanized", 4)
+    for y in (0.18, 0.83, 1.48, 2.14):
+        for z in (-0.375, 0.375):
+            box("Rolled load beam", (0, y, z), (1.43, 0.068, 0.055), "beam", bevel=0.004, segments=1)
+            box("Load beam return", (0, y - 0.029, z), (1.43, 0.012, 0.065), "woodDark", bevel=0)
+            for x in (-0.699, 0.699):
+                box("Beam end plate", (x, y, z), (0.054, 0.1, 0.067), "galvanized", bevel=0.003, segments=1)
+        for z in (-0.255, -0.085, 0.085, 0.255):
+            box("Plywood deck strip", (0, y + 0.038, z), (1.41, 0.021, 0.166), "wood", bevel=0.003, segments=1)
+    carton("Picked carton", (-0.32, 0.436, 0.02), (0.49, 0.414, 0.54))
+    carton("Spare carton", (0.29, 0.398, -0.06), (0.45, 0.336, 0.52), "cardboardDark")
+    carton("Returned stock", (0.34, 1.05, 0.037), (0.45, 0.344, 0.53))
+    export("storage_rack")
+
+
+def build_freight_lift():
+    reset()
+    # Door leaves face -Z into the loading bay. The portal fits in front of the rear wall.
+    box("Recessed hoistway", (0, 1.28, 0.0), (2.43, 2.56, 0.085), "metalDark", bevel=0.012, segments=1)
+    for side in (-1, 1):
+        x = side * 0.525
+        box("Steel sliding leaf", (x, 1.2, -0.047), (1.038, 2.32, 0.08), "metal", bevel=0.015)
+        for i in range(18):
+            y = 0.17 + i * 0.117
+            box("Pressed reinforcement", (x, y, -0.099), (0.958, 0.022, 0.02), "galvanized", bevel=0.003, segments=1)
+            box("Door slat seam", (x, y - 0.016, -0.089), (0.947, 0.009, 0.011), "metalDark", bevel=0)
+        box("Center stile", (side * 0.04, 1.19, -0.128), (0.064, 2.304, 0.044), "metalDark", bevel=0.006, segments=1)
+        box("Pull pocket", (side * 0.14, 1.02, -0.125), (0.09, 0.18, 0.028), "metalDark", bevel=0.009, segments=1)
+        box("Pull pocket tab", (side * 0.14, 0.975, -0.151), (0.07, 0.017, 0.026), "galvanized", bevel=0.003, segments=1)
+        box("Portal jamb", (side * 1.133, 1.27, -0.087), (0.166, 2.54, 0.2), "galvanized", bevel=0.012)
+        box("Rubber jamb bumper", (side * 1.166, 0.51, -0.19), (0.112, 0.96, 0.063), "metalDark", bevel=0.007, segments=1)
+        for i in range(5):
+            stripe = box("Jamb warning stripe", (side * 1.166, 0.16 + i * 0.169, -0.224),
+                         (0.095, 0.053, 0.004), "hazard", bevel=0)
+            stripe.rotation_euler.y = side * 0.34
+    box("Portal header", (0, 2.49, -0.082), (2.43, 0.176, 0.222), "galvanized", bevel=0.01)
+    box("Header rail", (0, 2.385, -0.205), (2.2, 0.035, 0.032), "metalDark", bevel=0.003, segments=1)
+    box("Landing sill", (0, 0.028, -0.214), (2.37, 0.056, 0.23), "galvanized", bevel=0.006, segments=1)
+    for z in (-0.293, -0.254, -0.215, -0.176):
+        box("Anti-slip sill groove", (0, 0.057, z), (2.23, 0.004, 0.009), "metalDark", bevel=0)
+    box("Call station cabinet", (1.35, 1.18, -0.056), (0.16, 0.33, 0.15), "metalDark", bevel=0.006, segments=1)
+    box("Call station face", (1.35, 1.18, -0.137), (0.127, 0.285, 0.018), "galvanized", bevel=0.003, segments=1)
+    cylinder("Call button", (1.35, 1.147, -0.154), 0.026, 0.024, "hazard", axis="z", vertices=12)
+    box("Status window", (1.35, 1.251, -0.155), (0.073, 0.035, 0.021), "metalDark", bevel=0.003, segments=1)
+    rod("Call station conduit", (1.35, 1.34, -0.056), (1.35, 2.47, -0.056), 0.017, "metal", 8)
+    export("freight_lift")
 
 
 def build_breaker_box():
@@ -252,72 +314,6 @@ def build_breaker_box():
         cylinder("Conduit", (sx * 0.11, -0.49, 0.04), 0.024, 0.38, "metalDark", vertices=10)
         cylinder("Conduit collar", (sx * 0.11, -0.345, 0.04), 0.036, 0.045, "rust", vertices=10)
     export("breaker_box")
-
-
-def build_pressure_gauge():
-    reset()
-    box("Mount plate", (0, 0.06, 0.018), (0.3, 0.3, 0.036), "metalDark", bevel=0.01)
-    cylinder("Gauge body", (0, 0.06, 0.065), 0.108, 0.075, "metal", axis="z", vertices=24)
-    cylinder("Dial face", (0, 0.06, 0.108), 0.086, 0.02, "enamel", axis="z", vertices=24)
-    torus("Bezel", (0, 0.06, 0.116), 0.092, 0.014, "metal")
-    box("Needle", (0.028, 0.09, 0.122), (0.014, 0.105, 0.012), "red", bevel=0.003)
-    cylinder("Needle hub", (0, 0.06, 0.125), 0.018, 0.02, "metalDark", axis="z", vertices=10)
-    for i in range(5):
-        a = -1.05 + i * 0.525
-        cylinder("Tick", (math.sin(a) * 0.066, 0.06 + math.cos(a) * 0.066, 0.12),
-                 0.006, 0.022, "metalDark", axis="z", vertices=6)
-    cylinder("Stem", (0, -0.17, 0.052), 0.032, 0.17, "metal", vertices=12)
-    cylinder("Stem nut", (0, -0.105, 0.052), 0.05, 0.035, "metalDark", vertices=6)
-    cylinder("Bracket guard", (0, 0.06, 0.042), 0.16, 0.03, "metalDark", axis="z", vertices=20)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cylinder("Bolt", (sx * 0.13, 0.06 + sy * 0.13, 0.044), 0.014, 0.03, "rust", axis="z", vertices=8)
-    export("pressure_gauge")
-
-
-def build_fire_extinguisher():
-    reset()
-    box("Wall bracket", (0, 0.04, 0.018), (0.17, 0.075, 0.036), "metalDark", bevel=0.008)
-    box("Lower cup", (0, -0.24, 0.12), (0.17, 0.05, 0.19), "metalDark", bevel=0.012)
-    cylinder("Tank", (0, -0.03, 0.135), 0.078, 0.44, "red", vertices=20)
-    ball("Tank shoulder", (0, 0.19, 0.135), 0.078, "red", segments=18, rings=10)
-    cylinder("Valve neck", (0, 0.255, 0.135), 0.032, 0.075, "metal", vertices=12)
-    box("Valve handle", (0.02, 0.305, 0.135), (0.18, 0.032, 0.06), "metalDark", bevel=0.006)
-    box("Handle grip", (-0.065, 0.33, 0.135), (0.055, 0.04, 0.062), "grime", bevel=0.008)
-    cylinder("Gauge", (0.035, 0.26, 0.185), 0.028, 0.042, "enamel", axis="z", vertices=12)
-    torus("Gauge rim", (0.035, 0.26, 0.208), 0.027, 0.007, "metal", segments=14, rings=6)
-    rod("Hose", (0.075, 0.24, 0.14), (0.155, -0.09, 0.16), 0.016, "metalDark", 10)
-    rod("Hose tip", (0.155, -0.09, 0.16), (0.145, -0.18, 0.17), 0.02, "metalDark", 10)
-    cylinder("Nozzle", (0.143, -0.2, 0.17), 0.026, 0.075, "metalDark", vertices=10)
-    box("Label", (0, -0.035, 0.214), (0.095, 0.16, 0.008), "hazard", bevel=0.003)
-    box("Label line", (0, -0.005, 0.219), (0.07, 0.018, 0.006), "metalDark", bevel=0.002)
-    box("Label line", (0, -0.045, 0.219), (0.055, 0.014, 0.006), "metalDark", bevel=0.002)
-    for sx in (-1, 1):
-        cylinder("Bolt", (sx * 0.066, 0.04, 0.038), 0.012, 0.016, "rust", axis="z", vertices=8)
-    export("fire_extinguisher")
-
-
-def build_lifebuoy():
-    reset()
-    box("Back plate", (0, 0, 0.014), (0.66, 0.66, 0.028), "metalDark", bevel=0.012)
-    for sx in (-1, 1):
-        box("Cradle", (sx * 0.24, 0, 0.055), (0.07, 0.3, 0.06), "metal", bevel=0.01)
-    torus("Ring white", (0, 0, 0.1), 0.24, 0.068, "ring", segments=28, rings=10)
-    for i in range(4):
-        angle = i * math.pi / 2 + math.pi / 4
-        cx = math.cos(angle) * 0.24
-        cy = math.sin(angle) * 0.24
-        bar("Ring red band", (cx, cy, 0.105), (0.145, 0.17, 0.15), "red", angle, bevel=0.03)
-    torus("Grab rope", (0, 0, 0.12), 0.325, 0.012, "tape", segments=28, rings=6)
-    for i in range(6):
-        angle = i * math.pi / 3 + 0.3
-        cx = math.cos(angle) * 0.325
-        cy = math.sin(angle) * 0.325
-        bar("Rope clip", (cx, cy, 0.125), (0.035, 0.05, 0.03), "metalDark", angle, bevel=0.006)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cylinder("Bolt", (sx * 0.285, sy * 0.285, 0.032), 0.016, 0.018, "rust", axis="z", vertices=10)
-    export("lifebuoy")
 
 
 def build_barrel():
@@ -353,33 +349,16 @@ def build_pallet_jack():
     export("pallet_jack")
 
 
-def build_lockers():
-    reset()
-    box("Locker shell", (0, 0.9, 0), (1.8, 1.8, 0.45), "metalDark", bevel=0.025)
-    box("Locker plinth", (0, 0.06, 0), (1.72, 0.12, 0.42), "grime", bevel=0.012)
-    box("Locker top", (0, 1.81, 0), (1.82, 0.06, 0.47), "metal", bevel=0.015)
-    for x in (-0.59, 0, 0.59):
-        box("Door frame", (x, 0.96, 0.218), (0.56, 1.65, 0.02), "metalDark", bevel=0.008)
-        box("Door", (x, 0.96, 0.235), (0.52, 1.6, 0.03), "metal", bevel=0.012)
-        box("Door inset", (x, 0.96, 0.253), (0.41, 1.42, 0.012), "grime", bevel=0.004)
-        box("Door handle", (x + 0.17, 0.98, 0.266), (0.032, 0.14, 0.03), "hazard", bevel=0.006)
-        box("Number plate", (x, 1.68, 0.264), (0.14, 0.065, 0.014), "hazard", bevel=0.004)
-        for sy in (-1, 1):
-            for j in range(3):
-                box("Locker vent", (x, 1.54 + sy * (0.1 + j * 0.052), 0.262),
-                    (0.3, 0.022, 0.012), "metalDark", bevel=0.003)
-        for sy in (-0.5, 0, 0.5):
-            box("Hinge", (x - 0.27, 0.96 + sy, 0.252), (0.025, 0.09, 0.025), "metalDark", bevel=0.004)
-    export("lockers")
-
-
-build_drain()
-build_leak_pipe()
-build_pallet_stack()
-build_breaker_box()
-build_pressure_gauge()
-build_fire_extinguisher()
-build_lifebuoy()
-build_barrel()
-build_pallet_jack()
-build_lockers()
+builders = {
+    "drain": build_drain,
+    "leak_pipe": build_leak_pipe,
+    "pallet_stack": build_pallet_stack,
+    "storage_rack": build_storage_rack,
+    "freight_lift": build_freight_lift,
+    "breaker_box": build_breaker_box,
+    "barrel": build_barrel,
+    "pallet_jack": build_pallet_jack,
+}
+selected = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for name in selected or builders:
+    builders[name]()

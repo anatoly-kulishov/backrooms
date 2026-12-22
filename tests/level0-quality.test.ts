@@ -142,29 +142,28 @@ test('procedural watchers and stage survivors keep readable proportions and deta
       `${spec.kind} triangles ${triangles} outside budget`,
     )
   }
-  for (const level of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
-    const scene = new Scene()
-    const handle = buildStageVisitor(scene, level)
-    assert.ok(handle, `missing survivor for ${level}`)
-    handle.update(1.3)
-    handle.group.updateMatrixWorld(true)
-    const box = new Box3().setFromObject(handle.group)
-    let triangles = 0
-    let meshes = 0
-    handle.group.traverse(obj => {
-      if (!(obj instanceof Mesh)) return
-      meshes++
-      const geometry = obj.geometry
-      triangles += Math.floor(
-        (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
-      )
-    })
-    assert.ok(Math.abs(box.min.y) < 0.06, `${level} survivor floor contact ${box.min.y.toFixed(3)}`)
-    const height = box.max.y - box.min.y
-    assert.ok(height > 1.65 && height < 2.05, `${level} survivor height ${height.toFixed(2)}`)
-    assert.ok(meshes >= 6 && meshes <= 24, `${level} survivor draw batches ${meshes}`)
-    assert.ok(triangles > 2000 && triangles < 12_000, `${level} survivor triangles ${triangles}`)
-  }
+  const level = 'level1'
+  const scene = new Scene()
+  const handle = buildStageVisitor(scene, level)
+  assert.ok(handle, `missing survivor for ${level}`)
+  handle.update(1.3)
+  handle.group.updateMatrixWorld(true)
+  const box = new Box3().setFromObject(handle.group)
+  let triangles = 0
+  let meshes = 0
+  handle.group.traverse(obj => {
+    if (!(obj instanceof Mesh)) return
+    meshes++
+    const geometry = obj.geometry
+    triangles += Math.floor(
+      (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
+    )
+  })
+  assert.ok(Math.abs(box.min.y) < 0.06, `${level} survivor floor contact ${box.min.y.toFixed(3)}`)
+  const height = box.max.y - box.min.y
+  assert.ok(height > 1.65 && height < 2.05, `${level} survivor height ${height.toFixed(2)}`)
+  assert.ok(meshes >= 6 && meshes <= 24, `${level} survivor draw batches ${meshes}`)
+  assert.ok(triangles > 2000 && triangles < 12_000, `${level} survivor triangles ${triangles}`)
 })
 
 test('Being GLB fits its height, floor contact and navigation radius', async () => {
@@ -222,6 +221,30 @@ test('furniture GLB bounds match their physical footprints', async () => {
     )
     assert.ok(size.y > 0.4 && size.y < 1.8, `${type} height ${size.y.toFixed(2)}`)
   }
+})
+
+test('the start room CRT uses the convex tube without modifying streamed screen attributes', async () => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const assets = await loadLevel0Furniture({
+    loadAsync: path => loader.parseAsync(Uint8Array.from(readFileSync(`public${path}`)).buffer, ''),
+  })
+  const scene = new Scene()
+  const source = assets.crt.full
+  const interact = buildLevel0Interactables(scene, { crtModel: source })
+  const crt = scene.getObjectByName('start-room-crt')
+  assert.ok(crt instanceof Mesh && Array.isArray(crt.material))
+  assert.equal(source.groups.length, 0)
+  assert.equal(source.getAttribute('uv'), undefined)
+  const geometry = crt.geometry
+  assert.ok(geometry.groups.some((group: { materialIndex: number }) => group.materialIndex === 1))
+  assert.equal(geometry.getAttribute('uv').count, source.getAttribute('position').count)
+  const screen = crt.material[1]
+  assert.equal(screen.emissiveIntensity, 0)
+  interact.use('crt')
+  interact.update(1)
+  assert.ok(screen.emissiveIntensity > 0)
+  interact.reset()
+  assert.equal(screen.emissiveIntensity, 0)
 })
 
 test('baked furniture geometry and its LOD keep the GLB bounds', async () => {

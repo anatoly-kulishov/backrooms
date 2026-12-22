@@ -4,7 +4,6 @@ import type { CopyKey } from '../app/i18n'
 import { reducedFlashes } from '../app/comfort'
 import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from './props'
 import type { StagePlan } from './stage-plan'
-import { stageLabels } from './stage-run'
 import { dialDisplay, Tuner } from './tuning'
 import { CELL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from '../engine/render/materials'
@@ -19,7 +18,7 @@ export const STOP = 'switch-stop'
 
 export type InteractId = string
 export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
-export type InteractKind = 'radio' | 'crt' | 'switch' | 'device' | 'voice' | 'lore' | 'exit' | 'npc'
+export type InteractKind = 'device' | 'radio' | 'crt' | 'switch' | 'voice' | 'lore' | 'exit' | 'npc'
 export type FarCrtRequest = {
   id: InteractId
   x: number
@@ -87,7 +86,35 @@ function crtScreenTexture() {
   return texture
 }
 
+/** The streamed CRT includes its crate. Reuse the baked triangles without
+ * changing the shared instancing geometry, and map snow onto the convex tube.
+ */
+function startRoomCrt(source: T.BufferGeometry, screen: T.MeshStandardMaterial) {
+  const geometry = new T.BufferGeometry()
+  for (const key of ['position', 'normal', 'color']) geometry.setAttribute(key, source.getAttribute(key))
+  const position = source.getAttribute('position')
+  const glow = source.getAttribute('aGlow')
+  const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
+  // The baked GLB stores contiguous, non-indexed material primitives.
+  let start = 0
+  for (let i = 0; i < position.count; i++) {
+    if (glow.getX(i) !== glow.getX(start)) {
+      geometry.addGroup(start, i - start, glow.getX(start))
+      start = i
+    }
+    if (glow.getX(i)) uv.setXY(i, 0.5 + position.getX(i) / 0.455, 0.5 + (position.getY(i) - 0.78) / 0.306)
+  }
+  geometry.addGroup(start, position.count - start, glow.getX(start))
+  geometry.setAttribute('uv', uv)
+  const body = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 })
+  const model = new T.Mesh(geometry, [body, screen])
+  model.name = 'start-room-crt'
+  model.scale.set(crtCrate.w / 0.84, crtCrate.h / 0.44, crtCrate.d / 0.56)
+  return model
+}
+
 export type InteractOptions = {
+  crtModel?: T.BufferGeometry
   stage?: StagePlan
   voice?: { x: number; z: number }
   /** Forward the powered state to the instanced furniture screen shader. */
@@ -237,64 +264,36 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   // CRT on the south-east crate.
   const crt = new T.Group()
-  const cb = createModelBuilder()
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    cb.box(metalDark, [0.085, 0.036, 0.085], [sx * 0.21, 0.018, sz * 0.13])
+  let screenCenter: T.Vector3
+  if (options.crtModel) {
+    const model = startRoomCrt(options.crtModel, screen)
+    crt.add(model)
+    // Keep the tuner just in front of the highest point of the curved glass.
+    screenCenter = new T.Vector3(0, 0.78, 0.227).multiply(model.scale)
+  } else {
+    crt.add(crate(crtCrate.w, crtCrate.h, crtCrate.d))
+    const shell = new T.Mesh(new RoundedBoxGeometry(0.62, 0.46, 0.48, 3, 0.045), plastic)
+    shell.position.y = crtCrate.h + 0.23
+    const bezel = new T.Mesh(new RoundedBoxGeometry(0.49, 0.33, 0.04, 2, 0.018), plasticLight)
+    bezel.position.set(0, shell.position.y, 0.233)
+    const face = new T.Mesh(new T.PlaneGeometry(0.42, 0.275), screen)
+    face.position.set(0, shell.position.y, 0.255)
+    crt.add(shell, bezel, face)
+    screenCenter = face.position.clone()
+    screenCenter.z += 0.002
   }
-  cb.add(plastic, new RoundedBoxGeometry(0.62, 0.44, 0.44, 3, 0.045), { position: [0, 0.24, 0] })
-  cb.add(plastic, new RoundedBoxGeometry(0.46, 0.33, 0.28, 3, 0.05), { position: [0, 0.26, -0.3] })
-  for (let i = -2; i <= 2; i++) cb.box(grille, [0.22, 0.008, 0.012], [0, 0.463, -0.13 + i * 0.038])
-  for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
-    cb.box(grille, [0.012, 0.012, 0.11], [side * 0.312, 0.15 + i * 0.035, -0.04])
-  }
-  cb.add(plasticLight, new RoundedBoxGeometry(0.54, 0.38, 0.05, 3, 0.045), { position: [-0.015, 0.25, 0.218] })
-  cb.add(grille, new RoundedBoxGeometry(0.47, 0.31, 0.02, 2, 0.035), { position: [-0.04, 0.25, 0.242] })
-  cb.box(panel, [0.068, 0.31, 0.018], [0.255, 0.25, 0.226])
-  cb.box(paperLabel, [0.09, 0.026, 0.006], [0.095, 0.074, 0.246])
-  for (const y of [0.27, 0.225]) cb.box(panel, [0.036, 0.014, 0.012], [0.255, y, 0.239])
-  crt.add(cb.build({ castShadow: true, receiveShadow: true }))
-  const crtScreen = new T.Mesh(new T.PlaneGeometry(0.42, 0.275), screen)
-  crtScreen.position.set(-0.035, 0.252, 0.255)
-  crt.add(crtScreen)
-  for (const y of [0.32, 0.18]) {
-    const knob = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.022, 14), metal)
-    knob.rotation.x = Math.PI / 2
-    knob.position.set(0.255, y, 0.242)
-    crt.add(knob)
-    const cap = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.006, 10), metalDark)
-    cap.rotation.x = Math.PI / 2
-    cap.position.set(0.255, y, 0.255)
-    crt.add(cap)
-  }
-  const crtAerial = new T.Group()
-  crtAerial.position.set(-0.14, 0.46, -0.22)
-  const leftRod = new T.Mesh(new T.CylinderGeometry(0.004, 0.006, 0.42, 6), antenna)
-  leftRod.position.set(-0.07, 0.19, 0)
-  leftRod.rotation.z = 0.38
-  leftRod.rotation.x = -0.18
-  const rightRod = new T.Mesh(new T.CylinderGeometry(0.004, 0.006, 0.36, 6), antenna)
-  rightRod.position.set(0.075, 0.16, 0)
-  rightRod.rotation.z = -0.34
-  rightRod.rotation.x = -0.12
-  const aerialFoot = new T.Mesh(new T.SphereGeometry(0.04, 10, 6), metalDark)
-  crtAerial.add(leftRod, rightRod, aerialFoot)
-  crt.add(crtAerial)
   const crtLight = new T.PointLight(0x9fc8ad, 0, 3.6, 1.8)
-  crtLight.position.set(-0.035, 0.3, 0.46)
+  crtLight.position.copy(screenCenter)
+  crtLight.position.z += 0.2
   crt.add(crtLight)
-  const crtCrateGroup = crate(crtCrate.w, crtCrate.h, crtCrate.d)
-  place(crtCrateGroup, crtCrate.x, crtCrate.z, 0)
-  place(crt, crtCrate.x, crtCrate.z, crtCrate.h)
+  place(crt, crtCrate.x, crtCrate.z, 0)
   shadow(crt)
   const tuner = new Tuner()
   const showDial = !options.stage ? dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122) : undefined
-  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, -0.035, 0.252, 0.257) : undefined
+  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, screenCenter.x, screenCenter.y, screenCenter.z) : undefined
 
   const stageVisitor = options.stage ? stageNpc(options.stage.id) : undefined
   const spots: Spot[] = options.stage ? [
-    ...options.stage.actions.map(item => ({
-      ...item, kind: 'device' as const, label: stageLabels[item.id], radius: 2.4,
-    })),
     ...(stageVisitor ? [{
       id: stageVisitor.id, kind: 'npc' as const, label: 'talkSurvivor' as const,
       x: stageVisitor.x, y: 1.35, z: stageVisitor.z, radius: stageVisitor.radius,
@@ -318,7 +317,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       kind: 'crt',
       label: 'useCrt',
       x: crtCrate.x,
-      y: crtCrate.h + 0.22,
+      y: screenCenter.y,
       z: crtCrate.z,
       radius: 2.4,
     },

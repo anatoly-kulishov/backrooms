@@ -13,13 +13,9 @@ import { Level0Encounters, crtInteractId } from '../src/level0/encounters'
 import { standeeInCell } from '../src/level0/standee'
 import { storyCrtItem } from '../src/level0/procedural'
 import { configureWorld } from '../src/level0/world'
-import { createStagePlan } from '../src/level0/stage-plan'
-import { StageRun } from '../src/level0/stage-run'
+import { createStagePlan, warehouseWalkway } from '../src/level0/stage-plan'
 import { buildEntity, LISTEN_TIME } from '../src/level0/wing'
 import { BASE_BEING_HABIT, beingHabit } from '../src/level0/being-habits'
-import { buildStage } from '../src/level0/stages'
-import { Level0Ambience } from '../src/level0/ambience'
-import type { Mixer } from '../src/app/audio'
 import { Motion } from '../src/engine/physics/character'
 import { addBoxCollider } from '../src/level0/models'
 import { level0Wing, level0World } from '../src/level0/layout'
@@ -205,38 +201,15 @@ test('almond water masking shortens the Being hearing radius', () => {
   assert.equal(listen(4, 0.45).state, 'roam')
 })
 
-test('Being habits follow stage machinery, steam, water and office lights', () => {
+test('Being habits follow warehouse machinery', () => {
   assert.deepEqual(beingHabit(), BASE_BEING_HABIT)
-  assert.equal(beingHabit({ stage: 'level0', lit: true, wet: true }).id, 'default')
+  assert.equal(beingHabit({ stage: 'level0' }).id, 'default')
 
   const quietFreight = beingHabit({ stage: 'level1', masking: false })
   const busyFreight = beingHabit({ stage: 'level1', masking: true })
   assert.equal(quietFreight.hearingScale, 1)
   assert.ok(busyFreight.hearingScale < quietFreight.hearingScale)
   assert.ok(busyFreight.searchTime > quietFreight.searchTime)
-
-  const steam = beingHabit({ stage: 'level2', steam: true })
-  const vented = beingHabit({ stage: 'level2', steam: false })
-  assert.ok(steam.visionRange < vented.visionRange)
-  assert.ok(steam.visionDot > vented.visionDot)
-
-  const dryPool = beingHabit({ stage: 'poolrooms', wet: false })
-  const wetPool = beingHabit({ stage: 'poolrooms', wet: true })
-  assert.ok(wetPool.loseSight > dryPool.loseSight)
-  assert.ok(wetPool.listenTime > dryPool.listenTime)
-  assert.ok(wetPool.searchTime > dryPool.searchTime)
-  assert.ok(wetPool.searchCells > dryPool.searchCells)
-
-  const quietEngine = beingHabit({ stage: 'level3', masking: false })
-  const busyEngine = beingHabit({ stage: 'level3', masking: true })
-  assert.ok(busyEngine.loseSight < quietEngine.loseSight)
-  assert.ok(busyEngine.listenTime < quietEngine.listenTime)
-
-  const litOffice = beingHabit({ stage: 'level4', lit: true })
-  const darkOffice = beingHabit({ stage: 'level4', lit: false })
-  assert.ok(litOffice.visionRange > BASE_BEING_HABIT.visionRange)
-  assert.ok(darkOffice.visionRange < BASE_BEING_HABIT.visionRange)
-  assert.ok(litOffice.alertDelay < darkOffice.alertDelay)
 })
 
 test('warehouse machinery masks walking footsteps for the Being', () => {
@@ -345,179 +318,65 @@ test('dormant Being stays hidden and silent until it wakes at an ambush point', 
   assert.equal(being.body.position.z, 0)
 })
 
-test('warehouse power capacity and pool currents use independent level rules', () => {
-  const warehouse = new StageRun(createStagePlan('level1', 42))
-  const [light, gate] = warehouse.plan.actions
-  assert.equal(warehouse.use(gate, 0), 'stageCapacity')
-  warehouse.use(light, 1)
-  warehouse.use(gate, 2)
-  assert.equal(warehouse.ready, false)
-  warehouse.updateGates([], () => false, () => {})
-  assert.equal(warehouse.ready, true)
-  assert.equal(warehouse.plan.isOn('light'), false)
-  warehouse.restore(undefined, 0)
-  warehouse.updateGates([], () => false, () => {}, true)
-  assert.equal(warehouse.ready, false)
-  const pool = new StageRun(createStagePlan('poolrooms', 43))
-  assert.ok(pool.noiseScale(0, 0) < pool.noiseScale(CELL, 0))
-  pool.use(pool.plan.actions[0], 5)
-  pool.updateGates([], () => false, () => {})
-  assert.equal(pool.ready, true)
-  assert.equal(pool.plan.isWet(CELL, 0), false)
-})
-
-test('warehouse HUD guides the power puzzle step by step', () => {
+test('warehouse walkway leads to the freight exit without controls', () => {
   const plan = createStagePlan('level1', 42)
-  const warehouse = new StageRun(plan)
-  const [light, gate] = plan.actions
-  const task = () => stageTask('level1', { phase: 'explore', stage: warehouse.hud(0) })
-  assert.equal(task(), 'stageLevel1FreeGate')
-  assert.equal(warehouse.started, false)
-  assert.deepEqual([...warehouse.hud(0).active].sort(), ['lift', 'light'])
-  assert.equal(warehouse.use(light, 1), 'stageLight')
-  assert.equal(warehouse.started, false)
-  assert.equal(task(), 'stageLevel1Gate')
-  assert.equal(warehouse.use(gate, 2), 'stageGate')
-  assert.equal(warehouse.started, true)
-  warehouse.updateGates([], () => false, () => {})
-  assert.equal(task(), 'stageReady')
-  const wrongOrder = new StageRun(createStagePlan('level1', 42))
-  const actions = wrongOrder.plan.actions
-  wrongOrder.use(actions.find(a => a.id === 'lift')!, 1)
-  wrongOrder.use(actions.find(a => a.id === 'gate')!, 2)
-  assert.equal(stageTask('level1', { phase: 'explore', stage: wrongOrder.hud(0) }), 'stageLevel1FreeLift')
-})
-
-test('abandoned office needs lights, ventilation and lift with two fire doors', () => {
-  const plan = createStagePlan('level4', 42)
-  const office = new StageRun(plan)
-  assert.equal(plan.gates.length, 2)
-  assert.equal(stageTask('level4', { phase: 'explore', stage: office.hud(0) }), 'stageLevel4')
-  const light = plan.actions.find(action => action.id === 'light')!
-  const fan = plan.actions.find(action => action.id === 'fan')!
-  const lift = plan.actions.find(action => action.id === 'lift')!
-  office.use(light, 1)
-  assert.equal(office.ready, false)
-  office.use(fan, 2)
-  office.updateGates([], () => false, () => {})
-  assert.equal(plan.isClosed(0), false)
-  assert.equal(plan.isClosed(1), true)
-  assert.equal(office.ready, false)
-  office.use(lift, 3)
-  office.updateGates([], () => false, () => {})
-  assert.equal(office.ready, true)
-  assert.equal(stageTask('level4', { phase: 'explore', stage: office.hud(3) }), 'stageReady')
-  const saved = office.save(4)
-  office.restore(saved, 10)
-  office.updateGates([], () => false, () => {}, true)
-  assert.equal(office.plan.isOn('light'), true)
-  assert.equal(office.plan.isOn('fan'), true)
-  assert.equal(office.plan.isOn('lift'), true)
-  assert.equal(office.ready, true)
-})
-
-test('pipe dreams gate needs both the steam valve and the exhaust fan', () => {
-  const plan = createStagePlan('level2', 42)
-  const run = new StageRun(plan)
-  assert.equal(stageTask('level2', { phase: 'explore', stage: run.hud(0) }), 'stageLevel2')
-  const valve = plan.actions.find(action => action.id === 'valve')!
-  const exhaust = plan.actions.find(action => action.id === 'exhaust')!
-  assert.equal(run.use(valve, 1), 'stageValve')
-  run.updateGates([], () => false, () => {})
-  assert.equal(run.ready, false)
-  assert.equal(run.use(exhaust, 2), 'stageExhaust')
-  run.updateGates([], () => false, () => {})
-  assert.equal(run.ready, true)
-  assert.equal(stageTask('level2', { phase: 'explore', stage: run.hud(2) }), 'stageReady')
-})
-
-test('airlock doors wait for actors and sight, preserve the return path after timeout', () => {
-  const machine = new StageRun(createStagePlan('level3', 42))
-  machine.use(machine.plan.actions[0], 10)
-  machine.use(machine.plan.actions[1], 17)
-  assert.equal(machine.hud(17).seconds, 53)
-  assert.equal(machine.masking, true)
-  const [gx, , gz] = machine.plan.gates[0]
-  machine.updateGates([], () => true, () => assert.fail('visible'))
-  assert.equal(machine.ready, false)
-  machine.updateGates([{ x: gx, z: gz, radius: 0.62 }], () => false, () => {})
-  assert.equal(machine.ready, false)
-  machine.updateGates([], () => false, () => {})
-  assert.equal(machine.ready, true)
-  const save = machine.save(20)
-  machine.restore(save, 90)
-  assert.equal(machine.expire(139), false)
-  assert.equal(machine.expire(140), true)
-  assert.equal(machine.ready, false)
-  machine.updateGates([{ x: 2 * CELL, z: 2 * CELL, radius: 0.32 }], () => false, () => assert.fail('trapped'))
-  machine.updateGates([], () => false, () => {})
-  assert.equal(machine.plan.isClosed(0), true)
-  assert.equal(machine.plan.isClosed(1), true)
-})
-
-test('all stage switches can be operated from their checkpoints with the actual sight filter', () => {
-  try {
-    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
-      for (const seed of [0, 1, 2, 3]) {
-        const { stage } = configureWorld(levelId, seed)
-        assert.ok(stage)
-        const interact = buildLevel0Interactables(new Scene(), { stage })
-        const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
-        const sim = new Motion(stage)
-        for (const action of stage.actions) {
-          sim.warp(action.checkpoint)
-          sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
-          const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
-          const look = new Vector3(action.x, action.y, action.z).sub(eye).normalize()
-          const target = interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z }))
-          assert.equal(target, action.id, levelId + '/' + seed + '/' + action.id)
-        }
-        sim.world.free()
-      }
+  assert.equal(stageTask('level1', { phase: 'explore' }), 'stageLevel1')
+  assert.deepEqual(warehouseWalkway.at(-1), [plan.exit.x, plan.exit.z])
+  for (let i = 1; i < warehouseWalkway.length; i++) {
+    const [ax, az] = warehouseWalkway[i - 1]
+    const [bx, bz] = warehouseWalkway[i]
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1)
+    for (let step = 0; step <= steps; step++) {
+      const x = ax + (bx - ax) * step / steps
+      const z = az + (bz - az) * step / steps
+      assert.ok(plan.solids.some(([sx, , sz, w, , d, kind]) =>
+        kind === 'floor' && Math.abs(x - sx) <= w / 2 && Math.abs(z - sz) <= d / 2))
+      assert.ok(!plan.solids.some(([sx, sy, sz, w, h, d, kind]) =>
+        (kind === 'wall' || kind === 'prop') && sy - h / 2 < 1.8 &&
+        Math.abs(x - sx) < w / 2 + 0.35 && Math.abs(z - sz) < d / 2 + 0.35),
+      `walking clearance at ${x.toFixed(2)},${z.toFixed(2)}`)
     }
+  }
+})
+
+test('warehouse has a reachable survivor with dialogue', () => {
+  try {
+    const levelId = 'level1'
+    const visitor = stageNpc(levelId)
+    assert.ok(visitor)
+    assert.ok(visitor.lines.length >= 3)
+    const { stage } = configureWorld(levelId, 42)
+    assert.ok(stage)
+    const interact = buildLevel0Interactables(new Scene(), { stage })
+    const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
+    const sim = new Motion(stage)
+    sim.warp({ x: visitor.x + 1.2, y: 0, z: visitor.z })
+    sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
+    const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
+    const look = new Vector3(visitor.x, 1.35, visitor.z).sub(eye).normalize()
+    assert.equal(
+      interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })),
+      visitor.id,
+      levelId,
+    )
+    sim.world.free()
   } finally { configureWorld('level0', 42) }
 })
 
-test('every campaign stage has a reachable survivor with dialogue', () => {
+test('warehouse exposes the white return door on its west wall', () => {
   try {
-    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
-      const visitor = stageNpc(levelId)
-      assert.ok(visitor)
-      assert.ok(visitor.lines.length >= 3)
-      const { stage } = configureWorld(levelId, 42)
-      assert.ok(stage)
-      const interact = buildLevel0Interactables(new Scene(), { stage })
-      const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
-      const sim = new Motion(stage)
-      sim.warp({ x: visitor.x + 1.2, y: 0, z: visitor.z })
-      sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
-      const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
-      const look = new Vector3(visitor.x, 1.35, visitor.z).sub(eye).normalize()
-      assert.equal(
-        interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })),
-        visitor.id,
-        levelId,
-      )
-      sim.world.free()
-    }
-  } finally { configureWorld('level0', 42) }
-})
-
-test('every campaign stage exposes the white return door on its west wall', () => {
-  try {
-    for (const levelId of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
-      const { stage } = configureWorld(levelId, 42)
-      assert.ok(stage)
-      const interact = buildLevel0Interactables(new Scene(), { stage })
-      const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
-      const sim = new Motion(stage)
-      sim.warp({ x: -1.4, y: 0, z: CELL })
-      sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
-      const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
-      const look = new Vector3(STAGE_RETURN.x, STAGE_RETURN.y, STAGE_RETURN.z).sub(eye).normalize()
-      assert.equal(interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })), STAGE_RETURN_ID, levelId)
-      sim.world.free()
-    }
+    const levelId = 'level1'
+    const { stage } = configureWorld(levelId, 42)
+    assert.ok(stage)
+    const interact = buildLevel0Interactables(new Scene(), { stage })
+    const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
+    const sim = new Motion(stage)
+    sim.warp({ x: -1.4, y: 0, z: CELL })
+    sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
+    const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
+    const look = new Vector3(STAGE_RETURN.x, STAGE_RETURN.y, STAGE_RETURN.z).sub(eye).normalize()
+    assert.equal(interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })), STAGE_RETURN_ID, levelId)
+    sim.world.free()
   } finally { configureWorld('level0', 42) }
 })
 
@@ -642,60 +501,7 @@ test('hidden furniture changes survive cleanup and are only noticed once on retu
   assert.deepEqual(loaded.changes(), [])
 })
 
-test('warehouse adds parking pillars and Level 3 moves a cabinet only out of sight', () => {
+test('warehouse adds parking pillars', () => {
   const warehouse = createStagePlan('level1', 42)
   assert.ok(warehouse.props.filter(prop => prop.type === 'pillar').length >= 2)
-  const { stage } = configureWorld('level3', 44)
-  assert.ok(stage)
-  const sim = new Motion(stage)
-  const rendered = buildStage(new Scene(), sim)
-  try {
-    const eye = { x: CELL, y: 1.65, z: CELL }
-    assert.equal(rendered.shiftGeometry(eye, { x: 0, y: 0, z: -1 }, 10), undefined)
-    const moved = rendered.shiftGeometry(eye, { x: 0, y: 0, z: 1 }, 10)
-    assert.ok(moved)
-    assert.equal(rendered.shiftGeometry(eye, { x: 0, y: 0, z: 1 }, 12), undefined)
-    assert.ok(rendered.shiftGeometry(eye, { x: 0, y: 0, z: 1 }, 20))
-  } finally {
-    sim.world.free()
-    configureWorld('level0', 42)
-  }
-})
-
-test('poolrooms shorten the acoustic tail and use abrupt pool drops', () => {
-  let wetGain = -1
-  const drops: number[] = []
-  const mix = {
-    listen(_listener: unknown, _yaw: unknown, gain = 0.14) { wetGain = gain },
-    loop() {},
-    finishFrame() {},
-    poolDrop(volume: number) { drops.push(volume) },
-  } as unknown as Mixer
-  const ambience = new Level0Ambience(mix)
-  ambience.hum(
-    { x: 0, y: 1.65, z: 0 }, 0, 1,
-    { pool: true, lamps: [{ x: 1, y: 2.8, z: 0, state: 'lit' }] },
-  )
-  assert.ok(wetGain > 0 && wetGain < 0.1)
-  ambience.distant({ x: 0, y: 1.65, z: 0 }, 0, 10, [], () => 0.2, true)
-  assert.equal(drops.length, 1)
-  assert.ok(drops[0] > 0)
-})
-
-test('restoring the airlock preserves journal timestamps and never advertises the tape door', () => {
-  const world = configureWorld('level3', 77)
-  const game = new Level0Run('level3')
-  game.tick(15)
-  game.note('stagePump')
-  game.tick(7)
-  assert.equal(game.updateStage(true), true)
-  assert.equal(game.updateStage(true), false)
-  assert.equal(game.updateStage(false), false)
-  assert.equal(game.exitReady, false)
-  assert.equal(game.updateStage(true), true)
-  const loaded = new Level0Run('level3')
-  loaded.loadStats({ ...world, ...game.saveStats(), checkpoint: 'pump' })
-  assert.deepEqual(loaded.log, game.log)
-  assert.deepEqual(loaded.log.map(entry => entry.event), ['stagePump', 'stageReady'])
-  configureWorld('level0', 42)
 })

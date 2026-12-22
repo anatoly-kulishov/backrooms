@@ -22,11 +22,10 @@ Add them to `.env.local` for local development and to the Vercel project environ
 
    Migrations live in `migrations/`:
    - `20261220000000_backrooms_cloud.sql`: base cloud schema, tables, RLS and leaderboard view.
-   - `20261221000000_level2.sql`: allows Level 2 in progress and runs.
-   - `20261222000000_level4.sql`: allows Level 4 in progress and runs.
+   - The two subsequent migrations preserve compatibility with historical runs. Keep them in the migration history.
    - `20261223000000_reset.sql`: adds `reset_at` so a client reset hides older cloud saves and runs.
 
-4. Deploy the run validation function:
+4. Deploy the run validation function. It accepts new runs for Level 0 and Level 1 only.
 
    ```sh
    supabase functions deploy submit-run --project-ref <project-ref>

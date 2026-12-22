@@ -53,8 +53,7 @@ if __name__ == '__main__':
     texture(Path('loading/doorway.webp'), 1280, 72)
     for still in ['stockroom', 'armchair', 'depth']:
         texture(Path(f'loading/{still}.webp'), 1280, 72)
-    for poster in ['freight', 'poolrooms', 'engine']:
-        texture(Path(f'loading/{poster}.webp'), 720, 75)
+    texture(Path('loading/freight.webp'), 720, 75)
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',
                      'backrooms-ceiling-tile-diffuse', 'backrooms-ceiling-tile-normal',
                      'backrooms-ceiling-tile-roughness', 'carpet011-color', 'carpet011-normal',

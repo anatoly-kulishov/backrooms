@@ -1,7 +1,6 @@
-import { GENERATOR_VERSION, type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
+import { type CampaignLevel, type LoreEntryId, type RunBadge, type RunLogEntry, type RunLogEvent, type RunResult, type RunSignal } from '../shared/run-report'
 import { campaignLevels } from './level-registry'
 import { SAVE_SCHEMA_VERSION, campaignDataSchema, campaignProgressSchema, cloudRecordSchema } from './campaign-schema'
-import { visibleCampaignLevels } from './content-flags'
 
 export { campaignLevels }
 const ORDER_VERSION = 2
@@ -81,12 +80,7 @@ function read(): CampaignData {
     const data = parsed.data as Partial<CampaignData> & {
       unlocked: number; progress: CampaignData['progress']; records: CampaignData['records']
     }
-    const order = data.order
-    // Schema 1 saves predate schemaVersion and Level 2 insertion. Migrate the
-    // unlocked index without touching progress or records.
-    const unlocked = order === ORDER_VERSION ? data.unlocked
-      : data.unlocked <= 1 ? data.unlocked
-        : Math.min(campaignLevels.length - 1, data.unlocked + 1)
+    const unlocked = Math.min(data.unlocked, campaignLevels.length - 1)
     memory = {
       version: 1, schemaVersion: SAVE_SCHEMA_VERSION, unlocked, order: ORDER_VERSION,
       progress: data.progress ?? {}, records: data.records ?? {},
@@ -121,12 +115,13 @@ export function readCampaignSnapshot(): CampaignData {
   return JSON.parse(JSON.stringify(read())) as CampaignData
 }
 
-export function isLevelUnlocked(levelId: CampaignLevel) {
-  return campaignLevels.indexOf(levelId) <= read().unlocked
+export function isLevelUnlocked(levelId: string) {
+  const index = campaignLevels.findIndex(level => level === levelId)
+  return index >= 0 && index <= read().unlocked
 }
 
 export function campaignSelection(url = new URL(location.href)) {
-  const requested = visibleCampaignLevels().find(level => level === url.searchParams.get('level'))
+  const requested = campaignLevels.find(level => level === url.searchParams.get('level'))
   const levelId = requested && isLevelUnlocked(requested) ? requested : 'level0'
   const raw = url.searchParams.get('seed')
   const parsed = Number(raw)
@@ -197,7 +192,9 @@ export function resetCampaignProgress(now = Date.now()) {
 
 export function readCampaignProgress(levelId: CampaignLevel) {
   const progress = read().progress[levelId]
-  return isCampaignProgress(progress, levelId) ? progress : undefined
+  if (progress?.levelId !== levelId) return undefined
+  const parsed = campaignProgressSchema.safeParse(progress)
+  return parsed.success ? { ...progress, log: parsed.data.log } : undefined
 }
 
 export function rememberCampaignProgress(progress: CampaignProgress) {
@@ -215,7 +212,8 @@ export function clearCampaignProgress(levelId: CampaignLevel) {
 }
 
 export function nextCampaignLevel(levelId: CampaignLevel) {
-  return campaignLevels[campaignLevels.indexOf(levelId) + 1]
+  const index = campaignLevels.indexOf(levelId)
+  return index < 0 ? undefined : campaignLevels[index + 1]
 }
 
 export function unlockNextLevel(levelId: CampaignLevel) {
@@ -260,7 +258,7 @@ function collect(collection: CampaignData['collection'], levelId: CampaignLevel,
 }
 
 export function hasCampaignWin() {
-  return Object.values(read().records).some(record => record?.outcome === 'escaped')
+  return Object.values(read().records).some(record => record?.outcome === 'escaped' && campaignLevels.includes(record.levelId))
 }
 
 export function newSeed() {
@@ -278,7 +276,7 @@ export function dailySeed(date = new Date()) {
 
 export function selectCampaignRun(levelId: CampaignLevel, seed: number, resume = false) {
   const url = new URL(location.href)
-  url.searchParams.set('level', levelId)
+  url.searchParams.set('level', campaignLevels.includes(levelId) ? levelId : 'level0')
   url.searchParams.set('seed', String(seed))
   if (resume) url.searchParams.set('resume', '1')
   else url.searchParams.delete('resume')

@@ -5,7 +5,6 @@ import { queueRunSubmission } from './cloud'
 import { getLang, t, tFormat, type CopyKey } from './i18n'
 import { readBestRun } from './record'
 import { readSurvivalBest, saveSurvivalBest } from './survival'
-import { isLevelVisible } from './content-flags'
 
 const signalNames: Record<RunSignal, CopyKey> = { stop: 'signalStop', voice: 'signalVoice', screen: 'signalScreen' }
 const badgeNames: Record<RunBadge, CopyKey> = {
@@ -21,14 +20,6 @@ const loreCopy: Record<LoreEntryId, { title: CopyKey; body: CopyKey }> = {
   'almond-water': { title: 'loreAlmondTitle', body: 'loreAlmondBody' },
 }
 import { levelMeta } from './level-registry'
-const stageDevices: Record<Exclude<CampaignLevel, 'level0'>, Record<string, CopyKey>> = {
-  level1: { light: 'stageLight', gate: 'stageGate', lift: 'stageLift' },
-  level2: { valve: 'stageValve', exhaust: 'stageExhaust' },
-  poolrooms: { drain: 'stageDrain' },
-  level3: { pump: 'stagePump', fan: 'stageFan' },
-  level4: { light: 'stageLight', fan: 'stageFan', lift: 'stageLift' },
-}
-
 let state: RunHUD | undefined
 let result: RunResult | undefined
 let bestElapsed: number | undefined
@@ -39,20 +30,8 @@ function show(id: string, value: string) {
   if (node && node.textContent !== value) node.textContent = value
 }
 
-export function stageTask(levelId: Exclude<CampaignLevel, 'level0'>, next: Pick<RunHUD, 'phase' | 'stage'>): CopyKey {
-  if (next.phase === 'hunt') return 'objectiveHunt'
-  if (next.stage?.ready) return 'stageReady'
-  if (levelId === 'level1') {
-    const active = next.stage?.active ?? []
-    const gate = active.includes('gate')
-    const lift = active.includes('lift')
-    const full = active.length >= 2
-    if (!gate && full) return 'stageLevel1FreeGate'
-    if (gate && !lift && full) return 'stageLevel1FreeLift'
-    if (!gate) return 'stageLevel1Gate'
-    if (!lift) return 'stageLevel1Lift'
-  }
-  return levelMeta(levelId).goal
+export function stageTask(levelId: Exclude<CampaignLevel, 'level0'>, next: Pick<RunHUD, 'phase'>): CopyKey {
+  return next.phase === 'hunt' ? 'objectiveHunt' : levelMeta(levelId).goal
 }
 
 export function runTime(seconds: number, precision = false) {
@@ -85,27 +64,15 @@ export function renderRunHUD(next: RunHUD) {
     summary = next.signals.length > 2 ? t('allSignals') : tFormat('objectiveSignals', { count: next.signals.length })
   } else {
     task = stageTask(next.levelId, next)
-    const devices = stageDevices[next.levelId]
-    const power = next.levelId === 'level1'
-      ? `${tFormat('stagePower', { used: next.stage?.active.length ?? 0 })} · `
-      : ''
-    summary = power + Object.entries(devices).map(([id, name]) =>
-      `${t(name)} ${next.stage?.active.includes(id) ? '✓' : '○'}`,
-    ).join(' · ')
+    summary = ''
   }
-  const timer = document.getElementById('objective-timer')!
-  const seconds = next.stage?.seconds
-  timer.hidden = seconds === undefined
-  if (seconds !== undefined) show('objective-timer', tFormat('stageTimeLeft', { seconds: Math.max(0, Math.ceil(seconds)) }))
   show('objective-current', t(task))
   show('objective-count', summary)
   objective.dataset.state = next.phase === 'hunt' ? 'hunt'
-    : next.levelId !== 'level0' && next.stage?.ready ? 'ready' : 'active'
-  objective.dataset.urgent = String(Boolean(next.stage?.seconds !== undefined &&
-    next.stage.seconds <= 15 && !next.stage.ready))
+    : next.levelId === 'level1' ? 'ready' : 'active'
   if (objective.hidden) objective.hidden = false
   if (current.hidden) current.hidden = false
-  if (count.hidden) count.hidden = false
+  count.hidden = summary.length === 0
 }
 
 function displayResult() {
@@ -216,7 +183,7 @@ function displayJournal() {
 export function hasNextLevel() {
   if (result?.survival) return false
   const next = result?.outcome === 'escaped' && nextCampaignLevel(result.levelId)
-  return Boolean(next && isLevelVisible(next) && isLevelUnlocked(next))
+  return Boolean(next && isLevelUnlocked(next))
 }
 
 export function bindRunView() {

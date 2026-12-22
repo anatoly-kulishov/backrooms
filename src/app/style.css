@@ -89,32 +89,8 @@ html:is(.telegram, .touch)[data-level='level1'] {
   --menu-poster: url('/mobile/loading/freight.webp');
   --loading-poster: url('/mobile/loading/freight.webp');
 }
-html[data-level='poolrooms'] {
-  --menu-poster: url('/loading/poolrooms.webp');
-  --loading-poster: url('/loading/poolrooms.webp');
-}
-html:is(.telegram, .touch)[data-level='poolrooms'] {
-  --menu-poster: url('/mobile/loading/poolrooms.webp');
-  --loading-poster: url('/mobile/loading/poolrooms.webp');
-}
-html[data-level='level2'] {
-  --menu-poster: url('/loading/freight.webp');
-  --loading-poster: url('/loading/freight.webp');
-}
-html:is(.telegram, .touch)[data-level='level2'] {
-  --menu-poster: url('/mobile/loading/freight.webp');
-  --loading-poster: url('/mobile/loading/freight.webp');
-}
-html[data-level='level3'] {
-  --menu-poster: url('/loading/engine.webp');
-  --loading-poster: url('/loading/engine.webp');
-}
-html:is(.telegram, .touch)[data-level='level3'] {
-  --menu-poster: url('/mobile/loading/engine.webp');
-  --loading-poster: url('/mobile/loading/engine.webp');
-}
-html:is([data-level='level1'], [data-level='level2'], [data-level='poolrooms'], [data-level='level3']) #loading img.loading-frame,
-html:is([data-level='level1'], [data-level='level2'], [data-level='poolrooms'], [data-level='level3']) #loading video.loading-loop {
+html[data-level='level1'] #loading img.loading-frame,
+html[data-level='level1'] #loading video.loading-loop {
   display: none;
 }
 html.shot main,

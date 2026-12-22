@@ -253,7 +253,7 @@ test('platform builds merge remote saves and mirror local campaign changes', asy
   })
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.ok(saved.length >= 1, 'campaign change is mirrored to the platform')
-  assert.equal(readCampaignSnapshot().unlocked, 2)
+  assert.equal(readCampaignSnapshot().unlocked, 1)
   stop()
   const count = saved.length
   rememberCampaignProgress({

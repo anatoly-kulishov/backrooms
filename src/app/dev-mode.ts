@@ -26,7 +26,6 @@ export type DevSnapshot = {
   signals?: string[]
   sealed?: boolean
   lore?: string[]
-  stage?: { ready: boolean; actions: Array<{ id: string; on: boolean }> }
   god: boolean
   beingOff: boolean
 }
@@ -38,9 +37,6 @@ export type DevApi = {
   teleportTo(x: number, z: number, yaw?: number, pitch?: number): boolean
   setGod(on: boolean): void
   setBeingOff(on: boolean): void
-  setStagePower(id: string, on: boolean): void
-  setStageReady(): void
-  resetStage(): void
   finish(realExit: boolean): void
   caught(): void
   restart(): void
@@ -174,18 +170,6 @@ export function mountDevPanel() {
   )
   runSection.append(godLabel, beingOffLabel, runRow)
 
-  const stageSection = section('Этап')
-  stageSection.hidden = true
-  const stageReadyRow = document.createElement('div')
-  stageReadyRow.className = 'dev-row'
-  stageReadyRow.append(
-    button('Питание вкл', () => activeApi?.setStageReady()),
-    button('Сброс этапа', () => activeApi?.resetStage()),
-  )
-  const stageList = document.createElement('div')
-  stageList.className = 'dev-list'
-  stageSection.append(stageReadyRow, stageList)
-
   const teleportSection = section('Телепорт')
   const spotList = document.createElement('div')
   spotList.className = 'dev-list'
@@ -211,11 +195,10 @@ export function mountDevPanel() {
   coordRow.append(xInput, zInput, yawInput, pitchInput, coordGo)
   teleportSection.append(spotList, coordRow)
 
-  body.append(levelSection, statusSection, runSection, stageSection, teleportSection)
+  body.append(levelSection, statusSection, runSection, teleportSection)
   document.body.append(panel)
 
   let spotSignature = ''
-  let stageSignature = ''
 
   function setOpen(open: boolean) {
     if (open && activeApi?.snapshot().playing) activeApi.pause()
@@ -245,29 +228,6 @@ export function mountDevPanel() {
     }
   }
 
-  function renderStage(snapshot: DevSnapshot) {
-    stageSection.hidden = !snapshot.stage
-    if (!snapshot.stage) return
-    const signature = snapshot.stage.actions.map(action => action.id).join('|')
-    if (signature !== stageSignature) {
-      stageSignature = signature
-      stageList.replaceChildren(...snapshot.stage.actions.map(action => {
-        const element = button(action.id, () => {
-          const live = activeApi?.snapshot().stage?.actions.find(item => item.id === action.id)
-          activeApi?.setStagePower(action.id, !live?.on)
-          refresh()
-        })
-        element.dataset.action = action.id
-        return element
-      }))
-    }
-    for (const element of stageList.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
-      const action = snapshot.stage.actions.find(item => item.id === element.dataset.action)
-      element.textContent = `${action?.id ?? ''}: ${action?.on ? 'ON' : 'OFF'}`
-      element.classList.toggle('is-on', action?.on === true)
-    }
-  }
-
   function renderStatus(snapshot: DevSnapshot) {
     const lines = [
       `${snapshot.levelId}  seed ${snapshot.seed}  ${snapshot.quality}`,
@@ -278,9 +238,7 @@ export function mountDevPanel() {
         (snapshot.performance.contextLost || snapshot.performance.glErrors
           ? `  lost ${snapshot.performance.contextLost}  glErr ${snapshot.performance.glErrors}` : ''),
     ]
-    if (snapshot.stage) {
-      lines.push(`stage ${snapshot.stage.ready ? 'READY' : 'locked'}  ${snapshot.stage.actions.map(a => `${a.id}:${a.on ? '1' : '0'}`).join(' ')}`)
-    } else {
+    if (snapshot.levelId === 'level0') {
       lines.push(`signals ${snapshot.signals?.join(',') || '-'}  sealed ${snapshot.sealed ? 'yes' : 'no'}  lore ${snapshot.lore?.length ?? 0}`)
     }
     status.textContent = lines.join('\n')
@@ -303,21 +261,18 @@ export function mountDevPanel() {
     if (!snapshot) {
       status.textContent = 'Уровень ещё не загружен. Нажмите «Играть».'
       stateLabel.textContent = 'menu'
-      stageSection.hidden = true
       spotSignature = ''
-      stageSignature = ''
       spotList.replaceChildren()
       return
     }
     renderStatus(snapshot)
-    renderStage(snapshot)
     renderSpots()
   }
 
   godInput.addEventListener('change', () => activeApi?.setGod(godInput.checked))
   beingOffInput.addEventListener('change', () => activeApi?.setBeingOff(beingOffInput.checked))
   head.addEventListener('dblclick', () => setOpen(!panel.classList.contains('is-open')))
-  window.addEventListener('backrooms:dev-api', () => { spotSignature = ''; stageSignature = ''; refresh() })
+  window.addEventListener('backrooms:dev-api', () => { spotSignature = ''; refresh() })
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement && panel.classList.contains('is-open')) setOpen(false)
   })

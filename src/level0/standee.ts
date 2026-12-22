@@ -2,6 +2,7 @@ import * as T from 'three'
 import { getLang, t } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
+import { placeProp } from './prop-models'
 import { activeWorld } from './world'
 import {
   edgeHash,
@@ -410,7 +411,7 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   head.scale.set(0.82, 1, 1.08)
 
   // Printed artwork on the front face.
-  piece(new T.PlaneGeometry(PRINT_W, PRINT_H), print, 0, PRINT_Y, 0.027)
+  const artwork = piece(new T.PlaneGeometry(PRINT_W, PRINT_H), print, 0, PRINT_Y, 0.027)
 
   // Speaker box beside the cutout, wired to the base.
   piece(new T.BoxGeometry(0.22, 0.28, 0.17), dark, 0.58, 0.14, 0.13)
@@ -419,6 +420,16 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   const wire = piece(new T.CylinderGeometry(0.008, 0.008, 0.44, 6), grille, 0.37, 0.025, 0.18)
   wire.rotation.z = Math.PI / 2
   wire.rotation.y = 0.22
+
+  const fallback = group.children.filter(child => child !== artwork)
+  void placeProp(group, '/artwork/level0/greeter.glb').then(model => {
+    if (!model) return
+    // Keep the printed face and release the fallback when the chunk unloads.
+    for (const part of fallback) part.visible = false
+    model.traverse(part => {
+      if (part instanceof T.Mesh) part.userData.sharedGeometry = true
+    })
+  })
 
   return group
 }

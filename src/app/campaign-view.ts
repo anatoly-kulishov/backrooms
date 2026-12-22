@@ -3,7 +3,6 @@ import type { CampaignLevel } from '../shared/run-report'
 import { campaignLevels, campaignSelection, isLevelUnlocked, newSeed, nextCampaignLevel, readCampaignCollection, readCampaignProgress, travelToLevel } from './campaign'
 import { t, tFormat, type CopyKey } from './i18n'
 import { levelMeta } from './level-registry'
-import { isLevelVisible, visibleCampaignLevels } from './content-flags'
 import { badgeLabel, currentRunResult } from './run-view'
 
 export const levelLeads = Object.fromEntries(
@@ -27,7 +26,7 @@ export function bindCampaignView() {
 
   function renderCollection() {
     const groups: HTMLLIElement[] = []
-    for (const level of visibleCampaignLevels()) {
+    for (const level of campaignLevels) {
       const { notes, badges } = readCampaignCollection(level)
       if (!notes.length && !badges.length) continue
       const group = document.createElement('li')
@@ -48,7 +47,7 @@ export function bindCampaignView() {
 
   function renderLevels() {
     const { levelId } = campaignSelection()
-    const levelsList = visibleCampaignLevels()
+    const levelsList = campaignLevels
     list.replaceChildren(...levelsList.map((level, index) => {
       const item = document.createElement('li')
       const button = document.createElement('button')
@@ -88,7 +87,7 @@ export function bindCampaignView() {
   document.getElementById('next-level')!.addEventListener('click', () => {
     const result = currentRunResult()
     const next = result && nextCampaignLevel(result.levelId)
-    if (next && isLevelVisible(next) && isLevelUnlocked(next)) selectLevel(next)
+    if (next && isLevelUnlocked(next)) selectLevel(next)
   })
   function refreshLevels() {
     if (!levels.open) return

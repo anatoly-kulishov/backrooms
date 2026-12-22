@@ -11,12 +11,6 @@ export type MenuMode = 'title' | 'pause' | 'over' | 'complete'
 
 const root = document.documentElement
 const portrait = matchMedia('(orientation: portrait)')
-const stageEndings = {
-  level1: 'level1EndingLead', level2: 'level2EndingLead', poolrooms: 'poolroomsEndingLead', level3: 'level3EndingLead', level4: 'level4EndingLead',
-} as const
-const stageReturnLeads = {
-  level1: 'level1ReturnLead', level2: 'level2ReturnLead', poolrooms: 'poolroomsReturnLead', level3: 'level3ReturnLead', level4: 'level4ReturnLead',
-} as const
 let resumeOnRotate = false
 let pauseSeconds: number | undefined
 
@@ -103,7 +97,7 @@ export function refreshMenuLabels() {
       : mode === 'pause'
         ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
         : mode === 'complete'
-          ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : stageReturnLeads[levelId]) : levelId === 'level0' ? 'endingLead' : stageEndings[levelId])
+          ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : 'level1ReturnLead') : levelId === 'level0' ? 'endingLead' : 'level1EndingLead')
           : mode === 'over' ? t('overLead')
             : t(levelLeads[levelId])
   }

@@ -2,6 +2,25 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.3',
+    highlights: {
+      ru: [
+        'На Уровне 0 шесть ступеней глубины. Дальше от исходных комнат свет слабеет, гул меняется, а мебель наклоняется и уходит в пол',
+        'В дальних залах мерцающий телевизор скрывает проход на Уровень -0. Пройдите знакомые залы в обратную сторону',
+        'На грузовом складе жёлтая разметка ведёт через стеллажи к лифту. Белая дверь у первого поворота даёт второй выход',
+        'Из кампании убраны Царство труб, Пулрумс, Машинное отделение и Заброшенный офис. Сохранения и рекорды Уровней 0 и 1 остаются доступны. Старый контрольный пункт у пульта склада переносит в приёмную',
+        'В Blender доработаны офисные столы, кресла и телевизоры, складские стеллажи, паллеты и лифт. Картонный гость и бутылка миндальной воды получили новые модели',
+      ],
+      en: [
+        'Level 0 now has six depth stages. Farther from the starting rooms, the lights fade, the hum changes and furniture tilts and sinks into the carpet',
+        'A flickering CRT in the far halls hides a passage to Level -0. You retrace familiar rooms in reverse',
+        'Yellow floor markings guide you through the Freight Depot to the lift. The white door near the first turn offers another exit',
+        'Pipe Dreams, Poolrooms, Engine Room and Abandoned Office have left the campaign. Level 0 and Level 1 saves and records still work. Old depot switch checkpoints resume in the receiving room',
+        'Blender updates add detail to office desks, chairs, CRTs, warehouse racks, pallet loads and the freight lift. The cardboard greeter and almond water bottle have new models',
+      ],
+    },
+  },
+  {
     version: '0.9.2',
     highlights: {
       ru: [

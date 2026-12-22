@@ -40,6 +40,8 @@ export const COMPRESSION_ASSETS = [
 ] as const
 
 const LEVEL0_MODELS = [
+  '/artwork/level0/greeter.glb',
+  '/artwork/level0/almond.glb',
   '/artwork/level0/bacteria_lifeform.glb',
   '/artwork/level0/furniture/boxes.glb',
   '/artwork/level0/furniture/cabinet.glb',
@@ -82,10 +84,14 @@ const LEVEL0_PROPS = [
 ] as const
 
 const LEVEL1_ASSETS = [
-  '/loading/freight.webp',
+  '/artwork/level1/barrel.glb',
+  '/artwork/level1/breaker_box.glb',
   '/artwork/level1/drain.glb',
+  '/artwork/level1/freight_lift.glb',
   '/artwork/level1/leak_pipe.glb',
+  '/artwork/level1/pallet_jack.glb',
   '/artwork/level1/pallet_stack.glb',
+  '/artwork/level1/storage_rack.glb',
 ] as const
 
 export type LevelAssetManifest = {
@@ -96,7 +102,7 @@ export type LevelAssetManifest = {
   audio: readonly string[]
 }
 
-export const LEVEL_ASSET_MANIFEST: Record<CampaignLevel, LevelAssetManifest> = {
+export const LEVEL_ASSET_MANIFEST: Partial<Record<CampaignLevel, LevelAssetManifest>> = {
   level0: {
     textures: LEVEL0_TEXTURES,
     models: [...LEVEL0_MODELS, '/loading/armchair.webp', '/loading/depth.webp'],
@@ -105,20 +111,8 @@ export const LEVEL_ASSET_MANIFEST: Record<CampaignLevel, LevelAssetManifest> = {
     audio: SHARED_AUDIO,
   },
   level1: {
-    textures: [], models: LEVEL1_ASSETS.filter(url => url.endsWith('.glb')),
+    textures: [], models: LEVEL1_ASSETS,
     props: [], stills: ['/loading/freight.webp'], audio: SHARED_AUDIO,
-  },
-  level2: {
-    textures: [], models: [], props: [], stills: ['/loading/freight.webp'], audio: SHARED_AUDIO,
-  },
-  poolrooms: {
-    textures: [], models: [], props: [], stills: ['/loading/poolrooms.webp'], audio: SHARED_AUDIO,
-  },
-  level3: {
-    textures: [], models: [], props: [], stills: ['/loading/engine.webp'], audio: SHARED_AUDIO,
-  },
-  level4: {
-    textures: [], models: [], props: LEVEL0_PROPS, stills: [], audio: SHARED_AUDIO,
   },
 }
 
@@ -134,7 +128,9 @@ export const DEFERRED_ASSETS = [...new Set([
 ])]
 
 export function levelAssetManifest(levelId: CampaignLevel): LevelAssetManifest {
-  return LEVEL_ASSET_MANIFEST[levelId]
+  const manifest = LEVEL_ASSET_MANIFEST[levelId]
+  if (!manifest) throw new RangeError(`Unknown level assets: ${levelId}`)
+  return manifest
 }
 
 export function levelPublicAssets(levelId: CampaignLevel): string[] {

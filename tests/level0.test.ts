@@ -508,8 +508,8 @@ test('furniture layout uses only exported Blender models and quarter-turn yaws',
         assert.ok(furnitureTypes.includes(item.type))
         assert.ok(Math.abs(item.x - x * CELL) <= CELL / 2)
         assert.ok(Math.abs(item.z - z * CELL) <= CELL / 2)
-        assert.ok(item.y <= 0 && item.y >= -0.31)
-        assert.ok(Math.abs(item.tiltX) <= 0.17 && Math.abs(item.tiltZ) <= 0.17)
+        assert.ok(item.y <= 0 ? item.y >= -1.38 : item.y >= CEILING && item.y <= CEILING + 1.38)
+        assert.ok(Math.abs(Math.sin(item.tiltX)) <= 0.17 && Math.abs(item.tiltZ) <= 0.17)
         const sin = Math.round(Math.sin(item.yaw))
         const cos = Math.round(Math.cos(item.yaw))
         assert.ok(Math.abs(item.yaw - Math.atan2(sin, cos)) < 1e-6)
@@ -530,7 +530,7 @@ test('furniture corruption grows gradually away from the authored core', () => {
       const glitched = items.filter(item =>
         item.y < -0.001 || Math.abs(item.tiltX) > 0.001 || Math.abs(item.tiltZ) > 0.001,
       ).length
-      if (severity <= 0.15) {
+      if (severity === 0) {
         nearAll += items.length
         nearGlitched += glitched
       } else if (severity >= 0.85) {
@@ -547,23 +547,22 @@ test('furniture corruption grows gradually away from the authored core', () => {
   )
 })
 
-test('generated chairs stay upright while other furniture decays', () => {
-  let tilted = 0
+test('generated chairs sink with the room and buried colliders disappear', () => {
+  let chairs = 0
   for (let x = -16; x <= 16; x++) {
     for (let z = -16; z <= 16; z++) {
-      if (coreCell(x, z) || generatedCellKind(x, z) === 'corridor') continue
       for (const item of generatedFurnitureLayout(x, z)) {
-        if (item.type === 'chair') {
-          assert.equal(item.y, 0, `chair sunk at ${x},${z}`)
-          assert.equal(item.tiltX, 0, `chair tilted X at ${x},${z}`)
-          assert.equal(item.tiltZ, 0, `chair tilted Z at ${x},${z}`)
-        } else if (item.y < -0.001 || Math.abs(item.tiltX) > 0.001 || Math.abs(item.tiltZ) > 0.001) {
-          tilted++
+        if (item.type === 'chair' && generatedCorruption(x, z) === 1) {
+          assert.ok(item.y < -1.2 || item.y > CEILING + 1.2)
+          chairs++
         }
+      }
+      for (const [, y, , , h] of generatedFurniture(x, z)) {
+        assert.ok(y + h / 2 > 0 && y - h / 2 < CEILING)
       }
     }
   }
-  assert.ok(tilted > 0, 'other furniture still shows decay')
+  assert.ok(chairs > 0)
 })
 
 test('generated lamps mix working, dim and dead fixtures', () => {
@@ -1459,20 +1458,15 @@ test('presence route follows open generated edges and skips authored core cells'
   assert.equal(long, undefined, 'node budget stops long searches')
 })
 
-test('each campaign stage gets one ambient presence away from the start room', () => {
-  const expected = {
-    level1: 'hound', level2: 'smiler', poolrooms: 'faceling', level3: 'skin-stealer', level4: 'faceling',
-  } as const
-  for (const [level, kind] of Object.entries(expected)) {
-    const spot = stagePresence(level as keyof typeof expected)
-    assert.ok(spot, level)
-    assert.equal(spot.kind, kind)
-    const ix = Math.round(spot.x / CELL)
-    const iz = Math.round(spot.z / CELL)
-    assert.ok(ix !== 0 || iz !== 0, `${level}: presence must not spawn in the start room`)
-    assert.ok(Math.abs(spot.x - ix * CELL) < CELL / 2 && Math.abs(spot.z - iz * CELL) < CELL / 2)
-    assert.ok(buildPresenceMesh(spot).children.length >= 3)
-  }
+test('warehouse has a hound away from the start room', () => {
+  const spot = stagePresence('level1')
+  assert.ok(spot)
+  assert.equal(spot.kind, 'hound')
+  const ix = Math.round(spot.x / CELL)
+  const iz = Math.round(spot.z / CELL)
+  assert.ok(ix !== 0 || iz !== 0)
+  assert.ok(Math.abs(spot.x - ix * CELL) < CELL / 2 && Math.abs(spot.z - iz * CELL) < CELL / 2)
+  assert.ok(buildPresenceMesh(spot).children.length >= 3)
   assert.equal(stagePresence('level0'), undefined)
 })
 

@@ -1,6 +1,6 @@
 # Platform builds and moderation rules
 
-`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets. `VITE_CONTENT_MODE=demo` hides post-release levels in menus and level selection while keeping their saves and unlocks intact; default `full` shows every registered level.
+`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets. The campaign contains Level 0 and Level 1 on every platform.
 
 ## Commands
 

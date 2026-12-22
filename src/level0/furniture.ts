@@ -8,7 +8,7 @@ import { furnitureTypes, type GeneratedFurnitureItem, type GeneratedFurnitureTyp
 
 export const FURNITURE_FULL_DISTANCE = 9
 export const FURNITURE_LOD_DISTANCE = 11
-// Even 60 cabinets (the heaviest model) must fit at their far LOD.
+// Even 60 instances of the heaviest model must fit at their far LOD.
 export const FURNITURE_LOD_RATIO = 0.31
 export const FURNITURE_TRIANGLE_LIMIT = 200_000
 

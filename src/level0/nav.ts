@@ -221,7 +221,7 @@ export function createLevel0Nav(
     let list = furnitureCache.get(key)
     if (list) return list
     if (!stage && !coreCell(ix, iz)) {
-      list = generatedFurniture(ix, iz)
+      list = generatedFurniture(ix, iz).filter(([, y, , , h]) => y + h / 2 > 0.24 && y - h / 2 < 1.8)
       const spot = standeeInCell(ix, iz)
       if (spot) list = [...list, standeeSolid(spot)]
     } else {

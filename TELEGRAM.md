@@ -16,7 +16,7 @@ Do not add bot commands: the bot has no command server, so `/start` and custom c
 
 ## Local verification
 
-Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. The menu exposes language, sound, comfort and graphics before loading the world. On 0.9.2 Settings > Audio also has effects, voice and music channels, mono audio, subtitle size and sound captions; Settings > Gameplay has field of view, invert look, camera sway, crosshair colors, key bindings on desktop and Practice mode without the Being. Mobile profiles load the smaller KTX2/Basis surface maps and WebP remains the fallback. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or choose **Graphics** in Settings. If the world is already loaded, the menu offers to reload and apply the new profile. A physical Telegram client needs an HTTPS staging preview reachable from the device.
+Run `npm run dev`. Open `http://127.0.0.1:5173/?tg=1&telemetry=1` for the bridge-free Telegram layout. The menu exposes language, sound, comfort and graphics before loading the world. **Settings > Audio** has effects, voice and music channels, mono audio, subtitle size and sound captions. **Settings > Gameplay** has field of view, invert look, camera sway, crosshair colors, key bindings on desktop and Practice mode without the Being. Mobile profiles load the smaller KTX2/Basis surface maps and WebP remains the fallback. Use `?tg=1&quality=low&telemetry=1` to exercise the low graphics profile, or choose **Graphics** in Settings. If the world is already loaded, the menu offers to reload and apply the new profile. A physical Telegram client needs an HTTPS staging preview reachable from the device.
 
 | Client | Checks |
 | --- | --- |

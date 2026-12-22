@@ -297,6 +297,9 @@ export function buildLevel0Lore(scene: T.Scene) {
   cap.position.set(0, 0.69, 0)
   almond.add(cap)
   scene.add(shadow(almond))
+  modelLoads.push(swapProp(almond, '/artwork/level0/almond.glb', {
+    y: 0.42, ry: -2.35,
+  }, [bottle, label, cap]))
 
   // VHS tape resting on the box prop in cell (2,0).
   const tape = new T.Group()

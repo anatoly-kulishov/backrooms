@@ -53,17 +53,10 @@ export function presenceInCell(ix: number, iz: number): PresenceSpot | undefined
   }
 }
 
-/** One ambient creature per campaign stage, away from the start room and controls. */
+/** The depot hound starts in a side bay away from the receiving room. */
 export function stagePresence(levelId: CampaignLevel): PresenceSpot | undefined {
-  const table: Partial<Record<CampaignLevel, { kind: PresenceKind; cell: readonly [number, number]; corner: readonly [number, number] }>> = {
-    level1: { kind: 'hound', cell: [0, 2], corner: [1.7, -1.7] },
-    level2: { kind: 'smiler', cell: [2, 0], corner: [1.7, -1.7] },
-    poolrooms: { kind: 'faceling', cell: [2, 1], corner: [1.7, -1.7] },
-    level3: { kind: 'skin-stealer', cell: [1, 2], corner: [1.7, -1.7] },
-    level4: { kind: 'faceling', cell: [1, 2], corner: [1.7, -1.7] },
-  }
-  const entry = table[levelId]
-  if (!entry) return undefined
+  if (levelId !== 'level1') return undefined
+  const entry = { kind: 'hound' as const, cell: [0, 2], corner: [1.7, -1.7] }
   const x = entry.cell[0] * CELL + entry.corner[0]
   const z = entry.cell[1] * CELL + entry.corner[1]
   return {

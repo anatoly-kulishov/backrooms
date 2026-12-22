@@ -1,5 +1,5 @@
 import { CELL, WALL, coreCell } from './plan'
-import { edgeHash, generatedCellKind, isLevel0EdgeOpen } from './procedural'
+import { edgeHash, generatedCellKind, isLevel0EdgeOpen, storyCrtItem } from './procedural'
 import { activeWorld } from './world'
 
 export type GeneratedNoclip = {
@@ -94,4 +94,14 @@ export function generatedNoclipHit(
     }
   }
   return undefined
+}
+
+/** Only the lit front face folds. Land on the reserved path five rooms back. */
+export function screenNoclipHit(player: { x: number; z: number }, lookZ: number) {
+  const screen = storyCrtItem()
+  const dz = player.z - screen.z
+  if (lookZ >= -0.65 || Math.abs(player.x - screen.x) >= 0.48 || dz <= 0 || dz >= 0.92) return
+  const route = activeWorld().route
+  const [x, z] = route[route.length - 6]
+  return { exit: { x: x * CELL, z: z * CELL } }
 }

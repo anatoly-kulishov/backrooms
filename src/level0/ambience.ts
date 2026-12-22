@@ -18,7 +18,8 @@ export type AmbienceEnvironment = {
   lamps?: readonly AmbienceLamp[]
   wet?: boolean
   dark?: boolean
-  pool?: boolean
+  depth?: number
+  inverted?: boolean
 }
 
 /** Carpet footsteps and fluorescent room tone for Level 0. */
@@ -60,21 +61,8 @@ export class Level0Ambience {
     time: number,
     lures: readonly { x: number; z: number }[] = [],
     random = Math.random,
-    pool = false,
   ) {
     if (time < this.muteUntil || time < this.nextDistant) return
-    if (pool) {
-      const angle = random() * Math.PI * 2
-      const distance = 5 + random() * 5
-      const target = {
-        x: listener.x + Math.cos(angle) * distance,
-        z: listener.z + Math.sin(angle) * distance,
-      }
-      const { gain, pan } = spatial(listener, yaw, { x: target.x, z: target.z, y: 1.1 })
-      if (gain > 0.01) this.mix.poolDrop(1.05 * gain * (0.7 + random() * 0.35), pan)
-      this.nextDistant = time + 5 + random() * 6
-      return
-    }
     let target: { x: number; z: number } = { x: listener.x, z: listener.z }
     let kind: DistantSound
     const nearestLure = lures
@@ -169,28 +157,32 @@ export class Level0Ambience {
    * fixtures add their own spatial buzz.
    */
   hum(listener: Point, yaw: number, time: number, environment: AmbienceEnvironment = {}) {
-    const pool = environment.pool ?? false
-    this.mix.listen(listener, yaw, pool ? 0.035 : 0.14)
+    this.mix.listen(listener, yaw, 0.14)
     const live = time >= this.muteUntil
     const lamps = (environment.lamps ?? [])
       .filter(lamp => lamp.state !== 'dead')
       .slice(0, 4)
     const dark = environment.dark ?? lamps.length === 0
     const wet = environment.wet ?? false
+    const depth = environment.depth ?? 0
+    const drift = depth * Math.sin(time * 0.73)
+    const rate = environment.inverted ? 0.48 : 1 - depth * 0.28 + drift * 0.04
     this.mix.loop(
       'hum',
       'interior',
-      live ? (pool ? 0.027 : dark ? 0.016 : 0.032) * (wet ? 1.15 : 1) : 0,
-      pool ? 0.62 : wet ? 0.86 : 0.91,
+      live ? (dark ? 0.016 : 0.032) * (wet ? 1.15 : 1) : 0,
+      (wet ? 0.86 : 0.91) * rate,
     )
-    this.mix.loop('pool-air', 'liquid', live && pool ? 0.025 : 0, 0.44)
     this.mix.loop('buzz', 'motor', live ? (dark ? 0.004 : 0.007) : 0, 1.82)
+    if (live && depth > 0.35) {
+      this.mix.loop('undertone', 'motor', (depth - 0.35) * (0.035 + drift * 0.012), rate * 0.65)
+    }
     if (live) {
       lamps.forEach((lamp, index) => {
         const dim = lamp.state === 'dim'
         const position = { x: lamp.x, y: lamp.y, z: lamp.z }
         const wall = lamp.occluded === true
-        this.mix.loop(`lamp-buzz-${index}`, 'motor', dim ? 0.016 : 0.032, dim ? 1.55 : 1.82, position, 0, wall)
+        this.mix.loop(`lamp-buzz-${index}`, 'motor', dim ? 0.016 : 0.032, (dim ? 1.55 : 1.82) * rate, position, 0, wall)
         this.mix.loop(`lamp-hum-${index}`, 'interior', dim ? 0.008 : 0.018, dim ? 0.72 : 0.9, position, 0, wall)
       })
     }

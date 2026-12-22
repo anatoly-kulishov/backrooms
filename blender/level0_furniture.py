@@ -5,6 +5,7 @@ base at Y = 0, front toward +Z. Run through blender/furniture.sh.
 """
 from pathlib import Path
 import math
+import sys
 import bpy
 from mathutils import Vector
 
@@ -22,6 +23,9 @@ PALETTE = {
     "woodDark": ("#533e29", 0.78, 0.0),
     "fabric": ("#7a7258", 0.94, 0.0),
     "fabricDark": ("#5e5743", 0.96, 0.0),
+    "fabricMoss": ("#407252", 0.94, 0.0),
+    "fabricMossDark": ("#22412d", 0.96, 0.0),
+    "glass": ("#162a24", 0.22, 0.1),
     "velvet": ("#4d2f52", 0.88, 0.0),
     "velvetDark": ("#352037", 0.91, 0.0),
     "cardboard": ("#8d7449", 0.95, 0.0),
@@ -230,11 +234,11 @@ def build_chair():
     box("Front apron", (0, .422, .262), (.48, .055, .018), "wood", bevel=.008)
     for sx in (-1, 1):
         box("Side apron", (sx * .262, .422, 0), (.018, .055, .48), "wood", bevel=.008)
-    box("Seat cushion", (0, .478, 0), (.51, .085, .51), "fabric", bevel=.035, segments=3)
-    box("Seat piping front", (0, .495, .252), (.53, .016, .016), "fabricDark", bevel=.006)
-    box("Seat piping back", (0, .495, -.252), (.53, .016, .016), "fabricDark", bevel=.006)
+    seat = box("Seat cushion", (0, .478, 0), (.51, .085, .51), "fabricMoss", bevel=.035, segments=3)
+    box("Seat piping front", (0, .495, .252), (.53, .016, .016), "fabricMossDark", bevel=.006)
+    box("Seat piping back", (0, .495, -.252), (.53, .016, .016), "fabricMossDark", bevel=.006)
     for sx in (-1, 1):
-        box("Seat piping side", (sx * .252, .495, 0), (.016, .016, .53), "fabricDark", bevel=.006)
+        box("Seat piping side", (sx * .252, .495, 0), (.016, .016, .53), "fabricMossDark", bevel=.006)
     for index in range(9):
         ball("Seat nail", (-.24 + index * .06, .402, .276), (.009, .009, .009),
              "brass", 8, 6)
@@ -242,7 +246,7 @@ def build_chair():
         for index in range(7):
             ball("Seat nail", (sx * .286, .402, -.21 + index * .07),
                  (.009, .009, .009), "brass", 8, 6)
-    ball("Seat button", (0, .528, 0), (.015, .008, .015), "fabricDark", 10, 6)
+    ball("Seat button", (0, .528, 0), (.015, .008, .015), "fabricMossDark", 10, 6)
     for sx in (-1, 1):
         cylinder("Back stile", (sx * .245, .86, -.245), .024, .86, "woodDark",
                  top_radius=.028, vertices=12, bevel=.003)
@@ -251,11 +255,24 @@ def build_chair():
     cylinder("Crest roll", (0, 1.335, -.245), .045, .5, "woodLight",
              axis="x", vertices=14, bevel=.012)
     box("Lower rail", (0, .67, -.245), (.5, .055, .055), "wood", bevel=.018)
-    box("Back cushion", (0, .97, -.205), (.44, .5, .06), "fabric",
+    pad = box("Back cushion", (0, .97, -.205), (.44, .5, .06), "fabricMoss",
         bevel=.028, segments=3, tilt=-0.02)
+    # Wrapped upholstery with shallow button pulls and a piped perimeter.
+    for cushion in (seat, pad):
+        bpy.context.view_layer.objects.active = cushion
+        bpy.ops.object.modifier_apply(modifier="Soft edges")
+        bpy.ops.object.modifier_apply(modifier="Weighted normals")
+        modifier = cushion.modifiers.new("Upholstery", "SUBSURF")
+        modifier.levels = modifier.render_levels = 1
+    for sign in (-1, 1):
+        rod("Back piping", (sign*.204, .745, -.187), (sign*.204, 1.195, -.187),
+            .006, "fabricMossDark", 8, 0)
+        rod("Side piping", (sign*.246, .493, -.244), (sign*.246, .493, .244),
+            .006, "fabricMossDark", 8, 0)
     for bx in (-.11, .11):
         for by in (.88, 1.04):
-            ball("Back tuft", (bx, by, -.172), (.014, .014, .01), "fabricDark", 10, 6)
+            ball("Back tuft", (bx, by, -.171), (.018, .018, .009), "fabricMossDark", 10, 6)
+            ball("Brass button", (bx, by, -.163), (.009, .009, .004), "brass", 8, 5)
     export("chair")
 
 
@@ -301,6 +318,62 @@ def build_sofa():
     export("sofa")
 
 
+def tube_glass(center, width, height, key):
+    """Convex tube face with rounded corners and a recessed perimeter."""
+    vertices, faces = [], []
+    steps = 12
+    for row in range(steps + 1):
+        v = 2 * row / steps - 1
+        for col in range(steps + 1):
+            u = 2 * col / steps - 1
+            x = center[0] + width * .5 * u * (1 - .055 * v**8)
+            y = center[1] + height * .5 * v * (1 - .08 * u**8)
+            z = center[2] + .017 * (1 - u*u) * (1 - v*v)
+            vertices.append(xyz(x, y, z))
+            if row and col:
+                i = len(vertices) - 1
+                faces.append((i - steps - 2, i - steps - 1, i, i - 1))
+    mesh = bpy.data.meshes.new("Convex glass")
+    mesh.from_pydata(vertices, [], faces)
+    obj = bpy.data.objects.new("Tube face", mesh)
+    bpy.context.collection.objects.link(obj)
+    finish(obj, key)
+
+
+def desk_monitor():
+    # Stand and stepped rear housing stay inside the existing desk collider.
+    box("Swivel foot", (.31, .787, -.08), (.31, .034, .24), "plasticDark", .014)
+    cylinder("Turntable", (.31, .827, -.08), .103, .054, "plastic", vertices=16)
+    box("Tube shell", (.31, 1.036, -.115), (.435, .343, .26), "plastic", .035, 3)
+    box("Rear cap", (.31, 1.04, -.246), (.304, .254, .044), "plasticDark", .018)
+    box("Front casing", (.31, 1.04, .026), (.5, .38, .126), "plastic", .025, 3)
+    box("Recess", (.31, 1.062, .087), (.439, .292, .022), "plasticDark", .01)
+    tube_glass((.31, 1.062, .0985), .408, .265, "glass")
+    for i in range(10):
+        x = .175 + i * .03
+        box("Top vent", (x, 1.208, -.135), (.012, .002, .119), "metalDark", 0)
+    for side in (-1, 1):
+        for j in range(6):
+            box("Side vent", (.31 + side*.218, 1.075 + .014*j, -.131),
+                (.003, .006, .129), "plasticDark", 0)
+    for i in range(3):
+        box("Adjustment key", (.378 + i*.034, .886, .093), (.025, .012, .011),
+            "plasticDark", .003, 1)
+    box("Switch", (.504, .886, .093), (.032, .023, .014), "metalDark", .005)
+    box("Badge", (.151, .885, .09), (.087, .017, .004), "brass", .001)
+    cable("Power lead", [(.21, .967, -.267), (.168, .815, -.297), (.105, .78, -.311),
+          (-.032, .777, -.347), (-.04, .745, -.378), (-.056, .52, -.379),
+          (-.02, .416, -.363), (.08, .365, -.317), (.53, .315, -.305)], .006, "rubber")
+    box("Keyboard", (.25, .786, .204), (.437, .027, .147), "plastic", .009)
+    for row in range(4):
+        for col in range(13):
+            if row == 0 and 4 <= col <= 8:
+                continue
+            box("Key", (.064 + col*.031, .804, .25-row*.031), (.027, .012, .025),
+                "plasticDark" if col in (0, 12) else "paper", .002, 1)
+    box("Space bar", (.25, .804, .25), (.15, .013, .025), "paper", .003, 1)
+
+
 def build_table():
     reset()
     box("Top", (0, .74, 0), (1.24, .06, .74), "woodLight", bevel=.025, segments=3)
@@ -332,21 +405,21 @@ def build_table():
         box("Stretcher", (sx * .53, .18, 0), (.035, .04, .56), "woodDark", bevel=.01)
     box("Paper 1", (-.28, .775, .06), (.28, .006, .21), "paper", bevel=.002, yaw=.06)
     box("Paper 2", (-.26, .782, .07), (.27, .005, .2), "paper", bevel=.002, yaw=-.04)
-    box("Folder", (.26, .789, .04), (.3, .02, .22), "cardboard", bevel=.006, yaw=.03)
-    box("Book back", (.37, .774, -.15), (.22, .012, .3), "leather", bevel=.006, yaw=-.07)
-    box("Book pages", (.37, .787, -.15), (.195, .022, .275), "paper", bevel=.003, yaw=-.07)
-    box("Book cover", (.37, .803, -.15), (.22, .01, .3), "leather", bevel=.006, yaw=-.07)
-    cylinder("Saucer", (-.02, .777, -.18), .065, .01, "ceramic",
+    desk_monitor()
+    box("Book back", (-.32, .774, -.194), (.22, .012, .192), "leather", bevel=.006, yaw=-.07)
+    box("Book pages", (-.32, .787, -.194), (.195, .022, .17), "paper", bevel=.003, yaw=-.07)
+    box("Book cover", (-.32, .803, -.194), (.22, .01, .192), "leather", bevel=.006, yaw=-.07)
+    cylinder("Saucer", (-.079, .777, -.04), .065, .01, "ceramic",
              vertices=16, bevel=.003)
-    cylinder("Mug body", (-.02, .825, -.18), .038, .085, "ceramic",
+    cylinder("Mug body", (-.079, .825, -.04), .038, .085, "ceramic",
              vertices=16, bevel=.006)
-    cylinder("Mug rim", (-.02, .869, -.18), .042, .012, "ceramic",
+    cylinder("Mug rim", (-.079, .869, -.04), .042, .012, "ceramic",
              vertices=16, bevel=.003)
-    cylinder("Coffee", (-.02, .872, -.18), .033, .006, "coffee",
+    cylinder("Coffee", (-.079, .872, -.04), .033, .006, "coffee",
              vertices=16, bevel=.002)
     cable("Mug handle", [
-        (.018, .85, -.18), (.055, .85, -.18), (.068, .825, -.18),
-        (.055, .80, -.18), (.018, .80, -.18),
+        (-.041, .85, -.04), (-.004, .85, -.04), (.009, .825, -.04),
+        (-.004, .80, -.04), (-.041, .80, -.04),
     ], .007, "ceramic", 8)
     rod("Pencil", (-.42, .783, .23), (-.13, .783, .17), .006, "wood", 8, 0)
     ball("Pencil ferrule", (-.42, .783, .23), (.009, .009, .009), "brass", 8, 6)
@@ -468,7 +541,16 @@ def build_crt():
     box("TV back", (0, .69, -.265), (.46, .34, .16), "plasticDark", bevel=.04, segments=3)
     box("Bezel", (0, .70, .145), (.74, .54, .08), "plastic", bevel=.025, segments=3)
     box("Screen frame", (0, .78, .192), (.5, .35, .03), "metalDark", bevel=.018)
-    box("Screen", (0, .78, .207), (.44, .29, .02), "screen", bevel=.03, segments=3)
+    tube_glass((0, .78, .2075), .455, .306, "screen")
+    for side in (-1, 1):
+        for slot in range(10):
+            box("Speaker grille", (side*.299, .665+slot*.025, .186),
+                (.069, .008, .004), "metalDark", .001, 1)
+    for tick in range(9):
+        angle = math.radians(40 + tick*32)
+        box("Dial marking", (.27+.05*math.cos(angle), .53+.05*math.sin(angle), .186),
+            (.006, .006, .004), "ink", 0)
+    box("Tuning pointer", (.27, .543, .237), (.004, .018, .003), "paper", 0)
     cylinder("Dial plate", (.27, .53, .188), .042, .012, "metalDark",
              axis="z", vertices=16, bevel=.003)
     cylinder("Dial", (.27, .53, .205), .032, .035, "plasticDark",
@@ -563,6 +645,8 @@ BUILDERS = (
     build_dresser, build_crt, build_boxes, build_carton,
 )
 
+requested = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else set()
 for builder in BUILDERS:
-    builder()
+    if not requested or builder.__name__.removeprefix("build_") in requested:
+        builder()
 

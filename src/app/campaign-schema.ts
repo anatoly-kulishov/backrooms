@@ -9,6 +9,17 @@ const directionSchema = z.enum(['↑', '→', '↓', '←'])
 const placeSchema = z.enum(['start', 'north', 'service', 'wing'])
 const levelSchema = z.enum(campaignLevels as [string, ...string[]])
 
+const currentRunEvents: ReadonlySet<string> = new Set(runLogEvents)
+// Older depot checkpoints logged switches that the current route no longer has.
+const savedRunLog = z.array(z.object({
+  at: nonNegativeNumber,
+  event: z.enum([...runLogEvents, 'stageLight', 'stageGate', 'stageLift', 'stageCapacity', 'stageBlocked']),
+  direction: directionSchema.optional(),
+  place: placeSchema.optional(),
+})).transform(entries => entries.filter(
+  (entry): entry is Omit<typeof entry, 'event'> & { event: typeof runLogEvents[number] } => currentRunEvents.has(entry.event),
+))
+
 /** Shared schema for local checkpoints and cloud progress rows. */
 export const campaignProgressSchema = z.object({
   levelId: levelSchema,
@@ -30,12 +41,7 @@ export const campaignProgressSchema = z.object({
   anomalies: count,
   distance: count,
   rooms: z.array(z.string()).optional(),
-  log: z.array(z.object({
-    at: nonNegativeNumber,
-    event: z.enum(runLogEvents),
-    direction: directionSchema.optional(),
-    place: placeSchema.optional(),
-  })).optional(),
+  log: savedRunLog.optional(),
   changes: z.array(z.tuple([
     z.number().refine(Number.isSafeInteger, 'cell x must be a safe integer'),
     z.number().refine(Number.isSafeInteger, 'cell z must be a safe integer'),
@@ -62,7 +68,8 @@ export const campaignDataSchema = z.object({
   version: z.literal(1),
   schemaVersion: z.number().int().min(1).max(SAVE_SCHEMA_VERSION).optional(),
   order: z.number().int().optional(),
-  unlocked: z.number().int().min(0).max(Math.max(0, campaignLevels.length - 1)),
+  // Old saves may have unlocked all six locations. The reader caps this to the current campaign.
+  unlocked: z.number().int().min(0).max(5),
   progress: z.record(z.string(), z.unknown()),
   records: z.record(z.string(), z.unknown()),
   collection: z.record(z.string(), z.unknown()).optional(),

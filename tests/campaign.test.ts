@@ -183,7 +183,7 @@ test('a newer remote reset wipes local progress before merging', t => {
   campaignStorage(t)
   rememberCampaignProgress(checkpoint)
   mergeCampaignState({ unlocked: 2 })
-  assert.equal(isLevelUnlocked('level2'), true)
+  assert.equal(isLevelUnlocked('level1'), true)
   mergeCampaignState({ resetAt: 5000 })
   const snapshot = readCampaignSnapshot()
   assert.equal(snapshot.unlocked, 0)
@@ -191,13 +191,30 @@ test('a newer remote reset wipes local progress before merging', t => {
   assert.deepEqual(snapshot.progress, {})
 })
 
-test('legacy saves keep Poolrooms unlocked after Level 2 is inserted', t => {
+test('legacy saves keep Freight Depot unlocked and retired links fall back to Level 0', t => {
   const { values } = campaignStorage(t)
-  values.set(STORAGE, JSON.stringify({ version: 1, unlocked: 2, progress: {}, records: {} }))
-  assert.equal(isLevelUnlocked('level2'), true)
-  assert.equal(isLevelUnlocked('poolrooms'), true)
-  assert.equal(isLevelUnlocked('level3'), false)
-  assert.equal(campaignSelection(new URL('https://backrooms.example/?level=poolrooms')).levelId, 'poolrooms')
-  values.set(STORAGE, JSON.stringify({ version: 1, unlocked: 1, progress: {}, records: {} }))
-  assert.equal(isLevelUnlocked('level2'), false)
+  values.set(STORAGE, JSON.stringify({
+    version: 1, unlocked: 5, progress: { level0: checkpoint }, records: {},
+  }))
+  assert.equal(isLevelUnlocked('level1'), true)
+  assert.equal(readCampaignProgress('level0')?.seed, checkpoint.seed)
+  for (const level of ['level2', 'poolrooms', 'level3', 'level4'] as const) {
+    assert.equal(isLevelUnlocked(level), false)
+    assert.equal(campaignSelection(new URL(`https://backrooms.example/?level=${level}`)).levelId, 'level0')
+  }
+})
+
+test('an older depot checkpoint keeps the elapsed time and current journal events', t => {
+  const { values } = campaignStorage(t)
+  values.set(STORAGE, JSON.stringify({
+    version: 1, unlocked: 5, records: {}, progress: {
+      level1: { ...checkpoint, levelId: 'level1', checkpoint: 'gate', log: [
+        { at: 2, event: 'stageGate' },
+        { at: 4, event: 'stageReady' },
+      ] },
+    },
+  }))
+  const progress = readCampaignProgress('level1')
+  assert.equal(progress?.elapsed, checkpoint.elapsed)
+  assert.deepEqual(progress?.log, [{ at: 4, event: 'stageReady' }])
 })

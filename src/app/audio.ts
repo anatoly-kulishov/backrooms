@@ -615,11 +615,8 @@ export class Mixer {
     }
   }
 
-  /**
-   * Poolrooms drop: a short water slap and a low thud whose tail is cut off
-   * abruptly. The dry, dead ending contrasts with Level 0's long reflections.
-   */
-  poolDrop(volume: number, pan = 0) {
+  /** A short splash and a low thud from a leak in the warehouse roof. */
+  depotDrip(volume: number, pan = 0) {
     const ctx = this.ctx, input = this.input
     if (!ctx || !input || !this.playing || volume < 0.004) return
     const now = ctx.currentTime

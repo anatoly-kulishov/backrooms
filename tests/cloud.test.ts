@@ -116,7 +116,7 @@ test('cloud merge keeps newer progress, best records and unioned collection', t 
     collection: { level0: { notes: ['signalStop'], badges: ['unseen'] } },
   })
   assert.equal(readCampaignProgress('level0')?.seed, 281)
-  assert.equal(readCampaignSnapshot().unlocked, 2)
+  assert.equal(readCampaignSnapshot().unlocked, 1)
   assert.deepEqual(readCampaignCollection('level0'), { notes: ['signalStop'], badges: ['unseen'] })
 
   mergeCampaignState({
@@ -134,7 +134,7 @@ test('cloud merge keeps newer progress, best records and unioned collection', t 
   })
   assert.equal(readCampaignProgress('level0')?.seed, 281, 'older remote progress must not overwrite')
   assert.equal(readCampaignProgress('level1')?.elapsed, 10)
-  assert.equal(readCampaignSnapshot().unlocked, 2)
+  assert.equal(readCampaignSnapshot().unlocked, 1)
   assert.equal(readCampaignSnapshot().records[`${GENERATOR_VERSION}/level0/normal`]?.elapsed, 10)
   assert.deepEqual(readCampaignCollection('level0'), {
     notes: ['signalStop', 'signalVoice'], badges: ['unseen', 'runner'],

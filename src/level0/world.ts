@@ -29,7 +29,8 @@ export function createWorld(levelId: CampaignLevel, seed: number, version = GENE
   const route: WorldCell[] = [[0, 0], [1, 0], [2, 0], GREETER]
   const storyCells = new Map<string, number>([['2,-1', 3]])
   const passages = new Set<string>()
-  for (const [dx, dz] of path) {
+  const descent = Array<WorldCell>(7).fill(SOUTH)
+  for (const [dx, dz] of [...path, ...descent]) {
     const [x, z] = route[route.length - 1]
     passages.add(edgeKey(x, z, x + dx, z + dz))
     storyCells.set(`${x + dx},${z + dz}`, route.length)
@@ -42,7 +43,7 @@ export function createWorld(levelId: CampaignLevel, seed: number, version = GENE
     stage: levelId === 'level0' ? undefined : createStagePlan(levelId, normalized),
     greeter: GREETER, storyCrt: route[route.length - 1], route,
     storyIndex(x: number, z: number) {
-      if (x < 0 || x > 4 || z >= 0 || z < -6) return undefined
+      if (x < 0 || x > 4 || z >= 0 || z < -13) return undefined
       return storyCells.get(`${x},${z}`)
     },
     isStoryEdge(ax: number, az: number, bx: number, bz: number) {

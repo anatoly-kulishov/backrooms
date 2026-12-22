@@ -2,7 +2,7 @@
 
 By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 
-Five levels take you from yellow offices to a warehouse, pipe halls, flooded rooms and a machine room. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. It knocks or scrapes in the dark before it appears and can make the lights flicker nearby. A successful escape from a chase gives you a short regroup window, and it gets interrupted if the Being reaches you again.
+The campaign starts in Level 0 and ends at the Freight Depot on Level 1. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. It knocks or scrapes in the dark before it appears and can make the lights flicker nearby. A successful escape from a chase gives you a short regroup window, and it gets interrupted if the Being reaches you again.
 
 ## Play locally
 
@@ -17,7 +17,7 @@ On the same Wi-Fi, run `npm run dev -- --host 0.0.0.0` and open Vite’s Network
 
 Level 0 surface maps load as GPU-compressed KTX2/Basis textures (ETC1S for color/roughness, UASTC for normals, smaller mobile variants); WebP stays as the source and fallback.
 
-Open `/?dev=1` for the in-game developer panel: level and seed jump, live state and performance, teleports to records, controls, exits and the Being, stage power switches, Being freeze and god mode. Press `` ` `` or the panel button to expand and collapse it. `window.__dev` exposes the same API in the browser console.
+Open `/?dev=1` for the in-game developer panel: level and seed jump, live state and performance, teleports to records, controls, exits and the Being, Being freeze and god mode. Press `` ` `` or the panel button to expand and collapse it. `window.__dev` exposes the same API in the browser console.
 
 ### Touch controls
 
@@ -40,6 +40,17 @@ Once you have two signals, look away from the looping passage and leave it clear
 
 The third signal unlocks a bonus recording. With both devices on, use the radio to cycle through 88.3, 96.7 and 103.1 MHz. Match the symbol on the radio to the one on the TV. Pressing **Use** once more after the last station turns the radio off. Turn it back on before leaving.
 
+### Level 0 depth
+
+The generated halls change across six depth stages. As you travel farther from the starting rooms, lights dim, the hum shifts and furniture tilts and sinks. The same seed gives each room the same depth.
+
+<details>
+<summary>Optional route spoiler</summary>
+
+After recording the screen signal, walk into the flickering CRT in the far halls. It sends you to Level -0, a dim version of the same route. Head back toward the starting rooms to return to Level 0.
+
+</details>
+
 ### Survival
 
 **Survival** in the title menu starts an endless run in the generated Level 0 halls. There are no signals, objectives or exit: keep moving, break line of sight and stay out of the Being. Pressure rises over three minutes, so encounters and chases come closer together and the regroup window after an escape shortens. The best time is stored separately from campaign records and cleared by **Reset progress**. The run URL keeps `?survival=1&seed=<n>`, and the results screen shows run time, rooms and chases.
@@ -56,22 +67,17 @@ Five optional records sit in the core and the far wing. Press **E** to collect t
 | VHS tape | On the crate in the east room. |
 | ASYNC field log | On the wall shelf in the north part of the far wing. |
 
-The greeter speaks recorded greeting lines in 14 languages. When the language differs from the caption language, the subtitle shows the original line and its translation. The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Every campaign stage also has a white return door on the west wall of the room left of the start; it opens once the stage equipment is running. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
+The greeter speaks recorded greeting lines in 14 languages. When the language differs from the caption language, the subtitle shows the original line and its translation. The white door on the south wall of the far south-east wing room opens an alternate ending back to reality once you carry all three ASYNC records: the field log, the M.E.G. notice and the VHS tape. The blue tape door still leads to Freight Depot. Pale watchers, Smilers, Hounds and Skin-Stealers also appear now and then in the generated halls. Watchers and Smilers vanish when approached or stared at. A Hound follows loud steps and loses a crouched, quiet player. A Skin-Stealer repeats your voice from the dark and vanishes when you get close.
 
-Every campaign stage has one survivor near the start with advice for its puzzle. Sana watches the pipes; Eli, the Diver, Tomas and Vera wait on the other stages.
-
-| Next level | How to leave |
-| --- | --- |
-| Freight Depot | Only two lines can draw power at once. Switch off the lights, power the gate and keep the freight lift running. Walk into the lift. |
-| Pipe Dreams | Steam clouds hide the turns. Open the steam valve and the exhaust fan to vent the hall, then reach the gate. A survivor named Sana waits by the start room. |
-| Poolrooms | Water amplifies footsteps and the flooded halls cut off echoes. Use the dry islands to move quietly. Follow the current to the drain valve, open it and climb the stairs. |
-| Engine Room | Start the pump and ventilation in either order. The first switch starts a 60-second countdown. Running machinery masks footsteps. Look away from the airlock and clear the doors so they can open. Reach the exit before the timer expires or restart both circuits. |
+In the Freight Depot, follow the yellow walkway through the storage bays and step into the freight lift. Eli waits in the receiving room. A white door near the first turn offers another way out.
 
 ### Progress and results
 
-Each win unlocks the next level. **Choose level** revisits unlocked levels. **Replay seed** starts the same layout again. **New run** changes the seed. A seed fixes the layout for a generator version, including doorways, partitions and pillars in the Level 0 core rooms and east wing; seed 42 keeps the reference layout. The Being still reacts to how you play.
+Escaping Level 0 unlocks the Freight Depot. **Choose level** revisits unlocked levels. **Replay seed** starts the same layout again. **New run** changes the seed. A seed fixes the layout for a generator version, including doorways, partitions and pillars in the Level 0 core rooms and east wing; seed 42 keeps the reference layout. The Being still reacts to how you play.
 
 The game stores checkpoints and records in the browser. **Continue run** restores the last safe position, device states, journal and elapsed play time. Loading gives you a 20-second break from pursuit. If a new generator version cannot load a checkpoint, you keep your unlocked levels and past records. Before your first win, the first capture in a run returns you to the latest signal or the starting room. A second capture ends that run.
+
+Version 0.9.3 removes Pipe Dreams, Poolrooms, Engine Room and Abandoned Office from the campaign. Level 0 and Freight Depot keep their saved progress and records. An old depot checkpoint at a power switch resumes in the receiving room and keeps the elapsed time.
 
 Results include active play time, signal order, unique rooms, chases, escapes and events you noticed and survived. Best times are separate for each level, generator version and difficulty. Finish unseen for **Unseen**, collect all three signals for **Explorer**, notice an anomaly for **Observer** or escape a chase for **Runner**.
 
@@ -103,11 +109,11 @@ Settings opens from the top bar and has four tabs: **Profile**, **Audio**, **Gam
 - **Gameplay**: look sensitivity, field of view, invert vertical look, key bindings, reduce flashing, found footage, camera sway, crosshair color, real-world intro, practice mode, **Navigation hints** and **Floor route marks**. Practice mode keeps the Being dormant and marks the run as non-record: checkpoints, records and leaderboards stay untouched. Camera sway can be turned off while keeping the VHS overlay, and the crosshair can be white, amber or cyan. Select an action in **Keys**, then press a key; a conflicting key swaps with the other action. Esc, F3 and M stay fixed. The controls cheat sheet and title help follow the current bindings. Navigation hints can be **Full**, **Objective only** or **No hints**. Full mode keeps the objective, spoken clues and a wall-aware waypoint that follows the walkable route; Objective only hides the waypoint and spoken clues, and No hints hides the objective card. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
 - **Graphics**: quality preset. A change applies after reloading the game.
 
-To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus), then rebuild the mobile audio copies with `python3 scripts/build-mobile.py`. The bank includes separate stage beds for the depot, pipes, poolrooms, engine room and office. Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).
+To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus), then rebuild the mobile audio copies with `python3 scripts/build-mobile.py`. The bank includes the Freight Depot ambient loop. Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).
 
-`npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching. `npm run check:platforms` builds every store target and verifies the store rules for links, SDK files and relative paths. `npm run smoke` runs the production build through headless Chromium: first-launch notice, menu dialogs, level start and KTX2/Basis texture decoding without a WebP fallback. `npm run smoke:levels` loads all six levels, checks their rendering and powers each stage to ready. The release checklist and platform build commands live in [docs/release-checklist.md](docs/release-checklist.md).
+`npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching. `npm run check:platforms` builds every store target and verifies the store rules for links, SDK files and relative paths. `npm run smoke` runs the production build through headless Chromium: first-launch notice, menu dialogs, level start and KTX2/Basis texture decoding without a WebP fallback. `npm run smoke:levels` loads both levels and verifies that stepping into the freight lift ends the run. The release checklist and platform build commands live in [docs/release-checklist.md](docs/release-checklist.md).
 
-To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Freight Depot drains, leak pipes and pallet stacks are rebuilt with `npm run stages`. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Level 0 wall, carpet and ceiling maps ship as GPU-compressed KTX2/Basis files with desktop and mobile variants; the WebP files stay as the readable source and load fallback. Rebuild them with `python3 scripts/build-ktx2.py` after generating the WebP maps (needs KTX-Software 4.4+ `ktx`, or set `KTX_BIN`). Optimized chairs and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
+To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Run `npm run stages` to rebuild Freight Depot props, including the racks, pallet loads and lift. See [ASSETS.md](ASSETS.md) for the greeter and almond water bottle generators. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Level 0 wall, carpet and ceiling maps ship as GPU-compressed KTX2/Basis files with desktop and mobile variants; the WebP files stay as the readable source and load fallback. Rebuild them with `python3 scripts/build-ktx2.py` after generating the WebP maps (needs KTX-Software 4.4+ `ktx`, or set `KTX_BIN`). Optimized chairs and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
 
 Store texts, age answers and submission checklist for Telegram, Yandex Games, VK, CrazyGames and itch.io live in [docs/store-listing.md](docs/store-listing.md). Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md). Platform builds (`VITE_PLATFORM=yandex|vk|crazygames|standalone`, optional `VITE_BASE=./` for ZIP hosting), the shared `PlatformAdapter` and moderation rules are described in [docs/platform-builds.md](docs/platform-builds.md). Content notes for age ratings live in [docs/content-rating.md](docs/content-rating.md), privacy in [PRIVACY.md](PRIVACY.md).
 

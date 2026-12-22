@@ -953,7 +953,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   function routeTo(x: number, z: number, sealed: boolean) {
     const from = nav.cellAt(body.position.x, body.position.z)
-    const origin = from.join(',') + '|' + sealed + (stage?.gates.map((_, i) => Number(stage.isClosed(i))).join('') ?? '')
+    const origin = from.join(',') + '|' + sealed
     if (reachCache?.origin !== origin) reachCache = { origin, routes: new Map() }
     const to = nav.cellAt(x, z)
     const key = to.join(',')
