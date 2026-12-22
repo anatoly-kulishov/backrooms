@@ -103,6 +103,24 @@ export const CREDITS: readonly Credit[] = [
     changed: true,
   },
   {
+    title: 'Barlow Condensed',
+    author: 'The Barlow Project Authors',
+    license: 'SIL Open Font License 1.1',
+    source: 'https://github.com/jpt/barlow/blob/main/OFL.txt',
+  },
+  {
+    title: 'IBM Plex Mono',
+    author: 'IBM Corp.',
+    license: 'SIL Open Font License 1.1',
+    source: 'https://github.com/IBM/plex/blob/master/LICENSE.txt',
+  },
+  {
+    title: 'Aileron Regular',
+    author: 'Sora Sagano',
+    license: 'CC0 1.0',
+    source: 'https://fontsource.org/fonts/aileron/about',
+  },
+  {
     title: 'Basis Universal transcoder',
     author: 'Binomial LLC',
     license: 'Apache License 2.0',

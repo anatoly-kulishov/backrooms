@@ -13,6 +13,7 @@ import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreInterac
 import { stageNpc } from './visitors'
 import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
 import { createModelBuilder } from './model-builder'
+import { placeProp } from './prop-models'
 
 export const STORY_CRT = 'story-crt'
 export const VOICE = 'story-voice'
@@ -123,6 +124,43 @@ export type InteractOptions = {
   setCrtPower?: (x: number, y: number, z: number, on: boolean) => void
   addSolid?: (solid: Solid) => number
   removeSolid?: (handle: number) => void
+}
+
+/** Only the start-room pair has authored models. Keep the existing live
+ * materials so a late download doesn't reset either device's power state. */
+async function loadDevice(
+  kind: 'radio' | 'crt',
+  group: T.Group,
+  activeMaterial: T.MeshStandardMaterial,
+  fallback: T.Object3D[],
+) {
+  const model = await placeProp(group, `/artwork/level0/devices/${kind}.glb`)
+  if (!model) return false
+  let connected = false
+  model.traverse(part => {
+    if (!(part instanceof T.Mesh)) return
+    if (part.material.name === 'screen') {
+      part.material = activeMaterial
+      connected = true
+    } else {
+      applyRoomDarkness(part.material)
+    }
+  })
+  if (!connected) {
+    model.removeFromParent()
+    return false
+  }
+  for (const placeholder of fallback) {
+    placeholder.removeFromParent()
+    placeholder.traverse(part => {
+      if (!(part instanceof T.Mesh)) return
+      if (!part.userData.sharedGeometry) part.geometry.dispose()
+      // The streamed CRT wrapper owns its body, but shares the screen and
+      // buffer attributes. The other materials are reused by generated props.
+      if (part.userData.sharedGeometry) part.material[0].dispose()
+    })
+  }
+  return true
 }
 
 /** Two inspectable props in the start room: a portable radio and a CRT. */
@@ -324,8 +362,21 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   place(crt, crtCrate.x, crtCrate.z, 0)
   shadow(crt)
   const tuner = new Tuner()
+  const symbolAnchor = new T.Group()
+  symbolAnchor.position.copy(screenCenter)
+  if (!options.stage) {
+    void loadDevice('radio', radioCrateGroup, led, [...radioCrateGroup.children, ...radio.children])
+    void loadDevice('crt', crt, screen, crt.children.filter(child => child !== crtLight)).then(loaded => {
+      if (!loaded) return
+      // Match the convex glass even when streamed furniture was unavailable.
+      symbolAnchor.position.set(0, 0.851, 0.235)
+      crtLight.position.copy(symbolAnchor.position)
+      crtLight.position.z += 0.2
+    })
+    crt.add(symbolAnchor)
+  }
   const showDial = !options.stage ? dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122) : undefined
-  const showSymbol = !options.stage ? dialDisplay(crt, 0.25, 0.23, screenCenter.x, screenCenter.y, screenCenter.z) : undefined
+  const showSymbol = !options.stage ? dialDisplay(symbolAnchor, 0.25, 0.23, 0, 0, 0) : undefined
 
   const stageVisitor = options.stage ? stageNpc(options.stage.id) : undefined
   const spots: Spot[] = options.stage ? [

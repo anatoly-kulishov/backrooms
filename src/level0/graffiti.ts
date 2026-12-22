@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { level0Asset } from '../app/assets'
 import { CELL, DOOR, GATE_WIDTH, NOCLIP_WIDTH, WALL } from './plan'
 import { MODEL_ANISOTROPY, tuneTexture } from '../engine/render/materials'
 
@@ -459,7 +460,8 @@ export const LEVEL0_GRAFFITI: readonly GraffitiMark[] = [
     paint: megRules,
     x: -HALF + WALL + EPS,
     y: 1.62,
-    z: -0.95,
+    // The silhouette window occupies z = -0.95 to +0.05.
+    z: -1.60,
     w: 0.95,
     h: 0.62,
     axis: 'x',
@@ -541,22 +543,33 @@ export const LEVEL0_GRAFFITI: readonly GraffitiMark[] = [
   },
 ]
 
-/** Sparse wall markings - lore warnings, arrows and survivor tallies. */
+/** Eight stencils in a 2 x 4 atlas, in the order used by blender/wall_marks.py.
+ * Keep independent bounds so offscreen walls still cull individually. */
 export function buildLevel0Graffiti(scene: T.Scene) {
-  for (const mark of LEVEL0_GRAFFITI) {
-    const tex = graffitiTexture(mark.paint, mark.id, 1024, Math.round(1024 * (mark.h / mark.w)))
-    const mat = new T.MeshStandardMaterial({
-      map: tex,
-      transparent: true,
-      depthWrite: false,
-      roughness: 1,
-      metalness: 0,
-      dithering: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    })
-    const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), mat)
+  const fallback = fallbackStencils()
+  const material = new T.MeshStandardMaterial({
+    map: fallback,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    roughness: 1,
+    dithering: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  })
+  new T.TextureLoader().load(level0Asset('/artwork/level0/wall-marks.webp'), map => {
+    material.map = tuneTexture(map, { srgb: true, anisotropy: MODEL_ANISOTROPY })
+    fallback.dispose()
+  }, undefined, () => console.warn('Wall stencils unavailable, retaining hand-painted markings'))
+
+  LEVEL0_GRAFFITI.forEach((mark, i) => {
+    const geometry = new T.PlaneGeometry(mark.w, mark.h)
+    const uv = geometry.getAttribute('uv')
+    for (let j = 0; j < uv.count; j++) {
+      uv.setXY(j, (i % 2 + uv.getX(j)) / 2, (3 - Math.floor(i / 2) + uv.getY(j)) / 4)
+    }
+    const mesh = new T.Mesh(geometry, material)
     mesh.position.set(mark.x, mark.y, mark.z)
     if (mark.axis === 'x') {
       mesh.rotation.y = mark.flip ? -Math.PI / 2 : Math.PI / 2
@@ -564,25 +577,23 @@ export function buildLevel0Graffiti(scene: T.Scene) {
       mesh.rotation.y = Math.PI
     }
     scene.add(mesh)
-  }
+  })
 }
 
-function graffitiTexture(
-  paint: (c: CanvasRenderingContext2D, w: number, h: number, rand: Random) => void,
-  id: string,
-  w: number,
-  h: number,
-) {
+/** The fallback uses the same UV layout and remains readable offline. */
+function fallbackStencils() {
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  canvas.width = canvas.height = 1024
   const ctx = canvas.getContext('2d')!
-  ctx.clearRect(0, 0, w, h)
-  const rand = makeRandom(seedFrom(id))
-  paint(ctx, w, h, rand)
-  weather(ctx, w, h, rand)
-  const tex = new T.CanvasTexture(canvas)
-  return tuneTexture(tex, { srgb: true, anisotropy: MODEL_ANISOTROPY })
+  LEVEL0_GRAFFITI.forEach((mark, i) => {
+    const rand = makeRandom(seedFrom(mark.id))
+    ctx.save()
+    ctx.translate((i % 2) * 512, Math.floor(i / 2) * 256)
+    mark.paint(ctx, 512, 256, rand)
+    weather(ctx, 512, 256, rand)
+    ctx.restore()
+  })
+  return tuneTexture(new T.CanvasTexture(canvas), { srgb: true, anisotropy: MODEL_ANISOTROPY })
 }
 
 /** Painted route arrow used by generated rooms. */

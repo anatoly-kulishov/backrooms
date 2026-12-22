@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Mixer } from '../app/audio'
 import { reducedFlashes } from '../app/comfort'
 import type { CameraSway } from '../app/found-footage'
-import { loadPropModel, placeProp, type PropPlacement } from './prop-models'
+import { tuneTexture } from '../engine/render/materials'
+import { loadPropModel, placeProp, swapProp, type PropPlacement } from './prop-models'
 
 export type PrologueInput = {
   dt: number
@@ -292,49 +293,6 @@ function makeCardboardTexture() {
   })
 }
 
-function makePosterTexture() {
-  return canvasTexture(384, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#d8d1b8'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#1f3f5a'
-    ctx.fillRect(0, 0, w, 118)
-    ctx.fillStyle = '#fff6d8'
-    ctx.textAlign = 'center'
-    ctx.font = 'bold 44px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('SAFETY FIRST', w / 2, 58)
-    ctx.font = 'bold 24px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('NIGHT CREW', w / 2, 92)
-    ctx.fillStyle = '#e0a12b'
-    ctx.beginPath()
-    ctx.arc(w / 2, 210, 58, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#1d1b18'
-    ctx.beginPath()
-    ctx.arc(w / 2, 210, 44, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#e0a12b'
-    ctx.beginPath()
-    ctx.moveTo(w / 2, 178)
-    ctx.lineTo(w / 2 + 14, 218)
-    ctx.lineTo(w / 2 - 14, 218)
-    ctx.closePath()
-    ctx.fill()
-    ctx.fillStyle = '#27231d'
-    ctx.textAlign = 'left'
-    ctx.font = '18px "IBM Plex Mono", monospace'
-    const text = [
-      '1. KEEP AISLES CLEAR',
-      '2. LOCK THE SERVICE DOOR',
-      '3. REPORT ALL NOISES',
-      '4. DO NOT STAY AFTER 00:00',
-    ]
-    text.forEach((line, i) => ctx.fillText(line, 36, 318 + i * 36))
-    ctx.strokeStyle = 'rgba(70,60,40,0.5)'
-    ctx.lineWidth = 4
-    ctx.strokeRect(8, 8, w - 16, h - 16)
-  })
-}
-
 function makeClockTexture() {
   return canvasTexture(256, 256, (ctx, w, h) => {
     const cx = w / 2
@@ -440,7 +398,9 @@ function makeServiceSignTexture() {
   })
 }
 
+const STOCKROOM_CABINET = '/artwork/level0/devices/stockroom_cabinet.glb'
 const PROLOGUE_PROP_URLS = [
+  STOCKROOM_CABINET,
   '/artwork/level0/props/on_crt_monitor.glb',
   '/artwork/level0/props/keyboard.glb',
   '/artwork/level0/props/computer_mouse.glb',
@@ -478,7 +438,6 @@ export function createPrologue(audio: Mixer) {
   const yellowWallMap = makeYellowWallpaperTexture()
   const ceilingMap = makeCeilingTexture()
   const cardMap = makeCardboardTexture()
-  const posterMap = makePosterTexture()
   const clockMap = makeClockTexture()
   const woodMap = makeWoodTexture()
   const hazardMap = makeHazardTexture()
@@ -778,15 +737,23 @@ export function createPrologue(audio: Mixer) {
   scene.add(windowLight)
 
   // Low stock cabinet under the window.
+  const cabinet = new T.Group()
+  scene.add(cabinet)
   const cabinetMat = new T.MeshStandardMaterial({ color: '#4a5356', roughness: 0.68, metalness: 0.28 })
   const cabinetDoor = new T.MeshStandardMaterial({ color: '#566166', roughness: 0.72, metalness: 0.22 })
-  addBox(0.6, 0.78, 1.56, cabinetMat, 3.68, 0.39, 0.55)
-  addBox(0.64, 0.045, 1.64, woodMat, 3.67, 0.8, 0.55)
+  addBox(0.6, 0.78, 1.56, cabinetMat, 3.68, 0.39, 0.55, cabinet)
+  addBox(0.64, 0.045, 1.64, woodMat, 3.67, 0.8, 0.55, cabinet)
   for (const z of [0.16, 0.94]) {
-    addBox(0.025, 0.7, 0.72, cabinetDoor, 3.37, 0.4, z)
-    addBox(0.02, 0.14, 0.025, metal, 3.35, 0.48, z + (z < 0.5 ? 0.26 : -0.26))
+    addBox(0.025, 0.7, 0.72, cabinetDoor, 3.37, 0.4, z, cabinet)
+    addBox(0.02, 0.14, 0.025, metal, 3.35, 0.48, z + (z < 0.5 ? 0.26 : -0.26), cabinet)
   }
-  for (const z of [-0.16, 1.26]) for (const x of [3.44, 3.92]) addCylinder(0.03, 0.03, 0.06, 8, rubber, x, 0.03, z)
+  for (const z of [-0.16, 1.26]) for (const x of [3.44, 3.92]) addCylinder(0.03, 0.03, 0.06, 8, rubber, x, 0.03, z, cabinet)
+  void swapProp(scene, STOCKROOM_CABINET, { x: 3.67, z: 0.55, ry: -Math.PI / 2 }, cabinet).then(model => {
+    if (!model) return
+    for (const part of cabinet.children) if (part instanceof T.Mesh) part.geometry.dispose()
+    cabinetMat.dispose()
+    cabinetDoor.dispose()
+  })
 
   // Wall clock, safety poster, breaker panel and fire extinguisher.
   const clockMat = new T.MeshStandardMaterial({
@@ -794,9 +761,12 @@ export function createPrologue(audio: Mixer) {
   })
   addBox(0.08, 0.66, 0.66, darkMetal, -4.0, 2.28, 1.95)
   addPlane(0.56, 0.56, clockMat, -3.955, 2.28, 1.95, Math.PI / 2)
-  const posterMat = new T.MeshStandardMaterial({
-    ...(posterMap ? { map: posterMap } : {}), color: posterMap ? '#ffffff' : '#d8d1b8', roughness: 0.86,
-  })
+  const posterMat = new T.MeshStandardMaterial({ color: '#d8d1b8', roughness: 0.86 })
+  propLoads.push(new T.TextureLoader().loadAsync('/artwork/level0/safety-poster.webp').then(texture => {
+    posterMat.map = tuneTexture(texture, { srgb: true })
+    posterMat.color.set('#ffffff')
+    posterMat.needsUpdate = true
+  }).catch(() => undefined))
   addBox(0.06, 0.86, 0.66, darkMetal, 4.0, 1.72, -1.65)
   addPlane(0.56, 0.76, posterMat, 3.965, 1.72, -1.65, -Math.PI / 2)
   addBox(0.12, 0.72, 0.54, darkMetal, -4.0, 1.45, -0.7)

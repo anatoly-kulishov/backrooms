@@ -1,9 +1,11 @@
 import * as T from 'three'
-import type { CopyKey } from '../app/i18n'
+import { getLang, t, type CopyKey, type Lang } from '../app/i18n'
+import { level0Asset } from '../app/assets'
 import type { LoreEntryId, RunLogEvent } from '../shared/run-report'
 import { CELL, DOOR, NOCLIP_WIDTH, WALL } from './plan'
 import { tuneTexture } from '../engine/render/materials'
 import { placeProp, swapProp } from './prop-models'
+import { applyRoomDarkness } from './room-dark'
 
 export type LoreKind = 'note' | 'tape' | 'almond'
 
@@ -151,6 +153,103 @@ function canvasTexture(
   return tuneTexture(texture, { srgb, anisotropy: 8 })
 }
 
+// Pixel rectangles in scripts/build-lore-print.py. Keep a small inset for mip filtering.
+const printTiles = {
+  meg: [0, 0, 512, 672],
+  log: [512, 0, 512, 672],
+  diary: [1024, 0, 512, 672],
+  megSign: [0, 672, 768, 224],
+  asyncSign: [768, 672, 768, 224],
+} as const
+type PrintTile = keyof typeof printTiles
+
+function printedGeometry(tile: PrintTile, w: number, h: number) {
+  const [left, top, width, height] = printTiles[tile]
+  const sign = tile === 'megSign' || tile === 'asyncSign'
+  const geo = sign ? new T.PlaneGeometry(w, h) : new T.PlaneGeometry(w, h, 8, 12)
+  const { position, uv } = geo.attributes
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i)
+    const v = uv.getY(i)
+    uv.setXY(i, (left + 3 + u * (width - 6)) / 1536, 1 - (top + 3 + (1 - v) * (height - 6)) / 896)
+    if (sign) continue
+    const corner = Math.max(0, u - v - 0.78)
+    const crease = Math.abs(v - 0.5) * 0.004
+    const curl = corner * 0.065 + crease
+    if (tile === 'log') {
+      // The rear of the sheet rests against the wall, the front hangs over the shelf.
+      const y = position.getY(i)
+      const rear = Math.max(0, y - 0.05)
+      const front = Math.max(0, -y - 0.15)
+      position.setY(i, y - 0.83 * rear + 0.25 * front)
+      position.setZ(i, curl + 0.98 * rear - 0.66 * front)
+    } else {
+      position.setZ(i, curl + (tile === 'diary' ? 0.004 * (1 - u) ** 3 : 0))
+    }
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+function fallbackPrint() {
+  const titles = [t('loreMegTitle'), t('loreAsyncTitle'), t('loreDiaryTitle'), 'M.E.G.', 'ASYNC']
+  return canvasTexture(768, 448, ctx => {
+    Object.values(printTiles).forEach(([x, y, w, h], i) => {
+      ctx.fillStyle = i === 4 ? '#26323a' : '#e3dcc7'
+      ctx.fillRect(x / 2, y / 2, w / 2, h / 2)
+      ctx.fillStyle = i === 4 ? '#d7ecf5' : '#242019'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = i < 3 ? 'bold 24px monospace' : 'bold 64px sans-serif'
+      ctx.fillText(titles[i], (x + w / 2) / 2, y / 2 + 56, w / 2 - 24)
+    })
+  })
+}
+
+function lorePrint() {
+  const paper = new T.MeshStandardMaterial({
+    roughness: 0.94, emissive: '#ffffff', emissiveIntensity: 0.12, side: T.DoubleSide, dithering: true,
+  })
+  const plate = new T.MeshStandardMaterial({
+    roughness: 0.72, metalness: 0.05, side: T.DoubleSide, dithering: true,
+  })
+  const cache = new Map<Lang, Promise<T.Texture | undefined>>()
+  let requested: Lang
+  async function load(lang: Lang) {
+    requested = lang
+    if (typeof document === 'undefined') return
+    let pending = cache.get(lang)
+    if (!pending) {
+      const url = level0Asset(`/artwork/level0/lore-${lang}.webp`)
+      pending = new T.TextureLoader().loadAsync(url)
+        .then(texture => tuneTexture(texture, { srgb: true }))
+        .catch(() => undefined)
+      cache.set(lang, pending)
+    }
+    const atlas = await pending
+    if (requested !== lang || getLang() !== lang) return
+    const map = atlas ?? fallbackPrint()
+    if (!map || map === paper.map) return
+    if (!atlas) cache.set(lang, Promise.resolve(map))
+    paper.map = paper.emissiveMap = plate.map = map
+    paper.needsUpdate = plate.needsUpdate = true
+  }
+  return {
+    ready: load(getLang()),
+    update() {
+      if (requested !== getLang()) void load(getLang())
+    },
+    sheet(tile: PrintTile, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0) {
+      const material = tile === 'megSign' || tile === 'asyncSign' ? plate : paper
+      const mesh = new T.Mesh(printedGeometry(tile, w, h), material)
+      mesh.name = 'lore-print-' + tile
+      mesh.position.set(x, y, z)
+      mesh.rotation.set(rx, ry, 0, 'YXZ')
+      return mesh
+    },
+  }
+}
+
 function paperMaterial(header: string, tint = '#e3dcc7') {
   const map = canvasTexture(384, 512, (ctx, w, h) => {
     ctx.fillStyle = tint
@@ -238,11 +337,8 @@ export function buildLevel0Lore(scene: T.Scene) {
   const woodDark = new T.MeshStandardMaterial({ color: '#3b2d20', roughness: 0.9, metalness: 0.02 })
   const steel = new T.MeshStandardMaterial({ color: '#76786f', roughness: 0.46, metalness: 0.55 })
   const dark = new T.MeshStandardMaterial({ color: '#1a1915', roughness: 0.78, metalness: 0.15 })
-  const paper = paperMaterial('M.E.G.')
-  const asyncPaper = paperMaterial('ASYNC', '#d7dde0')
-  const diaryPaper = paperMaterial('DIARY', '#d9cfb5')
-  const megSign = signMaterial('M.E.G.', '#d9d1b8', '#2b281f')
-  const asyncSign = signMaterial('ASYNC', '#26323a', '#d7ecf5')
+  const print = lorePrint()
+  modelLoads.push(print.ready)
   const exitSign = signMaterial('EXIT', '#0c2b18', '#8dffc0', true)
   const exitFrame = new T.MeshStandardMaterial({ color: '#252a2c', roughness: 0.55, metalness: 0.35 })
   const doorWhite = new T.MeshStandardMaterial({
@@ -259,35 +355,45 @@ export function buildLevel0Lore(scene: T.Scene) {
     transparent: true,
     opacity: 0.78,
   })
-  const paperSheet = (material: T.Material, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0) => {
-    const mesh = new T.Mesh(new T.PlaneGeometry(w, h), material)
-    mesh.position.set(x, y, z)
-    mesh.rotation.set(rx, ry, 0, 'YXZ')
-    return mesh
+  // GLB replacements arrive after the initial scene material pass.
+  const shadeProp = (model?: T.Object3D) => model?.traverse(part => {
+    if (part instanceof T.Mesh && part.material instanceof T.MeshStandardMaterial) {
+      applyRoomDarkness(part.material)
+    }
+  })
+
+  // The packed carton is 30 cm on each side, with its origin on the floor.
+  function crate(parent: T.Group, w: number, h: number, d: number, fallback?: T.Mesh[]) {
+    const parts = fallback ?? [box(parent, w, h, d, wood, 0, h / 2, 0)]
+    modelLoads.push(swapProp(parent, '/artwork/level0/props/boxes.glb', {
+      sx: w / 0.3, sy: h / 0.3, sz: d / 0.3,
+    }, parts).then(shadeProp))
   }
 
   // M.E.G. notice and board on the start-room south wall, left of the tape door.
   const meg = new T.Group()
   meg.position.set(MEG_X, 0, SOUTH_WALL_Z)
-  meg.add(paperSheet(paper, 0.34, 0.45, 0, 1.45, 0.012))
-  meg.add(paperSheet(megSign, 0.72, 0.23, 0, 2.02, 0.014))
+  meg.add(print.sheet('meg', 0.34, 0.45, 0, 1.45, 0.012))
+  meg.add(print.sheet('megSign', 0.72, 0.23, 0, 2.02, 0.014))
   scene.add(shadow(meg))
 
   // Diary on a small crate in the armchair room.
   const diary = new T.Group()
   diary.position.set(CELL + 1.5, 0, CELL - 1.5)
-  box(diary, 0.5, 0.55, 0.45, wood, 0, 0.275, 0)
-  box(diary, 0.54, 0.045, 0.49, woodDark, 0, 0.565, 0)
+  crate(diary, 0.54, 0.5875, 0.49, [
+    box(diary, 0.5, 0.55, 0.45, wood, 0, 0.275, 0),
+    box(diary, 0.54, 0.045, 0.49, woodDark, 0, 0.565, 0),
+  ])
   const diaryBook = box(diary, 0.27, 0.035, 0.35, dark, 0, 0.605, 0)
   diaryBook.rotation.y = 0.18
-  const diaryPage = paperSheet(diaryPaper, 0.21, 0.28, 0.012, 0.625, 0, 0.18, -Math.PI / 2)
+  const diaryPage = print.sheet('diary', 0.21, 0.28, 0.012, 0.625, 0, Math.PI + 0.18, -Math.PI / 2)
   diary.add(diaryPage)
   scene.add(shadow(diary))
 
   // Almond water bottle on a low crate in cell (1,0).
   const almond = new T.Group()
   almond.position.set(CELL * 1.27, 0, CELL * 0.34)
-  box(almond, 0.42, 0.42, 0.36, woodDark, 0, 0.21, 0)
+  crate(almond, 0.42, 0.42, 0.36)
   const bottle = new T.Mesh(new T.CylinderGeometry(0.062, 0.066, 0.24, 16), almondGlass)
   bottle.position.set(0, 0.545, 0)
   almond.add(bottle)
@@ -299,20 +405,25 @@ export function buildLevel0Lore(scene: T.Scene) {
   scene.add(shadow(almond))
   modelLoads.push(swapProp(almond, '/artwork/level0/almond.glb', {
     y: 0.42, ry: -2.35,
-  }, [bottle, label, cap]))
+  }, [bottle, label, cap]).then(shadeProp))
 
   // VHS tape resting on the box prop in cell (2,0).
+  const tapeStand = new T.Group()
+  tapeStand.position.set(CELL * 2.35, 0, CELL * 0.35)
+  crate(tapeStand, 0.55, 0.44, 0.42)
   const tape = new T.Group()
-  tape.position.set(CELL * 2.35, 0.44, CELL * 0.35)
+  tape.position.y = 0.44
   const tapeBox = box(tape, 0.27, 0.045, 0.17, dark, 0, 0.035, 0)
   const tapeLabel = new T.Mesh(new T.PlaneGeometry(0.19, 0.11), paperMaterial('VHS', '#d8d3c2'))
-  tapeLabel.position.set(0, 0.06, 0.086)
+  tapeLabel.position.set(0, 0.059, 0)
+  tapeLabel.rotation.set(-Math.PI / 2, Math.PI, 0, 'YXZ')
   tape.add(tapeLabel)
   tape.rotation.y = -0.2
-  scene.add(shadow(tape))
-  modelLoads.push(swapProp(tape, '/artwork/level0/props/vhs_tape.glb', {
-    x: 0.01, y: 0.006, z: 0, ry: 0.04, scale: 1.7,
-  }, [tapeBox, tapeLabel]))
+  tapeStand.add(tape)
+  scene.add(shadow(tapeStand))
+  modelLoads.push(swapProp(tape, '/artwork/level0/devices/vhs.glb', {
+    x: 0.01, y: 0.006, z: 0, ry: 0.04,
+  }, [tapeBox, tapeLabel]).then(shadeProp))
 
   // ASYNC field station: a wall shelf with a log, a camera and a small sign in wing cell (4,0).
   const station = new T.Group()
@@ -320,7 +431,7 @@ export function buildLevel0Lore(scene: T.Scene) {
   box(station, 0.92, 0.045, 0.24, steel, 0, 1.0, -0.12)
   box(station, 0.03, 0.34, 0.03, steel, -0.4, 0.84, -0.21)
   box(station, 0.03, 0.34, 0.03, steel, 0.4, 0.84, -0.21)
-  const log = paperSheet(asyncPaper, 0.3, 0.4, -0.14, 1.03, -0.1, Math.PI, -Math.PI / 2)
+  const log = print.sheet('log', 0.3, 0.4, -0.14, 1.03, -0.1, Math.PI, -Math.PI / 2)
   log.rotation.z = 0.08
   station.add(log)
   const camera = new T.Group()
@@ -344,7 +455,7 @@ export function buildLevel0Lore(scene: T.Scene) {
   modelLoads.push(placeProp(station, '/artwork/level0/props/recorder.glb', {
     x: -0.35, y: 1.024, z: -0.105, ry: Math.PI / 2, scale: 0.95,
   }))
-  station.add(paperSheet(asyncSign, 0.62, 0.19, 0, 1.7, -0.245, Math.PI))
+  station.add(print.sheet('asyncSign', 0.62, 0.19, 0, 1.7, -0.245, Math.PI))
   scene.add(shadow(station))
 
   // ASYNC observation camera in the armchair room.
@@ -381,7 +492,8 @@ export function buildLevel0Lore(scene: T.Scene) {
   box(reality, 0.96, 2.12, 0.08, doorWhite, 0, 1.06, 0.04)
   box(reality, 0.06, 0.2, 0.05, steel, 0.36, 1.06, 0.12)
   box(reality, 0.62, 0.12, 0.05, exitFrame, 0, 2.4, 0.05)
-  const sign = paperSheet(exitSign, 0.58, 0.19, 0, 2.4, 0.085, 0)
+  const sign = new T.Mesh(new T.PlaneGeometry(0.58, 0.19), exitSign)
+  sign.position.set(0, 2.4, 0.085)
   reality.add(sign)
   const green = new T.PointLight(0x6fffb0, 0.5, 3.8, 1.8)
   green.position.set(0, 2.15, 0.55)
@@ -395,6 +507,7 @@ export function buildLevel0Lore(scene: T.Scene) {
     green,
     ready: Promise.all(modelLoads).then(() => undefined),
     pulse(time: number) {
+      print.update()
       const blink = Math.sin(time * 4.2) > 0 ? 1.5 : 0.18
       ;(recLed.material as T.MeshStandardMaterial).emissiveIntensity = blink
       ;(tripodLed.material as T.MeshStandardMaterial).emissiveIntensity = Math.sin(time * 2.6) > 0.7 ? 1.6 : 0.22

@@ -527,7 +527,7 @@ export async function buildLevel0(
   scene.add(trailMesh)
   trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
-  const propsReady = buildLevel0Props(scene)
+  buildLevel0Props(scene)
   for (const object of scene.children) {
     if (beforeProps.has(object)) continue
     object.traverse(obj => {
@@ -545,7 +545,6 @@ export async function buildLevel0(
   const entity = buildEntity(scene, level0Wing, metrics)
   const assetsReady = Promise.all([
     deferChairs ? undefined : loadChairModels(scene),
-    propsReady,
     modelsReady,
     lore.ready,
     entity.dressedReady,

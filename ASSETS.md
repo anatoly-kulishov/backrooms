@@ -4,7 +4,7 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 
 Source originals for Level 0 textures and unused spare models live in `artwork-src/level0/` outside `public/`, so they are not deployed. Runtime copies stay in `public/`.
 
-The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural Three.js shell and runtime canvas textures for concrete, walls, ceiling, cardboard, wood, poster, clock, window and signs. Its desk workstation, chair, printer, water cooler, kiosk, dossier and warning notes use the CC BY pack props listed below.
+The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural Three.js shell and runtime canvas textures for concrete, walls, ceiling, cardboard, wood, clock, window and signs. Its desk workstation, chair, printer, water cooler, kiosk, dossier and warning notes use the CC BY pack props listed below. The safety poster uses the authored print texture listed under Level 0 prints.
 
 ## Authored pack props
 
@@ -85,9 +85,51 @@ Freight Depot props come from `blender/stage_props.py` (`blender/stages.sh`). Th
 | `public/artwork/level1/storage_rack.glb` | Braced steel storage rack | Scales to each rack collider |
 | `public/artwork/level1/freight_lift.glb` | Freight lift portal | Ribbed doors, landing sill and call panel |
 
-## Commercial release checks
+## Level 0 project props
 
-The greeter and almond water bottle are project assets. Run Blender in background mode with `--python blender/story_props.py` to export `public/artwork/level0/greeter.glb` and `public/artwork/level0/almond.glb`. The game keeps procedural geometry as a loading fallback.
+The project creates the meshes and textures for these props. The bottle rests on Oxygen3D's `boxes.glb`, listed under Authored pack props. The game keeps procedural geometry as a loading fallback.
+
+| Paths relative to `artwork-src/level0/` | Blender script | Texture generator |
+|---|---|---|
+| `greeter.glb`, `almond.glb` | `blender/story_props.py` | `blender/story_print.py` |
+| `devices/radio.glb`, `devices/crt.glb`, `devices/stockroom_cabinet.glb`, `devices/vhs.glb` | `blender/devices.py` | `blender/device_textures.py` |
+| `devices/outlet.glb`, `devices/switch.glb` | `blender/devices.py` | `scripts/build-prop-textures.py` creates `outlet-detail.webp` and `switch-detail.webp` |
+
+Use Blender 5.2.3 and Python 3 with Pillow and FreeType support. Install the project's npm dependencies for the Fontsource files and set `GLTF_TRANSFORM` if you use a custom path to the CLI.
+
+Run these commands from the repository root.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python blender/story_props.py
+blender --background --factory-startup --python-exit-code 1 --python blender/devices.py
+python3 scripts/optimize-models.py --story --devices
+```
+
+Each Blender script calls its texture generator and writes source GLBs to `artwork-src/level0/`. The optimizer writes the matching paths under `public/artwork/level0/` and `public/mobile/artwork/level0/`. Both profiles use meshopt high. Desktop converts PNG textures to WebP quality 92 and keeps their resolution. Mobile caps textures at 512 px and uses WebP quality 85. Pass only `--story` or `--devices` to rebuild one group.
+
+## Level 0 prints
+
+| WebP file under `public/artwork/level0/` | Generator | Desktop | Mobile |
+|---|---|---|---|
+| `lore-en.webp`, `lore-ru.webp` | `scripts/build-lore-print.py` | 1536 × 896 | 768 × 448 |
+| `wall-marks.webp` | `blender/wall_marks.py` | 2048 × 2048 | 1024 × 1024 |
+| `safety-poster.webp` | `scripts/build-safety-poster.py` | 480 × 640 | Same file |
+
+Run the generators with Python 3 and Pillow. The output contains project graphics, including eight hand-lettered wall markings.
+
+The lore atlases contain the M.E.G. notice, the ASYNC field log with its diagram, the wanderer's diary, and two signs. The game loads the atlas for the current language on demand. The service worker caches the requested file for offline use.
+
+## Fonts
+
+| Font | Author | License | Use |
+|---|---|---|---|
+| Barlow Condensed | The Barlow Project Authors | [SIL Open Font License 1.1](https://github.com/jpt/barlow/blob/main/OFL.txt) | UI, story props, lore prints and safety poster from `@fontsource/barlow-condensed` |
+| IBM Plex Mono | IBM Corp. | [SIL Open Font License 1.1](https://github.com/IBM/plex/blob/master/LICENSE.txt) | UI, story props, lore prints and safety poster from `@fontsource/ibm-plex-mono` |
+| Aileron Regular 1.102 | Sora Sagano | [CC0 1.0](https://fontsource.org/fonts/aileron/about) | Rasterized device lettering from Pillow 12.3.0's built-in font |
+
+GLBs contain the rendered lettering as pixels. The UI loads the Fontsource webfonts separately. The build copies their license texts and copyright notices to `dist/THIRD-PARTY-FONTS.txt`.
+
+## Commercial release checks
 
 `tools/voice-bank.mjs` generates every greeter line with Edge neural TTS (`uvx edge-tts`), runs it through a band-limited standee-speaker chain and encodes the sprite with FFmpeg. `src/app/greeter.ogg`, `src/app/greeter.json` and `public/mobile/audio/greeter.{ogg,mp3}` are generated by `npm run voices`.
 
@@ -134,7 +176,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus beveled procedural crates and a detailed radio/CRT pair in `src/level0/interact.ts`, outlet/switch plates in the starting room and stains in `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus beveled procedural crates and project radio and CRT models in `src/level0/interact.ts`. The starting room uses outlet and switch plates, and stains come from `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). The shader adds procedural wood grain, fabric weave, cardboard flutes, CRT scanlines and roughness variation per material family. Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`. Run `python3 scripts/build-level0-surfaces.py` to regenerate the wall, carpet and ceiling maps from `artwork-src/level0/surfaces/`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.

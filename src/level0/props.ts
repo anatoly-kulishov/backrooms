@@ -1,4 +1,5 @@
-import { level0Asset } from '../app/assets'
+import { loadPropModel } from './prop-models'
+import { applyRoomDarkness } from './room-dark'
 import * as T from 'three'
 import type { Solid } from '../shared/types'
 import { CELL, CEILING, GATE_WIDTH, WALL } from './plan'
@@ -41,6 +42,7 @@ export function buildSunkChairFallback(plastic: T.Material) {
 /** Crates that carry the interactive radio and CRT in the start room. */
 export const radioCrate = { x: -1.9, z: -1.55, w: 0.72, h: 0.48, d: 0.52 }
 export const crtCrate = { x: 1.85, z: -1.55, w: 0.8, h: 0.48, d: 0.58 }
+const tapeCrateX = CELL * 2.35
 
 const ARMCHAIR = { w: 1.464, d: 1.386, h: 1.49 }
 const LADDERBACK = { w: 0.561, d: 0.493, h: 0.902 }
@@ -91,7 +93,7 @@ export function level0PropSolids(): Solid[] {
   const parlor = yawAabb(ARMCHAIR.w, ARMCHAIR.d, parlorChair.yaw)
   solids.push([parlorChair.x, ARMCHAIR.h / 2, parlorChair.z, parlor.w, ARMCHAIR.h, parlor.d, 'prop'])
   // Cardboard box in the far east cell corner.
-  solids.push([CELL * 2.35, 0.22, CELL * 0.35, 0.55, 0.44, 0.42, 'prop'])
+  solids.push([tapeCrateX, 0.22, CELL * 0.35, 0.55, 0.44, 0.42, 'prop'])
   // Low crate near the north loop room.
   solids.push([-CELL * 0.28, 0.18, CELL * 2.15, 0.7, 0.36, 0.5, 'prop'])
   // Ladderback chair in the start-adjacent room.
@@ -106,12 +108,6 @@ export function level0PropSolids(): Solid[] {
 }
 
 export function buildLevel0Props(scene: T.Scene) {
-  const plateLoads: Promise<void>[] = []
-  const trackLoad = () => {
-    let settle!: () => void
-    plateLoads.push(new Promise<void>(resolve => { settle = resolve }))
-    return settle
-  }
   const plastic = new T.MeshStandardMaterial({ color: '#6a6558', roughness: 0.92, metalness: 0.05 })
   const cardboard = new T.MeshStandardMaterial({ color: '#8a7348', roughness: 0.95, metalness: 0 })
   const voidMat = new T.MeshStandardMaterial({ color: '#1a1814', roughness: 0.9, metalness: 0 })
@@ -125,6 +121,7 @@ export function buildLevel0Props(scene: T.Scene) {
       Math.abs(x - parlorChair.x) < 0.05 ||
       Math.abs(x - officeChair.x) < 0.05 ||
       x === rightReturnX ||
+      x === tapeCrateX ||
       Math.abs(x - radioCrate.x) < 0.05 ||
       Math.abs(x - crtCrate.x) < 0.05
     ) continue
@@ -135,10 +132,12 @@ export function buildLevel0Props(scene: T.Scene) {
 
   buildParlorChair(scene, parlorChair.x, parlorChair.z, wood, velvet)
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
-  buildOutlets(scene, trackLoad())
-  buildSwitches(scene, trackLoad())
+  void wallPlates(scene, 'outlet', [
+    { x: radioCrate.x - 0.48, y: 0.42, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0 },
+    { x: crtCrate.x + 0.48, y: 0.42, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0 },
+  ])
+  void wallPlates(scene, 'switch', level0Switches)
   scene.add(buildSunkChairFallback(plastic))
-  return Promise.all(plateLoads).then(() => undefined)
 }
 
 /** Ornate high-back chair - wrong furniture in a yellow void (Kane beat). */
@@ -197,55 +196,65 @@ function buildOfficeChair(
   scene.add(g)
 }
 
-const wallMaps = new T.TextureLoader()
+type WallPlate = Pick<Level0Switch, 'x' | 'y' | 'z' | 'axis'>
 
-function wallPlate(url: string, onSettled?: () => void) {
-  const map = wallMaps.load(level0Asset(url), () => onSettled?.(), undefined, () => onSettled?.())
-  tuneTexture(map, { srgb: true, anisotropy: 8 })
-  return new T.MeshStandardMaterial({
-    map,
-    transparent: true,
-    alphaTest: 0.35,
-    roughness: 0.62,
-    metalness: 0.04,
-    dithering: true,
-    side: T.DoubleSide,
+/** Keep the controls recognizable even before the first network response. */
+function plateFallback(kind: 'switch' | 'outlet') {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = '#bdb59c'
+  ctx.fillRect(0, 0, 64, 96)
+  ctx.fillStyle = '#3b362c'
+  if (kind === 'switch') {
+    ctx.fillRect(19, 26, 26, 44)
+    ctx.fillStyle = '#e0dbc7'
+    ctx.fillRect(22, 28, 20, 35)
+  } else {
+    for (const y of [26, 55]) {
+      ctx.fillRect(22, y, 4, 10)
+      ctx.fillRect(38, y, 4, 10)
+      ctx.fillRect(29, y + 13, 6, 5)
+    }
+  }
+  return tuneTexture(new T.CanvasTexture(canvas), { srgb: true })
+}
+
+/** One draw per type. Reuse the flat artwork if the GLB is unavailable. */
+async function wallPlates(scene: T.Scene, kind: 'switch' | 'outlet', points: readonly WallPlate[]) {
+  const [width, height] = kind === 'switch' ? [0.09, 0.15] : [0.12, 0.17]
+  const fallback = new T.MeshStandardMaterial({ map: plateFallback(kind), roughness: 0.62 })
+  const batch = new T.InstancedMesh(new T.PlaneGeometry(width, height), fallback, points.length)
+  const placements = points.map(({ x, y, z, axis }, index) => {
+    const point = wallPlatePoint(x, y, z, axis)
+    const yaw = axis === 1 ? -Math.sign(x) * Math.PI / 2 : z > 0 ? Math.PI : 0
+    const placement = new T.Matrix4().makeRotationY(yaw).setPosition(point.x, point.y, point.z)
+    batch.setMatrixAt(index, placement)
+    return placement
   })
-}
-
-function placeWallPlate(
-  scene: T.Scene,
-  mat: T.MeshStandardMaterial,
-  x: number,
-  y: number,
-  z: number,
-  axis: 0 | 1,
-  width: number,
-  height: number,
-) {
-  const plate = new T.Mesh(new T.PlaneGeometry(width, height), mat)
-  const point = wallPlatePoint(x, y, z, axis)
-  plate.position.set(point.x, point.y, point.z)
-  // Old box plates sat inside the wall thickness; planes have to sit on the room face.
-  if (axis === 1) plate.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2
-  else if (z > 0) plate.rotation.y = Math.PI
-  scene.add(plate)
-}
-
-function buildOutlets(scene: T.Scene, onSettled?: () => void) {
-  const mat = wallPlate('/artwork/level0/outlet-detail.webp', onSettled)
-  // Only beside powered devices in the start room; bare walls stay bare.
-  const plates: Array<[number, number, number, 0 | 1]> = [
-    [radioCrate.x - 0.48, 0.42, -CELL / 2 + WALL / 2 + 0.02, 0],
-    [crtCrate.x + 0.48, 0.42, -CELL / 2 + WALL / 2 + 0.02, 0],
-  ]
-  for (const [x, y, z, axis] of plates) placeWallPlate(scene, mat, x, y, z, axis, 0.12, 0.17)
-}
-
-function buildSwitches(scene: T.Scene, onSettled?: () => void) {
-  const mat = wallPlate('/artwork/level0/switch-detail.webp', onSettled)
-  // Toggle plates beside a few doorways, above outlet height.
-  for (const item of level0Switches) {
-    placeWallPlate(scene, mat, item.x, item.y, item.z, item.axis, 0.09, 0.15)
+  scene.add(batch)
+  try {
+    const model = await loadPropModel(`/artwork/level0/devices/${kind}.glb`)
+    const part = model.getObjectByProperty('isMesh', true)
+    if (!(part instanceof T.Mesh)) throw new Error('Empty wall plate')
+    batch.geometry.dispose()
+    fallback.map?.dispose()
+    fallback.dispose()
+    batch.geometry = part.geometry
+    batch.material = applyRoomDarkness(part.material)
+    // Meshopt stores the dequantization scale and translation on the mesh.
+    placements.forEach((matrix, i) => batch.setMatrixAt(i, matrix.multiply(part.matrixWorld)))
+    batch.instanceMatrix.needsUpdate = true
+    batch.computeBoundingSphere()
+  } catch (error) {
+    console.warn(`Wall plate unavailable: ${kind}`, error)
+    new T.TextureLoader().load(`/artwork/level0/${kind}-detail.webp`, map => {
+      fallback.map?.dispose()
+      fallback.map = tuneTexture(map, { srgb: true })
+      fallback.alphaTest = 0.35
+      fallback.needsUpdate = true
+    })
   }
 }

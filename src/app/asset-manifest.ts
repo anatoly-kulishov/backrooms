@@ -32,6 +32,8 @@ const LEVEL0_TEXTURES = [
   '/artwork/level0/outlet-detail.webp',
   '/artwork/level0/switch-detail.webp',
   '/artwork/level0/stain.webp',
+  '/artwork/level0/wall-marks.webp',
+  '/artwork/level0/safety-poster.webp',
 ] as const
 
 /** KTX2 transcoder files loaded before the first compressed surface decode. */
@@ -43,6 +45,12 @@ export const COMPRESSION_ASSETS = [
 const LEVEL0_MODELS = [
   '/artwork/level0/greeter.glb',
   '/artwork/level0/almond.glb',
+  '/artwork/level0/devices/radio.glb',
+  '/artwork/level0/devices/crt.glb',
+  '/artwork/level0/devices/stockroom_cabinet.glb',
+  '/artwork/level0/devices/outlet.glb',
+  '/artwork/level0/devices/switch.glb',
+  '/artwork/level0/devices/vhs.glb',
   '/artwork/level0/bacteria_lifeform.glb',
   '/artwork/level0/furniture/boxes.glb',
   '/artwork/level0/furniture/cabinet.glb',

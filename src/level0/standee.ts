@@ -3,6 +3,7 @@ import { getLang, t } from '../app/i18n'
 import type { Solid } from '../shared/types'
 import { CELL, coreCell } from './plan'
 import { placeProp } from './prop-models'
+import { applyRoomDarkness } from './room-dark'
 import { activeWorld } from './world'
 import {
   edgeHash,
@@ -203,7 +204,7 @@ function makePrintTexture() {
   g.moveTo(xAt(-0.035), yAt(1.64))
   g.lineTo(xAt(0.035), yAt(1.64))
   g.lineTo(xAt(0.05), yAt(1.22))
-  g.lineTo(0, yAt(1.12))
+  g.lineTo(xAt(0), yAt(1.12))
   g.lineTo(xAt(-0.05), yAt(1.22))
   g.closePath()
   g.fill()
@@ -411,7 +412,7 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   head.scale.set(0.82, 1, 1.08)
 
   // Printed artwork on the front face.
-  const artwork = piece(new T.PlaneGeometry(PRINT_W, PRINT_H), print, 0, PRINT_Y, 0.027)
+  piece(new T.PlaneGeometry(PRINT_W, PRINT_H), print, 0, PRINT_Y, 0.027)
 
   // Speaker box beside the cutout, wired to the base.
   piece(new T.BoxGeometry(0.22, 0.28, 0.17), dark, 0.58, 0.14, 0.13)
@@ -421,13 +422,15 @@ export function buildStandeeMesh(spot: StandeeSpot) {
   wire.rotation.z = Math.PI / 2
   wire.rotation.y = 0.22
 
-  const fallback = group.children.filter(child => child !== artwork)
+  const fallback = group.children.slice()
   void placeProp(group, '/artwork/level0/greeter.glb').then(model => {
     if (!model) return
-    // Keep the printed face and release the fallback when the chunk unloads.
+    // The GLB includes the print. Keep fallback resources owned by the chunk.
     for (const part of fallback) part.visible = false
     model.traverse(part => {
-      if (part instanceof T.Mesh) part.userData.sharedGeometry = true
+      if (!(part instanceof T.Mesh)) return
+      part.userData.sharedGeometry = true
+      applyRoomDarkness(part.material)
     })
   })
 

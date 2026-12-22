@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
+import { Box3, Mesh, Texture } from 'three'
+import { DEFERRED_ASSETS, levelPublicAssets } from '../src/app/asset-manifest'
 import { level0Asset, setMobileAssets } from '../src/app/assets'
 import { decodeBank } from '../src/app/audio-bank'
+import { createGltfLoader } from '../src/engine/render/gltf'
 
 function glb(path: string) {
   const bytes = readFileSync(path)
@@ -92,6 +95,96 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
   ]) {
     assert.equal(statSync(path, { throwIfNoEntry: false }), undefined, `${path} uses a non-commercial license and must not ship`)
   }
+})
+
+test('story props and devices retain UVs, PBR maps and placement on both profiles', async () => {
+  // Node has no image decoder. Check the actual embedded WebP bytes separately.
+  const loader = createGltfLoader().register(() => ({
+    name: 'EXT_texture_webp',
+    loadTexture: async () => new Texture(),
+  }))
+  const bounds = async (model: ReturnType<typeof glb>) => {
+    const { scene } = await loader.parseAsync(Uint8Array.from(model.bytes).buffer, '')
+    let triangles = 0
+    let printedSurfaces = 0
+    scene.traverse(mesh => {
+      if (!(mesh instanceof Mesh)) return
+      triangles += mesh.geometry.index.count / 3
+      if (mesh.material.map) {
+        printedSurfaces++
+        assert.equal(mesh.material.map.channel, 0)
+        assert.ok(mesh.material.roughnessMap)
+        assert.ok(mesh.geometry.hasAttribute('uv'))
+      }
+    })
+    assert.ok(printedSurfaces > 0, 'expected a textured surface')
+    assert.ok(triangles > 0 && triangles < 10_000)
+    return new Box3().setFromObject(scene, true)
+  }
+  for (const name of [
+    'greeter', 'almond', 'devices/radio', 'devices/crt',
+    'devices/stockroom_cabinet', 'devices/outlet', 'devices/switch', 'devices/vhs',
+  ]) {
+    const url = '/artwork/level0/' + name + '.glb'
+    assert.equal(level0Asset(url, true), '/mobile' + url)
+    assert.ok(levelPublicAssets('level0').includes(url))
+    assert.ok(DEFERRED_ASSETS.includes(url))
+    const source = await bounds(glb('artwork-src/level0/' + name + '.glb'))
+    if (name === 'greeter' || name === 'almond') {
+      assert.ok(Math.abs(source.min.y) < 0.001)
+      assert.ok(Math.abs(source.max.y - (name === 'greeter' ? 2.136 : 0.288)) < 0.005)
+    }
+    const desktop = glb('public' + url)
+    const mobile = glb('public' + level0Asset(url, true))
+    assert.ok(desktop.bytes.length < 350 * 1024, `${name} desktop budget`)
+    assert.ok(mobile.bytes.length < 155 * 1024 && mobile.bytes.length < desktop.bytes.length, `${name} mobile budget`)
+    for (const [model, limit] of [[desktop, name === 'greeter' ? 2048 : 1024], [mobile, 512]] as const) {
+      for (const ext of ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp']) {
+        assert.ok(model.doc.extensionsRequired.includes(ext), `${name} missing ${ext}`)
+      }
+      assert.ok(model.doc.images.length >= 2)
+      for (const image of model.doc.images) {
+        const size = webpSize(imageBytes(model, image.bufferView))
+        assert.ok(size && Math.max(...size) <= limit, `${name} invalid or oversized WebP`)
+      }
+      const box = await bounds(model)
+      assert.ok(box.min.distanceTo(source.min) < 0.001 && box.max.distanceTo(source.max) < 0.001, `${name} bounds`)
+    }
+  }
+})
+
+test('Level 0 decal atlases have desktop and compact mobile variants', () => {
+  const url = '/artwork/level0/wall-marks.webp'
+  assert.ok(levelPublicAssets('level0').includes(url))
+  assert.ok(DEFERRED_ASSETS.includes(url))
+  assert.equal(level0Asset(url, true), '/mobile' + url)
+  const desktop = readFileSync('public' + url)
+  const mobile = readFileSync('public' + level0Asset(url, true))
+  assert.deepEqual(webpSize(desktop), [2048, 2048])
+  assert.deepEqual(webpSize(mobile), [1024, 1024])
+  assert.ok(mobile.length < desktop.length)
+})
+
+test('lore atlas locales stay out of deferred warming and have compact variants', () => {
+  for (const language of ['en', 'ru']) {
+    const url = `/artwork/level0/lore-${language}.webp`
+    assert.ok(!DEFERRED_ASSETS.includes(url), 'lore locale must load on demand')
+    assert.equal(level0Asset(url, true), '/mobile' + url)
+    const desktop = readFileSync('public' + url)
+    const mobile = readFileSync('public' + level0Asset(url, true))
+    assert.deepEqual(webpSize(desktop), [1536, 896])
+    assert.deepEqual(webpSize(mobile), [768, 448])
+    assert.ok(mobile.length < desktop.length)
+  }
+})
+
+test('stockroom poster uses one compact texture on both profiles', () => {
+  const url = '/artwork/level0/safety-poster.webp'
+  assert.ok(DEFERRED_ASSETS.includes(url))
+  assert.equal(level0Asset(url, true), url)
+  const poster = readFileSync('public' + url)
+  assert.deepEqual(webpSize(poster), [480, 640])
+  assert.ok(poster.length < 48 * 1024)
 })
 
 test('asset profile only redirects generated variants', () => {

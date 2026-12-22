@@ -645,8 +645,9 @@ BUILDERS = (
     build_dresser, build_crt, build_boxes, build_carton,
 )
 
-requested = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else set()
-for builder in BUILDERS:
-    if not requested or builder.__name__.removeprefix("build_") in requested:
-        builder()
+if __name__ == "__main__":
+    requested = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else set()
+    for builder in BUILDERS:
+        if not requested or builder.__name__.removeprefix("build_") in requested:
+            builder()
 
