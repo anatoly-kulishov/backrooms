@@ -17,7 +17,7 @@
 
 ## Изменения в 0.9.8
 
-- Люк с лестницей, куча мебели с мерцающим CRT и пара ходоков в химзащите с чёрным кейсом переведены на авторские GLB: tevy.dev, Poly Haven (CC0) и Sketchfab (CC BY 4.0, авторы в Credits и attribution-файлах).
+- Лестница к тёмному туннелю в стене, куча мебели с мерцающим CRT и пара ходоков в химзащите с чёрным кейсом переведены на авторские GLB: Poly Haven (CC0) и Sketchfab (CC BY 4.0, авторы в Credits и attribution-файлах).
 - Куча собрана из восьми моделей Poly Haven в один меш с общей PBR-атласной текстурой 1024 px. Ходьба химзащиты анимируется процедурно по скелету, кейс прикреплён к несущему.
 - Все пять моделей сценок получили desktop и mobile GLB с meshopt-сжатием и WebP-текстурами: 1 268,5 КиБ desktop и 569,8 КиБ mobile. Неиспользуемые архивные варианты исходников удалены.
 - Проверки: `npm test` 267/267, `npm run build`, `npm run test:precache` 4/4, `npm run check:platforms` (yandex, vk, crazygames, standalone-zip, standalone), `npm run smoke` без ошибок страницы.

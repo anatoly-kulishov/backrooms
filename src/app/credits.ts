@@ -68,13 +68,6 @@ export const CREDITS: readonly Credit[] = [
     changed: true,
   },
   {
-    title: 'Kiosk Machine - Retro Horror Vending Automat',
-    author: 'ZwiebelGames',
-    license: 'CC BY 4.0',
-    source: 'https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f',
-    changed: true,
-  },
-  {
     title: 'Backrooms Movie : Hazmat',
     author: 'Set Planer',
     license: 'CC BY 4.0',
@@ -93,13 +86,6 @@ export const CREDITS: readonly Credit[] = [
     author: '@mvyasu',
     license: 'CC BY 4.0',
     source: 'https://github.com/avbr1982-png/yasus-backrooms-materials',
-    changed: true,
-  },
-  {
-    title: 'Rooftop Access Hatch',
-    author: 'tevy.dev',
-    license: 'CC0 1.0',
-    source: 'https://tevy.dev/models/rooftop-access-hatch',
     changed: true,
   },
   {

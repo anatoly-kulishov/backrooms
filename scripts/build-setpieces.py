@@ -154,51 +154,6 @@ def build_pile(work):
     write_glb(OUT / 'furniture_pile.glb', doc, bytes(blob))
 
 
-def build_hatch(work):
-    raw = SOURCE / 'cc0' / 'tevy-rooftop-access-hatch.glb'
-    copy_glb = work / 'hatch-copy.glb'
-    gltf('copy', raw, copy_glb)
-    doc, blob = read_glb(copy_glb)
-    blob = bytearray(blob)
-    for index, image in enumerate(doc['images']):
-        view = doc['bufferViews'][image['bufferView']]
-        start = view.get('byteOffset', 0)
-        ktx = blob[start:start + view['byteLength']]
-        ktx_path = work / f'hatch-{index}.ktx2'
-        raw_path = work / f'hatch-{index}.rgba'
-        png_path = work / f'hatch-{index}.png'
-        ktx_path.write_bytes(ktx)
-        run('node', ROOT / 'scripts' / 'decode-ktx2.cjs', ktx_path, raw_path)
-        # KTX2 header: identifier[12], vkFormat, typeSize, width, height.
-        width, height = struct.unpack('<II', ktx[20:28])
-        # Runtime materials generate mipmaps, so ship power-of-two textures.
-        Image.frombytes('RGBA', (width, height), raw_path.read_bytes()).resize(
-            (512, 512), Image.LANCZOS
-        ).save(png_path)
-        png = png_path.read_bytes()
-        while len(blob) % 4:
-            blob.append(0)
-        view['byteOffset'] = len(blob)
-        view['byteLength'] = len(png)
-        blob.extend(png)
-        image['mimeType'] = 'image/png'
-        image.pop('name', None)
-    for texture in doc.get('textures', []):
-        extensions = texture.get('extensions', {})
-        basis = extensions.pop('KHR_texture_basisu', None)
-        if basis is not None:
-            texture['source'] = basis['source']
-        if not extensions:
-            texture.pop('extensions', None)
-    for key in ('extensionsUsed', 'extensionsRequired'):
-        if key in doc:
-            doc[key] = [ext for ext in doc[key] if ext != 'KHR_texture_basisu']
-            if not doc[key]:
-                del doc[key]
-    doc['buffers'] = [{'byteLength': len(blob)}]
-    write_glb(OUT / 'hatch.glb', doc, bytes(blob))
-
-
 def build_ladder(work):
     source = SOURCE / 'polyhaven' / 'ladder_sectioned_01' / 'ladder_sectioned_01.gltf'
     welded = work / 'ladder-weld.glb'
@@ -247,15 +202,13 @@ def main():
         work = Path(tmp)
         print('Building pile...')
         build_pile(work)
-        print('Building hatch...')
-        build_hatch(work)
         print('Building ladder...')
         build_ladder(work)
         print('Building hazmat...')
         build_hazmat(work)
         print('Copying flight case...')
         shutil.copyfile(SOURCE / 'sketchfab' / 'async-flight-case.glb', OUT / 'hazmat_case.glb')
-    for name in ('hatch', 'ladder', 'furniture_pile', 'hazmat', 'hazmat_case'):
+    for name in ('ladder', 'furniture_pile', 'hazmat', 'hazmat_case'):
         print(f'{name}.glb: {(OUT / (name + ".glb")).stat().st_size / 1024:.0f} KiB')
 
 

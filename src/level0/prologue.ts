@@ -30,7 +30,6 @@ const OBSTACLES: ReadonlyArray<{ x: number; z: number; hw: number; hd: number }>
   { x: 1.45, z: -7.45, hw: 0.48, hd: 0.45 },
   { x: -1.35, z: -7.75, hw: 0.42, hd: 0.4 },
   { x: 3.0, z: -8.15, hw: 0.34, hd: 0.34 },
-  { x: -3.18, z: 3.45, hw: 0.38, hd: 0.6 },
   { x: 3.38, z: 1.85, hw: 0.16, hd: 0.17 },
   { x: 3.33, z: -2.7, hw: 0.26, hd: 0.21 },
 ]
@@ -409,7 +408,6 @@ const PROLOGUE_PROP_URLS = [
   '/artwork/level0/props/telephone.glb',
   '/artwork/level0/props/office_chair.glb',
   '/artwork/level0/props/trash_can.glb',
-  '/artwork/level0/props/kiosk_machine.glb',
   '/artwork/level0/props/water_cooler.glb',
   '/artwork/level0/props/printer.glb',
   '/artwork/level0/props/filing_cabinet.glb',
@@ -1078,11 +1076,8 @@ export function createPrologue(audio: Mixer) {
   addBox(0.025, 0.48, 0.34, whitePaper, -3.97, 1.64, 3.05)
   addBox(0.03, 0.08, 0.34, redMat, -3.965, 1.84, 3.05)
 
-  // Pack set dressing: vending kiosk, water cooler, printer, filing cabinet,
+  // Pack set dressing: water cooler, printer, filing cabinet,
   // collapsed cardboard and taped-up warning notes by the service door.
-  addModel('/artwork/level0/props/kiosk_machine.glb', {
-    x: -3.18, y: 0, z: 3.45, ry: -Math.PI / 2, scale: 0.72,
-  })
   addModel('/artwork/level0/props/water_cooler.glb', {
     x: 3.38, y: 0, z: 1.85, ry: -Math.PI / 2, scale: 1.0,
   })

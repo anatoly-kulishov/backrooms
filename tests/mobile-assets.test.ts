@@ -99,7 +99,6 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
 
 test('Level 0 set-piece models keep desktop and mobile WebP variants', () => {
   const limits = {
-    hatch: [30, 24],
     ladder: [160, 90],
     furniture_pile: [450, 240],
     hazmat: [760, 300],

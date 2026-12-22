@@ -11,7 +11,7 @@ import {
 } from './procedural'
 import { coreCell } from './plan'
 import { level0PropSolids } from './props'
-import { level0SetPieceSolids } from './set-pieces'
+import { level0SetPieceSolids } from './set-piece-solids'
 import { standeeInCell, standeeSolid } from './standee'
 import { activeWorld, edgeKey } from './world'
 

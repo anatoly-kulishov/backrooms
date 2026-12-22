@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Box3, Mesh, Scene, Texture, Vector3 } from 'three'
 import { createGltfLoader } from '../src/engine/render/gltf'
-import { CELL, CEILING, WALL } from '../src/level0/plan'
+import { level0Wing } from '../src/level0/layout'
+import { createLevel0Nav } from '../src/level0/nav'
+import { CELL, CEILING, WALL, ladderTunnel } from '../src/level0/plan'
+import { corridorLow } from '../src/level0/procedural'
 import {
   buildLevel0SetPieces,
   level0SetPieceSolids,
@@ -37,6 +40,19 @@ function assets() {
   return assetsPromise
 }
 
+function navigation() {
+  return createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    allowCell: (x, z) => !corridorLow(x, z),
+    radius: 0.3,
+    obstacleMargin: 0.28,
+    furnitureMargin: 0.35,
+  })
+}
+
+function build(scene: Scene, pieces: SetPieceAssets) {
+  return buildLevel0SetPieces(scene, navigation(), pieces)
+}
+
 function boxOf(object: ReturnType<Scene['getObjectByName']>) {
   assert.ok(object)
   object.updateMatrixWorld(true)
@@ -56,19 +72,31 @@ function trianglesIn(object: ReturnType<Scene['getObjectByName']>) {
   return triangles
 }
 
-test('Level 0 carries the ladder hatch, furniture pile, hazmat pair and footprints', async () => {
+test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footprints', async () => {
   const scene = new Scene()
-  const pieces = buildLevel0SetPieces(scene, await assets())
+  const pieces = build(scene, await assets())
   assert.equal(typeof pieces.update, 'function')
 
-  const hatch = boxOf(scene.getObjectByName('set-ladder-hatch'))
-  const hatchCellX = 4 * CELL
-  const hatchCellZ = 2 * CELL
-  const wallFace = hatchCellX - CELL / 2 + WALL
-  assert.ok(hatch.min.x >= wallFace - 0.02, `hatch stays on the west wall face ${hatch.min.x}..${hatch.max.x}`)
-  assert.ok(hatch.max.x <= wallFace + 0.75, 'hatch does not reach into the room')
-  assert.ok(hatch.min.y >= 0 && hatch.max.y <= CEILING, `hatch height ${hatch.min.y}..${hatch.max.y}`)
-  assert.ok(Math.abs((hatch.min.z + hatch.max.z) / 2 - hatchCellZ) < 0.02)
+  const ladder = boxOf(scene.getObjectByName('set-ladder-mount'))
+  assert.ok(ladder.max.z <= ladderTunnel.faceZ + 0.75, 'ladder does not reach deep into the room')
+  assert.ok(ladder.min.z >= ladderTunnel.faceZ - 0.02, 'ladder stays off the south wall face')
+  assert.ok(ladder.min.y >= 0 && ladder.max.y <= CEILING, `ladder height ${ladder.min.y}..${ladder.max.y}`)
+  assert.ok(Math.abs((ladder.min.x + ladder.max.x) / 2 - ladderTunnel.x) < 0.12)
+  assert.ok(Math.abs(ladder.max.y - ladderTunnel.bottom) < 0.12, `ladder top reaches the tunnel lip: ${ladder.max.y}`)
+
+  const tunnel = boxOf(scene.getObjectByName('set-tunnel-interior'))
+  assert.ok(Math.abs(tunnel.min.z - (ladderTunnel.faceZ - WALL - ladderTunnel.depth)) < 0.02)
+  assert.ok(Math.abs(tunnel.max.z - (ladderTunnel.faceZ - WALL)) < 0.02)
+  assert.ok(Math.abs(tunnel.min.x - (ladderTunnel.x - ladderTunnel.width / 2)) < 0.02)
+  assert.ok(Math.abs(tunnel.max.x - (ladderTunnel.x + ladderTunnel.width / 2)) < 0.02)
+  assert.ok(Math.abs(tunnel.min.y - ladderTunnel.bottom) < 0.02)
+  assert.ok(Math.abs(tunnel.max.y - (ladderTunnel.bottom + ladderTunnel.height)) < 0.02)
+  const interior = scene.getObjectByName('set-tunnel-interior')
+  assert.ok(interior instanceof Mesh)
+  assert.ok(interior.material instanceof Object && 'vertexColors' in interior.material)
+  assert.ok(scene.getObjectByName('set-tunnel-shell'))
+  const wing = boxOf(scene.getObjectByName('set-tunnel-shell'))
+  assert.ok(wing.max.y < CEILING && wing.min.y > 1.5)
 
   const pile = boxOf(scene.getObjectByName('set-furniture-pile'))
   const pileSize = pile.getSize(new Vector3())
@@ -133,7 +161,7 @@ test('Level 0 carries the ladder hatch, furniture pile, hazmat pair and footprin
 
 test('hazmat pair keeps separate lanes and stops to face a nearby player', async () => {
   const scene = new Scene()
-  const pieces = buildLevel0SetPieces(scene, await assets())
+  const pieces = build(scene, await assets())
   const livePair = scene.getObjectByName('set-hazmat-pair')
   assert.ok(livePair)
   const liveLeader = livePair.children[0]
@@ -147,7 +175,7 @@ test('hazmat pair keeps separate lanes and stops to face a nearby player', async
   }
   assert.ok(minGap > 0.9, `hazmat walkers overlap at ${minGap.toFixed(2)} m`)
 
-  const viewer = { x: 4 * CELL, z: CELL }
+  const viewer = { x: liveLeader.position.x + 1.8, z: liveLeader.position.z + 0.6 }
   for (let i = 0; i < 80; i++) {
     time += 0.05
     pieces.update(time, false, viewer)
@@ -168,7 +196,7 @@ test('hazmat pair keeps separate lanes and stops to face a nearby player', async
     assert.ok(facing > 0.9, `walker should face player, dot ${facing.toFixed(2)}`)
   }
 
-  const away = { x: 4 * CELL + 20, z: CELL + 20 }
+  const away = { x: liveLeader.position.x + 20, z: liveLeader.position.z + 20 }
   const resumeFrom = liveLeader.position.clone()
   for (let i = 0; i < 60; i++) {
     time += 0.05
@@ -180,7 +208,7 @@ test('hazmat pair keeps separate lanes and stops to face a nearby player', async
 
 test('set pieces stay within low-end draw call and triangle budgets', async () => {
   const scene = new Scene()
-  buildLevel0SetPieces(scene, await assets())
+  build(scene, await assets())
   let meshes = 0
   let triangles = 0
   const materials = new Set<unknown>()
@@ -210,14 +238,15 @@ test('set piece colliders cover the ladder foot and the whole pile', async () =>
   assert.ok(solids.every(solid => solid[6] === 'prop'))
 
   const [ladder, pile] = solids
-  const wallFace = 4 * CELL - CELL / 2 + WALL
-  assert.ok(ladder[0] - ladder[3] / 2 >= wallFace - 0.02, 'ladder collider stays off the wall')
-  assert.ok(ladder[0] + ladder[3] / 2 <= wallFace + 0.7, 'ladder collider covers the foot only')
-  assert.ok(Math.abs(ladder[2] - 2 * CELL) <= 0.05)
+  assert.ok(ladder[0] - ladder[3] / 2 >= ladderTunnel.x - 0.4, 'ladder collider covers its width')
+  assert.ok(ladder[0] + ladder[3] / 2 <= ladderTunnel.x + 0.4, 'ladder collider covers its width')
+  assert.ok(ladder[2] - ladder[5] / 2 >= ladderTunnel.faceZ - 0.02, 'ladder collider stays off the wall')
+  assert.ok(ladder[2] + ladder[5] / 2 <= ladderTunnel.faceZ + 0.8, 'ladder collider covers the foot only')
+  assert.ok(Math.abs(ladder[2] - ladderTunnel.faceZ - 0.4) <= 0.05)
   assert.ok(ladder[1] - ladder[4] / 2 <= 0.1 && ladder[1] + ladder[4] / 2 >= 1.7)
 
   const scene = new Scene()
-  buildLevel0SetPieces(scene, await assets())
+  build(scene, await assets())
   const bounds = boxOf(scene.getObjectByName('set-furniture-pile'))
   assert.ok(pile[0] - pile[3] / 2 <= bounds.min.x + 0.05, 'pile collider left')
   assert.ok(pile[0] + pile[3] / 2 >= bounds.max.x - 0.05, 'pile collider right')
@@ -232,12 +261,25 @@ test('set piece colliders cover the ladder foot and the whole pile', async () =>
   assert.ok(pile[2] + pile[5] / 2 < CELL / 2 - 1)
 })
 
+test('wing wall is open behind the ladder tunnel but solid at the sill', () => {
+  const inWall = (x: number, y: number, z: number) =>
+    level0Wing.solids.some(([wx, wy, wz, w, h, d, finish]) =>
+      finish === 'wall' &&
+      Math.abs(x - wx) < w / 2 && Math.abs(y - wy) < h / 2 && Math.abs(z - wz) < d / 2)
+  const wallZ = ladderTunnel.faceZ - WALL / 2
+  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom + ladderTunnel.height / 2, wallZ), false)
+  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom - 0.1, wallZ), true)
+  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom + ladderTunnel.height + 0.1, wallZ), true)
+  assert.equal(inWall(ladderTunnel.x - ladderTunnel.width / 2 - 0.1, ladderTunnel.bottom + 0.2, wallZ), true)
+  assert.equal(inWall(ladderTunnel.x + ladderTunnel.width / 2 + 0.1, ladderTunnel.bottom + 0.2, wallZ), true)
+})
+
 test('set piece model loader resolves all runtime assets from disk', async () => {
   const byUrl = await loadLevel0SetPieceAssets(async url => {
     const bytes = readFileSync('public' + url)
     return (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene
   })
-  assert.deepEqual(Object.keys(byUrl).sort(), ['hatch', 'hazmat', 'hazmatCase', 'ladder', 'pile'])
+  assert.deepEqual(Object.keys(byUrl).sort(), ['hazmat', 'hazmatCase', 'ladder', 'pile'])
   const mobile = await loadAssets(true)
   for (const key of Object.keys(byUrl) as Array<keyof SetPieceAssets>) {
     assert.ok(byUrl[key].isObject3D)

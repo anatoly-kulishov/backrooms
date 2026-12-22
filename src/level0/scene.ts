@@ -529,7 +529,13 @@ export async function buildLevel0(
   trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
-  const setPieces = buildLevel0SetPieces(scene)
+  const setPieceNav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    allowCell: (x, z) => !corridorLow(x, z),
+    radius: 0.3,
+    obstacleMargin: 0.28,
+    furnitureMargin: 0.35,
+  })
+  const setPieces = buildLevel0SetPieces(scene, setPieceNav)
   const setPiecesReady = loadLevel0SetPieceAssets()
     .then(assets => setPieces.attach(assets))
     .catch(err => {

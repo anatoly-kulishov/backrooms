@@ -25,8 +25,7 @@ Ceiling tiles by amini-allight, resized color, normal and roughness maps and KTX
 https://github.com/amini-allight/backrooms-textures
 Creepy (CrEEP) by TokyoGeisha, 12-second mono excerpt with fades.
 https://opengameart.org/content/creepy
-Level 0 set pieces: Rooftop Access Hatch by tevy.dev, Ladder Sectioned 01 by MP, Television 02 by Benny Weimer, Sofa 01, Sofa 02, Green Chair 01, Painted Wooden Cabinet and Painted Wooden Chair 02 by Kirill Sannikov, Vintage Wooden Drawer 01 by James Ray Cock, Wooden Table 02 by Fran Calvente; simplified geometry and resized WebP textures.
-https://tevy.dev/models/rooftop-access-hatch
+Level 0 set pieces: Ladder Sectioned 01 by MP, Television 02 by Benny Weimer, Sofa 01, Sofa 02, Green Chair 01, Painted Wooden Cabinet and Painted Wooden Chair 02 by Kirill Sannikov, Vintage Wooden Drawer 01 by James Ray Cock, Wooden Table 02 by Fran Calvente; simplified geometry and resized WebP textures.
 https://polyhaven.com/a/ladder_sectioned_01
 https://polyhaven.com/a/television_02
 https://polyhaven.com/a/Sofa_01

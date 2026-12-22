@@ -44,7 +44,6 @@ PROPS = {
 
 SCENE_PROPS = {
     'worm_dossier': ROOT / 'artwork-src' / 'level0' / 'worm_dossier.glb',
-    'kiosk_machine': ROOT / 'artwork-src' / 'level0' / 'kiosk_machine.glb',
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

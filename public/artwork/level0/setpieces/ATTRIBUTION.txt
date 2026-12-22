@@ -13,7 +13,6 @@ CC BY 4.0 attribution (https://creativecommons.org/licenses/by/4.0/):
 
 CC0 1.0 public-domain sources (https://creativecommons.org/publicdomain/zero/1.0/):
 
-- Rooftop Access Hatch by tevy.dev - https://tevy.dev/models/rooftop-access-hatch
 - Ladder Sectioned 01 by MP - https://polyhaven.com/a/ladder_sectioned_01
 - Television 02 by Benny Weimer - https://polyhaven.com/a/television_02
 - Sofa 01 by Kirill Sannikov - https://polyhaven.com/a/Sofa_01

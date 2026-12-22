@@ -27,7 +27,6 @@ PROPS = SRC / 'props'
 SETPIECES = SRC / 'setpieces'
 # name -> (desktop cap or None, desktop quality, mobile cap, mobile quality)
 SETPIECE_MODELS = {
-    'hatch': (None, 86, (256, 256), 80),
     'ladder': ((512, 512), 84, (256, 256), 80),
     'furniture_pile': ((1024, 1024), 82, (512, 512), 80),
     'hazmat': ((1024, 1024), 85, (512, 512), 80),

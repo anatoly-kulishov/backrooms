@@ -27,7 +27,6 @@ const PACK_PROPS = {
   warning_sign_2: 'Oxygen3D',
   water_cooler: 'Oxygen3D',
   worm_dossier: 'NightmareBunny',
-  kiosk_machine: 'ZwiebelGames',
 } as const
 
 type Glb = {
@@ -103,7 +102,6 @@ test('mobile routing covers every new prop and leaves originals reachable', () =
   setMobileAssets(true)
   try {
     assert.equal(level0Asset('/artwork/level0/props/vhs_tape.glb'), '/mobile/artwork/level0/props/vhs_tape.glb')
-    assert.equal(level0Asset('/artwork/level0/props/kiosk_machine.glb', false), '/artwork/level0/props/kiosk_machine.glb')
   } finally {
     setMobileAssets(false)
   }

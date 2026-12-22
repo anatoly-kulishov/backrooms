@@ -4,7 +4,7 @@ Private inventory of third-party art used in The Backrooms. Keep URL, license, a
 
 Source originals for Level 0 textures and unused spare models live in `artwork-src/level0/` outside `public/`, so they are not deployed. Runtime copies stay in `public/`.
 
-The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural Three.js shell and runtime canvas textures for concrete, walls, ceiling, cardboard, wood, clock, window and signs. Its desk workstation, chair, printer, water cooler, kiosk, dossier and warning notes use the CC BY pack props listed below. The safety poster uses the authored print texture listed under Level 0 prints.
+The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural Three.js shell and runtime canvas textures for concrete, walls, ceiling, cardboard, wood, clock, window and signs. Its desk workstation, chair, printer, water cooler, dossier and warning notes use the CC BY pack props listed below. The safety poster uses the authored print texture listed under Level 0 prints.
 
 ## Authored pack props
 
@@ -14,7 +14,6 @@ The real-world prologue stockroom (`src/level0/prologue.ts`) uses a procedural T
 |---|---|---|---|
 | `public/artwork/level0/props/{boxes,broken_crt_monitor,broken_office_chair_1,computer_case,computer_mouse,damaged_boxes,damaged_cardboard_pile,filing_cabinet,keyboard,office_chair,office_table,on_crt_monitor,printer,recorder,stack_of_paper,telephone,trash_can,vhs_tape,wall_cctv_camera,warning_sign_1,warning_sign_2,water_cooler}.glb` | [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) (`artwork-src/level0/backrooms_pack_vol2.glb`) | [Oxygen3D](https://sketchfab.com/oxygen3d) | CC BY 4.0 |
 | `public/artwork/level0/props/worm_dossier.glb` | [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) (`artwork-src/level0/worm_dossier.glb`) | [NightmareBunny](https://sketchfab.com/NightMareBunny_Officiel) | CC BY 4.0 |
-| `public/artwork/level0/props/kiosk_machine.glb` | [Kiosk Machine - Retro Horror Vending Automat](https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f) (`artwork-src/level0/kiosk_machine.glb`) | [ZwiebelGames](https://sketchfab.com/ZwiebelGames) | CC BY 4.0 |
 
 Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`. The prologue and Level 0 lore station load these models via `src/level0/prop-models.ts`; the player sees their procedural placeholders until the textured models arrive.
 
@@ -24,7 +23,6 @@ Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && py
 
 | Local files | Source | Author | License |
 |---|---|---|---|
-| `public/artwork/level0/setpieces/hatch.glb` | [Rooftop Access Hatch](https://tevy.dev/models/rooftop-access-hatch) | tevy.dev | CC0 1.0 |
 | `public/artwork/level0/setpieces/ladder.glb` | [Poly Haven Ladder Sectioned 01](https://polyhaven.com/a/ladder_sectioned_01) | MP | CC0 1.0 |
 | `public/artwork/level0/setpieces/furniture_pile.glb` | Poly Haven [Television 02](https://polyhaven.com/a/television_02), [Sofa 01](https://polyhaven.com/a/Sofa_01), [Sofa 02](https://polyhaven.com/a/sofa_02), [Green Chair 01](https://polyhaven.com/a/GreenChair_01), [Painted Wooden Cabinet](https://polyhaven.com/a/painted_wooden_cabinet), [Painted Wooden Chair 02](https://polyhaven.com/a/painted_wooden_chair_02), [Vintage Wooden Drawer 01](https://polyhaven.com/a/vintage_wooden_drawer_01), [Wooden Table 02](https://polyhaven.com/a/WoodenTable_02) | Benny Weimer, Kirill Sannikov, James Ray Cock, Fran Calvente | CC0 1.0 |
 | `public/artwork/level0/setpieces/hazmat.glb` | [Backrooms Movie : Hazmat](https://sketchfab.com/3d-models/backrooms-movie-hazmat-997c1fa3c2a54a62bc27b8a8b21985fe) | Set Planer | CC BY 4.0 |
@@ -190,8 +188,8 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 ## Atmosphere slice
 
 - Heartbeat: synthesized in `Mixer.thump` (no bank sample).
-- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus beveled procedural crates and project radio and CRT models in `src/level0/interact.ts`. The starting room uses outlet and switch plates, and stains come from `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D, NightmareBunny and ZwiebelGames.
-- Reference set pieces: the ladder hatch, furniture pile with flickering CRT, animated hazmat pair and armchair-room footprints are assembled at runtime in `src/level0/set-pieces.ts` from authored GLBs listed under Level 0 set pieces; the footprints stay project geometry.
+- Props: movie armchair, ladderback chair and a sunk movie chair from Sketchfab GLBs, plus beveled procedural crates and project radio and CRT models in `src/level0/interact.ts`. The starting room uses outlet and switch plates, and stains come from `src/level0/props.ts`. Level 0 lore and the stockroom prologue add textured CC BY props from Oxygen3D and NightmareBunny.
+- Reference set pieces: the ladder tunnel, furniture pile with flickering CRT, animated hazmat pair and armchair-room footprints are assembled at runtime in `src/level0/set-pieces.ts` from authored GLBs listed under Level 0 set pieces; the footprints stay project geometry.
 - Streamed furniture: instanced GLBs from `blender/level0_furniture.py` via `src/level0/furniture.ts` (chair, sofa, table, cabinet, dresser, CRT, boxes, carton). The shader adds procedural wood grain, fabric weave, cardboard flutes, CRT scanlines and roughness variation per material family. Far from the core, furniture gradually sinks, tilts and clips into walls.
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`. Run `python3 scripts/build-level0-surfaces.py` to regenerate the wall, carpet and ceiling maps from `artwork-src/level0/surfaces/`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/lamps.ts`.

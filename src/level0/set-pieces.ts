@@ -1,38 +1,33 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
-import type { Solid } from '../shared/types'
+import type { Level0Nav, NavCell, NavPoint } from './nav'
 import { loadPropModel } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
-import { CELL, WALL } from './plan'
+import { CELL, WALL, ladderTunnel } from './plan'
+import { level0SetPieceSolids, PILE_X, PILE_Z } from './set-piece-solids'
 
-/** Ladder hatch on the solid west wall of wing cell (4,2). */
-const HATCH_WALL_X = 4 * CELL - CELL / 2 + WALL
-const HATCH_Z = 2 * CELL
-/** Furniture pile in the open wing room (5,0), TV face toward the west doorway. */
-const PILE_X = 5 * CELL
-const PILE_Z = 0
 const PILE_YAW = Math.PI / 2
 /** Two hazmat walkers crossing the wing hub cell (4,1) on parallel lanes. */
 const HAZMAT_A = { x: 4 * CELL - 1.05, z: CELL - 1.05 }
 const HAZMAT_B = { x: 4 * CELL + 1.05, z: CELL + 1.05 }
-const HAZMAT_LANE = 0.52
-const HAZMAT_LAG = 0.22
+const HAZMAT_SPEED = 0.95
+const HAZMAT_GAP = 1.35
+const HAZMAT_ROUTE_BUFFER = 1.5
 const HAZMAT_REACT_NEAR = 4.0
 const HAZMAT_REACT_FAR = 5.4
 const HAZMAT_ALERT_RATE = 6.0
 /** Footprints in the armchair room, leading from the south doorway past the chair. */
 const FOOTPRINT_START = { x: CELL + 0.42, z: CELL - 2.1 }
 
-/** Hatch mounting transform in the local hatch group (wall plane at z = 0). */
-const HATCH_SCALE = 0.78
-const HATCH_DEPTH_SCALE = 0.45
-const HATCH_CENTER_Y = 2.28
-const HATCH_Z_OFFSET = 0.07
-/** Ladder leans from the room floor up to the bottom frame of the hatch. */
+/** Ladder leans from the room floor up to the bottom lip of the wall tunnel. */
 const LADDER_LEAN = 0.175
 const LADDER_SCALE = 0.834
 const LADDER_BOTTOM_Z = 0.55
+const TUNNEL_DEEP = new T.Color('#070604')
+const TUNNEL_SIDE = new T.Color('#443d25')
+const TUNNEL_TOP = new T.Color('#302a18')
+const TUNNEL_FLOOR = new T.Color('#1e190f')
 /** CRT screen overlay, measured from the pile's television_02 front face. */
 const TV_SCREEN = {
   x: -0.0788,
@@ -49,7 +44,6 @@ const HAZMAT_CASE_POSITION = { x: -0.3, y: 0.68, z: 0.14 }
 const HAZMAT_MODEL_BASE_Y = 0.003
 
 export const SETPIECE_MODEL_URLS = {
-  hatch: '/artwork/level0/setpieces/hatch.glb',
   ladder: '/artwork/level0/setpieces/ladder.glb',
   pile: '/artwork/level0/setpieces/furniture_pile.glb',
   hazmat: '/artwork/level0/setpieces/hazmat.glb',
@@ -57,7 +51,6 @@ export const SETPIECE_MODEL_URLS = {
 } as const
 
 export type SetPieceAssets = {
-  hatch: T.Group
   ladder: T.Group
   pile: T.Group
   hazmat: T.Group
@@ -65,19 +58,12 @@ export type SetPieceAssets = {
 }
 
 export const setPieceSpots = {
-  ladderHatch: { x: HATCH_WALL_X, z: HATCH_Z },
+  ladderTunnel: { x: ladderTunnel.x, z: ladderTunnel.faceZ },
   furniturePile: { x: PILE_X, z: PILE_Z },
   hazmat: { a: HAZMAT_A, b: HAZMAT_B },
 } as const
 
-export function level0SetPieceSolids(): Solid[] {
-  return [
-    // Ladder footprint against the west wall; the rails lean toward the wall.
-    [HATCH_WALL_X + 0.37, 0.95, HATCH_Z, 0.6, 1.9, 0.7, 'prop'],
-    // Pile footprint covers the rotated furniture mound.
-    [PILE_X - 0.13, 0.98, PILE_Z - 0.06, 1.7, 1.96, 2.2, 'prop'],
-  ]
-}
+export { level0SetPieceSolids }
 
 export type SetPieceViewer = { x: number; z: number }
 
@@ -86,18 +72,17 @@ export type Level0SetPieces = {
   attach(assets: SetPieceAssets): void
 }
 
-/** Load the five authored set-piece GLBs once through the shared prop cache. */
+/** Load the four authored set-piece GLBs once through the shared prop cache. */
 export async function loadLevel0SetPieceAssets(
   load: (url: string) => Promise<T.Group> = loadPropModel,
 ): Promise<SetPieceAssets> {
-  const [hatch, ladder, pile, hazmat, hazmatCase] = await Promise.all([
-    load(SETPIECE_MODEL_URLS.hatch),
+  const [ladder, pile, hazmat, hazmatCase] = await Promise.all([
     load(SETPIECE_MODEL_URLS.ladder),
     load(SETPIECE_MODEL_URLS.pile),
     load(SETPIECE_MODEL_URLS.hazmat),
     load(SETPIECE_MODEL_URLS.hazmatCase),
   ])
-  return { hatch, ladder, pile, hazmat, hazmatCase }
+  return { ladder, pile, hazmat, hazmatCase }
 }
 
 /** Blend imported static set pieces into the low-lit halls without relying on chrome. */
@@ -148,6 +133,104 @@ function buildFootprints() {
   parts.forEach(part => part.dispose())
   const mesh = new T.Mesh(merged ?? new T.BufferGeometry(), material)
   mesh.name = 'set-footprints'
+  return mesh
+}
+
+/** Dark recessed tunnel inside the wall opening, facing the room. */
+function buildTunnelInterior() {
+  const t = ladderTunnel
+  const x0 = t.x - t.width / 2
+  const x1 = t.x + t.width / 2
+  const y0 = t.bottom
+  const y1 = t.bottom + t.height
+  const mouthZ = t.faceZ - WALL
+  const backZ = mouthZ - t.depth
+  const midY = (y0 + y1) / 2
+  const midZ = (mouthZ + backZ) / 2
+  const parts: T.BufferGeometry[] = []
+  const add = (geo: T.BufferGeometry, near: T.Color) => {
+    const position = geo.getAttribute('position')
+    const colors = new Float32Array(position.count * 3)
+    const color = new T.Color()
+    for (let i = 0; i < position.count; i++) {
+      const raw = (position.getZ(i) - backZ) / Math.max(1e-5, mouthZ - backZ)
+      const depth = Math.max(0, Math.min(1, raw))
+      color.copy(TUNNEL_DEEP).lerp(near, depth * depth)
+      colors[i * 3] = color.r
+      colors[i * 3 + 1] = color.g
+      colors[i * 3 + 2] = color.b
+    }
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+    parts.push(geo)
+  }
+  const side = new T.PlaneGeometry(t.depth, t.height)
+  side.rotateY(Math.PI / 2)
+  side.translate(x0, midY, midZ)
+  add(side, TUNNEL_SIDE)
+  const otherSide = new T.PlaneGeometry(t.depth, t.height)
+  otherSide.rotateY(-Math.PI / 2)
+  otherSide.translate(x1, midY, midZ)
+  add(otherSide, TUNNEL_SIDE)
+  const ceiling = new T.PlaneGeometry(t.width, t.depth)
+  ceiling.rotateX(Math.PI / 2)
+  ceiling.translate(t.x, y1, midZ)
+  add(ceiling, TUNNEL_TOP)
+  const floor = new T.PlaneGeometry(t.width, t.depth)
+  floor.rotateX(-Math.PI / 2)
+  floor.translate(t.x, y0, midZ)
+  add(floor, TUNNEL_FLOOR)
+  const back = new T.PlaneGeometry(t.width, t.height)
+  back.translate(t.x, midY, backZ)
+  add(back, TUNNEL_DEEP)
+  const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
+  parts.forEach(part => part.dispose())
+  const mesh = new T.Mesh(merged, new T.MeshBasicMaterial({ vertexColors: true }))
+  mesh.name = 'set-tunnel-interior'
+  return mesh
+}
+
+/** Outer duct shell hides the tunnel volume on the far side of the wall. */
+function buildTunnelShell() {
+  const t = ladderTunnel
+  const pad = 0.03
+  const padWidth = t.width + pad * 2
+  const padHeight = t.height + pad * 2
+  const midY = t.bottom + t.height / 2
+  const wallZ = t.faceZ - WALL
+  const backZ = wallZ - t.depth - pad
+  const depth = wallZ - backZ
+  const midZ = (wallZ + backZ) / 2
+  const parts: T.BufferGeometry[] = []
+  const end = new T.PlaneGeometry(padWidth, padHeight)
+  end.rotateY(Math.PI)
+  end.translate(t.x, midY, backZ)
+  parts.push(end)
+  const west = new T.PlaneGeometry(depth, padHeight)
+  west.rotateY(-Math.PI / 2)
+  west.translate(t.x - t.width / 2 - pad, midY, midZ)
+  parts.push(west)
+  const east = new T.PlaneGeometry(depth, padHeight)
+  east.rotateY(Math.PI / 2)
+  east.translate(t.x + t.width / 2 + pad, midY, midZ)
+  parts.push(east)
+  const top = new T.PlaneGeometry(padWidth, depth)
+  top.rotateX(-Math.PI / 2)
+  top.translate(t.x, t.bottom + t.height + pad, midZ)
+  parts.push(top)
+  const bottom = new T.PlaneGeometry(padWidth, depth)
+  bottom.rotateX(Math.PI / 2)
+  bottom.translate(t.x, t.bottom - pad, midZ)
+  parts.push(bottom)
+  const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
+  parts.forEach(part => part.dispose())
+  const material = applyRoomDarkness(new T.MeshStandardMaterial({
+    color: '#625a39',
+    roughness: 0.96,
+    metalness: 0,
+    dithering: true,
+  }))
+  const mesh = new T.Mesh(merged, material)
+  mesh.name = 'set-tunnel-shell'
   return mesh
 }
 
@@ -238,13 +321,13 @@ function createHazmatFigure(
 }
 
 function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: number) {
-  const stride = Math.sin(time * 6.4 + figure.strideOffset) * (0.22 + 0.24 * walking) * (1 - alert)
-  const swing = stride * 1.35
+  const stride = Math.sin(time * 6.4 + figure.strideOffset) * 0.36 * walking * (1 - alert)
+  const swing = stride * 1.2
   const { bones } = figure
   rotateBone(bones.thighL, -swing)
   rotateBone(bones.thighR, swing)
-  rotateBone(bones.calfL, 0.08 + Math.max(0, -stride) * 1.0)
-  rotateBone(bones.calfR, 0.08 + Math.max(0, stride) * 1.0)
+  rotateBone(bones.calfL, 0.06 + Math.max(0, -stride) * 0.9)
+  rotateBone(bones.calfR, 0.06 + Math.max(0, stride) * 0.9)
   if (figure.carrying) {
     // Right arm steadies the flight case, left arm swings gently.
     rotateBone(bones.upperArmR, -0.06 - 0.06 * alert, 0.54 + 0.04 * alert)
@@ -260,38 +343,137 @@ function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: 
   }
 }
 
-export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): Level0SetPieces {
+type RoutePoint = { x: number; z: number; d: number }
+
+export function buildLevel0SetPieces(
+  scene: T.Scene,
+  navigation: Level0Nav,
+  assets?: SetPieceAssets,
+): Level0SetPieces {
   const footprints = buildFootprints()
   scene.add(footprints)
 
-  const [ax, az] = [HAZMAT_A.x, HAZMAT_A.z]
-  const [bx, bz] = [HAZMAT_B.x, HAZMAT_B.z]
-  const dx = bx - ax
-  const dz = bz - az
-  const length = Math.hypot(dx, dz)
-  const perpX = -dz / length
-  const perpZ = dx / length
-  const omega = (Math.PI * 1.15) / length
-  const startYaw = Math.atan2(dx, dz)
-  let patrolPhase = 0
   let alert = 0
   let alerted = false
-  let yawLeader = startYaw
-  let yawFollower = startYaw
+  let yawLeader = 0
+  let yawFollower = 0
   let leader: HazmatFigure | undefined
   let follower: HazmatFigure | undefined
   let tvScreen: T.MeshStandardMaterial | undefined
   let attached = false
 
-  function laneOf(figure: HazmatFigure) {
-    return figure.carrying ? HAZMAT_LANE : -HAZMAT_LANE
+  const ladderTunnelGroup = new T.Group()
+  ladderTunnelGroup.name = 'set-ladder-tunnel'
+  const ladderMount = new T.Group()
+  ladderMount.name = 'set-ladder-mount'
+  ladderMount.position.set(ladderTunnel.x, 0, ladderTunnel.faceZ)
+  ladderTunnelGroup.add(buildTunnelInterior(), buildTunnelShell(), ladderMount)
+  scene.add(ladderTunnelGroup)
+
+  // Shared polyline: the leader walks at leaderDistance, the follower trails
+  // HAZMAT_GAP metres behind along the same route, so they never merge.
+  let route: RoutePoint[] = []
+  let leaderDistance = 0
+  let followerDistance = 0
+  let routeBlockedUntil = 0
+  let gait = 0
+  let rngState = 0x51f15e
+
+  function random() {
+    rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0
+    return rngState / 4294967296
   }
 
-  function place(figure: HazmatFigure, phase: number, yaw: number, time: number) {
-    const s = 0.5 + 0.5 * Math.sin(phase)
-    const lane = laneOf(figure)
-    figure.root.position.set(ax + dx * s + perpX * lane, 0, az + dz * s + perpZ * lane)
-    const walking = Math.abs(Math.cos(phase)) * (1 - alert)
+  function routePointAt(distance: number): { x: number; z: number; yaw: number } {
+    if (!route.length) return { x: 0, z: 0, yaw: 0 }
+    if (route.length === 1) return { x: route[0].x, z: route[0].z, yaw: 0 }
+    let index = 1
+    while (index < route.length - 1 && route[index].d < distance) index++
+    const a = route[index - 1]
+    const b = route[index]
+    const span = Math.max(1e-5, b.d - a.d)
+    const t = Math.max(0, Math.min(1, (distance - a.d) / span))
+    return {
+      x: a.x + (b.x - a.x) * t,
+      z: a.z + (b.z - a.z) * t,
+      yaw: Math.atan2(b.x - a.x, b.z - a.z),
+    }
+  }
+
+  function chooseRoute(from: NavPoint): NavPoint[] | null {
+    const [cx, cz] = navigation.cellAt(from.x, from.z)
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const ox = Math.floor(random() * 5) - 2
+      const oz = Math.floor(random() * 5) - 2
+      const manhattan = Math.abs(ox) + Math.abs(oz)
+      if (manhattan === 0 || manhattan > 3) continue
+      const cell: NavCell = [cx + ox, cz + oz]
+      if (!navigation.findPath([cx, cz], cell, false, true)) continue
+      const center = navigation.depenetrate({ x: cell[0] * CELL, z: cell[1] * CELL }, false)
+      if (!navigation.pointFree(center.x, center.z, false)) continue
+      if (Math.hypot(center.x - from.x, center.z - from.z) < 2) continue
+      const path = navigation.waypoints(from, center, false)
+      if (path && path.length) return path
+    }
+    return null
+  }
+
+  function appendRoute(from: RoutePoint, path: NavPoint[]) {
+    for (const point of path) {
+      const last = route[route.length - 1]
+      const segment = Math.hypot(point.x - last.x, point.z - last.z)
+      if (segment < 0.01) continue
+      route.push({ x: point.x, z: point.z, d: last.d + segment })
+    }
+  }
+
+  function extendRoute() {
+    const end = route[route.length - 1]
+    if (!end) return false
+    const path = chooseRoute({ x: end.x, z: end.z })
+    if (!path) return false
+    appendRoute(end, path)
+    return route[route.length - 1].d > end.d + 0.1
+  }
+
+  function startRoaming() {
+    const hub = navigation.depenetrate({
+      x: (HAZMAT_A.x + HAZMAT_B.x) / 2,
+      z: (HAZMAT_A.z + HAZMAT_B.z) / 2,
+    }, false)
+    let path = chooseRoute(hub)
+    if (!path) {
+      // Deterministic short fallback inside the open hub room.
+      path = [{ x: hub.x, z: hub.z + 2.6 }, { x: hub.x + 1.6, z: hub.z + 2.6 }]
+    }
+    const first = path.find(point => Math.hypot(point.x - hub.x, point.z - hub.z) > 0.01) ?? path[0]
+    const dx = first.x - hub.x
+    const dz = first.z - hub.z
+    const length = Math.max(1e-5, Math.hypot(dx, dz))
+    const back = {
+      x: hub.x - (dx / length) * HAZMAT_GAP,
+      z: hub.z - (dz / length) * HAZMAT_GAP,
+    }
+    route = [
+      { x: back.x, z: back.z, d: 0 },
+      { x: hub.x, z: hub.z, d: HAZMAT_GAP },
+    ]
+    appendRoute(route[1], path)
+    leaderDistance = HAZMAT_GAP
+    followerDistance = 0
+    const startHeading = routePointAt(leaderDistance).yaw
+    yawLeader = startHeading
+    yawFollower = startHeading
+  }
+
+  function place(
+    figure: HazmatFigure,
+    position: { x: number; z: number },
+    yaw: number,
+    time: number,
+    walking: number,
+  ) {
+    figure.root.position.set(position.x, 0, position.z)
     const bob = Math.abs(Math.sin(time * 6.4 + figure.strideOffset)) * 0.018 * walking
     figure.model.position.y = HAZMAT_MODEL_BASE_Y + bob
     figure.model.rotation.z =
@@ -320,22 +502,12 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
     attached = true
     assets = next
 
-    const hatchGroup = new T.Group()
-    hatchGroup.name = 'set-ladder-hatch'
-    hatchGroup.position.set(HATCH_WALL_X, 0, HATCH_Z)
-    hatchGroup.rotation.y = Math.PI / 2
-
-    const hatch = assets.hatch.clone(true)
-    hatch.rotation.x = Math.PI / 2
-    hatch.scale.set(HATCH_SCALE, HATCH_DEPTH_SCALE, HATCH_SCALE)
-    hatch.position.set(0, HATCH_CENTER_Y, HATCH_Z_OFFSET)
-    const ladder = assets.ladder.clone(true)
+    const ladder = prepareStatic(assets.ladder.clone(true), 0.16)
     ladder.rotation.x = -LADDER_LEAN
     ladder.scale.setScalar(LADDER_SCALE)
     // Center the ladder rails on local X and rest the foot on the floor.
     ladder.position.set(-0.03 * LADDER_SCALE, 0.02, LADDER_BOTTOM_Z)
-    hatchGroup.add(prepareStatic(hatch, 0.16), prepareStatic(ladder, 0.16))
-    scene.add(hatchGroup)
+    ladderMount.add(ladder)
 
     const pileGroup = new T.Group()
     pileGroup.name = 'set-furniture-pile'
@@ -368,8 +540,8 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
     follower = createHazmatFigure(assets.hazmat, false, 0.42, assets.hazmatCase)
     hazmatGroup.add(leader.root, follower.root)
     scene.add(hazmatGroup)
-    place(leader, patrolPhase, yawLeader, 0)
-    place(follower, patrolPhase - HAZMAT_LAG, yawFollower, 0)
+    place(leader, routePointAt(leaderDistance), yawLeader, 0, 0)
+    place(follower, routePointAt(followerDistance), yawFollower, 0, 0)
   }
 
   let lastTime = 0
@@ -390,27 +562,41 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
       const targetAlert = alerted ? 1 : 0
       alert += (targetAlert - alert) * (1 - Math.exp(-HAZMAT_ALERT_RATE * dt))
       if (Math.abs(targetAlert - alert) < 0.002) alert = targetAlert
-      patrolPhase += dt * omega * (1 - alert)
 
-      const phaseLeader = patrolPhase
-      const phaseFollower = patrolPhase - HAZMAT_LAG
-      // Velocity sign along A->B comes from cos(phase); during the brief
-      // turnaround keep the previous heading until the direction settles.
-      const dirLeader = Math.cos(phaseLeader) >= 0 ? 1 : -1
-      const dirFollower = Math.cos(phaseFollower) >= 0 ? 1 : -1
-      let targetLeader = Math.atan2(dx * dirLeader, dz * dirLeader)
-      let targetFollower = Math.atan2(dx * dirFollower, dz * dirFollower)
+      while (route.length && route[route.length - 1].d - leaderDistance < HAZMAT_ROUTE_BUFFER) {
+        if (time < routeBlockedUntil) break
+        if (!extendRoute()) {
+          routeBlockedUntil = time + 0.4
+          break
+        }
+      }
+      const nextEnd = route.length ? route[route.length - 1].d : 0
+      let walking = 0
+      if (route.length && leaderDistance < nextEnd - 0.001) {
+        const step = dt * HAZMAT_SPEED * (1 - alert)
+        leaderDistance = Math.min(nextEnd, leaderDistance + step)
+        walking = (1 - alert) * Math.min(1, step / Math.max(dt * HAZMAT_SPEED, 1e-5))
+      }
+      gait += (walking - gait) * (1 - Math.exp(-12 * dt))
+      if (Math.abs(walking - gait) < 0.002) gait = walking
+      followerDistance = Math.max(0, leaderDistance - HAZMAT_GAP)
+      while (route.length > 2 && route[1].d <= followerDistance + 0.01) route.shift()
+
+      const leaderPos = routePointAt(leaderDistance)
+      const followerPos = routePointAt(followerDistance)
+      let targetLeader = leaderPos.yaw
+      let targetFollower = followerPos.yaw
       if (viewer && alert > 0.01) {
-        const toViewer = (figure: HazmatFigure) =>
-          Math.atan2(viewer.x - figure.root.position.x, viewer.z - figure.root.position.z)
-        targetLeader = mixYaw(targetLeader, toViewer(leader), alert)
-        targetFollower = mixYaw(targetFollower, toViewer(follower), alert)
+        const toViewer = (position: { x: number; z: number }) =>
+          Math.atan2(viewer.x - position.x, viewer.z - position.z)
+        targetLeader = mixYaw(targetLeader, toViewer(leaderPos), alert)
+        targetFollower = mixYaw(targetFollower, toViewer(followerPos), alert)
       }
       const turnRate = 2.1 + alert * 5
       yawLeader = turn(yawLeader, targetLeader, turnRate, dt)
       yawFollower = turn(yawFollower, targetFollower, turnRate, dt)
-      place(leader, phaseLeader, yawLeader, time)
-      place(follower, phaseFollower, yawFollower, time)
+      place(leader, leaderPos, yawLeader, time, gait)
+      place(follower, followerPos, yawFollower, time, gait)
     }
     if (tvScreen) {
       const flicker = soften ? 1 : 0.86 + Math.sin(time * 7.3) * 0.12 + Math.sin(time * 19.1) * 0.07
@@ -418,6 +604,7 @@ export function buildLevel0SetPieces(scene: T.Scene, assets?: SetPieceAssets): L
     }
   }
 
+  startRoaming()
   if (assets) attach(assets)
   update(0)
   return { update, attach }

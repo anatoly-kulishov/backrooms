@@ -13,11 +13,3 @@ License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 https://creativecommons.org/licenses/by/4.0/
 Local: public/artwork/level0/props/worm_dossier.glb
 Modifications: centered on XZ with base at Y = 0, PNG textures converted to WebP, geometry meshopt compressed; mobile copy caps textures at 512 px.
-
-Kiosk Machine - Retro Horror Vending Automat
-Author: ZwiebelGames (https://sketchfab.com/ZwiebelGames)
-Source: https://sketchfab.com/3d-models/kiosk-machine-retro-horror-vending-automat-300c0c705eea4c0f9d510021c847646f
-License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-https://creativecommons.org/licenses/by/4.0/
-Local: public/artwork/level0/props/kiosk_machine.glb
-Modifications: centered on XZ with base at Y = 0, texture converted to WebP, geometry meshopt compressed; mobile copy caps textures at 512 px.
