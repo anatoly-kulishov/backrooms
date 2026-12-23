@@ -323,16 +323,16 @@ render('depot', 9, len => {
 }, 1.1)
 
 const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(sr),
-  '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '112k', '-bitexact', 'src/app/sounds.ogg'],
+  '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '112k', '-bitexact', 'src/app/audio/sounds.ogg'],
   { input: Buffer.concat(parts), stdio: ['pipe', 'inherit', 'inherit'] })
 if (result.error) throw result.error
 if (result.status !== 0) process.exit(1)
-writeFileSync('src/app/sounds.json', '{\n' + Object.entries(cues).map(([name, cue]) =>
+writeFileSync('src/app/audio/sounds.json', '{\n' + Object.entries(cues).map(([name, cue]) =>
   '  "' + name + '": ' + JSON.stringify(cue)).join(',\n') + '\n}\n')
 console.log(Object.keys(cues).length, 'cues,', cursor / sr, 'seconds')
 
 // Experimental synthesized title loop. The shipped menu track is the external
-// CC0 Creepy (CrEEP) by TokyoGeisha in src/app/title.ogg, so only overwrite it
+// CC0 Creepy (CrEEP) by TokyoGeisha in src/app/audio/title.ogg, so only overwrite it
 // when explicitly requested with `node tools/sound-bank.mjs --title`.
 if (process.argv.includes('--title')) {
 // Eight bars at 75 BPM. Let the tails and dotted echoes wrap
@@ -393,7 +393,7 @@ for (const [seconds, gain] of [[0.073, 0.13], [0.126, 0.071], [0.6, 0.21], [1.2,
   }
 }
 const music = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(sr),
-  '-ac', '2', '-i', '-', '-af', 'volume=0.56', '-c:a', 'libopus', '-b:a', '128k', '-bitexact', 'src/app/title.ogg'],
+  '-ac', '2', '-i', '-', '-af', 'volume=0.56', '-c:a', 'libopus', '-b:a', '128k', '-bitexact', 'src/app/audio/title.ogg'],
   { input: Buffer.from(stereo.buffer), stdio: ['pipe', 'inherit', 'inherit'] })
 if (music.error) throw music.error
 if (music.status !== 0) process.exit(1)

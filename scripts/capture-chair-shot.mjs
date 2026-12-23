@@ -44,7 +44,7 @@ try {
   // Mux room tone (0-8 s), abrupt cut, then one soft footstep from the sound bank.
   const mux = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-i', outFile, '-i', 'src/app/sounds.ogg',
+    '-i', outFile, '-i', 'src/app/audio/sounds.ogg',
     '-filter_complex', [
       '[1:a]atrim=start=45.07:duration=6,asetpts=PTS-STARTPTS[h1]',
       '[1:a]atrim=start=45.07:duration=6,asetpts=PTS-STARTPTS[h2]',

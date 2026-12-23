@@ -1,9 +1,9 @@
 """Generate crisp wall plate and carpet stain decals without external art.
 
 Outputs:
-  public/artwork/level0/outlet-detail.webp
-  public/artwork/level0/switch-detail.webp
-  public/artwork/level0/stain.webp
+  public/artwork/level0/decals/outlet-detail.webp
+  public/artwork/level0/decals/switch-detail.webp
+  public/artwork/level0/decals/stain.webp
 """
 from pathlib import Path
 import math
@@ -11,7 +11,7 @@ import random
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'public' / 'artwork' / 'level0'
+OUT = ROOT / 'public' / 'artwork' / 'level0' / 'decals'
 
 
 def vertical_gradient(size, top, bottom):

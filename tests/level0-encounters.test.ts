@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
-import { Level0Encounters, type EncounterEvent, crtInteractId } from '../src/level0/encounters'
-import { coreDistance, farAmbushCandidates, farTier } from '../src/level0/far'
-import { CELL, coreCell, dampSpot } from '../src/level0/plan'
+import { Level0Encounters, type EncounterEvent, crtInteractId } from '../src/level0/game/encounters'
+import { coreDistance, farAmbushCandidates, farTier } from '../src/level0/render/far'
+import { CELL, coreCell, dampSpot } from '../src/level0/world/plan'
 import {
   corridorLow,
   generatedCellKind,
   generatedLampPattern,
   isLevel0EdgeOpen,
-} from '../src/level0/procedural'
-import { surfaceAt } from '../src/level0/surface'
-import { buildLevel0Interactables } from '../src/level0/interact'
-import { StandeeVoice, standeeInCell } from '../src/level0/standee'
-import { Level0Ambience } from '../src/level0/ambience'
-import { buildEntity } from '../src/level0/wing'
-import { createLevel0Nav } from '../src/level0/nav'
-import { isGeneratedRoomVisible } from '../src/level0/visibility'
-import { level0Wing } from '../src/level0/layout'
-import type { Mixer } from '../src/app/audio'
+} from '../src/level0/world/procedural'
+import { surfaceAt } from '../src/level0/render/surface'
+import { buildLevel0Interactables } from '../src/level0/game/interact'
+import { StandeeVoice, standeeInCell } from '../src/level0/render/standee'
+import { Level0Ambience } from '../src/level0/game/ambience'
+import { buildEntity } from '../src/level0/world/wing'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { isGeneratedRoomVisible } from '../src/level0/render/visibility'
+import { level0Wing } from '../src/level0/world/layout'
+import type { Mixer } from '../src/app/audio/audio'
 
 test('surfaceAt keeps the start damp spot wet and generated carpet dry', () => {
   assert.equal(surfaceAt(0, 0), 'carpet')

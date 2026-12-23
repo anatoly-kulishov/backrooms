@@ -22,6 +22,7 @@ DESKTOP = ROOT / 'public' / 'artwork' / 'level0'
 MOBILE = ROOT / 'public' / 'mobile' / 'artwork' / 'level0'
 MODELS = ['armchair.glb', 'ladderback_chair.glb', 'sunk_chair.glb']
 STORY = ['greeter.glb', 'almond.glb']
+ROOT_MODELS = {*MODELS, *STORY}
 DEVICES = [f'devices/{name}.glb' for name in ('radio', 'crt', 'stockroom_cabinet', 'outlet', 'switch', 'vhs')]
 PROPS = SRC / 'props'
 SETPIECES = SRC / 'setpieces'
@@ -103,19 +104,20 @@ def optimize(desktop=True, mobile=True, models=None):
             source = SRC / name
             if not source.exists():
                 raise SystemExit(f'Missing source model: {source}')
+            dest = ('models/' if name in ROOT_MODELS else '') + name
             if desktop:
-                (DESKTOP / name).parent.mkdir(parents=True, exist_ok=True)
+                (DESKTOP / dest).parent.mkdir(parents=True, exist_ok=True)
                 textures = work / (source.name + '.desktop-textures.glb')
                 settings = ['--near-lossless', 'true', '--quality', '95'] if name in MODELS else ['--quality', '92']
                 run('webp', source, textures, '--formats', 'png', *settings, '--effort', '100')
-                run('meshopt', textures, DESKTOP / name, '--level', 'high')
+                run('meshopt', textures, DESKTOP / dest, '--level', 'high')
             if mobile:
-                (MOBILE / name).parent.mkdir(parents=True, exist_ok=True)
+                (MOBILE / dest).parent.mkdir(parents=True, exist_ok=True)
                 resized = work / (source.name + '.mobile-resized.glb')
                 run('resize', source, resized, '--width', '512', '--height', '512')
                 textures = work / (source.name + '.mobile-textures.glb')
                 run('webp', resized, textures, '--formats', '*', '--quality', '85', '--effort', '100')
-                run('meshopt', textures, MOBILE / name, '--level', 'high')
+                run('meshopt', textures, MOBILE / dest, '--level', 'high')
     if not models:
         optimize_props(desktop=desktop, mobile=mobile)
         optimize_setpieces(desktop=desktop, mobile=mobile)

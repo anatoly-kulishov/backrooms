@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { CAMCORDER_STAMP, batteryLevel, camcorderState, formatTimecode, handheldSway, tapeJitter } from '../src/app/found-footage'
-import { createPrologue } from '../src/level0/prologue'
-import type { Mixer } from '../src/app/audio'
+import { CAMCORDER_STAMP, batteryLevel, camcorderState, formatTimecode, handheldSway, tapeJitter } from '../src/app/ui/found-footage'
+import { createPrologue } from '../src/level0/render/prologue'
+import type { Mixer } from '../src/app/audio/audio'
 
 test('camcorder timecode stays stable and handles bad input', () => {
   assert.equal(CAMCORDER_STAMP.length > 0, true)

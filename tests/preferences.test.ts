@@ -9,7 +9,7 @@ import {
   resetAudioPreferences,
   setAudioChannel,
   setMonoAudio,
-} from '../src/app/audio-prefs'
+} from '../src/app/audio/audio-prefs'
 import {
   DEFAULT_KEY_BINDINGS,
   bindActionCode,
@@ -21,7 +21,7 @@ import {
   parseKeyBindings,
   resetKeyBindings,
   setKeyBinding,
-} from '../src/app/keybindings'
+} from '../src/app/ui/keybindings'
 import {
   aimColor,
   cameraSwayEnabled,
@@ -34,9 +34,9 @@ import {
   setCameraSway,
   setCaptionSize,
   setPracticeMode,
-} from '../src/app/comfort'
-import { createLevel0Metrics } from '../src/level0/metrics'
-import { WebVitalsCollector, emptyWebVitals } from '../src/app/web-vitals'
+} from '../src/app/ui/comfort'
+import { createLevel0Metrics } from '../src/level0/game/metrics'
+import { WebVitalsCollector, emptyWebVitals } from '../src/app/boot/web-vitals'
 
 function memoryStorage(t: TestContext, fail = false) {
   const values = new Map<string, string>()

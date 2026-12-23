@@ -224,7 +224,7 @@ def sign(meg):
 if __name__ == '__main__':
     copy = json.loads(subprocess.check_output([
         'node','--import','tsx','--input-type=module','-e',
-        "import {copy} from './src/app/i18n.ts'; console.log(JSON.stringify(copy))"
+        "import {copy} from './src/app/content/i18n.ts'; console.log(JSON.stringify(copy))"
     ],cwd=ROOT))
     for lang, words in copy.items():
         atlas = Image.new('RGB',(1536,896))
@@ -233,6 +233,6 @@ if __name__ == '__main__':
         atlas.paste(sign(True),(0,672))
         atlas.paste(sign(False),(768,672))
         for base,size,q in [('public',atlas.size,91),('public/mobile',(768,448),85)]:
-            out = ROOT/base/'artwork/level0'/f'lore-{lang}.webp'
+            out = ROOT/base/'artwork/level0'/'decals'/f'lore-{lang}.webp'
             atlas.resize(size,Image.Resampling.LANCZOS).save(out,quality=q,method=6)
             print(out.relative_to(ROOT),out.stat().st_size)

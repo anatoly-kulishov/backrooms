@@ -14,8 +14,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
-OUT_LEVEL = PUBLIC / 'artwork' / 'level0'
-OUT_MOBILE = PUBLIC / 'mobile' / 'artwork' / 'level0'
+OUT_LEVEL = PUBLIC / 'artwork' / 'level0' / 'surfaces'
+OUT_MOBILE = PUBLIC / 'mobile' / 'artwork' / 'level0' / 'surfaces'
 
 SURFACES = {
     'backrooms-wall-diffuse': 'srgb',

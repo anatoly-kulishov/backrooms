@@ -6,20 +6,20 @@ import { Box3, MeshStandardMaterial, Scene, Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS, dt } from '../src/engine/physics/character'
-import { level0World } from '../src/level0/layout'
-import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/props'
-import { createLampLayer, lampFixtureBox } from '../src/level0/lamps'
-import { standeeInCell, standeeSolid } from '../src/level0/standee'
-import { CELL, GATE_WIDTH, WALL, coreCell, level0Spawn } from '../src/level0/plan'
-import { Level0Ambience } from '../src/level0/ambience'
-import type { Mixer } from '../src/app/audio'
+import { level0World } from '../src/level0/world/layout'
+import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/render/props'
+import { createLampLayer, lampFixtureBox } from '../src/level0/render/lamps'
+import { standeeInCell, standeeSolid } from '../src/level0/render/standee'
+import { CELL, GATE_WIDTH, WALL, coreCell, level0Spawn } from '../src/level0/world/plan'
+import { Level0Ambience } from '../src/level0/game/ambience'
+import type { Mixer } from '../src/app/audio/audio'
 import {
   corridorAxis,
   corridorLow,
   generatedCellKind,
   generatedCellSolids,
   generatedFurniture,
-} from '../src/level0/procedural'
+} from '../src/level0/world/procedural'
 
 await RAPIER.init()
 
@@ -40,7 +40,7 @@ test('parlor chair solid blocks the capsule instead of being walked through', ()
 })
 
 test('movie chair and fallback intersect the solid wall beside the south opening', async () => {
-  const file = readFileSync('public/artwork/level0/sunk_chair.glb')
+  const file = readFileSync('public/artwork/level0/models/sunk_chair.glb')
   // Keep the actual mesh and node transforms without decoding embedded images in Node.
   const jsonLength = file.readUInt32LE(12)
   const doc = JSON.parse(file.toString('utf8', 20, 20 + jsonLength))

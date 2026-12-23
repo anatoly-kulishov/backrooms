@@ -6,19 +6,19 @@ import { InstancedMesh, Scene } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS } from '../src/engine/physics/character'
-import { level0Wing, level0World } from '../src/level0/layout'
-import { createLevel0Nav, NAV_CACHE_LIMIT } from '../src/level0/nav'
-import { CELL, coreCell, shiftWalls } from '../src/level0/plan'
-import { configureWorld, type WorldCell } from '../src/level0/world'
+import { level0Wing, level0World } from '../src/level0/world/layout'
+import { createLevel0Nav, NAV_CACHE_LIMIT } from '../src/level0/game/nav'
+import { CELL, coreCell, shiftWalls } from '../src/level0/world/plan'
+import { configureWorld, type WorldCell } from '../src/level0/world/world'
 import {
   corridorLow, generatedCellSolids, generatedFurnitureLayout, storyCrtItem, isLevel0EdgeOpen,
   level0EdgeOpening, FURNITURE_CACHE_LIMIT, furnitureCacheSize, generatedFurniture,
-} from '../src/level0/procedural'
-import { standeeInCell, standeeSolid } from '../src/level0/standee'
-import { level0Switches, wallPlatePoint } from '../src/level0/props'
-import { createFurnitureLayer, loadLevel0Furniture, triangleCount } from '../src/level0/furniture'
-import { warehouseWalkway } from '../src/level0/stage-plan'
-import { buildStage } from '../src/level0/stages'
+} from '../src/level0/world/procedural'
+import { standeeInCell, standeeSolid } from '../src/level0/render/standee'
+import { level0Switches, wallPlatePoint } from '../src/level0/render/props'
+import { createFurnitureLayer, loadLevel0Furniture, triangleCount } from '../src/level0/render/furniture'
+import { warehouseWalkway } from '../src/level0/world/stage-plan'
+import { buildStage } from '../src/level0/render/stages'
 
 await RAPIER.init()
 

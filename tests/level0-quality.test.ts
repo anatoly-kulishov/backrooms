@@ -4,18 +4,18 @@ import test from 'node:test'
 import { Box3, BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { BEING_RADIUS, fitCreature } from '../src/level0/being'
-import { createFurnitureLayer, loadLevel0Furniture, type FurnitureAssets } from '../src/level0/furniture'
-import { buildLevel0Interactables } from '../src/level0/interact'
-import { buildPresenceMesh } from '../src/level0/presences'
-import { buildStageVisitor } from '../src/level0/visitors'
-import { crtInteractId } from '../src/level0/encounters'
-import { CELL, WALL, coreCell } from '../src/level0/plan'
-import { generatedExtrasInCell } from '../src/level0/generated-extras'
-import { activeWorld, configureWorld } from '../src/level0/world'
-import { FURNITURE_HALF, furnitureTypes } from '../src/level0/procedural'
-import { litByLocalLamps } from '../src/level0/scene'
-import { level0Switches, wallPlatePoint } from '../src/level0/props'
+import { BEING_RADIUS, fitCreature } from '../src/level0/game/being'
+import { createFurnitureLayer, loadLevel0Furniture, type FurnitureAssets } from '../src/level0/render/furniture'
+import { buildLevel0Interactables } from '../src/level0/game/interact'
+import { buildPresenceMesh } from '../src/level0/game/presences'
+import { buildStageVisitor } from '../src/level0/game/visitors'
+import { crtInteractId } from '../src/level0/game/encounters'
+import { CELL, WALL, coreCell } from '../src/level0/world/plan'
+import { generatedExtrasInCell } from '../src/level0/render/generated-extras'
+import { activeWorld, configureWorld } from '../src/level0/world/world'
+import { FURNITURE_HALF, furnitureTypes } from '../src/level0/world/procedural'
+import { litByLocalLamps } from '../src/level0/render/scene'
+import { level0Switches, wallPlatePoint } from '../src/level0/render/props'
 import { MODEL_ANISOTROPY, prepareModel, tuneMaterial, tuneTexture } from '../src/engine/render/materials'
 
 test('surface textures share color space, filtering and anisotropy rules', () => {
@@ -169,7 +169,7 @@ test('procedural watchers and stage survivors keep readable proportions and deta
 })
 
 test('Being GLB fits its height, floor contact and navigation radius', async () => {
-  const file = readFileSync('public/artwork/level0/bacteria_lifeform.glb')
+  const file = readFileSync('public/artwork/level0/models/bacteria_lifeform.glb')
   const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
   const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(data as ArrayBuffer, '', resolve, reject)

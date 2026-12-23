@@ -9,7 +9,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
 OUT = PUBLIC / 'mobile'
-LEVEL = Path('artwork/level0')
+LEVEL_SURFACES = Path('artwork/level0/surfaces')
 
 
 def thumbnail(image, limit, normal=False):
@@ -37,7 +37,7 @@ def texture(name, limit, quality):
 
 
 def audio(name):
-    source = ROOT / 'src/app' / (name + '.ogg')
+    source = ROOT / 'src/app' / 'audio' / (name + '.ogg')
     # Preserve the timeline of both cue banks. Only the title is trimmed.
     filters = ['-t', '12', '-af', 'afade=t=in:d=0.4,afade=t=out:st=11:d=1'] if name == 'title' else []
     for extension, codec, rate in [('ogg', 'libopus', '32k'), ('mp3', 'libmp3lame', '56k')]:
@@ -65,7 +65,7 @@ def loop(name):
 
 
 if __name__ == '__main__':
-    for folder in [LEVEL, 'loading', 'audio']:
+    for folder in [LEVEL_SURFACES, 'loading', 'audio']:
         (OUT / folder).mkdir(parents=True, exist_ok=True)
     texture(Path('loading/doorway.webp'), 1280, 72)
     for still in ['spawn', 'stockroom', 'armchair', 'depth']:
@@ -77,7 +77,7 @@ if __name__ == '__main__':
                      'backrooms-ceiling-tile-diffuse', 'backrooms-ceiling-tile-normal',
                      'backrooms-ceiling-tile-roughness', 'carpet011-color', 'carpet011-normal',
                      'carpet011-roughness']:
-        texture(LEVEL / (material + '.webp'), 768 if material.startswith('backrooms-wall') else 512,
+        texture(LEVEL_SURFACES / (material + '.webp'), 768 if material.startswith('backrooms-wall') else 512,
                 86 if material.endswith('-normal') else 75)
     subprocess.run([sys.executable, str(ROOT / 'scripts' / 'optimize-models.py'), '--mobile'], check=True)
     for bank in ['sounds', 'greeter', 'title']:

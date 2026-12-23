@@ -10,11 +10,11 @@ import {
   loreById,
   loreInteractId,
   realExitProgress,
-} from '../src/level0/lore'
-import { buildLevel0Interactables } from '../src/level0/interact'
-import { Level0Run } from '../src/level0/run'
-import { configureWorld } from '../src/level0/world'
-import { isCampaignProgress } from '../src/app/campaign'
+} from '../src/level0/render/lore'
+import { buildLevel0Interactables } from '../src/level0/game/interact'
+import { Level0Run } from '../src/level0/game/run'
+import { configureWorld } from '../src/level0/world/world'
+import { isCampaignProgress } from '../src/app/campaign/campaign'
 import { loreEntries } from '../src/shared/run-report'
 
 test('lore records cover the core and wing and build human-readable props', () => {

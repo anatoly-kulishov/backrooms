@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { campaignSelection, isLevelUnlocked, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress, rememberCampaignRecord, resetCampaignProgress } from '../src/app/campaign'
-import { launchKey, titleChoice } from '../src/app/run-choice'
+import { campaignSelection, isLevelUnlocked, mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress, rememberCampaignRecord, resetCampaignProgress } from '../src/app/campaign/campaign'
+import { launchKey, titleChoice } from '../src/app/campaign/run-choice'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'

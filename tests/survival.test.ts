@@ -9,7 +9,7 @@ import {
   saveSurvivalBest,
   survivalSeed,
   survivalUrl,
-} from '../src/app/survival'
+} from '../src/app/campaign/survival'
 import {
   survivalDoorDestination,
   survivalGapScale,
@@ -17,13 +17,13 @@ import {
   survivalPressure,
   survivalRest,
   survivalSpawn,
-} from '../src/level0/survival'
-import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from '../src/level0/survival-hound'
+} from '../src/level0/game/survival'
+import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from '../src/level0/game/survival-hound'
 import { Scene } from 'three'
-import { configureWorld } from '../src/level0/world'
-import { Level0Run } from '../src/level0/run'
-import { coreCell } from '../src/level0/plan'
-import { corridorLow, generatedCellKind } from '../src/level0/procedural'
+import { configureWorld } from '../src/level0/world/world'
+import { Level0Run } from '../src/level0/game/run'
+import { coreCell } from '../src/level0/world/plan'
+import { corridorLow, generatedCellKind } from '../src/level0/world/procedural'
 import { GENERATOR_VERSION } from '../src/shared/run-report'
 
 function storage(t: TestContext) {

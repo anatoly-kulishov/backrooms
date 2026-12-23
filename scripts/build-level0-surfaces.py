@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageEnhance, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'artwork-src' / 'level0' / 'surfaces'
-OUT = ROOT / 'public' / 'artwork' / 'level0'
+OUT = ROOT / 'public' / 'artwork' / 'level0' / 'surfaces'
 
 
 def periodic_noise(size: int, cells: int, seed: int) -> Image.Image:

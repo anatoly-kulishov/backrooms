@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Box3, Mesh, Scene, Texture, Vector3 } from 'three'
 import { createGltfLoader } from '../src/engine/render/gltf'
-import { level0Wing } from '../src/level0/layout'
-import { createLevel0Nav } from '../src/level0/nav'
-import { CELL, CEILING, WALL, ladderTunnel, level0Spawn, noclip } from '../src/level0/plan'
-import { corridorLow } from '../src/level0/procedural'
+import { level0Wing } from '../src/level0/world/layout'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { CELL, CEILING, WALL, ladderTunnel, level0Spawn, noclip } from '../src/level0/world/plan'
+import { corridorLow } from '../src/level0/world/procedural'
 import {
   buildLevel0SetPieces,
   level0SetPieceSolids,
@@ -14,7 +14,7 @@ import {
   SETPIECE_MODEL_URLS,
   setPieceSpots,
   type SetPieceAssets,
-} from '../src/level0/set-pieces'
+} from '../src/level0/render/set-pieces'
 
 const loader = createGltfLoader().register(() => ({
   name: 'EXT_texture_webp',

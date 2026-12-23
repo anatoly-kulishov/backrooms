@@ -8,7 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / 'node_modules' / '@fontsource'
 SOURCES = ROOT / 'artwork-src' / 'level0' / 'missing'
-OUT = ROOT / 'public' / 'artwork' / 'level0' / 'missing-poster.webp'
+OUT = ROOT / 'public' / 'artwork' / 'level0' / 'decals' / 'missing-poster.webp'
 SIZE = (768, 1024)
 PAPER = '#ddd8c7'
 INK = '#191713'

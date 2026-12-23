@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, Mesh, MeshBasicMaterial, BoxGeometry } from 'three'
-import { CELL } from '../src/level0/plan'
-import { createPresenceItem, resetPresenceItem, updatePresenceItem } from '../src/level0/presence-runtime'
-import type { PresenceSpot } from '../src/level0/presences'
+import { CELL } from '../src/level0/world/plan'
+import { createPresenceItem, resetPresenceItem, updatePresenceItem } from '../src/level0/game/presence-runtime'
+import type { PresenceSpot } from '../src/level0/game/presences'
 
 function item(kind: PresenceSpot['kind'], x: number, z: number) {
   const spot: PresenceSpot = { kind, x, z, yaw: 0, key: `${kind}:${x}:${z}` }

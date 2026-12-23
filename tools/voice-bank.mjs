@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { greetings } from '../src/level0/standee.ts'
+import { greetings } from '../src/level0/render/standee.ts'
 
 const sr = 48000
 const gap = Math.round(0.08 * sr)
@@ -102,14 +102,14 @@ try {
   const encoded = spawnSync('ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'f32le', '-ar', String(sr), '-ac', '1', '-i', '-',
-    '-c:a', 'libopus', '-b:a', '64k', '-bitexact', 'src/app/greeter.ogg',
+    '-c:a', 'libopus', '-b:a', '64k', '-bitexact', 'src/app/audio/greeter.ogg',
   ], { input: mix })
   if (encoded.status !== 0) throw new Error(encoded.stderr?.toString() || 'ffmpeg encode failed')
   writeFileSync(
-    'src/app/greeter.json',
+    'src/app/audio/greeter.json',
     '{\n' + Object.entries(cues).map(([code, cue]) => `  "${code}": [${cue.join(', ')}]`).join(',\n') + '\n}\n',
   )
-  console.log(`wrote src/app/greeter.ogg (${(mix.length / 4 / sr).toFixed(2)}s)`)
+  console.log(`wrote src/app/audio/greeter.ogg (${(mix.length / 4 / sr).toFixed(2)}s)`)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

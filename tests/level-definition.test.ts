@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BoxGeometry, Mesh, MeshBasicMaterial, Scene } from 'three'
-import { campaignLevels } from '../src/app/campaign'
+import { campaignLevels } from '../src/app/campaign/campaign'
 import { GENERATOR_VERSION } from '../src/shared/run-report'
-import { allLevelDefinitions, levelDefinition } from '../src/level0/level-definitions'
+import { allLevelDefinitions, levelDefinition } from '../src/level0/world/level-definitions'
 
 test('level definitions expose a lazy module, save schema and asset manifest', async () => {
   assert.deepEqual(allLevelDefinitions().map(def => def.id), [...campaignLevels])

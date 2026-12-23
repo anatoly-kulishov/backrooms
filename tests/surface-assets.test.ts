@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
-import { level0Asset, setMobileAssets } from '../src/app/assets'
+import { level0Asset, setMobileAssets } from '../src/app/assets/assets'
 import { basisTranscoderPath } from '../src/engine/render/textures'
 
 const SURFACE_MAPS = [
@@ -21,7 +21,7 @@ test('Level 0 wall, carpet and ceiling maps keep desktop and mobile variants', (
   setMobileAssets(true)
   try {
     for (const name of SURFACE_MAPS) {
-      const url = '/artwork/level0/' + name
+      const url = '/artwork/level0/surfaces/' + name
       const desktop = statSync('public' + url)
       const mobileUrl = level0Asset(url)
       assert.equal(mobileUrl, '/mobile' + url)

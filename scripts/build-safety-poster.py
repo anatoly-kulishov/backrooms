@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / 'node_modules' / '@fontsource'
-OUT = ROOT / 'public' / 'artwork' / 'level0' / 'safety-poster.webp'
+OUT = ROOT / 'public' / 'artwork' / 'level0' / 'decals' / 'safety-poster.webp'
 SIZE = (480, 640)
 PAPER = '#e5d6ad'
 INK = '#242f31'

@@ -1,0 +1,15 @@
+GAME READY BACKROOMS ASSET PACK VOL. 2
+Author: Oxygen3D (https://sketchfab.com/oxygen3d)
+Source: https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Local: public/artwork/level0/props/{boxes,broken_crt_monitor,broken_office_chair_1,computer_case,computer_mouse,damaged_boxes,damaged_cardboard_pile,filing_cabinet,keyboard,office_chair,office_table,on_crt_monitor,printer,recorder,stack_of_paper,telephone,trash_can,vhs_tape,wall_cctv_camera,warning_sign_1,warning_sign_2,water_cooler}.glb
+Modifications: selected props extracted into standalone GLBs, centered on XZ with base at Y = 0, atlas cropped per prop to WebP, geometry meshopt compressed; mobile copies cap textures at 512 px.
+
+Worm Dossier M.E.G Game Ready
+Author: NightmareBunny (https://sketchfab.com/NightMareBunny_Officiel)
+Source: https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Local: public/artwork/level0/props/worm_dossier.glb
+Modifications: centered on XZ with base at Y = 0, PNG textures converted to WebP, geometry meshopt compressed; mobile copy caps textures at 512 px.

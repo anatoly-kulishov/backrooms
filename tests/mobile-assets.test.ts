@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { Box3, Mesh, Texture } from 'three'
-import { DEFERRED_ASSETS, levelPublicAssets } from '../src/app/asset-manifest'
-import { level0Asset, setMobileAssets } from '../src/app/assets'
-import { decodeBank } from '../src/app/audio-bank'
+import { DEFERRED_ASSETS, levelPublicAssets } from '../src/app/assets/asset-manifest'
+import { level0Asset, setMobileAssets } from '../src/app/assets/assets'
+import { decodeBank } from '../src/app/audio/audio-bank'
 import { createGltfLoader } from '../src/engine/render/gltf'
 
 function glb(path: string) {
@@ -49,7 +49,7 @@ test('optimized GLBs keep desktop and mobile structure, metadata and size', () =
     sunk_chair: [820, 190],
   } as const
   for (const name of ['armchair', 'sunk_chair', 'ladderback_chair'] as const) {
-    const url = '/artwork/level0/' + name + '.glb'
+    const url = '/artwork/level0/models/' + name + '.glb'
     const sourcePath = 'public' + url
     const mobilePath = 'public' + level0Asset(url, true)
     assert.ok(readFileSync('artwork-src/level0/' + name + '.glb').length > 0, `${name} source original missing`)
@@ -159,7 +159,7 @@ test('story props and devices retain UVs, PBR maps and placement on both profile
     'greeter', 'almond', 'devices/radio', 'devices/crt',
     'devices/stockroom_cabinet', 'devices/outlet', 'devices/switch', 'devices/vhs',
   ]) {
-    const url = '/artwork/level0/' + name + '.glb'
+    const url = '/artwork/level0/' + (name.startsWith('devices/') ? '' : 'models/') + name + '.glb'
     assert.equal(level0Asset(url, true), '/mobile' + url)
     assert.ok(levelPublicAssets('level0').includes(url))
     assert.ok(DEFERRED_ASSETS.includes(url))
@@ -188,7 +188,7 @@ test('story props and devices retain UVs, PBR maps and placement on both profile
 })
 
 test('Level 0 decal atlases have desktop and compact mobile variants', () => {
-  const url = '/artwork/level0/wall-marks.webp'
+  const url = '/artwork/level0/decals/wall-marks.webp'
   assert.ok(levelPublicAssets('level0').includes(url))
   assert.ok(DEFERRED_ASSETS.includes(url))
   assert.equal(level0Asset(url, true), '/mobile' + url)
@@ -201,7 +201,7 @@ test('Level 0 decal atlases have desktop and compact mobile variants', () => {
 
 test('lore atlas locales stay out of deferred warming and have compact variants', () => {
   for (const language of ['en', 'ru']) {
-    const url = `/artwork/level0/lore-${language}.webp`
+    const url = `/artwork/level0/decals/lore-${language}.webp`
     assert.ok(!DEFERRED_ASSETS.includes(url), 'lore locale must load on demand')
     assert.equal(level0Asset(url, true), '/mobile' + url)
     const desktop = readFileSync('public' + url)
@@ -213,7 +213,7 @@ test('lore atlas locales stay out of deferred warming and have compact variants'
 })
 
 test('stockroom poster uses one compact texture on both profiles', () => {
-  const url = '/artwork/level0/safety-poster.webp'
+  const url = '/artwork/level0/decals/safety-poster.webp'
   assert.ok(DEFERRED_ASSETS.includes(url))
   assert.equal(level0Asset(url, true), url)
   const poster = readFileSync('public' + url)
@@ -222,7 +222,7 @@ test('stockroom poster uses one compact texture on both profiles', () => {
 })
 
 test('missing-person flyer uses the printed photo texture on both profiles', () => {
-  const url = '/artwork/level0/missing-poster.webp'
+  const url = '/artwork/level0/decals/missing-poster.webp'
   assert.ok(DEFERRED_ASSETS.includes(url))
   assert.equal(level0Asset(url, true), url)
   const poster = readFileSync('public' + url)
@@ -231,13 +231,13 @@ test('missing-person flyer uses the printed photo texture on both profiles', () 
 })
 
 test('asset profile only redirects generated variants', () => {
-  const normal = '/artwork/level0/carpet011-normal.ktx2'
+  const normal = '/artwork/level0/surfaces/carpet011-normal.ktx2'
   assert.equal(level0Asset(normal), normal)
   setMobileAssets(true)
   try {
     assert.equal(level0Asset(normal), '/mobile' + normal)
     assert.equal(level0Asset(normal, false), normal)
-    const unchanged = '/artwork/level0/bacteria_lifeform.glb'
+    const unchanged = '/artwork/level0/models/bacteria_lifeform.glb'
     assert.equal(level0Asset(unchanged), unchanged)
     assert.ok(statSync('public' + level0Asset(normal)).size < 300000)
     for (const still of ['spawn', 'doorway', 'stockroom', 'armchair', 'depth']) {

@@ -1,0 +1,8 @@
+Yasu's Backrooms Material Pack - Backrooms_Wallpaper_04
+Author: @mvyasu
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/avbr1982-png/yasus-backrooms-materials
+
+Modifications: resized from 4096x4096 to 2048x2048, converted from JPG to WebP,
+and split into diffuse, normal and roughness maps used by the Level 0 wall material.

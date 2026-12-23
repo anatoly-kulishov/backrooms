@@ -3,10 +3,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { CHANGELOG, localizedChangelog } from '../src/app/changelog'
-import { copy } from '../src/app/i18n'
-import { isTelegramEntry } from '../src/app/telegram'
-import { loadingPreview } from '../src/app/loading-preview'
+import { CHANGELOG, localizedChangelog } from '../src/app/content/changelog'
+import { copy } from '../src/app/content/i18n'
+import { isTelegramEntry } from '../src/app/boot/telegram'
+import { loadingPreview } from '../src/app/ui/loading-preview'
 import {
   clampFieldOfView,
   clampLookSensitivity,
@@ -19,17 +19,17 @@ import {
   parseFieldOfView,
   parseInvertY,
   parseLookSensitivity,
-} from '../src/app/look'
-import { markSafetyNoticeSeen, parseFlag, safetyNoticeSeen } from '../src/app/comfort'
-import { isBetterRun, parseRunRecord } from '../src/app/record'
-import { soundArrow } from '../src/app/sound-captions'
-import { createSoundCaptionView } from '../src/app/sound-caption-view'
-import { LEVEL_REGISTRY, levelMeta } from '../src/app/level-registry'
+} from '../src/app/ui/look'
+import { markSafetyNoticeSeen, parseFlag, safetyNoticeSeen } from '../src/app/ui/comfort'
+import { isBetterRun, parseRunRecord } from '../src/app/campaign/record'
+import { soundArrow } from '../src/app/audio/sound-captions'
+import { createSoundCaptionView } from '../src/app/ui/sound-caption-view'
+import { LEVEL_REGISTRY, levelMeta } from '../src/app/campaign/level-registry'
 import { runLogEvents } from '../src/shared/run-report'
 import { OPTIONAL_LOADING_LOOP, readCorePublic, readDeferredPublic } from './helpers/precache'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
-const sounds = JSON.parse(readFileSync('src/app/sounds.json', 'utf8')) as Record<string, number[]>
+const sounds = JSON.parse(readFileSync('src/app/audio/sounds.json', 'utf8')) as Record<string, number[]>
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -78,7 +78,7 @@ test('offline precache covers every startup asset and all listed files exist', (
       referenced.add(match[0])
     }
   }
-  const optionalChairs = /^\/artwork\/level0\/(?:armchair|ladderback_chair|sunk_chair)\.glb$/
+  const optionalChairs = /^\/artwork\/level0\/models\/(?:armchair|ladderback_chair|sunk_chair)\.glb$/
   for (const path of referenced) {
     if (OPTIONAL_LOADING_LOOP.test(path)) {
       assert.ok(existsSync(join('public', path.slice(1))), `${path} is missing from public/`)
@@ -208,12 +208,12 @@ test('manifest icons and screenshots exist and service worker placeholders are w
 })
 
 test('interface copy avoids en and em dashes', () => {
-  const source = readFileSync('src/app/i18n.ts', 'utf8')
+  const source = readFileSync('src/app/content/i18n.ts', 'utf8')
   assert.doesNotMatch(source, /[\u2013\u2014]/)
 })
 
 test('primary confirmation buttons keep dark text on hover and active', () => {
-  const css = readFileSync('src/app/style.css', 'utf8')
+  const css = readFileSync('src/app/ui/style.css', 'utf8')
   for (const state of ['hover', 'active']) {
     const rule = css.match(new RegExp(`\\.controls-card-ok:enabled:${state}\\s*\\{([^}]+)\\}`))
     assert.ok(rule, `missing .controls-card-ok:${state} rule`)
@@ -222,7 +222,7 @@ test('primary confirmation buttons keep dark text on hover and active', () => {
 })
 
 test('interface copy keeps one label per meaning without exact duplicates', () => {
-  const source = readFileSync('src/app/i18n.ts', 'utf8')
+  const source = readFileSync('src/app/content/i18n.ts', 'utf8')
   const enStart = source.indexOf('  en: {')
   const ruStart = source.indexOf('  ru: {')
   const blocks = {

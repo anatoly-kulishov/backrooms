@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Scene } from 'three'
-import { Level0Run, canExitLevel, doorRefusal, formatRunTime } from '../src/level0/run'
-import { buildLevel0Interactables } from '../src/level0/interact'
-import { createLevel0Nav } from '../src/level0/nav'
-import { CELL } from '../src/level0/plan'
-import { level0Wing } from '../src/level0/layout'
+import { Level0Run, canExitLevel, doorRefusal, formatRunTime } from '../src/level0/game/run'
+import { buildLevel0Interactables } from '../src/level0/game/interact'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { CELL } from '../src/level0/world/plan'
+import { level0Wing } from '../src/level0/world/layout'
 
 test('ending requires a sealed loop, powered radio and powered CRT', () => {
   const run = new Level0Run()

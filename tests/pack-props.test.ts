@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
-import { level0Asset, setMobileAssets } from '../src/app/assets'
+import { level0Asset, setMobileAssets } from '../src/app/assets/assets'
 
 const PACK_PROPS = {
   boxes: 'Oxygen3D',

@@ -9,3 +9,6 @@ release/
 .env.*
 !.env.example
 supabase/.temp/
+godot/.godot/
+.playwright-mcp/
+__pycache__/

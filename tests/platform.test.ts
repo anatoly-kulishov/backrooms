@@ -6,11 +6,11 @@ import {
   platformSupportsExternalLinks,
   platformSupportsTelegram,
   resolvePlatform,
-} from '../src/app/platform-config'
-import { createPlatformAdapter, LocalStorageAdapter, normalizeLanguage, type PlatformAdapter } from '../src/app/platform'
-import { bindPlatformCampaignSync } from '../src/app/platform-saves'
-import { AD_COOLDOWN_MS, AdScheduler } from '../src/app/ads'
-import { readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress } from '../src/app/campaign'
+} from '../src/app/boot/platform-config'
+import { createPlatformAdapter, LocalStorageAdapter, normalizeLanguage, type PlatformAdapter } from '../src/app/boot/platform'
+import { bindPlatformCampaignSync } from '../src/app/boot/platform-saves'
+import { AD_COOLDOWN_MS, AdScheduler } from '../src/app/boot/ads'
+import { readCampaignProgress, readCampaignSnapshot, rememberCampaignProgress } from '../src/app/campaign/campaign'
 import { GENERATOR_VERSION } from '../src/shared/run-report'
 
 function globals(t: TestContext, values: Record<string, unknown>) {

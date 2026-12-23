@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign'
-import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, cloudDisplayState, createTimedFetch, missingResetColumn, parseSupabaseConfig } from '../src/app/cloud'
+import { mergeCampaignState, readCampaignCollection, readCampaignProgress, readCampaignSnapshot, type CampaignCloudState } from '../src/app/campaign/campaign'
+import { CLOUD_AUTO_RETRIES, cloudAutoRetryDelay, cloudDisplayState, createTimedFetch, missingResetColumn, parseSupabaseConfig } from '../src/app/campaign/cloud'
 import { GENERATOR_VERSION, type RunResult } from '../src/shared/run-report'
 
 const STORAGE = 'backrooms.campaign.v1'

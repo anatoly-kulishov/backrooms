@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { defineConfig } from 'vite'
-import { platformSupportsExternalLinks, platformSupportsTelegram, resolvePlatform } from './src/app/platform-config'
-import { DEFERRED_ASSETS, SHELL_ASSETS } from './src/app/asset-manifest'
+import { platformSupportsExternalLinks, platformSupportsTelegram, resolvePlatform } from './src/app/boot/platform-config'
+import { DEFERRED_ASSETS, SHELL_ASSETS } from './src/app/assets/asset-manifest'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const platform = resolvePlatform(process.env.VITE_PLATFORM)

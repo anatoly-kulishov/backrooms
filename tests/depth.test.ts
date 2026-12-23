@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configureWorld } from '../src/level0/world'
-import { depthStage } from '../src/level0/depth'
-import { generatedFurnitureLayout } from '../src/level0/procedural'
+import { configureWorld } from '../src/level0/world/world'
+import { depthStage } from '../src/level0/world/depth'
+import { generatedFurnitureLayout } from '../src/level0/world/procedural'
 
 test('six progressively buried workstations survive chunk allocation on every route', () => {
   const routes = new Set<string>()

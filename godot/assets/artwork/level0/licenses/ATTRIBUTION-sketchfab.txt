@@ -1,0 +1,37 @@
+Sketchfab models used in Level 0. License: Creative Commons Attribution (CC BY).
+
+Bacteria_lifeform_backrooms
+Author: timothyOculos
+Source: https://sketchfab.com/3d-models/bacteria-lifeform-backrooms-a820e6b211e145a89a012c1c4fa416c4
+Local: bacteria_lifeform.glb
+Modifications: scaled in engine to 2.46 m standing height.
+
+Backrooms movie armchair
+Author: ilovedrywallyumm
+Source: https://sketchfab.com/3d-models/backrooms-movie-armchair-4f3a576de7684c518faded42ad837eed
+Local: armchair.glb
+Modifications: embedded textures resized to a 1024 px maximum.
+
+Backrooms Movie Ladderback Restaurant Chair
+Author: fordev3d
+Source: https://sketchfab.com/3d-models/backrooms-movie-ladderback-restaurant-chair-1ce6e2e3f9914fa49e6b20264b52438f
+Local: ladderback_chair.glb
+
+Backrooms Movie - Acurrate Chair Movie
+Author: estefannih7
+Source: https://sketchfab.com/3d-models/backrooms-movie-acurrate-chair-movie-693de82e2d8d41e0b650208c157b23cb
+Local: sunk_chair.glb
+Modifications: embedded textures resized to a 1024 px maximum.
+
+
+Captain Clark
+Author: BALD_0S PLAYZ
+Source: https://sketchfab.com/3d-models/captain-clark-e3d778bf4a7a4cf6a2360d53be60571e
+Local: captain_clark.glb
+Modifications: scaled to 1.9 m, embedded textures resized to 512 px JPEG; animations kept.
+
+Window [Backrooms]
+Author: SamelCookie (https://sketchfab.com/ZamuelWarrior)
+Source: https://sketchfab.com/3d-models/window-backrooms-3168eac4cca9477e92c4dbc06d9d82f4
+Local: window.glb
+Modifications: wrapped to GLB; reoriented with the window centred on X, sill at y = 0.91 and wall face at z = 0; backdrop box replaced with a thin dark plane; silhouette figures flattened in depth and clipped to the window opening.

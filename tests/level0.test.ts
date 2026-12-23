@@ -2,25 +2,25 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0Spawn, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/plan'
-import { LEVEL0_GRAFFITI } from '../src/level0/graffiti'
-import { level0Layout, level0Wing } from '../src/level0/layout'
-import { level0PropSolids } from '../src/level0/props'
-import { poleRoomSolids } from '../src/level0/pole-room'
-import { filmSetSolids } from '../src/level0/film-sets'
-import { level0SetPieceSolids } from '../src/level0/set-pieces'
+import { CELL, CEILING, WALL, WALL_H, cells, gateClear, level0Solids, level0Spawn, noclip, noclipWall, shiftGate, shiftWalls } from '../src/level0/world/plan'
+import { LEVEL0_GRAFFITI } from '../src/level0/render/graffiti'
+import { level0Layout, level0Wing } from '../src/level0/world/layout'
+import { level0PropSolids } from '../src/level0/render/props'
+import { poleRoomSolids } from '../src/level0/render/pole-room'
+import { filmSetSolids } from '../src/level0/render/film-sets'
+import { level0SetPieceSolids } from '../src/level0/render/set-pieces'
 import { BoxGeometry, InstancedMesh, Scene, Vector3 } from 'three'
-import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/wing'
+import { CATCH_RADIUS, CHASE_SPEED, buildEntity } from '../src/level0/world/wing'
 import {
   FURNITURE_FULL_DISTANCE,
   FURNITURE_LOD_DISTANCE,
   FURNITURE_LOD_RATIO,
   createFurnitureLayer,
   type FurnitureAssets,
-} from '../src/level0/furniture'
-import { createLevel0Metrics } from '../src/level0/metrics'
-import { createLevel0Nav } from '../src/level0/nav'
-import { BEING_RADIUS } from '../src/level0/being'
+} from '../src/level0/render/furniture'
+import { createLevel0Metrics } from '../src/level0/game/metrics'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { BEING_RADIUS } from '../src/level0/game/being'
 import {
   CRAWL_HEIGHT,
   FORCED_EDGE_CACHE_LIMIT,
@@ -50,16 +50,16 @@ import {
   isFullyOpenEdge,
   isLevel0EdgeOpen,
   level0EdgeOpening,
-} from '../src/level0/procedural'
-import { coreCell } from '../src/level0/plan'
-import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/archetypes'
-import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/standee'
-import { Level0Ambience } from '../src/level0/ambience'
-import { buildPresenceMesh, presenceInCell, stagePresence } from '../src/level0/presences'
-import { presenceRoute } from '../src/level0/presence-ai'
-import { buildLevel0Interactables } from '../src/level0/interact'
-import type { Mixer } from '../src/app/audio'
-import voiceCues from '../src/app/greeter.json'
+} from '../src/level0/world/procedural'
+import { coreCell } from '../src/level0/world/plan'
+import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/world/archetypes'
+import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/render/standee'
+import { Level0Ambience } from '../src/level0/game/ambience'
+import { buildPresenceMesh, presenceInCell, stagePresence } from '../src/level0/game/presences'
+import { presenceRoute } from '../src/level0/game/presence-ai'
+import { buildLevel0Interactables } from '../src/level0/game/interact'
+import type { Mixer } from '../src/app/audio/audio'
+import voiceCues from '../src/app/audio/greeter.json'
 
 test('Level 0 has eight hand-authored rooms', () => {
   assert.equal(cells.length, 8)

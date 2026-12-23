@@ -1,0 +1,16 @@
+.godot/
+*.import
+# Textures extracted by the Godot glTF importer next to converted models.
+assets/artwork/level0/models/*.webp
+assets/artwork/level0/models/*.jpg
+assets/artwork/level0/models/*.png
+assets/artwork/level0/devices/*.webp
+assets/artwork/level0/devices/*.jpg
+assets/artwork/level0/devices/*.png
+assets/artwork/level0/furniture/*.webp
+assets/artwork/level0/furniture/*.jpg
+assets/artwork/level0/furniture/*.png
+assets/artwork/level0/setpieces/*.webp
+assets/artwork/level0/setpieces/*.jpg
+assets/artwork/level0/setpieces/*.png
+*.uid

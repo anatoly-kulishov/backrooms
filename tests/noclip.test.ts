@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CELL, WALL, coreCell } from '../src/level0/plan'
-import { configureWorld, activeWorld } from '../src/level0/world'
-import { generatedCellKind, corridorLow, isLevel0EdgeOpen } from '../src/level0/procedural'
-import { generatedNoclipInCell, generatedNoclipHit } from '../src/level0/noclip'
+import { CELL, WALL, coreCell } from '../src/level0/world/plan'
+import { configureWorld, activeWorld } from '../src/level0/world/world'
+import { generatedCellKind, corridorLow, isLevel0EdgeOpen } from '../src/level0/world/procedural'
+import { generatedNoclipInCell, generatedNoclipHit } from '../src/level0/game/noclip'
 
 function scan(seed: number, radius = 24) {
   configureWorld('level0', seed)

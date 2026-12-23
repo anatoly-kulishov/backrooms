@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { copy } from '../src/app/i18n'
-import { resolveWaypoint, waypointHiddenByRange, type WaypointState } from '../src/level0/waypoint'
+import { copy } from '../src/app/content/i18n'
+import { resolveWaypoint, waypointHiddenByRange, type WaypointState } from '../src/level0/game/waypoint'
 
 const base: WaypointState = {
   stage: false,

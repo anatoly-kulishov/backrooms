@@ -4,6 +4,51 @@ By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms]
 
 The campaign starts in Level 0 and ends at the Freight Depot on Level 1. A fresh Level 0 run begins in a real-world stockroom: the service door at the far end is a real noclip point that drops you into the yellow rooms. Found-footage mode adds a VHS overlay, timecode, grain, battery drain, tape hiss and gentle handheld camera sway. The Being follows sound and sight. Break its line of sight, crouch to quiet your steps and back away when it winds up. It knocks or scrapes in the dark before it appears and can make the lights flicker nearby. A successful escape from a chase gives you a short regroup window, and it gets interrupted if the Being reaches you again.
 
+![The Backrooms](docs/media/readme/cover.jpg)
+
+## Play
+
+- Browser and PWA: [backrooms-rose.vercel.app](https://backrooms-rose.vercel.app/)
+- Telegram Mini App: [@backrooms_level0_bot](https://t.me/backrooms_level0_bot)
+
+## Gameplay
+
+<table>
+  <tr>
+    <td><img src="docs/media/readme/door.gif" width="240" alt="Level 0 doorway"></td>
+    <td><img src="docs/media/readme/steps.gif" width="240" alt="Being chase"></td>
+    <td><img src="docs/media/readme/depot.gif" width="240" alt="Freight Depot lift"></td>
+  </tr>
+  <tr>
+    <td align="center">Level 0 doorway</td>
+    <td align="center">Being</td>
+    <td align="center">Freight Depot lift</td>
+  </tr>
+</table>
+
+| Stockroom prologue | Level 0 corridor |
+| --- | --- |
+| ![Stockroom prologue](docs/media/readme/stockroom.jpg) | ![Level 0 corridor](docs/media/readme/corridor.jpg) |
+| **Being** | **Freight Depot** |
+| ![Being](docs/media/readme/being.jpg) | ![Freight Depot](docs/media/readme/depot.jpg) |
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/` | Web game source. `start.ts` is the entry point; layers are `shared/`, `engine/`, `app/`, `level0/` |
+| `src/app/` | `boot/` startup and platforms, `assets/` manifest, `audio/`, `campaign/` state and records, `content/` texts and changelog, `ui/` interface |
+| `src/level0/` | `world/` seeds and plans, `render/` Three.js scene and models, `game/` rules, AI and modes, `main.ts` orchestrator |
+| `godot/` | Godot 4.8 mono port, see [godot/README.md](godot/README.md) |
+| `public/` | Served assets and PWA files, layout in [public/README.md](public/README.md) |
+| `artwork-src/` | Raw art sources, never served |
+| `blender/`, `scripts/`, `tools/` | Asset generators, build and verification scripts, dev tools |
+| `tests/` | Unit, scenario and architecture tests |
+| `docs/` | Documentation map in [docs/README.md](docs/README.md); workflow, best practices and porting playbook in [docs/development/](docs/development/workflow.md) |
+| `supabase/`, `telegram/` | Cloud backend and Telegram bot profile |
+
+Development rules, checks and reusable porting knowledge live in [docs/development/workflow.md](docs/development/workflow.md), [docs/development/best-practices.md](docs/development/best-practices.md) and [docs/development/porting-playbook.md](docs/development/porting-playbook.md).
+
 ## Play locally
 
 Use Node.js 22.23 or newer and npm. Needs WebGL 2. Keyboard and mouse in desktop Chrome, or touch in landscape on a phone or tablet.
@@ -44,7 +89,7 @@ The third signal unlocks a bonus recording. With both devices on, use the radio 
 
 The generated halls change across six depth stages. As you travel farther from the starting rooms, lights dim, the hum shifts and furniture tilts and sinks. The same seed gives each room the same depth.
 
-The entry room holds a central mound of old furniture with a flickering CRT television facing the spawn, on the chevron wallpaper carried into the pole room. The next room has leaning utility poles with missing-person flyers, matching the film location, followed by the north rooms with the mirrored STOP sign. The east wing holds a ladder climbing into a dark wall tunnel in the north-east room, two hazmat walkers carrying a black case across the hub room, a laundry chute with a skewed corridor portal and a crude wall mural in (4,0), a dinner room with three pale simulacra and an open refrigerator in (5,2), and a showroom fragment with shelves, price tags and the Ottoman Empire sign in (5,0). Footprints in the armchair room lead from the south doorway toward the chair. Deeper generated rooms add architectural glitches: leaning wall panels, intersecting arches, carpeted floor risers, ceiling-sweeping fused furniture piles, loose stop signs, hanging ceiling tiles, a bare tube and dark ceiling holes. The prologue stockroom shows the glowing wall slit, the breaker panel and the store sign. The set pieces use authored GLBs with credits in `ASSETS.md`.
+The entry room holds a central mound of old furniture with a flickering CRT television facing the spawn, on the chevron wallpaper carried into the pole room. The next room has leaning utility poles with missing-person flyers, matching the film location, followed by the north rooms with the mirrored STOP sign. The east wing holds a ladder climbing into a dark wall tunnel in the north-east room, two hazmat walkers carrying a black case across the hub room, a laundry chute with a skewed corridor portal and a crude wall mural in (4,0), a dinner room with three pale simulacra and an open refrigerator in (5,2), and a showroom fragment with shelves, price tags and the Ottoman Empire sign in (5,0). Footprints in the armchair room lead from the south doorway toward the chair. Deeper generated rooms add architectural glitches: leaning wall panels, intersecting arches, carpeted floor risers, ceiling-sweeping fused furniture piles, loose stop signs, hanging ceiling tiles, a bare tube and dark ceiling holes. The prologue stockroom shows the glowing wall slit, the breaker panel and the store sign. The set pieces use authored GLBs with credits in `docs/assets.md`.
 
 <details>
 <summary>Optional route spoiler</summary>
@@ -115,13 +160,13 @@ Settings opens from the top bar and has four tabs: **Profile**, **Audio**, **Gam
 - **Gameplay**: look sensitivity, field of view, invert vertical look, key bindings, reduce flashing, found footage, camera sway, crosshair color, real-world intro, practice mode and **Floor route marks**. Practice mode keeps the Being dormant and marks the run as non-record: checkpoints, records and leaderboards stay untouched. Camera sway can be turned off while keeping the VHS overlay, and the crosshair can be white, amber or cyan. Select an action in **Keys**, then press a key; a conflicting key swaps with the other action. Esc, F3 and M stay fixed. The controls cheat sheet and title help follow the current bindings. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
 - **Graphics**: quality preset. A change applies after reloading the game.
 
-To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus), then rebuild the mobile audio copies with `python3 scripts/build-mobile.py`. The bank includes the Freight Depot ambient loop. The title track is the external Creepy (CrEEP) by TokyoGeisha; the synthesized title loop in the script runs only with `--title` and overwrites `src/app/title.ogg`. Greeter voices live in `src/app/greeter.ogg` with timings in `src/app/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).
+To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus), then rebuild the mobile audio copies with `python3 scripts/build-mobile.py`. The bank includes the Freight Depot ambient loop. The title track is the external Creepy (CrEEP) by TokyoGeisha; the synthesized title loop in the script runs only with `--title` and overwrites `src/app/audio/title.ogg`. Greeter voices live in `src/app/audio/greeter.ogg` with timings in `src/app/audio/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).
 
-`npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching. `npm run check:platforms` builds every store target and verifies the store rules for links, SDK files and relative paths. `npm run smoke` runs the production build through headless Chromium: first-launch notice, menu dialogs, level start and KTX2/Basis texture decoding without a WebP fallback. `npm run smoke:levels` loads both levels and verifies that stepping into the freight lift ends the run. The release checklist and platform build commands live in [docs/release-checklist.md](docs/release-checklist.md).
+`npm test` runs unit tests. `npm run build` type-checks and writes `dist/`, then `npm run preview` serves it locally. `npm run test:precache` builds the PWA and runs integration tests against the generated `dist/sw.js`: install precache, failed install and MP3 fallback caching. `npm run check:platforms` builds every store target and verifies the store rules for links, SDK files and relative paths. `npm run smoke` runs the production build through headless Chromium: first-launch notice, menu dialogs, level start and KTX2/Basis texture decoding without a WebP fallback. `npm run smoke:levels` loads both levels and verifies that stepping into the freight lift ends the run. The release checklist and platform build commands live in [docs/release/release-checklist.md](docs/release/release-checklist.md).
 
-To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Run `npm run stages` to rebuild Freight Depot props, including the racks, pallet loads and lift. See [ASSETS.md](ASSETS.md) for the greeter and almond water bottle generators. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Level 0 wall, carpet and ceiling maps ship as GPU-compressed KTX2/Basis files with desktop and mobile variants; the WebP files stay as the readable source and load fallback. Rebuild them with `python3 scripts/build-ktx2.py` after generating the WebP maps (needs KTX-Software 4.4+ `ktx`, or set `KTX_BIN`). Optimized chairs and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
+To rebuild streamed furniture models, run `npm run furniture` with Blender installed. Run `npm run stages` to rebuild Freight Depot props, including the racks, pallet loads and lift. See [docs/assets.md](docs/assets.md) for the greeter and almond water bottle generators. Wall plates and carpet stain decals are rebuilt with `npm run props`. Level 0 wall, carpet and ceiling maps are rebuilt with `python3 scripts/build-level0-surfaces.py`. Level 0 wall, carpet and ceiling maps ship as GPU-compressed KTX2/Basis files with desktop and mobile variants; the WebP files stay as the readable source and load fallback. Rebuild them with `python3 scripts/build-ktx2.py` after generating the WebP maps (needs KTX-Software 4.4+ `ktx`, or set `KTX_BIN`). Optimized chairs and the textured pack props are rebuilt from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (uses `@gltf-transform/cli` via `npx`) and keep near-lossless textures and meshopt geometry. Regenerate the extracted CC BY props with `python3 scripts/build-backrooms-props.py && python3 scripts/optimize-models.py`.
 
-Store texts, age answers and submission checklist for Telegram, Yandex Games, VK, CrazyGames and itch.io live in [docs/store-listing.md](docs/store-listing.md). Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [TELEGRAM.md](TELEGRAM.md). Platform builds (`VITE_PLATFORM=yandex|vk|crazygames|standalone`, optional `VITE_BASE=./` for ZIP hosting), the shared `PlatformAdapter` and moderation rules are described in [docs/platform-builds.md](docs/platform-builds.md). Content notes for age ratings live in [docs/content-rating.md](docs/content-rating.md), privacy in [PRIVACY.md](PRIVACY.md).
+Store texts, age answers and submission checklist for Telegram, Yandex Games, VK, CrazyGames and itch.io live in [docs/release/store-listing.md](docs/release/store-listing.md). Telegram Mini App setup, local `/tg/` preview and the dedicated build (`VITE_TELEGRAM=1`) are described in [docs/telegram.md](docs/telegram.md). Platform builds (`VITE_PLATFORM=yandex|vk|crazygames|standalone`, optional `VITE_BASE=./` for ZIP hosting), the shared `PlatformAdapter` and moderation rules are described in [docs/release/platform-builds.md](docs/release/platform-builds.md). Content notes for age ratings live in [docs/game/content-rating.md](docs/game/content-rating.md), privacy in [docs/privacy.md](docs/privacy.md).
 
 Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and deploy the SQL migrations and Edge Function described in [supabase/README.md](supabase/README.md). Apply all files in `supabase/migrations/` in filename order. If an older database does not have the `reset_at` column yet, the client keeps syncing without it and falls back gracefully until the migration is applied. Without these variables the game stays fully local and the Records dialog reports that online records are not configured. With cloud enabled, Settings shows the nickname and sync status, and **Records** shows top times with seed replay and personal run stats. Use **Copy run link** after a run to share its level and seed. Cloud sync runs in the background and never blocks startup or gameplay: each request times out after 6 seconds, failed syncs retry after 15 and 30 seconds and then stop until the network returns or Sync now is pressed, and the local save keeps working when Supabase is unreachable. When Supabase is unreachable, the top bar shows a **Local mode** badge (or **No network** when the browser is offline) and highlights Settings; selecting the badge opens the sync panel.
 
@@ -129,8 +174,14 @@ Cloud records and progress sync are optional. Set `VITE_SUPABASE_URL` and `VITE_
 
 [Three.js](https://threejs.org/), [Rapier](https://rapier.rs/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Basis Universal](https://github.com/BinomialLLC/basis_universal), [Barlow Condensed](https://github.com/jpt/barlow), [IBM Plex Mono](https://github.com/IBM/plex) via [Fontsource](https://fontsource.org/).
 
-Level 0 wallpaper: [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) by @mvyasu (CC BY 4.0), resized to 2048 and converted to WebP. See `public/artwork/level0/ATTRIBUTION-yasu-wallpaper.txt`. Ceiling: [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (CC0). Carpet: ambientCG Carpet011 (CC0).
+Level 0 wallpaper: [Yasu's Backrooms Material Pack](https://github.com/avbr1982-png/yasus-backrooms-materials) by @mvyasu (CC BY 4.0), resized to 2048 and converted to WebP. See `public/artwork/level0/licenses/ATTRIBUTION-yasu-wallpaper.txt`. Ceiling: [amini-allight/backrooms-textures](https://github.com/amini-allight/backrooms-textures) (CC0). Carpet: ambientCG Carpet011 (CC0).
 
-Textured pack props: [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) by Oxygen3D and [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) by NightmareBunny, all CC BY 4.0. See `public/artwork/level0/ATTRIBUTION-pack-props.txt` and `ASSETS.md`.
+Textured pack props: [GAME READY BACKROOMS ASSET PACK VOL. 2](https://sketchfab.com/3d-models/game-ready-backrooms-asset-pack-vol-2-4d0ee1ba795140b69288819764db10e8) by Oxygen3D and [Worm Dossier M.E.G Game Ready](https://sketchfab.com/3d-models/worm-dossier-meg-game-ready-e94be6e9166440e69bbfd58be613957e) by NightmareBunny, all CC BY 4.0. See `public/artwork/level0/licenses/ATTRIBUTION-pack-props.txt` and `docs/assets.md`.
 
-Repo: [github.com/anatoly-kulishov/backrooms](https://github.com/anatoly-kulishov/backrooms) (private).
+## License
+
+Code and game: [PolyForm Noncommercial 1.0.0](LICENSE.md) © 2026 Anatoly Kulishov. You may use, study and modify the project for noncommercial purposes. Commercial use requires separate permission from the author.
+
+Third-party models, textures, fonts and audio stay under their own licenses. Credits and attribution files are listed in [docs/assets.md](docs/assets.md), [docs/asset-rights.md](docs/asset-rights.md) and the in-game Credits screen.
+
+Repo: [github.com/anatoly-kulishov/backrooms](https://github.com/anatoly-kulishov/backrooms) (public). Telegram Mini App: [@backrooms_level0_bot](https://t.me/backrooms_level0_bot).

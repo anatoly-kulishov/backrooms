@@ -5,24 +5,24 @@ import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Scene, Vector3, Texture } from 'three'
-import { Level0Run, canExitLevel, runMode } from '../src/level0/run'
-import { currentRunResult, hasNextLevel, renderRunResult, stageTask } from '../src/app/run-view'
-import { readCampaignProgress, rememberCampaignProgress } from '../src/app/campaign'
-import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from '../src/level0/interact'
-import { Level0Encounters, crtInteractId } from '../src/level0/encounters'
-import { standeeInCell } from '../src/level0/standee'
-import { storyCrtItem } from '../src/level0/procedural'
-import { configureWorld } from '../src/level0/world'
-import { createStagePlan, warehouseWalkway } from '../src/level0/stage-plan'
-import { buildEntity, buildWing, LISTEN_TIME } from '../src/level0/wing'
-import { BASE_BEING_HABIT, beingHabit } from '../src/level0/being-habits'
+import { Level0Run, canExitLevel, runMode } from '../src/level0/game/run'
+import { currentRunResult, hasNextLevel, renderRunResult, stageTask } from '../src/app/ui/run-view'
+import { readCampaignProgress, rememberCampaignProgress } from '../src/app/campaign/campaign'
+import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from '../src/level0/game/interact'
+import { Level0Encounters, crtInteractId } from '../src/level0/game/encounters'
+import { standeeInCell } from '../src/level0/render/standee'
+import { storyCrtItem } from '../src/level0/world/procedural'
+import { configureWorld } from '../src/level0/world/world'
+import { createStagePlan, warehouseWalkway } from '../src/level0/world/stage-plan'
+import { buildEntity, buildWing, LISTEN_TIME } from '../src/level0/world/wing'
+import { BASE_BEING_HABIT, beingHabit } from '../src/level0/game/being-habits'
 import { Motion } from '../src/engine/physics/character'
-import { addBoxCollider } from '../src/level0/models'
-import { level0Wing, level0World } from '../src/level0/layout'
-import { CELL, shiftWalls } from '../src/level0/plan'
-import { createLevel0Nav } from '../src/level0/nav'
-import { stageNpc } from '../src/level0/visitors'
-import { STAGE_RETURN, STAGE_RETURN_ID } from '../src/level0/stage-return'
+import { addBoxCollider } from '../src/level0/render/models'
+import { level0Wing, level0World } from '../src/level0/world/layout'
+import { CELL, shiftWalls } from '../src/level0/world/plan'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { stageNpc } from '../src/level0/game/visitors'
+import { STAGE_RETURN, STAGE_RETURN_ID } from '../src/level0/world/stage-return'
 
 await RAPIER.init()
 
@@ -418,7 +418,7 @@ test('walk from spawn around the STOP mesh, toggle its switch and return to both
   const interact = buildLevel0Interactables(new Scene())
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({ name: 'geometry-only', loadTexture: async () => new Texture() }))
   async function add(name: string, x: number, z: number, yaw: number) {
-    const file = readFileSync('public/artwork/level0/' + name + '.glb')
+    const file = readFileSync('public/artwork/level0/models/' + name + '.glb')
     const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '')
     scene.position.set(x, 0, z)
     scene.rotation.y = yaw

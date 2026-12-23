@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isCampaignProgress } from '../src/app/campaign'
-import { SAVE_SCHEMA_VERSION, campaignDataSchema, campaignProgressSchema, cloudRecordSchema } from '../src/app/campaign-schema'
+import { isCampaignProgress } from '../src/app/campaign/campaign'
+import { SAVE_SCHEMA_VERSION, campaignDataSchema, campaignProgressSchema, cloudRecordSchema } from '../src/app/campaign/campaign-schema'
 import { GENERATOR_VERSION } from '../src/shared/run-report'
 
 const checkpoint = {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
 import { FrameBudget, initialQuality, isSoftwareRenderer, parseQuality, pixelRatio, profiles, type Quality } from '../src/engine/render/quality'
-import { CELL } from '../src/level0/plan'
+import { CELL } from '../src/level0/world/plan'
 import { setTextureAnisotropyLimit, tuneTexture, WORLD_ANISOTROPY } from '../src/engine/render/materials'
-import { reachableLightCells, sampleLamps } from '../src/level0/scene'
+import { reachableLightCells, sampleLamps } from '../src/level0/render/scene'
 
 test('quality preference overrides mobile defaults while unknown values fall back to auto', () => {
   assert.equal(initialQuality(true, false, 'auto'), 'balanced')

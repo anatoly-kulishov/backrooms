@@ -5,7 +5,7 @@ and are rebuilt by `python3 scripts/build-setpieces.py` and
 `python3 scripts/optimize-models.py --setpieces`.
 
 Only CC0 1.0 and CC BY 4.0 sources are used. CC BY assets keep author credit in
-`public/artwork/level0/setpieces/ATTRIBUTION.txt` and `ASSETS.md`.
+`public/artwork/level0/setpieces/ATTRIBUTION.txt` and `docs/assets.md`.
 
 ## Shipped models
 

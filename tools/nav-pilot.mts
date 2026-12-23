@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks'
 import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 import { init, NavMeshQuery } from '@recast-navigation/core'
 import { threeToSoloNavMesh } from '@recast-navigation/three'
-import { createStagePlan, type StagePlan } from '../src/level0/stage-plan'
+import { createStagePlan, type StagePlan } from '../src/level0/world/stage-plan'
 import type { Solid } from '../src/shared/types'
 
 await init()

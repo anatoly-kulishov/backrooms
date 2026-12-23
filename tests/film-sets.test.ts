@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
 import { Box3, Mesh, Scene } from 'three'
 import test from 'node:test'
-import { filmSetSolids, filmSetSpots, buildFilmSets } from '../src/level0/film-sets'
-import { glitchSolids, type StructuralGlitch } from '../src/level0/glitches'
-import { ceilingGlitchMeshes, structuralGlitchMeshes } from '../src/level0/glitch-view'
-import { CELL, coreCell, wingCells } from '../src/level0/plan'
-import { configureWorld } from '../src/level0/world'
+import { filmSetSolids, filmSetSpots, buildFilmSets } from '../src/level0/render/film-sets'
+import { glitchSolids, type StructuralGlitch } from '../src/level0/render/glitches'
+import { ceilingGlitchMeshes, structuralGlitchMeshes } from '../src/level0/render/glitch-view'
+import { CELL, coreCell, wingCells } from '../src/level0/world/plan'
+import { configureWorld } from '../src/level0/world/world'
 import {
   generatedCeilingGlitches,
   generatedCellKind,
   generatedFurnitureLayout,
   generatedInteriorObstacles,
   generatedStructuralGlitches,
-} from '../src/level0/procedural'
-import { createLevel0Nav } from '../src/level0/nav'
-import { level0Wing } from '../src/level0/layout'
+} from '../src/level0/world/procedural'
+import { createLevel0Nav } from '../src/level0/game/nav'
+import { level0Wing } from '../src/level0/world/layout'
 
 function findFeature(kind: StructuralGlitch['kind']) {
   for (let x = -24; x <= 24; x++) {
