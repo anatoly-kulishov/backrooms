@@ -53,6 +53,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
+## Размеры сборок 0.9.10
+
+Замер после `npm run build`: финальный standalone `dist/` содержит 230 файлов и весит 40 МБ распакованно. Удалены неиспользуемые `outlet.webp` и `switch.webp`, скрытые экраны и мёртвый код. `npm run check:platforms` прошёл для yandex, vk, crazygames, standalone-zip и standalone.
+
 ## Размеры сборок 0.9.9
 
 Замер 23.12.2026 на macOS после `npm run build`: финальный standalone `dist/` содержит 233 файла и весит 40 МБ распакованно. Печатный постер объявлений `missing-poster.webp` занимает 64,7 КБ вместо процедурного canvas. Платформенные цели в 0.9.9 отдельно не перемерялись; ориентир остаётся по замерам 0.9.8 ниже.

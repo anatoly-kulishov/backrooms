@@ -834,5 +834,3 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     isExit,
   }
 }
-
-export type Level0Interactables = ReturnType<typeof buildLevel0Interactables>

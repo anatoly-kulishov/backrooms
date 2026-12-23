@@ -18,7 +18,6 @@ const lorePlaces: Record<LoreEntryId, RunLogEntry['place']> = {
   'vhs-tape': 'service',
   'almond-water': 'start',
 }
-export const truthLore: readonly LoreEntryId[] = ['async-log', 'meg-notice', 'vhs-tape']
 
 /** Debug position controls and capture scenes must leave the player's campaign intact. */
 export function runMode(params: URLSearchParams) {
@@ -118,7 +117,7 @@ export class Level0Run {
   }
 
   collect(signal: RunSignal) {
-    if (this.done || this.signals.includes(signal)) return false
+    if (this.survival || this.done || this.signals.includes(signal)) return false
     this.signals.push(signal)
     this.note(signalNotes[signal], signal === 'stop' ? 'north' : 'service')
     this.progress()

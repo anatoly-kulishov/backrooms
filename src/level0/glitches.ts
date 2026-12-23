@@ -22,7 +22,6 @@ export type CeilingGlitch =
   | { kind: 'hanging-tile'; x: number; z: number; yaw: number; tilt: number; w: number; d: number; y: number }
   | { kind: 'bare-tube'; x: number; z: number; yaw: number; tilt: number }
 
-export type GlitchFeature = StructuralGlitch | CeilingGlitch
 
 const CORNERS: ReadonlyArray<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 const CEILING_SLOTS: ReadonlyArray<[number, number]> = [[-1.05, -0.85], [1.05, -0.85], [-1.05, 0.85], [1.05, 0.85]]
@@ -149,9 +148,4 @@ export function glitchSolids(feature: StructuralGlitch): Solid[] {
     return [[feature.x, feature.height / 2, feature.z, size, feature.height, size, 'glitch-prop']]
   }
   return [[feature.x, 0.9, feature.z, 0.2, 1.8, 0.2, 'glitch-prop']]
-}
-
-/** True for collision features that should stay out of narrow corridors. */
-export function isStructuralGlitch(feature: GlitchFeature): feature is StructuralGlitch {
-  return feature.kind !== 'ceiling-hole' && feature.kind !== 'hanging-tile' && feature.kind !== 'bare-tube'
 }

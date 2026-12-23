@@ -4,7 +4,7 @@ Facts about the current build for completing platform age and content questionna
 
 ## Themes and imagery
 
-- First-person exploration of empty liminal interiors: yellow rooms, fluorescent lights, damp carpet, stockrooms, pools, industrial spaces.
+- First-person exploration of empty liminal interiors: yellow rooms, fluorescent lights, damp carpet, stockrooms and warehouse bays.
 - Horror atmosphere with ambient drones, sudden synthesized noises and distant voices.
 - Animated entities and watchers appear in darker areas and can pursue or catch the player. The defeat screen is a dark camera-style overlay with a distorted sound tail. There is no visible blood, gore, dismemberment or body horror close-up in the shipped assets.
 - No sexual content, nudity, romantic themes, alcohol, tobacco, drugs, gambling, real-money purchases or loot boxes.
@@ -21,7 +21,7 @@ Facts about the current build for completing platform age and content questionna
 - The greeter speaks recorded welcome lines in many languages; captions carry the meaning in English or Russian.
 - **Settings > Gameplay** includes camera sway, four crosshair controls with white, amber and cyan dots, field of view, invert vertical look and key rebinding.
 - **Practice mode** keeps the Being dormant and marks the run as non-record: checkpoints, records and leaderboards are not changed. It is not a separate difficulty rating.
-- The intro prologue can be skipped in Pause and disabled in **Settings > Gameplay > Real-world intro**.
+- The intro prologue can be skipped from Pause and disabled in **Settings > Gameplay > Real-world intro**.
 
 ## Data and online features
 

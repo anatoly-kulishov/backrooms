@@ -258,7 +258,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
   const interact = buildLevel0Interactables(scene, {
     setCrtPower,
-    voice,
+    // Survival has no signals, so the campaign voice recorder is not offered.
+    voice: survival ? undefined : voice,
     stage,
     crtModel: furniture?.crt.full,
     addSolid: solid => sim.addSolid(solid),
@@ -1361,11 +1362,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           calmUntil = time + 30
           tell(t('almondCalm'), 4)
         } else {
-          tell(tFormat('loreFound', { item: t(item.title) }), 4)
+          tell(tFormat(survival ? 'loreFoundFree' : 'loreFound', { item: t(item.title) }), 4)
         }
         trace('lore-' + item.id)
       } else {
-        tell(t('loreAlready'), 2.2)
+        tell(t(survival ? 'loreAlreadyFree' : 'loreAlready'), 2.2)
       }
       return
     }
@@ -2378,7 +2379,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     if (voice && !interact.isOn(VOICE) && Math.hypot(voice.x - curr.x, voice.z - curr.z) < 10 && time >= nextVoiceCaption) {
       const dir = soundArrow(voice.x - curr.x, voice.z - curr.z, yaw)
-      run.note('voiceReady', 'service', dir)
+      if (!survival) run.note('voiceReady', 'service', dir)
       if (soundCaptions()) soundCaptionView.show(t('voiceReady') + ' ' + dir, 2, time, 2)
       nextVoiceCaption = time + 5
     }

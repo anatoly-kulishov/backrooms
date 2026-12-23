@@ -95,7 +95,3 @@ export function startWebVitals() {
 export function emptyWebVitals(): WebVitalsSnapshot {
   return { ...EMPTY }
 }
-
-export function webVitalsSnapshot(collector?: WebVitalsCollector) {
-  return collector ? collector.snapshot() : emptyWebVitals()
-}

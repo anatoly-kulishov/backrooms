@@ -1,7 +1,7 @@
 import { bindDialogs, showDialog } from './dialogs'
 import { titleChoice } from './run-choice'
 import { t, tFormat } from './i18n'
-import { campaignSelection, dailySeed } from './campaign'
+import { campaignSelection } from './campaign'
 import { levelLeads, levelName } from './campaign-view'
 import { levelMeta } from './level-registry'
 import { currentRunResult, hasNextLevel, runTime } from './run-view'
@@ -30,13 +30,13 @@ const moreList = document.getElementById('more-actions-list')!
 const secondaryButtons = [...secondaryActions.querySelectorAll<HTMLButtonElement>(':scope > button')]
   .filter(button => button !== menuMore)
 
-/** Keep title and pause to a 2x2 grid; overflow secondary actions move under "More". */
+/** Keep the title compact: overflow secondary actions move under "More". Pause shows its few actions directly. */
 function syncMoreActions(mode: MenuMode) {
   for (const button of secondaryButtons) {
     if (button.parentElement !== secondaryActions) secondaryActions.insertBefore(button, menuMore)
   }
   menuMore.hidden = true
-  if (mode !== 'title' && mode !== 'pause') return
+  if (mode !== 'title') return
   const primary = [...document.querySelectorAll<HTMLButtonElement>('.menu-options > .actions > button')]
     .filter(button => !button.hidden).length
   const visible = secondaryButtons.filter(button => !button.hidden)
@@ -78,9 +78,8 @@ export function refreshMenuLabels() {
   const selection = campaignSelection()
   const { levelId } = selection
   const survival = isSurvival(new URL(location.href).searchParams)
-  const { progress, continuing, selectedSeed } = titleChoice(selection, root.classList.contains('played'))
+  const { progress, continuing } = titleChoice(selection, root.classList.contains('played'))
   const selectionNote = document.getElementById('selection-note')!
-  const day = selectedSeed === dailySeed()
   const survivalBest = survival ? readSurvivalBest() : undefined
   selectionNote.hidden = mode !== 'title' || (survival && !survivalBest)
   if (!selectionNote.hidden) {
@@ -88,16 +87,14 @@ export function refreshMenuLabels() {
       ? tFormat('survivalNote', { time: runTime(survivalBest!.elapsed) })
       : continuing && progress
         ? tFormat('checkpointNote', { time: runTime(progress.elapsed) })
-        : day && selectedSeed !== undefined
-          ? tFormat('dailyNote', { seed: selectedSeed })
-          : root.classList.contains('touch')
-            ? t('touchHelp')
-            : (() => {
-                loadKeyBindings()
-                const move = (['forward', 'left', 'back', 'right'] as const)
-                  .map(action => keyLabel(bindActionCode(action))).join(' ')
-                return tFormat('desktopHelp', { move, use: keyLabel(bindActionCode('use')) })
-              })()
+        : root.classList.contains('touch')
+          ? t('touchHelp')
+          : (() => {
+              loadKeyBindings()
+              const move = (['forward', 'left', 'back', 'right'] as const)
+                .map(action => keyLabel(bindActionCode(action))).join(' ')
+              return tFormat('desktopHelp', { move, use: keyLabel(bindActionCode('use')) })
+            })()
   }
   const result = currentRunResult()
   const finished = mode === 'over' || mode === 'complete'
@@ -151,13 +148,12 @@ export function refreshMenuLabels() {
   const build = menu().querySelector<HTMLElement>('.build > span')
   if (build) build.textContent = survival ? t('survival') : mode === 'title' && levelId === 'level0' ? t('build') : t('brand')
   document.getElementById('run-details')!.hidden = !finished || !result || Boolean(result?.survival)
-  document.getElementById('show-controls')!.hidden = finished
-  document.getElementById('show-credits')!.hidden = finished
+  document.getElementById('show-controls')!.hidden = finished || mode === 'pause'
+  document.getElementById('show-credits')!.hidden = finished || mode === 'pause'
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
-  document.getElementById('show-levels')!.hidden = true
   document.getElementById('restart-level')!.hidden = mode !== 'pause'
   document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
-  document.getElementById('show-leaderboard')!.hidden = (mode !== 'title' && mode !== 'pause') || survival
+  document.getElementById('show-leaderboard')!.hidden = mode !== 'title' || survival
   document.getElementById('continue-run')!.hidden = mode !== 'title' || survival || !progress || continuing
   document.getElementById('new-run')!.hidden = mode !== 'title' || survival || !continuing
   document.getElementById('same-seed')!.hidden = !finished || !result || survival
@@ -167,7 +163,6 @@ export function refreshMenuLabels() {
   menu().dataset.next = String(next)
   document.getElementById('export-report')!.hidden = !finished || !result || survival
   document.getElementById('share-result')!.hidden = !finished || !result || survival
-  document.getElementById('daily-run')!.hidden = true
   syncMoreActions(mode)
 }
 

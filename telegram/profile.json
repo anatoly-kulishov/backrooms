@@ -3,11 +3,11 @@
   "menuButtonText": "Play",
   "url": "https://backrooms-rose.vercel.app/tg/",
   "shortDescriptions": {
-    "": "Explore Level 0: yellow rooms, fluorescent hum and a blue tape door. A first-person Backrooms mini-game.",
-    "ru": "Исследуйте Уровень 0: жёлтые комнаты, гул ламп и дверь из синего скотча. Мини-игра от первого лица."
+    "": "Survive Level 0: endless yellow halls, fluorescent hum and a Being that hunts by sound and sight.",
+    "ru": "Выживайте на Уровне 0: бесконечные жёлтые залы, гул ламп и Существо, которое охотится на слух и зрение."
   },
   "descriptions": {
-    "": "The Backrooms: Level 0 is a first-person exploration mini-game. You wake up in endless yellow rooms under a fluorescent hum. Find the damp stain and the north room, close the loop, power the radio and CRT, then walk into the blue tape door. Keep moving: something else is walking these halls.\n\nDesktop: WASD, mouse, E to use. Mobile: left stick, swipe to look. Tap Play to enter.",
-    "ru": "The Backrooms: Level 0 - мини-игра-исследование от первого лица. Вы просыпаетесь в бесконечных жёлтых комнатах под гул ламп. Найдите мокрое пятно и северную комнату, замкните петлю, включите радио и телевизор и войдите в дверь из синего скотча. Не стойте на месте: в этих коридорах есть кто-то ещё.\n\nПК: WASD, мышь, E - использовать. Телефон: левый стик, свайп - осмотр. Нажмите Play, чтобы войти."
+    "": "The Backrooms: Level 0 is a first-person survival horror game. Walk through the stockroom door into endless yellow halls where most doors loop into random rooms. Keep moving, break line of sight and stay out of the Being. There are no objectives or exits: just how long you can survive.\n\nDesktop: WASD, mouse, E to use. Mobile: left stick, swipe to look. Tap Play to enter.",
+    "ru": "The Backrooms: Level 0 - хоррор на выживание от первого лица. Пройдите через служебную дверь склада в бесконечные жёлтые залы, где большинство дверей ведёт в случайные комнаты. Не стойте на месте, ломайте линию видимости и уходите от Существа. Целей и выхода нет: только то, сколько вы продержитесь.\n\nПК: WASD, мышь, E - использовать. Телефон: левый стик, свайп - осмотр. Нажмите Play, чтобы войти."
   }
 }

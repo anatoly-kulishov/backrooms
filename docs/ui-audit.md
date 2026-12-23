@@ -240,6 +240,13 @@ P0 блокирует запуск или приводит к потере да�
 - При отказе загрузки `safety-poster.webp` пролог стартовал, персонаж дошёл до служебной двери, Уровень 0 запустился без исключений страницы.
 - В `test-results/level0-review/index.html` сохранено 31 сравнение до и после из коммита `0a21ce8`, включая стартовую комнату, лор-точки, гостя, радио, CRT, Almond Water, VHS, трафареты, плакат пролога и крупные планы. В Telegram low при 844 × 390 мелкая печать VHS и Almond Water читается хуже, чем на десктопе.
 
+## Проверка 0.9.10
+
+- Версия 0.9.10 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.
+- `npm test`: 274 из 274. `npm run build` без ошибок. `git diff --check` без замечаний.
+- `npm run smoke`: пройден без ошибок страницы и без серьёзных нарушений axe-core; проверено, что в паузе нет `More`, `Journal` и `Skip intro` открываются напрямую.
+- `npm run check:platforms`: yandex, vk, crazygames, standalone-zip и standalone прошли.
+
 ## Проверка 0.9.9
 
 - Версия 0.9.9 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.

@@ -186,8 +186,7 @@ async function pauseFlow(lang) {
     )
     await page.waitForTimeout(320)
     await auditOpen(page, 'main', `pause-${lang}/pause`)
-    await page.locator('#menu-more').click()
-    check(await page.locator('#more-actions').evaluate(dialog => dialog.open), `${lang} more actions open from pause`)
+    check(await page.locator('#menu-more').isHidden(), `${lang} pause has no More collapse`)
     const journal = page.locator('#journal')
     await page.locator('#show-journal').click()
     check(await journal.evaluate(dialog => dialog.open), `${lang} journal opens from pause`)
@@ -334,12 +333,7 @@ try {
   }, undefined, { timeout: 5000 })
   const prologueLead = (await page.locator('.tagline').textContent()) ?? ''
   check(/Магазин|store closed/.test(prologueLead), 'Survival prologue pause keeps the stockroom lead')
-  await page.locator('#menu-more').click()
-  check(await page.locator('#more-actions').evaluate(dialog => dialog.open), 'Survival prologue More opens')
-  check(
-    (await page.locator('#more-actions-list > button:not([hidden])').first().getAttribute('id')) === 'skip-prologue',
-    'Skip intro is offered first during the Survival prologue',
-  )
+  check(await page.locator('#menu-more').isHidden(), 'Survival prologue pause has no More collapse')
   await page.locator('#skip-prologue').click()
   await page.waitForFunction(() => {
     return !document.documentElement.classList.contains('in-prologue') &&

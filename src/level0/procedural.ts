@@ -430,12 +430,6 @@ export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number
   return { width, offset }
 }
 
-/** Clear width for any generated edge; core gateways are authored separately. */
-export function level0EdgeClearWidth(ax: number, az: number, bx: number, bz: number) {
-  if (coreCell(ax, az) || coreCell(bx, bz)) return undefined
-  return level0EdgeOpening(ax, az, bx, bz).width
-}
-
 const FURN = {
   wood: 'furn-wood',
   fabric: 'furn-fabric',

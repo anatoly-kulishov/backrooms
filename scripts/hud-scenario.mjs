@@ -279,40 +279,6 @@ for (const lang of ['ru', 'en']) {
     check(errors.length === 0, `${tag} screen signal scenario has no page errors`)
     await context.close()
   }
-
-  // 4. Route loss and restore: hide together, then show the fresh label instead of a stale one.
-  {
-    const { context, page, errors } = await openGame(lang)
-    await teleport(page, VOICE)
-    await use(page)
-    await teleport(page, FAR)
-    let state = await hud(page)
-    check(!state.hidden && state.label === copy.useSignalTv, `${tag} waypoint visible before route loss`)
-    await page.evaluate(() => {
-      const select = document.querySelector('#navigation')
-      select.value = 'off'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    await page.waitForTimeout(250)
-    state = await hud(page)
-    check(state.hidden && !state.labelVisible && !state.distanceVisible && !state.arrowVisible, `${tag} route loss hides arrow, distance and label together`)
-    await teleport(page, SCREEN)
-    await use(page, 150)
-    state = await hud(page)
-    check(state.hidden && state.signals.includes('screen'), `${tag} signal is collected while the waypoint is hidden`)
-    await page.evaluate(() => {
-      const select = document.querySelector('#navigation')
-      select.value = 'full'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    await page.waitForTimeout(300)
-    state = await hud(page)
-    const freshLabel = state.sealed ? copy.waypointRadio : copy.objectiveSeal
-    check(!state.hidden && state.labelVisible && state.distanceVisible && state.arrowVisible, `${tag} route restore shows the waypoint again`)
-    check(state.label === freshLabel && state.label !== copy.useSignalTv, `${tag} route restore shows the fresh label, not stale copy: ${state.label}`)
-    check(errors.length === 0, `${tag} route loss scenario has no page errors`)
-    await context.close()
-  }
 }
 
 await browser.close()

@@ -1,5 +1,5 @@
 import { level0Asset, setMobileAssets } from './app/assets'
-import { campaignSelection, dailySeed, newSeed, readCampaignProgress, selectCampaignRun, travelToLevel } from './app/campaign'
+import { campaignSelection, newSeed, readCampaignProgress, selectCampaignRun, travelToLevel } from './app/campaign'
 import { bindCampaignView, levelLeads, levelName } from './app/campaign-view'
 import { bindChangelog } from './app/changelog-ui'
 import { bindCloudSettings, bindLeaderboardView } from './app/cloud-view'
@@ -542,7 +542,7 @@ document.addEventListener('keydown', event => {
     cancelLaunch()
   }
 })
-document.addEventListener('backrooms:lang', () => { loadingTips.translate(); renderLoadProgress(); updateLaunch() })
+document.addEventListener('backrooms:lang', () => { loadingTips.translate(); renderLoadProgress(); updateLaunch(); refreshMenuLabels() })
 document.addEventListener('backrooms:keybindings', refreshMenuLabels)
 if (url.searchParams.has('telemetry')) {
   const logVitals = () => console.info('[backrooms] vitals', vitals.snapshot())
@@ -578,7 +578,7 @@ function chooseRun(opener: HTMLElement) {
   const played = root.classList.contains('played')
   const { progress, continuing, selectedSeed } = titleChoice(selection, played)
   const resume = Boolean(progress && (opener.id === 'continue-run' || (opener === play && continuing)))
-  const seed = resume ? progress?.seed : opener.id === 'daily-run' ? dailySeed()
+  const seed = resume ? progress?.seed
     : opener.id === 'new-run' ? newSeed() : selectedSeed
   const changed = selection.seed !== seed || selection.resume !== resume
   // A prepared scene belongs to a single map. Never start it under a different selection.
@@ -598,7 +598,7 @@ function chooseRun(opener: HTMLElement) {
   }
   showDialog(replaceDialog, opener)
 }
-for (const button of [play, document.getElementById('continue-run')!, document.getElementById('new-run')!, document.getElementById('daily-run')!]) {
+for (const button of [play, document.getElementById('continue-run')!, document.getElementById('new-run')!]) {
   button.addEventListener('pointerdown', event => setTouch(event.pointerType === 'touch' || (event.pointerType === '' && coarse.matches)))
   button.addEventListener('click', () => chooseRun(button))
 }

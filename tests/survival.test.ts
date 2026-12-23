@@ -181,6 +181,14 @@ test('survival doors drop into a clear room away from the door and story cells',
   }
 })
 
+test('survival run never records campaign signals', () => {
+  const run = new Level0Run('level0', true)
+  assert.equal(run.collect('voice'), false)
+  assert.equal(run.collect('stop'), false)
+  assert.equal(run.collect('screen'), false)
+  assert.deepEqual(run.signals, [])
+})
+
 test('survival run reports its own flag and a custom chase rest', () => {
   configureWorld('level0', 42)
   const spawn = survivalSpawn(42)

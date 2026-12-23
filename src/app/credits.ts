@@ -40,13 +40,6 @@ export const CREDITS: readonly Credit[] = [
     changed: true,
   },
   {
-    title: 'Backrooms Blender Kit',
-    author: 'rjh41',
-    license: 'CC BY 4.0',
-    source: 'https://sketchfab.com/3d-models/backrooms-blender-kit-89fad66d968e44aabedf65ac5a06f877',
-    changed: true,
-  },
-  {
     title: 'Window [Backrooms]',
     author: 'SamelCookie',
     license: 'CC BY 4.0',
@@ -204,14 +197,14 @@ export const CREDITS: readonly Credit[] = [
   },
 ]
 
-/** Render the attribution list once and open it from the menu and pause screen. */
+/** Render the attribution list and open it from the title menu. */
 export function bindCredits() {
   const dialog = document.querySelector<HTMLDialogElement>('#credits')
   const trigger = document.getElementById('show-credits')
   const list = document.getElementById('credits-list')
   if (!dialog || !trigger || !list) return
-  if (!list.childElementCount) {
-    for (const credit of CREDITS) {
+  const render = () => {
+    list.replaceChildren(...CREDITS.map(credit => {
       const item = document.createElement('li')
       const title = document.createElement('strong')
       title.textContent = credit.title
@@ -220,8 +213,10 @@ export function bindCredits() {
       const source = document.createElement('small')
       source.textContent = credit.source
       item.append(title, meta, source)
-      list.append(item)
-    }
+      return item
+    }))
   }
+  render()
+  document.addEventListener('backrooms:lang', render)
   trigger.addEventListener('click', () => showDialog(dialog, trigger, document.getElementById('credits-title') ?? undefined))
 }

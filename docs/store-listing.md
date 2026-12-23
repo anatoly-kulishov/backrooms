@@ -17,8 +17,8 @@
 - Автор: Anatoly Kulishov
 - Слоган RU: Отвернись, и проход исчезнет.
 - Tagline EN: Look away, and the passage disappears.
-- RU, до 120 символов: Жёлтые комнаты меняются, когда ты отворачиваешься. Приседай: Существо слышит шаги. Найди синюю дверь.
-- EN, до 120 символов: Look away and the passage disappears. Crouch: the Being hears your steps. Find the blue-tape door.
+- RU, до 120 символов: Жёлтые комнаты меняются от забега к забегу. Приседай: Существо слышит шаги. Продержись как можно дольше.
+- EN, до 120 символов: Yellow rooms change between runs. Crouch: the Being hears your steps. Survive as long as you can.
 
 ## Полное описание
 
@@ -26,9 +26,9 @@
 
 Ночная смена на мебельном складе заканчивается у служебной двери. За ней жёлтые комнаты, гул ламп и Существо, которое слышит твои шаги.
 
-Найди два из трёх сигналов в любом порядке. Следи за пространством: иногда, чтобы изменить путь, нужно отвернуться. Найди дверь из синего скотча и доберись до грузового склада. Приседай, чтобы шуметь меньше, и ищи укрытие, когда Существо заметит тебя.
+Большинство дверей ведёт в случайные комнаты. Приседай, чтобы шуметь меньше, ломай линию видимости и уходи от Существа: целей и выхода нет, только время, которое ты продержишься. В низких проходах можно спрятаться, но от гончей они не спасают.
 
-Пройди кампанию из двух уровней, проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
+Проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
 
 Одиночная игра. Клавиатура и мышь на компьютере; сенсорное управление в альбомной ориентации на поддерживаемых мобильных устройствах.
 
@@ -36,9 +36,9 @@
 
 A night shift at a furniture warehouse ends at a service door. Beyond it are yellow rooms, buzzing lights, and a Being that can hear your footsteps.
 
-Find two of three signals in any order. Pay attention to the space around you: sometimes the way forward changes when you look away. Find the blue-tape door and reach the freight depot. Crouch to move more quietly and break line of sight when the Being spots you.
+Most doors lead into random rooms. Crouch to move more quietly, break line of sight and stay away from the Being: there are no objectives or exits, only the time you survive. Low passages hide you from the Being, but not from the hound.
 
-Play the two-level story, test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
+Test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
 
 Single-player. Keyboard and mouse on desktop; landscape touch controls on supported mobile devices.
 

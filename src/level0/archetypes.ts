@@ -200,5 +200,3 @@ export function generateLevel0ModuleGraph(seed = 42): ModuleGraph {
     usedLandmarks: ['mirrored-stop'],
   }
 }
-
-export const level0Seed42 = generateLevel0ModuleGraph(42)

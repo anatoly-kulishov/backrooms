@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.10',
+    highlights: {
+      ru: [
+        'В «Выживании» больше нет записи голоса: картонные гости просто говорят при подходе, выключатель у STOP меняет только свет, а найденные записки не ссылаются на скрытый журнал',
+        'Пауза стала короче: кнопка «Ещё» убрана, «Пропустить» и «Журнал» показываются напрямую, а «Как играть», «Авторы» и «Рекорды» остались в главном меню. Переключение языка в паузе сразу обновляет заголовок, описание и кнопки',
+        'Убраны скрытые «Забег дня» и выбор уровней, неиспользуемые строки, экспорты и старые спрайты розетки и выключателя. Тексты Telegram-профиля, магазина и документации приведены к текущему «Выживанию»',
+      ],
+      en: [
+        'Survival no longer records the voice: cardboard greeters simply speak when approached, the STOP switch only changes the light, and found notes no longer mention a hidden journal',
+        'Pause is shorter: the More button is gone, Skip intro and Journal appear directly, and Controls, Credits and Records stay in the title menu. Switching language in pause now updates the heading, lead and buttons at once',
+        'Removed the hidden Daily run and level picker, unused copy, exports and the old outlet and switch sprites. Telegram profile, store and documentation copy now match current Survival',
+      ],
+    },
+  },
+  {
     version: '0.9.9',
     highlights: {
       ru: [

@@ -91,7 +91,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.9</span>
+            <span data-version-label>v0.9.10</span>
           </button>
         </div>
         <div class="volume">
@@ -396,14 +396,6 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
                     <span data-i18n="newRun">New run</span>
                   </button>
-                  <button type="button" class="menu-action" id="show-levels" aria-haspopup="dialog" aria-controls="levels">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-                    <span data-i18n="levelChoose">Levels</span>
-                  </button>
-                  <button type="button" class="menu-action" id="daily-run" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>
-                    <span data-i18n="dailyRun">Daily run</span>
-                  </button>
                   <button type="button" class="menu-action" id="same-seed" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg>
                     <span data-i18n="sameSeed">Replay seed</span>
@@ -504,19 +496,6 @@
         <h3 id="journal-lore-title" class="journal-section" data-i18n="journalLore" hidden>Found records</h3>
         <ul id="journal-lore" class="journal-entries journal-records" hidden></ul>
         <ol id="journal-entries" class="journal-entries"></ol>
-      </div>
-    </dialog>
-    <dialog id="levels" class="controls-card" aria-labelledby="levels-title">
-      <div class="controls-card-body">
-        <header class="dialog-head">
-          <h2 id="levels-title" data-i18n="levelChoose">Levels</h2>
-          <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
-        </header>
-        <ul id="level-list" class="level-list"></ul>
-        <details id="campaign-collection" class="campaign-collection" hidden>
-          <summary data-i18n="collection">Collection</summary>
-          <ul id="collection-entries"></ul>
-        </details>
       </div>
     </dialog>
     <dialog id="leaderboard" class="controls-card" aria-labelledby="leaderboard-title">

@@ -50,17 +50,3 @@ export function clearBestRun() {
     /* Optional storage. */
   }
 }
-
-export function saveBestRun(candidate: RunRecord) {
-  const previous = readBestRun()
-  const isRecord = isBetterRun(candidate, previous)
-  const best = isRecord ? candidate : previous!
-  if (isRecord) {
-    try {
-      localStorage.setItem(BEST_RUN_KEY, JSON.stringify(best))
-    } catch {
-      /* Optional storage. */
-    }
-  }
-  return { best, isRecord }
-}

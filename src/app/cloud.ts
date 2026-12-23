@@ -39,7 +39,6 @@ let status: CloudStatus = 'disabled'
 let statusListeners = new Set<(status: CloudStatus) => void>()
 let pendingListeners = new Set<(pending: boolean) => void>()
 let pendingKnown = false
-let initPromise: Promise<void> | undefined
 let pullStarted = false
 let syncing = false
 let syncAgain = false
@@ -495,11 +494,6 @@ export function initCloud() {
     setStatus('offline')
     return
   }
-  initPromise = syncCloud().then(() => undefined)
-}
-
-export function cloudInit() {
-  return initPromise
 }
 
 export async function fetchLeaderboard(levelId: CampaignLevel): Promise<LeaderboardEntry[]> {
