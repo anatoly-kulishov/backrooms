@@ -55,7 +55,7 @@ SDK scripts are loaded only on the matching platform target: `https://yandex.ru/
 
 ## Размеры сборок 0.9.12
 
-Замер 23.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 228 файлов и весит 40,5 МиБ, кодовые ассеты не менялись. Проверены `npm run build` и `npm test` (277 из 277). ZIP для itch.io и платформенные цели в 0.9.12 отдельно не перемерялись; ориентир остаётся по замеру 0.9.11.
+Замер 23.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 228 файлов и весит 40,5 МиБ, кодовые ассеты не менялись. ZIP для itch.io (`VITE_PLATFORM=standalone VITE_BASE=./`) содержит 228 файлов и весит 34,1 МиБ, `release/backrooms-0.9.12-web.zip` лежит в корне архива с `index.html`. Проверены `npm run build` и `npm test` (277 из 277). Платформенные цели в 0.9.12 отдельно не перемерялись; ориентир остаётся по замеру 0.9.11.
 
 ## Размеры сборок 0.9.11
 
