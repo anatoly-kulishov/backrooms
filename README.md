@@ -15,22 +15,22 @@ The campaign starts in Level 0 and ends at the Freight Depot on Level 1. A fresh
 
 <table>
   <tr>
-    <td><img src="docs/media/readme/door.gif" width="240" alt="Level 0 doorway"></td>
-    <td><img src="docs/media/readme/steps.gif" width="240" alt="Being chase"></td>
-    <td><img src="docs/media/readme/depot.gif" width="240" alt="Freight Depot lift"></td>
+    <td><img src="docs/media/readme/start.gif" width="240" alt="Survival start room"></td>
+    <td><img src="docs/media/readme/chase.gif" width="240" alt="Being chase in Survival"></td>
+    <td><img src="docs/media/readme/halls.gif" width="240" alt="Generated halls in Survival"></td>
   </tr>
   <tr>
-    <td align="center">Level 0 doorway</td>
-    <td align="center">Being</td>
-    <td align="center">Freight Depot lift</td>
+    <td align="center">Survival start</td>
+    <td align="center">Being chase</td>
+    <td align="center">Generated halls</td>
   </tr>
 </table>
 
 | Stockroom prologue | Level 0 corridor |
 | --- | --- |
 | ![Stockroom prologue](docs/media/readme/stockroom.jpg) | ![Level 0 corridor](docs/media/readme/corridor.jpg) |
-| **Being** | **Freight Depot** |
-| ![Being](docs/media/readme/being.jpg) | ![Freight Depot](docs/media/readme/depot.jpg) |
+| **Survival start** | **Being** |
+| ![Survival start](docs/media/readme/survival.jpg) | ![Being](docs/media/readme/being.jpg) |
 
 ## Repository layout
 
