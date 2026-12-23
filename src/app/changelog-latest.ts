@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.9',
+    highlights: {
+      ru: [
+        'В «Настройках > Игра» убран переключатель «Подсказки навигации»: в публичном «Выживании» цель и стрелка скрыты, поэтому настройка ничего не меняла',
+        'Объявления о пропаже на столбах получили печатные чёрно-белые фотографии вместо рисованных лиц, с зерном, сгибами и потёртостями',
+        'Туннель больше нельзя использовать для бесконечного сброса гончей: у его края таймеры не обнуляются, стоянка и ходьба туда-сюда копят время до вызова, а зона опасности держится 2.5 секунды после выхода',
+      ],
+      en: [
+        'The Navigation hints switch left Settings > Gameplay: public Survival hides the objective and waypoint, so the option changed nothing',
+        'Missing-person flyers on the poles now print black-and-white photographs instead of drawn faces, with grain, folds and wear',
+        'The low tunnel can no longer reset the hound forever: edge steps do not clear the timers, pacing or staying inside builds call-up time, and the danger zone persists for 2.5 seconds after leaving',
+      ],
+    },
+  },
+  {
     version: '0.9.8',
     highlights: {
       ru: [
