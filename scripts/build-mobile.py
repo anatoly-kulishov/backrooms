@@ -51,15 +51,17 @@ def loop(name):
     source = PUBLIC / 'loading' / f'{name}.mp4'
     if not source.exists():
         return
+    # The title loop fills tall portrait screens, so keep its full 720p crop.
+    scale, crf, vp9_crf = ('1280:720', '35', '40') if name == 'menu-loop' else ('960:540', '32', '38')
     mobile_mp4 = OUT / 'loading' / f'{name}.mp4'
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', str(source),
-        '-vf', 'scale=960:540,fps=20', '-c:v', 'libx264', '-preset', 'slow',
-        '-crf', '32', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', str(mobile_mp4),
+        '-vf', f'scale={scale},fps=20', '-c:v', 'libx264', '-preset', 'slow',
+        '-crf', crf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', str(mobile_mp4),
     ], check=True)
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', str(mobile_mp4),
-        '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '38', '-row-mt', '1',
+        '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', vp9_crf, '-row-mt', '1',
         '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', str(OUT / 'loading' / f'{name}.webm'),
     ], check=True)
 
@@ -67,7 +69,7 @@ def loop(name):
 if __name__ == '__main__':
     for folder in [LEVEL_SURFACES, 'loading', 'audio']:
         (OUT / folder).mkdir(parents=True, exist_ok=True)
-    texture(Path('loading/doorway.webp'), 1280, 72)
+    texture(Path('loading/doorway.webp'), 1280, 82)
     for still in ['spawn', 'stockroom', 'armchair', 'depth']:
         texture(Path(f'loading/{still}.webp'), 1280, 72)
     texture(Path('loading/freight.webp'), 720, 75)

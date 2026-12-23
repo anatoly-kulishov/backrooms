@@ -231,8 +231,11 @@ dialog h2:lang(ru) { font-size: clamp(20px, 4vw, 28px); }
 
 /* Keep the doorway visible to the right of the title. */
 main {
-  --shade: linear-gradient(90deg, #0d0c09ed, #0d0c09b3 35%, transparent 76%),
-    linear-gradient(#0d0c0999, transparent 26%, transparent 58%, #0d0c09dc);
+  --shade:
+    radial-gradient(ellipse 70% 55% at 64% 30%, #ffe3a12e, transparent 66%),
+    radial-gradient(ellipse at 50% 45%, transparent 44%, #070604ad 100%),
+    linear-gradient(90deg, #0a0906f7 0%, #0a0906d4 26%, #0a09064a 56%, #0a090612 82%),
+    linear-gradient(180deg, #0a090674 0%, transparent 22%, transparent 58%, #0a0906e8 94%);
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -268,8 +271,19 @@ html:not(.played).menu-loop-ready main {
   pointer-events: none;
   opacity: 0;
   transition: opacity 380ms ease;
+  filter: saturate(1.28) contrast(1.08) brightness(1.05);
 }
 #menu-loop.ready { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-flashes) #menu-loop.ready {
+    animation: menu-flicker 9s ease-in-out infinite;
+  }
+  @keyframes menu-flicker {
+    0%, 43%, 49%, 100% { filter: saturate(1.28) contrast(1.08) brightness(1.05); }
+    45% { filter: saturate(1.32) contrast(1.1) brightness(1.12); }
+    47% { filter: saturate(1.25) contrast(1.06) brightness(0.98); }
+  }
+}
 @media (min-width: 520px) and (min-height: 541px) {
   #menu-loop {
     inset: auto;
@@ -1310,7 +1324,10 @@ html.touch .setting-reset button { min-width: 11rem; min-height: 52px; padding: 
   .lang button { padding-inline: 4px; }
   .build > span { display: none; }
   main {
-    --shade: linear-gradient(#0d0c09cb, #0d0c0933 24%, #0d0c09c7 46%, #0d0c09fa 86%);
+    --shade:
+      radial-gradient(ellipse 115% 42% at 52% 26%, #ffe3a145, transparent 68%),
+      radial-gradient(ellipse at 50% 42%, transparent 34%, #070604c4 100%),
+      linear-gradient(180deg, #0a09069e 0%, #0a09061c 27%, #0a090636 48%, #0a0906d6 64%, #0a0906fc 88%);
     --gutter: 5vw;
   }
   .panel { margin-bottom: 0; }
@@ -1581,6 +1598,32 @@ html.touch .setting-reset button { min-width: 11rem; min-height: 52px; padding: 
   }
   main[data-mode='title'] h1:not(:has(span)),
   main[data-mode='title'] h1:lang(ru):not(:has(span)) { font-size: min(4.4vw, 9dvh); }
+}
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 520px) {
+  main { gap: 4px; }
+  .topbar { gap: 6px; }
+  .topbar :is(.credit, .lang button, .icon-button, .version, .network-badge) {
+    min-height: 34px;
+    padding-block: 4px;
+  }
+  .build { font-size: 11px; }
+  main:is([data-mode='title'], [data-mode='pause']) .menu-main { gap: 10px; }
+  main[data-mode='pause'] .result-kicker { margin-bottom: 4px; font-size: 11px; }
+  main[data-mode='pause'] h1:not(:has(span)) { font-size: clamp(26px, 7.4dvh, 40px); }
+  main[data-mode='pause'] .tagline { margin-top: 4px; font-size: 12px; line-height: 1.25; }
+  main:is([data-mode='title'], [data-mode='pause']) .menu-options {
+    --item-height: clamp(34px, 10dvh, 40px);
+  }
+  main:is([data-mode='title'], [data-mode='pause']) .menu-options :is(.actions, .secondary-actions) > button,
+  #play, #next-level {
+    min-height: var(--item-height);
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  main:is([data-mode='title'], [data-mode='pause']) .secondary-actions button {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
 }
 @media (orientation: landscape) and (max-height: 340px) and (min-width: 520px) {
   main:is([data-mode='complete'], [data-mode='over']) .menu-main { gap: 6px; }

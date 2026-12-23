@@ -54,7 +54,7 @@ async function captureStills(browser, base) {
       if (!ok) throw new Error(`preset ${name} missing`)
       // Let shadows and any deferred chunk work settle before reading pixels.
       await page.waitForTimeout(350)
-      const dataUrl = await page.evaluate(async () => {
+      const dataUrl = await page.evaluate(async name => {
         // Read the WebGL buffer in the same animation frame that rendered it.
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         const source = document.querySelector('canvas')
@@ -64,6 +64,7 @@ async function captureStills(browser, base) {
         const ctx = out.getContext('2d')
         ctx.imageSmoothingEnabled = true
         ctx.imageSmoothingQuality = 'high'
+        if (name === 'doorway') ctx.filter = 'saturate(1.28) contrast(1.08) brightness(1.05)'
         ctx.drawImage(source, 0, 0, out.width, out.height)
         const blob = await new Promise(resolve => out.toBlob(resolve, 'image/webp', 0.94))
         if (!blob) return null
@@ -71,7 +72,7 @@ async function captureStills(browser, base) {
         let binary = ''
         for (let n = 0; n < bytes.length; n++) binary += String.fromCharCode(bytes[n])
         return 'data:image/webp;base64,' + btoa(binary)
-      })
+      }, name)
       if (!dataUrl) throw new Error(`webp encode failed for ${name}`)
       const bytes = Buffer.from(dataUrl.replace(/^data:image\/\w+;base64,/, ''), 'base64')
       const path = `${OUT}/${name}.webp`
