@@ -106,7 +106,9 @@ test('key bindings validate storage and swap conflicts without duplicates', (t) 
   assert.equal(keyActionForCode('ControlLeft'), 'crouch')
   assert.equal(keyActionForCode('KeyX'), 'lookBack')
   assert.equal(keyActionForCode('KeyQ'), 'leanLeft')
-  assert.equal(keyActionForCode('KeyR'), 'leanRight')
+  assert.equal(keyActionForCode('KeyE'), 'leanRight')
+  assert.equal(keyActionForCode('KeyF'), 'use')
+  assert.equal(keyActionForCode('KeyR'), undefined)
 
   const parsed = parseKeyBindings(JSON.stringify({
     forward: 'ArrowUp',
@@ -145,10 +147,12 @@ test('key bindings ignore malformed data and reserved keys', (t) => {
   setKeyBinding('jump', 'KeyJ')
   assert.equal(keyBindings().jump, 'KeyJ')
   assert.equal(keyLabel('KeyJ'), 'J')
+  assert.deepEqual(parseKeyBindings(JSON.stringify({ use: 'KeyE', lookBack: 'KeyX', leanLeft: 'KeyQ', leanRight: 'KeyR' })), DEFAULT_KEY_BINDINGS)
 })
 
 test('subtitle size parses, persists and resets with comfort defaults', (t) => {
   memoryStorage(t)
+  assert.equal(parseCaptionSize('small'), 'small')
   assert.equal(parseCaptionSize('large'), 'large')
   assert.equal(parseCaptionSize('xlarge'), 'xlarge')
   assert.equal(parseCaptionSize('huge'), 'normal')
@@ -159,6 +163,8 @@ test('subtitle size parses, persists and resets with comfort defaults', (t) => {
   assert.equal(loadComfortSettings().captionSize, 'xlarge')
   assert.equal(setCaptionSize('large'), 'large')
   assert.equal(loadComfortSettings().captionSize, 'large')
+  assert.equal(setCaptionSize('small'), 'small')
+  assert.equal(loadComfortSettings().captionSize, 'small')
 })
 
 test('assist settings persist camera sway, crosshair color and practice mode', (t) => {

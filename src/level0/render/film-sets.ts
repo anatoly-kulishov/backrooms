@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { t } from '../../app/content/i18n'
 import type { Solid } from '../../shared/types'
 import { applyRoomDarkness } from './room-dark'
 import { CELL, WALL } from '../world/plan'
@@ -34,6 +35,7 @@ function canvasTexture(
   width: number,
   height: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  reactive = false,
 ) {
   if (typeof document === 'undefined') return undefined
   const canvas = document.createElement('canvas')
@@ -41,10 +43,22 @@ function canvasTexture(
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
-  paint(ctx, width, height)
+  const draw = () => {
+    ctx.clearRect(0, 0, width, height)
+    paint(ctx, width, height)
+  }
+  draw()
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
+  if (reactive) {
+    const redraw = () => {
+      draw()
+      tex.needsUpdate = true
+    }
+    document.addEventListener('backrooms:lang', redraw)
+    tex.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', redraw))
+  }
   return tex
 }
 
@@ -119,10 +133,10 @@ function storeSignTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 54px Georgia, serif'
-    ctx.fillText("CAP'N CLARK'S", w / 2, 56)
+    ctx.fillText(t('signStoreTop'), w / 2, 56, w - 80)
     ctx.font = 'bold 44px Georgia, serif'
-    ctx.fillText('OTTOMAN EMPIRE', w / 2, 112)
-  })
+    ctx.fillText(t('signStoreBottom'), w / 2, 112, w - 80)
+  }, true)
 }
 
 function priceTagTexture() {
@@ -138,8 +152,8 @@ function priceTagTexture() {
     ctx.fillText('$19.99', w / 2, 86)
     ctx.fillStyle = '#3a3324'
     ctx.font = 'bold 26px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('OTTOMAN', w / 2, 128)
-  })
+    ctx.fillText(t('signOttoman'), w / 2, 128, w - 20)
+  }, true)
 }
 
 function stopTexture() {

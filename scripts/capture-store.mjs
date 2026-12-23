@@ -66,11 +66,13 @@ function gradeHtml(dataUrl) {
     *{box-sizing:border-box;margin:0}
     html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
     .wrap{position:relative;width:100%;height:100%;overflow:hidden}
-    img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.8) contrast(1.22) saturate(.76) sepia(.14) hue-rotate(-6deg)}
-    .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,220,140,.045),rgba(38,28,8,.12));mix-blend-mode:soft-light}
-    .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 26%,rgba(0,0,0,.18) 54%,rgba(0,0,0,.66) 100%)}
-    .grain{position:absolute;inset:-12%;opacity:.3;mix-blend-mode:overlay;background:url("${GRAIN}") 0 0/220px 220px repeat}
-  </style></head><body><div class="wrap"><img src="${dataUrl}"><div class="tint"></div><div class="vignette"></div><div class="grain"></div></div></body></html>`
+    img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.72) contrast(1.3) saturate(.7) sepia(.2) hue-rotate(-8deg)}
+    .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 62% 28%,rgba(255,226,140,.16),transparent 58%);mix-blend-mode:screen}
+    .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,214,120,.06),rgba(28,22,6,.2));mix-blend-mode:soft-light}
+    .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 4px);opacity:.55}
+    .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 22%,rgba(0,0,0,.24) 52%,rgba(0,0,0,.76) 100%)}
+    .grain{position:absolute;inset:-12%;opacity:.38;mix-blend-mode:overlay;background:url("${GRAIN}") 0 0/220px 220px repeat}
+  </style></head><body><div class="wrap"><img src="${dataUrl}"><div class="glow"></div><div class="tint"></div><div class="scan"></div><div class="vignette"></div><div class="grain"></div></div></body></html>`
 }
 
 async function gradePng(grader, png) {
@@ -81,20 +83,34 @@ async function gradePng(grader, png) {
 }
 
 function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) {
+  const bg = background.toString('base64')
   return `<!doctype html><html><head><style>
     ${fontFace('Barlow Condensed', FONT_BARLOW, 700)}
     ${fontFace('IBM Plex Mono', FONT_MONO, 500)}
     *{box-sizing:border-box;margin:0}
-    html,body{width:${width}px;height:${height}px;overflow:hidden;background:#0d0c08}
+    html,body{width:${width}px;height:${height}px;overflow:hidden;background:#0b0a06}
     .cover{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:${Math.round(width * 0.06)}px;color:#f6edc9;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase}
-    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${background.toString('base64')}) 46% center/cover no-repeat}
+    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 46% center/cover no-repeat;filter:brightness(.78) contrast(1.28) saturate(.84) sepia(.14) hue-rotate(-7deg)}
     body.narrow .bg, body.square .bg{background-position:68% center}
-    .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,7,4,0) 40%,rgba(8,7,4,.42) 66%,rgba(8,7,4,.88) 100%)}
-    .content{position:relative;display:flex;flex-direction:column;gap:${Math.round(height * 0.012)}px}
+    .chroma-r,.chroma-b{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 46% center/cover no-repeat;mix-blend-mode:screen;opacity:.12;pointer-events:none}
+    body.narrow .chroma-r, body.narrow .chroma-b, body.square .chroma-r, body.square .chroma-b{background-position:68% center}
+    .chroma-r{filter:sepia(1) saturate(8) hue-rotate(-45deg) contrast(1.4) brightness(.6);transform:translateX(-2px)}
+    .chroma-b{filter:sepia(1) saturate(8) hue-rotate(145deg) contrast(1.4) brightness(.6);transform:translateX(2px)}
+    .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 68% 28%,rgba(255,224,138,.22),transparent 56%);mix-blend-mode:screen}
+    .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 4px);opacity:.55}
+    .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,7,4,.06) 0%,rgba(8,7,4,.08) 34%,rgba(8,7,4,.54) 64%,rgba(8,7,4,.95) 100%),linear-gradient(90deg,rgba(8,7,4,.5) 0%,rgba(8,7,4,.05) 60%)}
+    .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 54% 44%,transparent 28%,rgba(0,0,0,.28) 58%,rgba(0,0,0,.82) 100%)}
+    .grain{position:absolute;inset:-12%;opacity:.42;mix-blend-mode:overlay;background:url("${GRAIN}") 0 0/190px 190px repeat}
+    .tracking{position:absolute;left:0;right:0;top:23%;height:5%;background:linear-gradient(180deg,transparent,rgba(255,255,255,.07),transparent);filter:blur(1px)}
+    .rec{position:absolute;left:${Math.round(width * 0.045)}px;top:${Math.round(width * 0.045)}px;display:flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:${Math.max(9, Math.round(width * 0.016))}px;letter-spacing:.14em;color:#f3e8c6;text-shadow:0 1px 5px #000}
+    .rec:before{content:'';width:7px;height:7px;border-radius:50%;background:#e0392c;box-shadow:0 0 8px #e0392c}
+    .date{position:absolute;right:${Math.round(width * 0.045)}px;top:${Math.round(width * 0.045)}px;font-family:'IBM Plex Mono',monospace;font-size:${Math.max(8, Math.round(width * 0.014))}px;letter-spacing:.1em;color:#efe2bd;text-shadow:0 1px 5px #000}
+    .content{position:relative;display:flex;flex-direction:column;gap:${Math.round(height * 0.012)}px;text-shadow:0 4px 24px rgba(0,0,0,.85)}
     .the{display:flex;align-items:center;gap:10px;color:#ffd65a;font-size:${Math.round(width * 0.03 * titleScale)}px;font-weight:700;letter-spacing:.22em}
-    .the:after{content:'';width:${Math.round(width * 0.06)}px;height:2px;background:#ffd65a}
-    .name{font-size:${Math.round(width * 0.095 * titleScale)}px;line-height:.82;letter-spacing:.02em;color:#faf1d4;white-space:nowrap}
-    .tag{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.019 * Math.min(1, titleScale + .05))}px;line-height:1.35;color:#e8dfbf;text-transform:none;letter-spacing:.01em;max-width:82%}
+    .the:after{content:'';width:${Math.round(width * 0.075)}px;height:2px;background:#ffd65a;box-shadow:0 0 10px rgba(255,214,90,.5)}
+    .name{font-size:${Math.round(width * 0.105 * titleScale)}px;line-height:.82;letter-spacing:.02em;color:#fbf1d1;white-space:nowrap}
+    .tag{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.019 * Math.min(1, titleScale + .05))}px;line-height:1.35;color:#e8dfbf;text-transform:none;letter-spacing:.01em;max-width:86%}
+    .kicker{margin-top:${Math.round(height * 0.008)}px;font-family:'IBM Plex Mono',monospace;font-size:${Math.max(8, Math.round(width * 0.014))}px;letter-spacing:.17em;color:#c8b981}
     body.narrow .the{font-size:${Math.round(width * 0.04)}px}
     body.narrow .name{font-size:${Math.round(width * 0.11)}px}
     body.narrow .tag{font-size:${Math.round(width * 0.03)}px}
@@ -102,19 +118,21 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     body.square .name{font-size:${Math.round(width * 0.11)}px}
     body.square .tag{font-size:${Math.round(width * 0.026)}px}
   </style></head><body class="${width < height ? 'narrow' : width === height ? 'square' : ''}">
-    <div class="cover"><div class="bg"></div><div class="shade"></div>
-      <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}</div>
+    <div class="cover"><div class="bg"></div><div class="chroma-r"></div><div class="chroma-b"></div><div class="glow"></div>
+      <div class="scan"></div><div class="shade"></div><div class="vignette"></div><div class="tracking"></div><div class="grain"></div>
+      <div class="rec">REC</div><div class="date">12 MAY 1996</div>
+      <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}<div class="kicker">FOUND FOOTAGE SURVIVAL HORROR</div></div>
     </div></body></html>`
 }
 
 async function captureCovers(browser) {
   const background = await readFile(`${OUT}/02-blue-tape-door.png`)
   const covers = [
-    { file: 'cover-1920x1080.png', width: 1920, height: 1080, tagline: '' },
-    { file: 'cover-800x1200.png', width: 800, height: 1200, tagline: '' },
-    { file: 'cover-800x800.png', width: 800, height: 800, tagline: '' },
-    { file: 'cover-itch-630x500.png', width: 630, height: 500, tagline: 'Look away, and the passage disappears.' },
-    { file: 'cover-yandex-800x470.png', width: 800, height: 470, tagline: '' },
+    { file: 'cover-1920x1080.png', width: 1920, height: 1080, tagline: '', titleScale: 1.06 },
+    { file: 'cover-800x1200.png', width: 800, height: 1200, tagline: '', titleScale: 1.05 },
+    { file: 'cover-800x800.png', width: 800, height: 800, tagline: '', titleScale: 1.05 },
+    { file: 'cover-itch-630x500.png', width: 630, height: 500, tagline: 'Look away, and the passage disappears.', titleScale: 1.16 },
+    { file: 'cover-yandex-800x470.png', width: 800, height: 470, tagline: 'Look away, and the passage disappears.', titleScale: 1.04 },
   ]
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   try {

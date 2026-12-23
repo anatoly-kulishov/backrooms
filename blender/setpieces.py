@@ -20,6 +20,7 @@ job = json.loads(job_path.read_text())
 source_root = Path(job["source_root"])
 items = job["items"]
 atlas_size = job["atlas_size"]
+atlas_pad = job.get("padding", 0)
 
 
 def import_asset(asset_id):
@@ -67,17 +68,23 @@ for item in items:
     min_z = min((matrix @ v.co).z for v in obj.data.vertices)
     obj.location.z += floor_z - min_z
     bpy.context.view_layer.update()
+    world = obj.matrix_world
+    pts = [world @ v.co for v in obj.data.vertices]
+    print("PIECE_BBOX", asset_id,
+          [round(min(p[i] for p in pts), 2) for i in range(3)],
+          [round(max(p[i] for p in pts), 2) for i in range(3)])
 
-    # Remap UVs into this prop's atlas cell.
+    # Remap UVs into the padded inner area of this prop's atlas cell.
     x0, y0, cell = item["rect"]
-    u0, u1 = x0 / atlas_size, (x0 + cell) / atlas_size
-    v0 = 1.0 - (y0 + cell) / atlas_size
-    v1 = 1.0 - y0 / atlas_size
+    inner = cell - atlas_pad * 2
+    u0 = (x0 + atlas_pad) / atlas_size
+    v0 = 1.0 - (y0 + atlas_pad + inner) / atlas_size
+    u_scale = inner / atlas_size
     uv_layer = obj.data.uv_layers.active or obj.data.uv_layers.new(name="UVMap")
     for loop in obj.data.loops:
         uv = uv_layer.data[loop.index].uv
-        uv.x = u0 + uv.x * (u1 - u0)
-        uv.y = v0 + uv.y * (v1 - v0)
+        uv.x = u0 + uv.x * u_scale
+        uv.y = v0 + uv.y * u_scale
 
     if asset_id == "television_02":
         matrix = obj.matrix_world.copy()

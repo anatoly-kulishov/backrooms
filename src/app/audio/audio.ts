@@ -239,7 +239,7 @@ export class Mixer {
     this.volume()
     if (this.playing) {
       this.onMute?.(
-        this.slider.valueAsNumber ? `${t('sound')} ${this.readout.value}` : t('soundMuted'),
+        this.slider.valueAsNumber ? `${t('soundVolume')} ${this.readout.value}` : t('soundMuted'),
       )
     }
   }

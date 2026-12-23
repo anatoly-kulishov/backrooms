@@ -160,7 +160,7 @@ async function teleport(page, point) {
 }
 
 async function use(page, wait = 220) {
-  await page.keyboard.press('KeyE')
+  await page.keyboard.press('KeyF')
   await page.waitForTimeout(wait)
 }
 

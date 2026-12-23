@@ -11,7 +11,7 @@ const HUD_KEY = 'backrooms.hideHud'
 const GRAIN_KEY = 'backrooms.filmGrain'
 const SAFETY_KEY = 'backrooms.safetyNotice'
 
-export type CaptionSize = 'normal' | 'large' | 'xlarge'
+export type CaptionSize = 'small' | 'normal' | 'large' | 'xlarge'
 export type AimColor = 'white' | 'amber' | 'cyan'
 
 let flashesReduced = false
@@ -33,7 +33,7 @@ export function parseFlag(raw: string | null | undefined, fallback: boolean) {
 }
 
 export function parseCaptionSize(raw: string | null | undefined): CaptionSize {
-  return raw === 'large' || raw === 'xlarge' ? raw : 'normal'
+  return raw === 'small' || raw === 'large' || raw === 'xlarge' ? raw : 'normal'
 }
 
 export function captionSize(): CaptionSize {

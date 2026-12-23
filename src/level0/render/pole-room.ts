@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { level0Asset } from '../../app/assets/assets'
+import { getLang, type Lang } from '../../app/content/i18n'
 import type { Solid } from '../../shared/types'
 import { CELL } from '../world/plan'
+import { tuneTexture } from '../../engine/render/materials'
 
 /** Leaning utility poles with missing-person flyers in the room after the entry pile. */
 const POLES = [
@@ -95,8 +98,13 @@ export function buildPoleRoom(scene: T.Scene) {
   const euler = new T.Euler()
   const scale = new T.Vector3(1, 1, 1)
 
-  const place = (geo: T.BufferGeometry, localY: number, base: (typeof POLES)[number]) => {
-    euler.set(base.tiltX, base.roll, base.tiltZ, 'YXZ')
+  const place = (
+    geo: T.BufferGeometry,
+    localY: number,
+    base: (typeof POLES)[number],
+    yaw: number = base.roll,
+  ) => {
+    euler.set(base.tiltX, yaw, base.tiltZ, 'YXZ')
     quaternion.setFromEuler(euler)
     position.set(base.x, 0, base.z)
     matrix.compose(position, quaternion, scale)
@@ -105,26 +113,36 @@ export function buildPoleRoom(scene: T.Scene) {
     return geo
   }
 
-  for (const pole of POLES) {
+  // Flat-ish flyer bent around the south side of a pole; does not inherit
+  // the pole's axial roll, so every notice stays readable from the doorway.
+  const flyerGeometry = (pole: (typeof POLES)[number]) => {
+    const width = 0.46
+    const height = 0.6
+    const radius = 0.68
+    const geo = new T.PlaneGeometry(width, height, 8, 1)
+    geo.rotateY(Math.PI)
+    const pos = geo.getAttribute('position')
+    const surface = pole.radius * 1.03 + 0.014
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const sag = radius - Math.sqrt(Math.max(0, radius * radius - x * x))
+      pos.setZ(i, -surface + sag)
+    }
+    pos.needsUpdate = true
+    geo.computeVertexNormals()
+    return geo
+  }
+
+  for (const [index, pole] of POLES.entries()) {
     const shaft = new T.CylinderGeometry(pole.radius * 0.78, pole.radius, pole.height, 10, 3)
     woodParts.push(place(shaft, pole.height / 2, pole))
     for (const bandY of [0.95, 2.15]) {
       const band = new T.CylinderGeometry(pole.radius + 0.012, pole.radius + 0.012, 0.045, 10)
       metalParts.push(place(band, bandY, pole))
     }
-    // Curved flyer on the south face, readable from the entry doorway.
-    const arc = 1.9
-    const poster = new T.CylinderGeometry(
-      pole.radius * 1.03,
-      pole.radius * 1.03,
-      0.68,
-      10,
-      1,
-      true,
-      Math.PI - arc / 2,
-      arc,
-    )
-    posterParts.push(place(poster, 1.34, pole))
+    // Slightly bent flyer on the south face, readable from the entry doorway.
+    const yaw = [0.12, -0.1, 0.08, -0.14][index] ?? 0
+    posterParts.push(place(flyerGeometry(pole), 1.36, pole, yaw))
     // Small metal pole tag just above the flyer.
     const tag = new T.BoxGeometry(0.14, 0.08, 0.018)
     const p = new T.Vector3(0, 1.78, pole.radius + 0.012)
@@ -169,15 +187,34 @@ export function buildPoleRoom(scene: T.Scene) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
-  void new T.TextureLoader().loadAsync('/artwork/level0/decals/missing-poster.webp').then(texture => {
-    texture.colorSpace = T.SRGBColorSpace
-    texture.anisotropy = 4
+  const posterCache = new Map<Lang, Promise<T.Texture | undefined>>()
+  let posterRequested: Lang = getLang()
+  const loadPoster = async (lang: Lang) => {
+    posterRequested = lang
+    let pending = posterCache.get(lang)
+    if (!pending) {
+      const suffix = lang === 'ru' ? '-ru' : ''
+      pending = new T.TextureLoader().loadAsync(level0Asset(`/artwork/level0/decals/missing-poster${suffix}.webp`))
+        .then(texture => tuneTexture(texture, { srgb: true, anisotropy: 4 }))
+        .catch(() => undefined)
+      posterCache.set(lang, pending)
+    }
+    const texture = await pending
+    if (!texture || posterRequested !== lang || getLang() !== lang) return
+    const previous = posterMat.map
     posterMat.map = texture
     posterMat.emissiveMap = texture
     posterMat.color.set('#ffffff')
     posterMat.emissive.set('#ffffff')
     posterMat.needsUpdate = true
-  }).catch(() => undefined)
+    if (previous && previous !== texture && previous !== posterMap) previous.dispose()
+  }
+  if (typeof document !== 'undefined') {
+    const syncPoster = () => { void loadPoster(getLang()) }
+    document.addEventListener('backrooms:lang', syncPoster)
+    posterMat.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', syncPoster))
+    void loadPoster(posterRequested)
+  }
   const metal = new T.MeshStandardMaterial({ color: '#4c4737', roughness: 0.55, metalness: 0.42 })
 
   const group = new T.Group()

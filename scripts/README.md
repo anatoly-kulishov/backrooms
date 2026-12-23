@@ -11,7 +11,7 @@
 | `optimize-models.py` | meshopt и WebP для моделей, пропсов и сценок в `public/` и `public/mobile/` |
 | `build-backrooms-props.py` | извлечение пропсов из пака Sketchfab в `artwork-src/level0/props/` |
 | `build-prop-textures.py` | детали выключателей, розеток и пятно ковра в `decals/` |
-| `build-missing-poster.py`, `build-safety-poster.py`, `build-lore-print.py` | печатные материалы и атласы |
+| `build-missing-poster.py`, `build-safety-poster.py`, `build-lore-print.py` | печатные материалы, атласы и плакат склада на двух языках |
 | `build-setpieces.py` | подготовка сценок Level 0 |
 | `build-mobile.py`, `build-mobile-models.sh` | мобильные варианты ассетов |
 | `build-icons.mjs` | иконки PWA из SVG |

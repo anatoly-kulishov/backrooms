@@ -164,7 +164,7 @@ Backrooms Wiki считает Level 0 и Level 37 пустыми от сущно
 
 ## 5.2 Авторские печатные материалы 0.9.7
 
-В 0.9.7 плоские canvas-заглушки заменены отдельными макетами. Тексты остаются в `src/app/content/i18n.ts`, а графика собирается в `lore-ru.webp` и `lore-en.webp` через `scripts/build-lore-print.py`, в `wall-marks.webp` через `blender/wall_marks.py` и в `safety-poster.webp` через `scripts/build-safety-poster.py`. Для русского и английского языков выпускаются отдельные атласы, игра загружает только выбранный язык. Модели гостя, бутылки, приборов и кассеты VHS собираются в Blender и остаются с процедурным резервом при ошибке загрузки.
+В 0.9.7 плоские canvas-заглушки заменены отдельными макетами. Тексты остаются в `src/app/content/i18n.ts`, а графика собирается отдельными файлами: `lore-ru.webp` и `lore-en.webp` через `scripts/build-lore-print.py`, `wall-marks.webp` через `blender/wall_marks.py`, `safety-poster.webp` и `safety-poster-ru.webp` через `scripts/build-safety-poster.py`, `missing-poster.webp` и `missing-poster-ru.webp` через `scripts/build-missing-poster.py`. Для русского и английского языков выпускаются отдельные атласы, плакат склада и объявление о пропаже, игра загружает только выбранный язык; таблички пролога, белой двери и Freight Depot перерисовываются при смене языка без перезапуска. Модели гостя, бутылки, приборов и кассеты VHS собираются в Blender и остаются с процедурным резервом при ошибке загрузки.
 
 ## 6. Источники
 

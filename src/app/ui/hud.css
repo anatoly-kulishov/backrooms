@@ -495,6 +495,7 @@ html.reduce-flashes #camcorder.low-battery .cam-battery { animation: none; }
   #camcorder .cam-rec i, #camcorder.low-battery .cam-battery { animation: none; }
 }
 
+html.caption-small :is(#caption, .sound-captions > div) { font-size: 0.86em; line-height: 1.35; }
 html.caption-large :is(#caption, .sound-captions > div) { font-size: 1.34em; }
 html.caption-xlarge :is(#caption, .sound-captions > div) { font-size: 1.68em; }
 

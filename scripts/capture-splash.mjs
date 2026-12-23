@@ -19,11 +19,12 @@ import { preview } from 'vite'
 const STILLS = ['spawn', 'doorway', 'armchair', 'depth', 'stockroom']
 const OUT = 'public/loading'
 const LOOPS = [
-  { preset: 'stockroom', out: 'loop' },
-  { preset: 'spawn', out: 'halls-loop' },
-  { preset: 'doorway', out: 'menu-loop' },
+  { preset: 'stockroom', out: 'loop', width: 1920, height: 1080, fps: 24, crf: 28, vp9Crf: 32 },
+  { preset: 'spawn', out: 'halls-loop', width: 1920, height: 1080, fps: 24, crf: 28, vp9Crf: 32 },
+  // The title backdrop is enlarged behind the menu on dense displays, so it
+  // keeps 1440p detail and a higher bitrate than the loading loops.
+  { preset: 'doorway', out: 'menu-loop', width: 2560, height: 1440, fps: 24, crf: 28, vp9Crf: 32 },
 ]
-const LOOP_FPS = 24
 const LOOP_SECONDS = 5
 const args = new Set(process.argv.slice(2))
 const loopFilter = args.has('--halls-loop') ? 'halls-loop' : args.has('--menu-loop') ? 'menu-loop' : undefined
@@ -35,10 +36,11 @@ async function waitReady(page) {
   await page.waitForFunction(() => window.__splashReady === true, null, { timeout: 45000 })
 }
 
-async function openShotPage(browser, base, viewport, shotScale) {
+async function openShotPage(browser, base, viewport, shotScale, film = false) {
   const page = await browser.newPage({ viewport })
   page.on('pageerror', e => console.error(e))
-  await page.goto(base + `?splashShot=1&shotScale=${shotScale}`, { waitUntil: 'domcontentloaded' })
+  const filmParam = film ? '&film=1' : ''
+  await page.goto(base + `?splashShot=1&shotScale=${shotScale}${filmParam}`, { waitUntil: 'domcontentloaded' })
   await waitReady(page)
   await page.evaluate(() => document.fonts.ready)
   return page
@@ -84,26 +86,27 @@ async function captureStills(browser, base) {
   }
 }
 
-async function captureLoop(browser, base, preset, out) {
+async function captureLoop(browser, base, loop) {
   await mkdir(OUT, { recursive: true })
-  const page = await openShotPage(browser, base, { width: 1920, height: 1080 }, 1)
+  const { preset, out, width, height, fps, crf, vp9Crf } = loop
+  const page = await openShotPage(browser, base, { width, height }, 1, true)
   try {
     const ok = await page.evaluate(preset => window.__splashGo(preset), preset)
     if (!ok) throw new Error(`${preset} preset missing`)
     await page.waitForTimeout(350)
 
-    const frames = LOOP_FPS * LOOP_SECONDS
+    const frames = fps * LOOP_SECONDS
     const mp4 = `${OUT}/${out}.mp4`
     const ffmpeg = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
-      '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(LOOP_FPS), '-i', '-',
-      '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p',
+      '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-',
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
       '-movflags', '+faststart', '-an', mp4,
     ], { stdio: ['pipe', 'inherit', 'inherit'] })
     const closed = once(ffmpeg, 'close')
 
     for (let i = 0; i < frames; i++) {
-      const data = await page.evaluate(t => window.__splashSeek(t, 'image/jpeg', 0.98), i / LOOP_FPS)
+      const data = await page.evaluate(t => window.__splashSeek(t, 'image/jpeg', 0.98), i / fps)
       const buffer = Buffer.from(data.split(',')[1], 'base64')
       if (!ffmpeg.stdin.write(buffer)) await once(ffmpeg.stdin, 'drain')
     }
@@ -115,12 +118,12 @@ async function captureLoop(browser, base, preset, out) {
     const vp9 = spawn('ffmpeg', [
       '-y', '-loglevel', 'error',
       '-i', mp4,
-      '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1', '-cpu-used', '2',
+      '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(vp9Crf), '-row-mt', '1', '-cpu-used', '2',
       '-pix_fmt', 'yuv420p', '-an', webm,
     ], { stdio: 'inherit' })
     const [vp9Code] = await once(vp9, 'close')
     if (vp9Code !== 0) throw new Error(`vp9 encode exited with ${vp9Code}`)
-    console.log(`wrote ${mp4} and ${webm} (${frames} frames at ${LOOP_FPS} fps)`)
+    console.log(`wrote ${mp4} (${width}x${height}) and ${webm} (${frames} frames at ${fps} fps)`)
   } finally {
     await page.close()
   }
@@ -149,7 +152,7 @@ await withServer(async base => {
     if (wantStills) await captureStills(browser, base)
     if (wantLoop) {
       const selected = loopFilter ? LOOPS.filter(loop => loop.out === loopFilter) : LOOPS
-      for (const loop of selected) await captureLoop(browser, base, loop.preset, loop.out)
+      for (const loop of selected) await captureLoop(browser, base, loop)
     }
   } finally {
     await browser.close()

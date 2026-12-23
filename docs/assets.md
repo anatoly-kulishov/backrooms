@@ -36,7 +36,7 @@ Rebuild the extracted props with `python3 scripts/build-backrooms-props.py && py
 | `public/artwork/level0/setpieces/hazmat.glb` | [Backrooms Movie : Hazmat](https://sketchfab.com/3d-models/backrooms-movie-hazmat-997c1fa3c2a54a62bc27b8a8b21985fe) | Set Planer | CC BY 4.0 |
 | `public/artwork/level0/setpieces/hazmat_case.glb` | [Async Flight Case](https://sketchfab.com/3d-models/async-flight-case-0019eb94f708434b856890c70cc625fa) | OmarVFX | CC BY 4.0 |
 
-The pile is eight decimated Poly Haven props joined into one mesh with a single 1024 px PBR atlas. The hazmat model is decimated, its transmission visor is replaced by an opaque visor, and the pair is animated procedurally from its skeleton. Rebuild with `python3 scripts/build-setpieces.py && python3 scripts/optimize-models.py --setpieces`.
+The pile is eight decimated Poly Haven props joined into one mesh with a single 1024 px PBR atlas and 16 px replicated edge gutters around each prop cell to stop mipmap bleeding. The hazmat model is decimated, its transmission visor is replaced by an opaque visor, and the pair is animated procedurally from its skeleton. Rebuild with `python3 scripts/build-setpieces.py && python3 scripts/optimize-models.py --setpieces`.
 
 ## Level 0 textures
 
@@ -132,8 +132,8 @@ Each Blender script calls its texture generator and writes source GLBs to `artwo
 |---|---|---|---|
 | `lore-en.webp`, `lore-ru.webp` | `scripts/build-lore-print.py` | 1536 × 896 | 768 × 448 |
 | `wall-marks.webp` | `blender/wall_marks.py` | 2048 × 2048 | 1024 × 1024 |
-| `safety-poster.webp` | `scripts/build-safety-poster.py` | 480 × 640 | Same file |
-| `missing-poster.webp` | `scripts/build-missing-poster.py` from Burst photos [young-woman-portrait](https://burst.shopify.com/stock-photos/photos/young-woman-portrait) by Matthew Henry and [portrait-of-a-young-man-smiling](https://burst.shopify.com/stock-photos/photos/portrait-of-a-young-man-smiling) by Shopify Partners ([Burst license](https://burst.shopify.com/license)) in `artwork-src/level0/missing/` | 768 × 1024 | Same file |
+| `safety-poster.webp`, `safety-poster-ru.webp` | `scripts/build-safety-poster.py` | 480 × 640 | Same file |
+| `missing-poster.webp`, `missing-poster-ru.webp` | `scripts/build-missing-poster.py` from Burst photos [young-woman-portrait](https://burst.shopify.com/stock-photos/photos/young-woman-portrait) by Matthew Henry and [portrait-of-a-young-man-smiling](https://burst.shopify.com/stock-photos/photos/portrait-of-a-young-man-smiling) by Shopify Partners ([Burst license](https://burst.shopify.com/license)) in `artwork-src/level0/missing/` | 768 × 1024 | Same file |
 
 Run the generators with Python 3 and Pillow. The output contains project graphics, including eight hand-lettered wall markings.
 

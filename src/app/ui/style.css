@@ -404,7 +404,8 @@ html:not(.played).menu-loop-ready main {
   pointer-events: none;
   opacity: 0;
   transition: opacity 380ms ease;
-  filter: saturate(1.28) contrast(1.08) brightness(1.05);
+  /* Film grade and VHS grain are baked into the loop frames. */
+  filter: brightness(1);
 }
 #menu-loop.ready { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
@@ -412,9 +413,9 @@ html:not(.played).menu-loop-ready main {
     animation: menu-flicker 9s ease-in-out infinite;
   }
   @keyframes menu-flicker {
-    0%, 43%, 49%, 100% { filter: saturate(1.28) contrast(1.08) brightness(1.05); }
-    45% { filter: saturate(1.32) contrast(1.1) brightness(1.12); }
-    47% { filter: saturate(1.25) contrast(1.06) brightness(0.98); }
+    0%, 43%, 49%, 100% { filter: brightness(1); }
+    45% { filter: brightness(1.06); }
+    47% { filter: brightness(0.94); }
   }
 }
 @media (min-width: 520px) and (min-height: 541px) {
@@ -1291,6 +1292,9 @@ html.touch .setting-reset button { min-width: 11rem; min-height: 52px; padding: 
   object-position: 50% 45%;
   pointer-events: none;
 }
+#loading img.loading-frame {
+  filter: saturate(.88) contrast(1.08) brightness(.96) sepia(.08);
+}
 #loading video.loading-loop {
   display: block;
 }
@@ -1344,7 +1348,11 @@ html.touch .setting-reset button { min-width: 11rem; min-height: 52px; padding: 
   position: absolute;
   z-index: 1;
   inset: 0;
-  background: linear-gradient(transparent, #0d0c09ed);
+  background:
+    repeating-linear-gradient(0deg, #0000001c 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 45%, transparent 45%, #0706048c 100%),
+    linear-gradient(transparent, #0d0c09ed);
+  pointer-events: none;
 }
 .wordmark, .loading-label, .loading-progress, .loading-tip {
   z-index: 2;

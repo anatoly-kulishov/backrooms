@@ -634,14 +634,14 @@ export function buildStage(scene: T.Scene, sim: Motion, metrics?: Level0Metrics)
     }
   }
   {
-    const texts = ['FREIGHT ONLY', 'BAY 02', 'NO SMOKING']
+    const texts: readonly CopyKey[] = ['signFreightOnly', 'signBay', 'signNoSmoking']
     const cells = [[0, 0], [2, 0], [0, 2]] as const
     if (typeof document !== 'undefined') {
       cells.forEach(([ix, iz], index) => {
         const side = reserveClosedSide(ix, iz, index)
         if (!side) return
         const face = wallPoint(ix, iz, side[0], side[1])
-        const material = textLabel(texts[index], '#ffc76a')
+        const material = signLabel(texts[index], '#ffc76a')
         part(material, new T.PlaneGeometry(1.24, 0.28).rotateY(face.yaw), face.x, 2.5, face.z)
       })
     }

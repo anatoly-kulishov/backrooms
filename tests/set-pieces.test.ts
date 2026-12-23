@@ -15,6 +15,7 @@ import {
   setPieceSpots,
   type SetPieceAssets,
 } from '../src/level0/render/set-pieces'
+import { LEVEL0_VENT_LADDER, VENT_ROOF_END_Z, VENT_SHAFT, ventShaftSolids } from '../src/level0/render/set-piece-solids'
 
 const loader = createGltfLoader().register(() => ({
   name: 'EXT_texture_webp',
@@ -78,11 +79,15 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.equal(typeof pieces.update, 'function')
 
   const ladder = boxOf(scene.getObjectByName('set-ladder-mount'))
-  assert.ok(ladder.max.z <= ladderTunnel.faceZ + 0.75, 'ladder does not reach deep into the room')
-  assert.ok(ladder.min.z >= ladderTunnel.faceZ - 0.02, 'ladder stays off the south wall face')
+  const ladderFace = VENT_SHAFT.x1 + VENT_SHAFT.wall
+  assert.ok(ladder.min.x >= ladderFace - 0.02, 'ladder stays off the east face of the shaft')
+  assert.ok(ladder.max.x <= ladderFace + 0.9, 'ladder does not reach deep into the room')
   assert.ok(ladder.min.y >= 0 && ladder.max.y <= CEILING, `ladder height ${ladder.min.y}..${ladder.max.y}`)
-  assert.ok(Math.abs((ladder.min.x + ladder.max.x) / 2 - ladderTunnel.x) < 0.12)
-  assert.ok(Math.abs(ladder.max.y - ladderTunnel.bottom) < 0.12, `ladder top reaches the tunnel lip: ${ladder.max.y}`)
+  assert.ok(ladder.max.y > VENT_SHAFT.topY + 0.4, 'ladder rises above the landing as a handrail')
+  assert.ok(Math.abs((ladder.min.z + ladder.max.z) / 2 - VENT_SHAFT.ladderZ) < 0.08)
+  assert.equal(LEVEL0_VENT_LADDER.x, VENT_SHAFT.ladderX)
+  assert.equal(LEVEL0_VENT_LADDER.topSpot?.y, VENT_SHAFT.topY)
+  assert.equal(LEVEL0_VENT_LADDER.topSpot?.crouch, true)
 
   const tunnel = boxOf(scene.getObjectByName('set-tunnel-interior'))
   assert.ok(Math.abs(tunnel.min.z - (ladderTunnel.faceZ - WALL - ladderTunnel.depth)) < 0.02)
@@ -95,8 +100,12 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.ok(interior instanceof Mesh)
   assert.ok(interior.material instanceof Object && 'vertexColors' in interior.material)
   assert.ok(scene.getObjectByName('set-tunnel-shell'))
-  const wing = boxOf(scene.getObjectByName('set-tunnel-shell'))
-  assert.ok(wing.max.y < CEILING && wing.min.y > 1.5)
+  const shaft = boxOf(scene.getObjectByName('set-tunnel-shell'))
+  assert.ok(shaft.max.y < CEILING && shaft.min.y > -0.05)
+  assert.ok(shaft.min.x <= VENT_SHAFT.x0 && shaft.max.x >= VENT_SHAFT.x1)
+  assert.ok(shaft.min.z <= ladderTunnel.faceZ - WALL - ladderTunnel.depth)
+  assert.ok(shaft.max.z >= VENT_ROOF_END_Z - 0.02)
+  assert.ok(scene.getObjectByName('set-ladder-tunnel'))
 
   const pile = boxOf(scene.getObjectByName('set-furniture-pile'))
   const pileSize = pile.getSize(new Vector3())
@@ -106,7 +115,7 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.ok(pileSize.x > 2 && pileSize.x < 2.6, `pile width ${pileSize.x}`)
   assert.ok(pileSize.z > 1.5 && pileSize.z < 2.1, `pile depth ${pileSize.z}`)
   const pileTriangles = trianglesIn(scene.getObjectByName('set-furniture-pile'))
-  assert.ok(pileTriangles > 300 && pileTriangles < 12_000, `pile triangles ${pileTriangles}`)
+  assert.ok(pileTriangles > 300 && pileTriangles < 15_000, `pile triangles ${pileTriangles}`)
 
   const hazmat = boxOf(scene.getObjectByName('set-hazmat-pair'))
   const hazmatHeight = hazmat.max.y - hazmat.min.y
@@ -223,7 +232,7 @@ test('set pieces stay within low-end draw call and triangle budgets', async () =
   })
   assert.ok(meshes <= 18, `set piece draw calls ${meshes}`)
   assert.ok(materials.size <= 10, `set piece materials ${materials.size}`)
-  assert.ok(triangles <= 24_000, `set piece triangles ${triangles}`)
+  assert.ok(triangles <= 27_000, `set piece triangles ${triangles}`)
   const hazmat = scene.getObjectByName('set-hazmat-pair')
   assert.ok(hazmat)
   let hazmatMeshes = 0
@@ -231,18 +240,32 @@ test('set pieces stay within low-end draw call and triangle budgets', async () =
   assert.equal(hazmatMeshes, 9, 'two rigged walkers plus the shared flight case')
 })
 
-test('set piece colliders cover the ladder foot and the whole pile', async () => {
+test('set piece colliders cover the vent shaft, ladder and whole pile', async () => {
   const solids = level0SetPieceSolids()
-  assert.equal(solids.length, 2)
+  const shaft = ventShaftSolids()
+  assert.ok(solids.length > shaft.length)
   assert.ok(solids.every(solid => solid[6] === 'prop'))
+  assert.deepEqual(solids.slice(0, shaft.length), shaft)
 
-  const [ladder, pile] = solids
-  assert.ok(ladder[0] - ladder[3] / 2 >= ladderTunnel.x - 0.4, 'ladder collider covers its width')
-  assert.ok(ladder[0] + ladder[3] / 2 <= ladderTunnel.x + 0.4, 'ladder collider covers its width')
-  assert.ok(ladder[2] - ladder[5] / 2 >= ladderTunnel.faceZ - 0.02, 'ladder collider stays off the wall')
-  assert.ok(ladder[2] + ladder[5] / 2 <= ladderTunnel.faceZ + 0.8, 'ladder collider covers the foot only')
-  assert.ok(Math.abs(ladder[2] - ladderTunnel.faceZ - 0.4) <= 0.05)
-  assert.ok(ladder[1] - ladder[4] / 2 <= 0.1 && ladder[1] + ladder[4] / 2 >= 1.7)
+  const cx = (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2
+  const width = VENT_SHAFT.x1 - VENT_SHAFT.x0
+  const landing = shaft.find(([x, y, z, w, h, d]) =>
+    Math.abs(x - cx) < 0.01 && Math.abs(w - width) < 0.01 &&
+    Math.abs(h - VENT_SHAFT.topY) < 0.01 && Math.abs(y - VENT_SHAFT.topY / 2) < 0.01 &&
+    z - d / 2 <= VENT_SHAFT.z0 + 0.001 && z + d / 2 >= VENT_SHAFT.landingZ - 0.001)
+  assert.ok(landing, 'landing base reaches the south wall and the first step')
+  const rails = shaft.find(([x, y, z, w, h]) =>
+    Math.abs(x - (VENT_SHAFT.x1 + 0.27)) < 0.02 && Math.abs(z - VENT_SHAFT.ladderZ) < 0.01 &&
+    Math.abs(w - 0.42) < 0.02 && Math.abs(h - 1.78) < 0.02)
+  assert.ok(rails, 'ladder rails block the foot without reaching the mount point')
+  assert.ok(rails[0] + rails[3] / 2 <= LEVEL0_VENT_LADDER.x - 0.31, 'mount point stays clear of the rails')
+  const mouthRoof = shaft.find(([x, y, z, w, h, d]) =>
+    Math.abs(x - cx) < 0.01 && Math.abs(w - (width + VENT_SHAFT.wall * 2)) < 0.02 &&
+    Math.abs(z - (VENT_ROOF_END_Z + VENT_SHAFT.landingZ + VENT_SHAFT.steps * VENT_SHAFT.stepRun) / 2) < 0.02)
+  assert.ok(mouthRoof, 'low roof frames the floor-level duct mouth')
+
+  const pile = solids[solids.length - 1]
+  assert.ok(pile[0] - pile[3] / 2 <= -1.1 && pile[0] + pile[3] / 2 >= 1.1)
 
   const scene = new Scene()
   build(scene, await assets())

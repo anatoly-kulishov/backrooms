@@ -22,16 +22,19 @@ BLENDER = os.environ.get('BLENDER', '/Applications/Blender.app/Contents/MacOS/Bl
 GLTF_CLI = ['npx', '--yes', '@gltf-transform/cli']
 
 ATLAS_SIZE = 1024
+# Mipmaps and bilinear filtering read past the UV cell, so every prop texture
+# is inset inside a replicated edge gutter instead of touching its neighbours.
+ATLAS_PAD = 16
 PILE_ITEMS = [
     # id, decimate ratio, x, y, floor z, (rx, ry, rz), scale, atlas rect (x, y, size)
-    ('sofa_02', 0.46, -0.25, -0.25, 0.0, (0.0, 0.04, 3.14159265 + 0.08), 0.82, (768, 384, 256)),
-    ('painted_wooden_cabinet', 0.50, 0.55, -0.15, 0.0, (0.0, -0.16, 3.14159265 - 0.18), 0.72, (768, 0, 256)),
-    ('GreenChair_01', 0.36, -0.55, 0.15, 0.0, (-0.10, 0.16, 3.14159265 + 0.28), 0.92, (384, 384, 384)),
-    ('Sofa_01', 0.36, 0.20, 0.16, 0.0, (0.45, 0.50, 3.14159265 - 0.08), 0.72, (384, 0, 384)),
-    ('vintage_wooden_drawer_01', 0.38, -0.04, -0.10, 0.62, (0.0, -0.14, 3.14159265 + 0.22), 0.68, (0, 384, 384)),
-    ('WoodenTable_02', 0.55, 0.60, 0.22, 0.62, (0.8, 1.0, 0.5), 1.05, (256, 768, 192)),
-    ('painted_wooden_chair_02', 0.62, 0.68, 0.36, 0.0, (0.25, 0.12, 3.14159265 + 0.45), 0.90, (0, 768, 256)),
-    ('television_02', 0.72, -0.04, 0.00, 1.28, (0.05, 0.06, 3.14159265 + 0.10), 1.42, (0, 0, 384)),
+    ('sofa_02', 0.56, -0.38, -0.36, 0.0, (0.0, 0.03, 3.14159265 + 0.06), 0.70, (768, 384, 256)),
+    ('painted_wooden_cabinet', 0.62, 0.58, -0.50, 0.0, (0.0, -0.14, 3.14159265 - 0.12), 0.60, (768, 0, 256)),
+    ('GreenChair_01', 0.46, -0.71, 0.34, 0.0, (-0.08, 0.16, 3.14159265 + 0.24), 0.86, (384, 384, 384)),
+    ('Sofa_01', 0.44, -0.02, 0.32, 0.0, (0.35, 0.38, 3.14159265 - 0.06), 0.58, (384, 0, 384)),
+    ('vintage_wooden_drawer_01', 0.48, -0.16, 0.02, 0.50, (0.0, -0.12, 3.14159265 + 0.16), 0.64, (0, 384, 384)),
+    ('WoodenTable_02', 0.66, 0.54, -0.48, 0.76, (0.55, 0.85, 0.5), 0.95, (256, 768, 192)),
+    ('painted_wooden_chair_02', 0.72, 0.64, 0.34, 0.0, (0.05, 0.06, 3.14159265 + 0.35), 0.78, (0, 768, 256)),
+    ('television_02', 0.84, -0.04, 0.00, 1.20, (0.05, 0.06, 3.14159265 + 0.10), 1.42, (0, 0, 384)),
 ]
 
 TEXTURE_FILES = {
@@ -95,13 +98,32 @@ def build_pile(work):
                 if not candidates:
                     raise SystemExit(f'Missing {suffix} texture for {asset_id}')
                 path = candidates[0]
-            image = Image.open(path).convert('RGB').resize((rect[2], rect[2]), Image.LANCZOS)
-            atlas.paste(image, (rect[0], rect[1]))
+            cell = rect[2]
+            inner = cell - ATLAS_PAD * 2
+            image = Image.open(path).convert('RGB').resize((inner, inner), Image.LANCZOS)
+            padded = Image.new('RGB', (cell, cell))
+            padded.paste(image, (ATLAS_PAD, ATLAS_PAD))
+            # Replicate the edge texels into the gutter so mipmaps cannot bleed.
+            top = image.crop((0, 0, inner, 1)).resize((inner, ATLAS_PAD), Image.NEAREST)
+            bottom = image.crop((0, inner - 1, inner, inner)).resize((inner, ATLAS_PAD), Image.NEAREST)
+            left = image.crop((0, 0, 1, inner)).resize((ATLAS_PAD, inner), Image.NEAREST)
+            right = image.crop((inner - 1, 0, inner, inner)).resize((ATLAS_PAD, inner), Image.NEAREST)
+            padded.paste(top, (ATLAS_PAD, 0))
+            padded.paste(bottom, (ATLAS_PAD, ATLAS_PAD + inner))
+            padded.paste(left, (0, ATLAS_PAD))
+            padded.paste(right, (ATLAS_PAD + inner, ATLAS_PAD))
+            for cx, cy, sx, sy in (
+                (0, 0, 0, 0), (ATLAS_PAD + inner, 0, inner - 1, 0),
+                (0, ATLAS_PAD + inner, 0, inner - 1), (ATLAS_PAD + inner, ATLAS_PAD + inner, inner - 1, inner - 1),
+            ):
+                padded.paste(image.getpixel((sx, sy)), (cx, cy, cx + ATLAS_PAD, cy + ATLAS_PAD))
+            atlas.paste(padded, (rect[0], rect[1]))
         atlas.save(atlas_dir / f'pile_{channel}.png')
 
     job = {
         'source_root': str(SOURCE / 'polyhaven'),
         'atlas_size': ATLAS_SIZE,
+        'padding': ATLAS_PAD,
         'items': [
             {
                 'id': item[0], 'ratio': item[1], 'position': item[2:5],

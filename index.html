@@ -152,18 +152,18 @@
                 <button type="button" class="dialog-close" id="settings-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
               </header>
               <div class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria="settingsSections">
-                <button type="button" class="settings-tab" id="settings-tab-audio" role="tab" aria-controls="settings-panel-audio" aria-selected="true" data-settings-tab="audio" data-i18n="settingsAudio">Audio</button>
+                <button type="button" class="settings-tab" id="settings-tab-profile" role="tab" aria-controls="settings-panel-profile" aria-selected="true" data-settings-tab="profile" data-i18n="settingsProfile">Profile</button>
                 <button type="button" class="settings-tab" id="settings-tab-gameplay" role="tab" aria-controls="settings-panel-gameplay" aria-selected="false" tabindex="-1" data-settings-tab="gameplay" data-i18n="settingsGameplay">Gameplay</button>
                 <button type="button" class="settings-tab" id="settings-tab-graphics" role="tab" aria-controls="settings-panel-graphics" aria-selected="false" tabindex="-1" data-settings-tab="graphics" data-i18n="settingsGraphics">Graphics</button>
-                <button type="button" class="settings-tab" id="settings-tab-profile" role="tab" aria-controls="settings-panel-profile" aria-selected="false" tabindex="-1" data-settings-tab="profile" data-i18n="settingsProfile">Profile</button>
+                <button type="button" class="settings-tab" id="settings-tab-audio" role="tab" aria-controls="settings-panel-audio" aria-selected="false" tabindex="-1" data-settings-tab="audio" data-i18n="settingsAudio">Sound</button>
               </div>
             </div>
             <div class="settings-tab-panels">
-              <section id="settings-panel-audio" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-audio" data-settings-panel="audio" tabindex="0">
+              <section id="settings-panel-audio" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-audio" data-settings-panel="audio" tabindex="0" hidden>
                 <label class="setting-row setting-toggle">
-                  <span data-i18n="sound">Sound</span>
+                  <span data-i18n="soundEnabled">Sound on</span>
                   <span class="switch">
-                    <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound" data-i18n-aria="sound" checked />
+                    <input id="sound-toggle" type="checkbox" role="switch" aria-label="Sound on" data-i18n-aria="soundEnabled" checked />
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
@@ -216,6 +216,7 @@
                   <span data-i18n="captionSize">Subtitle size</span>
                   <span class="range-row">
                     <select id="caption-size" data-i18n-aria="captionSize" aria-label="Subtitle size">
+                      <option value="small" data-i18n="captionSizeSmall">Small</option>
                       <option value="normal" data-i18n="captionSizeNormal">Normal</option>
                       <option value="large" data-i18n="captionSizeLarge">Large</option>
                       <option value="xlarge" data-i18n="captionSizeExtra">Extra large</option>
@@ -261,10 +262,10 @@
                     <button type="button" class="key-binding" data-bind="sprint"><span data-i18n="sprint">Sprint</span><kbd>Shift</kbd></button>
                     <button type="button" class="key-binding" data-bind="jump"><span data-i18n="jump">Jump</span><kbd>Space</kbd></button>
                     <button type="button" class="key-binding" data-bind="crouch"><span data-i18n="crouch">Crouch</span><kbd>C</kbd></button>
-                    <button type="button" class="key-binding" data-bind="use"><span data-i18n="use">Use</span><kbd>E</kbd></button>
+                    <button type="button" class="key-binding" data-bind="use"><span data-i18n="use">Use</span><kbd>F</kbd></button>
                     <button type="button" class="key-binding" data-bind="lookBack"><span data-i18n="keyLookBack">Look back</span><kbd>X</kbd></button>
                     <button type="button" class="key-binding" data-bind="leanLeft"><span data-i18n="keyLeanLeft">Lean left</span><kbd>Q</kbd></button>
-                    <button type="button" class="key-binding" data-bind="leanRight"><span data-i18n="keyLeanRight">Lean right</span><kbd>R</kbd></button>
+                    <button type="button" class="key-binding" data-bind="leanRight"><span data-i18n="keyLeanRight">Lean right</span><kbd>E</kbd></button>
                   </div>
                 </div>
                 <label class="setting-row setting-toggle">
@@ -368,7 +369,7 @@
                   </span>
                 </label>
               </section>
-              <section id="settings-panel-profile" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-profile" data-settings-panel="profile" tabindex="0" hidden>
+              <section id="settings-panel-profile" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-profile" data-settings-panel="profile" tabindex="0">
                 <div class="setting-row setting-profile">
                   <label for="player-name" data-i18n="playerName">Nickname</label>
                   <input id="player-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-i18n-aria="playerName" />
@@ -639,12 +640,12 @@
         <ul class="controls-card-list">
           <li class="desktop-only"><kbd data-key="forward">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd><span data-i18n="onboardMove">Move</span></li>
           <li class="desktop-only"><kbd data-i18n="mouseKey">Mouse</kbd><span data-i18n="onboardLook">Look around</span></li>
-          <li class="desktop-only"><kbd data-key="use">E</kbd><span data-i18n="onboardUse">Use the radio, CRT and switches</span></li>
+          <li class="desktop-only"><kbd data-key="use">F</kbd><span data-i18n="onboardUse">Use the radio, CRT and switches</span></li>
           <li class="desktop-only"><kbd data-key="sprint">Shift</kbd><kbd data-key="jump">Space</kbd><kbd data-key="crouch">C</kbd><span data-i18n="onboardExtras">Sprint, jump, crouch</span></li>
           <li class="desktop-only"><kbd data-key="lookBack">X</kbd><span data-i18n="keyLookBack">Look back</span></li>
-          <li class="desktop-only"><kbd data-key="leanLeft">Q</kbd><kbd data-key="leanRight">R</kbd><span data-i18n="keyLean">Lean left / right</span></li>
+          <li class="desktop-only"><kbd data-key="leanLeft">Q</kbd><kbd data-key="leanRight">E</kbd><span data-i18n="keyLean">Lean left / right</span></li>
           <li class="desktop-only"><kbd>Esc</kbd><span data-i18n="pause">Pause</span></li>
-          <li class="desktop-only"><kbd>M</kbd><span data-i18n="sound">Sound</span></li>
+          <li class="desktop-only"><kbd>M</kbd><span data-i18n="soundMute">Mute or restore sound</span></li>
           <li class="touch-only"><span data-i18n="onboardTouchMove">Left stick or the left half of the screen to move. Swipe the scene to look.</span></li>
           <li class="touch-only">
             <span class="onboard-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
@@ -664,7 +665,7 @@
         <button data-action="pause" aria-label="Pause" data-i18n-aria="pause">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg>
         </button>
-        <button data-action="sound" aria-label="Sound" data-i18n-aria="sound" aria-pressed="true">
+        <button data-action="sound" aria-label="Mute or restore sound" data-i18n-aria="soundMute" aria-pressed="true">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M3 9h4l5-4v14l-5-4H3Z"/>
             <path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>

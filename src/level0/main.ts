@@ -3,6 +3,7 @@ import type { DistantSound, Mixer } from '../app/audio/audio'
 import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/character'
 import { spatial } from '../shared/audio'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './world/plan'
+import { LEVEL0_VENT_LADDER } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
 import { applyEnvironment, setTextureAnisotropyLimit } from '../engine/render/materials'
 import { createPostFX } from '../engine/render/post'
@@ -39,7 +40,7 @@ import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPort
 import { mark } from '../app/boot/ready'
 import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../engine/render/quality'
 import { fieldOfViewSetting, invertLookY, lookSensitivity } from '../app/ui/look'
-import { bindActionCode, keyActionForCode, loadKeyBindings, type KeyAction } from '../app/ui/keybindings'
+import { bindActionCode, keyActionForCode, keyLabel, loadKeyBindings, type KeyAction } from '../app/ui/keybindings'
 import { touchControls } from '../app/ui/touch'
 import { createLevel0Metrics } from './game/metrics'
 import { Level0Encounters, crtInteractId, type EncounterEvent } from './game/encounters'
@@ -132,6 +133,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let quality = runtime?.quality ?? initialQuality(telegram, document.documentElement.classList.contains('touch'))
   const mode = runMode(params)
   const capture = mode.capture
+  // Title and loading loops can bake the same film/VHS pass the game uses.
+  const splashFilm = params.has('splashShot') && params.has('film')
   const saveResults = mode.persist
   const persist = saveResults && !survival
   const selection = campaignSelection()
@@ -176,6 +179,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   mark('physics')
   runtime?.onLoadStage?.('physics')
   const sim = new Motion(stage ?? currentLayout().motion, survival ? spawn : undefined)
+  if (!stage) sim.addLadder(LEVEL0_VENT_LADDER)
   if (!stage) {
     for (const solid of shiftWalls) sim.setSolid(solid, false)
   }
@@ -352,7 +356,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     camera.updateProjectionMatrix()
   }
   syncFieldOfView()
-  const post = capture ? undefined : createPostFX(renderer, scene, camera, { bloom: quality === 'high' })
+  const post = capture && !splashFilm ? undefined : createPostFX(renderer, scene, camera, { bloom: !splashFilm && quality === 'high' })
   runtime?.onLoadStage?.('scene')
   if (survival) stream(spawn.x, spawn.z)
 
@@ -1296,14 +1300,28 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         return canvas.toDataURL('image/png')
       },
       __splashSeek(t: number, type = 'image/png', quality = 0.94) {
+        if (splashFilm && post) {
+          const state = camcorderState(t, false, false, false)
+          post.setFilm({
+            time: t,
+            reduced: false,
+            vhs: 1,
+            instability: state.instability,
+            roll: 0,
+            jitter: 0,
+            grain: filmGrain() / 100,
+          })
+        }
         if (prologueShot && shotPrologue) {
           applyPrologueSplashLoop(t)
-          renderer.render(shotPrologue.scene, camera)
+          if (splashFilm && post) post.render(shotPrologue.scene, camera)
+          else renderer.render(shotPrologue.scene, camera)
           return canvas.toDataURL(type, quality)
         }
         applySplashLoop(t, splashLoopName)
         pulse(0)
-        renderer.render(scene, camera)
+        if (splashFilm && post) post.render(scene, camera)
+        else renderer.render(scene, camera)
         return canvas.toDataURL(type, quality)
       },
     })
@@ -1331,7 +1349,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function withUseKey(prompt: string) {
-    return document.documentElement.classList.contains('touch') ? prompt : `E · ${prompt}`
+    return document.documentElement.classList.contains('touch') ? prompt : `${keyLabel(bindActionCode('use'))} · ${prompt}`
   }
 
   function interactionHint(id: string) {

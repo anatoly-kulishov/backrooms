@@ -5,7 +5,7 @@ import type { Level0Nav, NavCell, NavPoint } from '../game/nav'
 import { loadPropModel } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
 import { CELL, WALL, ladderTunnel } from '../world/plan'
-import { level0SetPieceSolids, PILE_SCALE, PILE_X, PILE_Z } from './set-piece-solids'
+import { level0SetPieceSolids, PILE_SCALE, PILE_X, PILE_Z, VENT_MOUTH_Z, VENT_ROOF_END_Z, VENT_SHAFT, LEVEL0_VENT_LADDER } from './set-piece-solids'
 
 const PILE_YAW = 0
 /** Two hazmat walkers crossing the wing hub cell (4,1) on parallel lanes. */
@@ -23,7 +23,7 @@ const FOOTPRINT_START = { x: CELL + 0.42, z: CELL - 2.1 }
 /** Ladder leans from the room floor up to the bottom lip of the wall tunnel. */
 const LADDER_LEAN = 0.175
 const LADDER_SCALE = 0.834
-const LADDER_BOTTOM_Z = 0.55
+const LADDER_BOTTOM_Z = 0.42
 const TUNNEL_DEEP = new T.Color('#070604')
 const TUNNEL_SIDE = new T.Color('#443d25')
 const TUNNEL_TOP = new T.Color('#302a18')
@@ -31,7 +31,7 @@ const TUNNEL_FLOOR = new T.Color('#1e190f')
 /** CRT screen overlay, measured from the pile's television_02 front face. */
 const TV_SCREEN = {
   x: -0.0788,
-  y: 1.6961,
+  y: 1.6161,
   z: -0.1918,
   width: 0.4,
   height: 0.29,
@@ -59,11 +59,12 @@ export type SetPieceAssets = {
 
 export const setPieceSpots = {
   ladderTunnel: { x: ladderTunnel.x, z: ladderTunnel.faceZ },
+  ventShaft: { x: (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2, z: (VENT_SHAFT.z0 + VENT_ROOF_END_Z) / 2 },
   furniturePile: { x: PILE_X, z: PILE_Z },
   hazmat: { a: HAZMAT_A, b: HAZMAT_B },
 } as const
 
-export { level0SetPieceSolids }
+export { level0SetPieceSolids, LEVEL0_VENT_LADDER }
 
 export type SetPieceViewer = { x: number; z: number }
 
@@ -189,7 +190,7 @@ function buildTunnelInterior() {
   return mesh
 }
 
-/** Outer duct shell hides the tunnel volume on the far side of the wall. */
+/** Outer shell, climbable shaft and stepped low duct share one vertex-coloured mesh. */
 function buildTunnelShell() {
   const t = ladderTunnel
   const pad = 0.03
@@ -201,32 +202,97 @@ function buildTunnelShell() {
   const depth = wallZ - backZ
   const midZ = (wallZ + backZ) / 2
   const parts: T.BufferGeometry[] = []
+  const shellColor = new T.Color('#6b6245')
+  const duct = new T.Color('#807d65')
+  const ductDark = new T.Color('#595747')
+  const roof = new T.Color('#494637')
+  const tread = new T.Color('#a29e80')
+  const trim = new T.Color('#b39a4c')
+  const push = (geo: T.BufferGeometry, color: T.Color) => {
+    const position = geo.getAttribute('position')
+    const colors = new Float32Array(position.count * 3)
+    for (let i = 0; i < position.count; i++) {
+      colors[i * 3] = color.r
+      colors[i * 3 + 1] = color.g
+      colors[i * 3 + 2] = color.b
+    }
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+    parts.push(geo)
+  }
+  const box = (
+    w: number, h: number, d: number,
+    x: number, y: number, z: number,
+    color: T.Color,
+  ) => {
+    const geo = new T.BoxGeometry(w, h, d)
+    geo.translate(x, y, z)
+    push(geo, color)
+  }
+
   const end = new T.PlaneGeometry(padWidth, padHeight)
   end.rotateY(Math.PI)
   end.translate(t.x, midY, backZ)
-  parts.push(end)
+  push(end, shellColor)
   const west = new T.PlaneGeometry(depth, padHeight)
   west.rotateY(-Math.PI / 2)
   west.translate(t.x - t.width / 2 - pad, midY, midZ)
-  parts.push(west)
+  push(west, shellColor)
   const east = new T.PlaneGeometry(depth, padHeight)
   east.rotateY(Math.PI / 2)
   east.translate(t.x + t.width / 2 + pad, midY, midZ)
-  parts.push(east)
+  push(east, shellColor)
   const top = new T.PlaneGeometry(padWidth, depth)
   top.rotateX(-Math.PI / 2)
   top.translate(t.x, t.bottom + t.height + pad, midZ)
-  parts.push(top)
+  push(top, shellColor)
   const bottom = new T.PlaneGeometry(padWidth, depth)
   bottom.rotateX(Math.PI / 2)
   bottom.translate(t.x, t.bottom - pad, midZ)
-  parts.push(bottom)
+  push(bottom, shellColor)
+
+  // --- Ventilation shaft in (4,2): raised landing, five steps down, low roof.
+  const s = VENT_SHAFT
+  const width = s.x1 - s.x0
+  const cx = (s.x0 + s.x1) / 2
+  const landingDepth = s.landingZ - s.z0
+  const landingZ = s.z0 + landingDepth / 2
+  const wallW = s.wall
+  box(width, s.topY, landingDepth, cx, s.topY / 2, landingZ, duct)
+  const landingRoofBottom = s.topY + s.crawl
+  box(width + wallW * 2, s.roofThickness, landingDepth, cx,
+    landingRoofBottom + s.roofThickness / 2, landingZ, roof)
+  box(wallW, s.topY, landingDepth, s.x1 + wallW / 2, s.topY / 2, landingZ, ductDark)
+  for (let i = 0; i < s.steps; i++) {
+    const top = s.topY - (i + 1) * s.rise
+    const z = s.landingZ + s.stepRun * (i + 0.5)
+    box(width, top, s.stepRun, cx, top / 2, z, duct)
+    box(width - 0.08, 0.025, 0.06, cx, top + 0.013, z + s.stepRun / 2 - 0.05, tread)
+    const roofBottom = top + s.crawl
+    box(width + wallW * 2, s.roofThickness, s.stepRun, cx,
+      roofBottom + s.roofThickness / 2, z, roof)
+    const roofTop = roofBottom + s.roofThickness
+    box(wallW, roofTop, s.stepRun, s.x0 - wallW / 2, roofTop / 2, z, ductDark)
+    box(wallW, roofTop, s.stepRun, s.x1 + wallW / 2, roofTop / 2, z, ductDark)
+  }
+  const landingTop = landingRoofBottom + s.roofThickness
+  box(wallW, landingTop, landingDepth, s.x0 - wallW / 2, landingTop / 2, landingZ, duct)
+  const mouthDepth = VENT_ROOF_END_Z - VENT_MOUTH_Z
+  box(width + wallW * 2, s.roofThickness, mouthDepth, cx,
+    s.crawl + s.roofThickness / 2, VENT_MOUTH_Z + mouthDepth / 2, roof)
+  box(width + wallW * 2, 0.045, 0.045, cx,
+    s.crawl + s.roofThickness - 0.022, VENT_ROOF_END_Z, trim)
+  // A short ladder rail strip hides the seam where the ladder meets the landing.
+  box(0.07, 0.08, s.ladderWidth, s.x1 + wallW + 0.02, s.topY - 0.04, s.ladderZ, trim)
+
   const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
   parts.forEach(part => part.dispose())
   const material = applyRoomDarkness(new T.MeshStandardMaterial({
-    color: '#625a39',
-    roughness: 0.96,
-    metalness: 0,
+    color: '#ffffff',
+    vertexColors: true,
+    emissive: '#3a3729',
+    emissiveIntensity: 0.55,
+    roughness: 0.94,
+    metalness: 0.04,
     dithering: true,
   }))
   const mesh = new T.Mesh(merged, material)
@@ -366,7 +432,8 @@ export function buildLevel0SetPieces(
   ladderTunnelGroup.name = 'set-ladder-tunnel'
   const ladderMount = new T.Group()
   ladderMount.name = 'set-ladder-mount'
-  ladderMount.position.set(ladderTunnel.x, 0, ladderTunnel.faceZ)
+  ladderMount.position.set(VENT_SHAFT.x1 + VENT_SHAFT.wall, 0, VENT_SHAFT.ladderZ)
+  ladderMount.rotation.y = Math.PI / 2
   ladderTunnelGroup.add(buildTunnelInterior(), buildTunnelShell(), ladderMount)
   scene.add(ladderTunnelGroup)
 

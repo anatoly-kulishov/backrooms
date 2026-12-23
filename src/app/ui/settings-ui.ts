@@ -154,6 +154,7 @@ export function bindPreferenceControls() {
   const captionSizeSelect = document.querySelector<HTMLSelectElement>('#caption-size')!
   const applyCaptionSizeClass = () => {
     const size = captionSize()
+    root.classList.toggle('caption-small', size === 'small')
     root.classList.toggle('caption-large', size === 'large')
     root.classList.toggle('caption-xlarge', size === 'xlarge')
   }

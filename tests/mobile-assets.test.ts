@@ -212,22 +212,30 @@ test('lore atlas locales stay out of deferred warming and have compact variants'
   }
 })
 
-test('stockroom poster uses one compact texture on both profiles', () => {
-  const url = '/artwork/level0/decals/safety-poster.webp'
-  assert.ok(DEFERRED_ASSETS.includes(url))
-  assert.equal(level0Asset(url, true), url)
-  const poster = readFileSync('public' + url)
-  assert.deepEqual(webpSize(poster), [480, 640])
-  assert.ok(poster.length < 48 * 1024)
+test('stockroom safety poster ships compact English and Russian textures on both profiles', () => {
+  for (const url of [
+    '/artwork/level0/decals/safety-poster.webp',
+    '/artwork/level0/decals/safety-poster-ru.webp',
+  ]) {
+    assert.ok(DEFERRED_ASSETS.includes(url), url)
+    assert.equal(level0Asset(url, true), url)
+    const poster = readFileSync('public' + url)
+    assert.deepEqual(webpSize(poster), [480, 640], url)
+    assert.ok(poster.length < 48 * 1024, url)
+  }
 })
 
-test('missing-person flyer uses the printed photo texture on both profiles', () => {
-  const url = '/artwork/level0/decals/missing-poster.webp'
-  assert.ok(DEFERRED_ASSETS.includes(url))
-  assert.equal(level0Asset(url, true), url)
-  const poster = readFileSync('public' + url)
-  assert.deepEqual(webpSize(poster), [768, 1024])
-  assert.ok(poster.length < 96 * 1024)
+test('missing-person flyer ships English and Russian printed photo textures on both profiles', () => {
+  for (const url of [
+    '/artwork/level0/decals/missing-poster.webp',
+    '/artwork/level0/decals/missing-poster-ru.webp',
+  ]) {
+    assert.ok(DEFERRED_ASSETS.includes(url), url)
+    assert.equal(level0Asset(url, true), url)
+    const poster = readFileSync('public' + url)
+    assert.deepEqual(webpSize(poster), [768, 1024], url)
+    assert.ok(poster.length < 96 * 1024, url)
+  }
 })
 
 test('asset profile only redirects generated variants', () => {

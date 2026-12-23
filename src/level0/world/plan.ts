@@ -52,15 +52,15 @@ export const wingCells: readonly [number, number][] = [
   [5, 2],
 ]
 
-/** Dark wall tunnel above the service ladder in the east wing. */
+/** Dark low duct recess behind the climbable ventilation shaft in (4,2). */
 export const ladderTunnel = {
   /** West wall segment beside the hub doorway in room (4,2). */
   x: 4 * CELL - (CELL + DOOR) / 4,
   /** Room-side face of the south wall in (4,2). */
   faceZ: 2 * CELL - CELL / 2,
   width: 0.98,
-  height: 0.98,
-  bottom: 1.78,
+  height: 1.32,
+  bottom: 1.15,
   depth: 0.85,
 }
 

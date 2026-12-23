@@ -16,7 +16,7 @@ Facts about the current build for completing platform age and content questionna
 - **Settings > Gameplay > Reduce flashing** reduces exposure flashes and stops animated grain and tape artifacts. Settings > Graphics > Film grain adjusts grain and tape-noise strength from 0 to 100%. Reduce flashing defaults to on when the browser reports `prefers-reduced-motion: reduce`.
 - Loading videos are skipped for reduced motion, **Reduce flashing** and Save-Data.
 - The first-launch content warning names flashing lights and explains how to enable **Reduce flashing**.
-- Sound, master volume, effects, voice and music levels can be changed in **Settings > Audio**, or muted in one click with the speaker button or `M`. Mono audio and three subtitle sizes are available there.
+- Sound, master volume, effects, voice and music levels can be changed in **Settings > Audio**, or muted in one click with the speaker button or `M`. Mono audio and four subtitle sizes (Small, Normal, Large, Extra large) are available there.
 - Sound captions are enabled by default and describe nearby threats and events.
 - The greeter speaks recorded welcome lines in many languages; captions carry the meaning in English or Russian.
 - **Settings > Gameplay** includes camera sway, found footage, Hide HUD, crosshair color with white, amber and cyan dots, field of view, invert vertical look and key rebinding. **Settings > Graphics** includes quality and film grain strength.

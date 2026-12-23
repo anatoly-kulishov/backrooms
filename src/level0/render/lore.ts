@@ -140,6 +140,7 @@ function canvasTexture(
   height: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
   srgb = true,
+  reactive = false,
 ) {
   if (typeof document === 'undefined') return undefined
   const canvas = document.createElement('canvas')
@@ -147,10 +148,22 @@ function canvasTexture(
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
-  ctx.clearRect(0, 0, width, height)
-  paint(ctx, width, height)
+  const draw = () => {
+    ctx.clearRect(0, 0, width, height)
+    paint(ctx, width, height)
+  }
+  draw()
   const texture = new T.CanvasTexture(canvas)
-  return tuneTexture(texture, { srgb, anisotropy: 8 })
+  tuneTexture(texture, { srgb, anisotropy: 8 })
+  if (reactive) {
+    const redraw = () => {
+      draw()
+      texture.needsUpdate = true
+    }
+    document.addEventListener('backrooms:lang', redraw)
+    texture.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', redraw))
+  }
+  return texture
 }
 
 // Pixel rectangles in scripts/build-lore-print.py. Keep a small inset for mip filtering.
@@ -280,7 +293,7 @@ function paperMaterial(header: string, tint = '#e3dcc7') {
   })
 }
 
-function signMaterial(text: string, background: string, ink: string, glow = false) {
+function signMaterial(key: CopyKey, background: string, ink: string, glow = false) {
   const map = canvasTexture(512, 160, (ctx, w, h) => {
     ctx.fillStyle = background
     ctx.fillRect(0, 0, w, h)
@@ -291,8 +304,8 @@ function signMaterial(text: string, background: string, ink: string, glow = fals
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 84px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText(text, w / 2, h / 2 + 4)
-  })
+    ctx.fillText(t(key), w / 2, h / 2 + 4, w - 80)
+  }, true, true)
   return new T.MeshStandardMaterial({
     ...(map ? { map } : {}),
     color: map ? '#ffffff' : background,
@@ -339,7 +352,7 @@ export function buildLevel0Lore(scene: T.Scene) {
   const dark = new T.MeshStandardMaterial({ color: '#1a1915', roughness: 0.78, metalness: 0.15 })
   const print = lorePrint()
   modelLoads.push(print.ready)
-  const exitSign = signMaterial('EXIT', '#0c2b18', '#8dffc0', true)
+  const exitSign = signMaterial('signExit', '#0c2b18', '#8dffc0', true)
   const exitFrame = new T.MeshStandardMaterial({ color: '#252a2c', roughness: 0.55, metalness: 0.35 })
   const doorWhite = new T.MeshStandardMaterial({
     color: '#d9d8cf',

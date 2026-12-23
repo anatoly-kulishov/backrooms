@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { level0Asset } from '../../app/assets/assets'
 import type { Mixer } from '../../app/audio/audio'
+import { getLang, t, type Lang } from '../../app/content/i18n'
 import { reducedFlashes } from '../../app/ui/comfort'
 import type { CameraSway } from '../../app/ui/found-footage'
 import { tuneTexture } from '../../engine/render/materials'
@@ -39,6 +41,7 @@ function canvasTexture(
   height: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
   repeat?: [number, number],
+  reactive = false,
 ) {
   if (typeof document === 'undefined') return undefined
   const canvas = document.createElement('canvas')
@@ -46,7 +49,11 @@ function canvasTexture(
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
-  paint(ctx, width, height)
+  const draw = () => {
+    ctx.clearRect(0, 0, width, height)
+    paint(ctx, width, height)
+  }
+  draw()
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   if (repeat) {
@@ -55,6 +62,14 @@ function canvasTexture(
     texture.repeat.set(repeat[0], repeat[1])
   }
   texture.anisotropy = 4
+  if (reactive) {
+    const redraw = () => {
+      draw()
+      texture.needsUpdate = true
+    }
+    document.addEventListener('backrooms:lang', redraw)
+    texture.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', redraw))
+  }
   return texture
 }
 
@@ -77,8 +92,8 @@ function makeExitTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 92px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('EXIT', w / 2, h / 2 + 4)
-  })
+    ctx.fillText(t('signExit'), w / 2, h / 2 + 4, w - 40)
+  }, undefined, true)
 }
 
 function makeConcreteTexture() {
@@ -393,8 +408,8 @@ function makeServiceSignTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 64px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('SERVICE', w / 2, h / 2 + 4)
-  })
+    ctx.fillText(t('signService'), w / 2, h / 2 + 4, w - 40)
+  }, undefined, true)
 }
 
 function makeStoreSignTexture() {
@@ -408,10 +423,10 @@ function makeStoreSignTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 54px Georgia, serif'
-    ctx.fillText("CAP'N CLARK'S", w / 2, 56)
+    ctx.fillText(t('signStoreTop'), w / 2, 56, w - 80)
     ctx.font = 'bold 44px Georgia, serif'
-    ctx.fillText('OTTOMAN EMPIRE', w / 2, 112)
-  })
+    ctx.fillText(t('signStoreBottom'), w / 2, 112, w - 80)
+  }, undefined, true)
 }
 
 function makeBreakerLabelTexture() {
@@ -425,8 +440,8 @@ function makeBreakerLabelTexture() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold 48px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('BREAKER', w / 2, h / 2 + 2)
-  })
+    ctx.fillText(t('signBreaker'), w / 2, h / 2 + 2, w - 32)
+  }, undefined, true)
 }
 
 const STOCKROOM_CABINET = '/artwork/level0/devices/stockroom_cabinet.glb'
@@ -813,11 +828,32 @@ export function createPrologue(audio: Mixer) {
   addBox(0.08, 0.66, 0.66, darkMetal, -4.0, 2.28, 1.95)
   addPlane(0.56, 0.56, clockMat, -3.955, 2.28, 1.95, Math.PI / 2)
   const posterMat = new T.MeshStandardMaterial({ color: '#d8d1b8', roughness: 0.86 })
-  propLoads.push(new T.TextureLoader().loadAsync('/artwork/level0/decals/safety-poster.webp').then(texture => {
-    posterMat.map = tuneTexture(texture, { srgb: true })
+  const posterCache = new Map<Lang, Promise<T.Texture | undefined>>()
+  let posterRequested: Lang = getLang()
+  const loadPoster = async (lang: Lang) => {
+    posterRequested = lang
+    let pending = posterCache.get(lang)
+    if (!pending) {
+      const suffix = lang === 'ru' ? '-ru' : ''
+      pending = new T.TextureLoader().loadAsync(level0Asset(`/artwork/level0/decals/safety-poster${suffix}.webp`))
+        .then(texture => tuneTexture(texture, { srgb: true }))
+        .catch(() => undefined)
+      posterCache.set(lang, pending)
+    }
+    const texture = await pending
+    if (!texture || posterRequested !== lang || getLang() !== lang) return
+    const previous = posterMat.map
+    posterMat.map = texture
     posterMat.color.set('#ffffff')
     posterMat.needsUpdate = true
-  }).catch(() => undefined))
+    if (previous && previous !== texture) previous.dispose()
+  }
+  if (typeof document !== 'undefined') {
+    const syncPoster = () => { void loadPoster(getLang()) }
+    document.addEventListener('backrooms:lang', syncPoster)
+    posterMat.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', syncPoster))
+    propLoads.push(loadPoster(posterRequested))
+  }
   addBox(0.06, 0.86, 0.66, darkMetal, 4.0, 1.72, -1.65)
   addPlane(0.56, 0.76, posterMat, 3.965, 1.72, -1.65, -Math.PI / 2)
   addBox(0.12, 0.72, 0.54, darkMetal, -4.0, 1.45, -0.7)

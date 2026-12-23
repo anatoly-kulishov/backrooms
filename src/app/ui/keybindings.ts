@@ -13,10 +13,10 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   sprint: 'ShiftLeft',
   jump: 'Space',
   crouch: 'KeyC',
-  use: 'KeyE',
+  use: 'KeyF',
   lookBack: 'KeyX',
   leanLeft: 'KeyQ',
-  leanRight: 'KeyR',
+  leanRight: 'KeyE',
 }
 
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM'])
@@ -38,6 +38,14 @@ export function parseKeyBindings(raw: string | null | undefined): KeyBindings {
   if (!raw) return result
   try {
     const data = JSON.parse(raw) as Record<string, unknown>
+    // Older saves stored Use on E and Lean right on R. Move those defaults to
+    // F and E once so the new layout applies without touching custom keys.
+    if (data.use === 'KeyE' && data.leanRight === 'KeyR' &&
+        (data.leanLeft === undefined || data.leanLeft === 'KeyQ')) {
+      data.use = DEFAULT_KEY_BINDINGS.use
+      data.leanLeft = DEFAULT_KEY_BINDINGS.leanLeft
+      data.leanRight = DEFAULT_KEY_BINDINGS.leanRight
+    }
     const used = new Set<string>()
     for (const action of KEY_ACTIONS) {
       const value = data[action]
