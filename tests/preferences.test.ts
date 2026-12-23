@@ -26,13 +26,18 @@ import {
   aimColor,
   cameraSwayEnabled,
   captionSize,
+  filmGrain,
+  hideHud,
   loadComfortSettings,
   parseAimColor,
   parseCaptionSize,
+  parseFilmGrain,
   practiceMode,
   setAimColor,
   setCameraSway,
   setCaptionSize,
+  setFilmGrain,
+  setHideHud,
   setPracticeMode,
 } from '../src/app/ui/comfort'
 import { createLevel0Metrics } from '../src/level0/game/metrics'
@@ -99,6 +104,9 @@ test('key bindings validate storage and swap conflicts without duplicates', (t) 
   assert.equal(isKeyAction(undefined), false)
   assert.equal(keyActionForCode('ShiftRight'), 'sprint')
   assert.equal(keyActionForCode('ControlLeft'), 'crouch')
+  assert.equal(keyActionForCode('KeyX'), 'lookBack')
+  assert.equal(keyActionForCode('KeyQ'), 'leanLeft')
+  assert.equal(keyActionForCode('KeyR'), 'leanRight')
 
   const parsed = parseKeyBindings(JSON.stringify({
     forward: 'ArrowUp',
@@ -158,6 +166,12 @@ test('assist settings persist camera sway, crosshair color and practice mode', (
   const loaded = loadComfortSettings()
   assert.equal(loaded.cameraSway, true)
   assert.equal(loaded.aimColor, 'white')
+  assert.equal(loaded.hideHud, false)
+  assert.equal(loaded.filmGrain, 100)
+  assert.equal(filmGrain(), 100)
+  assert.equal(parseFilmGrain('43'), 45)
+  assert.equal(parseFilmGrain('bad'), 100)
+  assert.equal(hideHud(), false)
   assert.equal(loaded.practiceMode, false)
   assert.equal(parseAimColor('cyan'), 'cyan')
   assert.equal(parseAimColor('amber'), 'amber')
@@ -166,6 +180,16 @@ test('assist settings persist camera sway, crosshair color and practice mode', (
 
   assert.equal(setCameraSway(false), false)
   assert.equal(setAimColor('amber'), 'amber')
+  assert.equal(setHideHud(true), true)
+  assert.equal(hideHud(), true)
+  assert.equal(loadComfortSettings().hideHud, true)
+  assert.equal(setHideHud(false), false)
+  assert.equal(setFilmGrain(40), 40)
+  assert.equal(filmGrain(), 40)
+  assert.equal(loadComfortSettings().filmGrain, 40)
+  assert.equal(setFilmGrain(0), 0)
+  assert.equal(filmGrain(), 0)
+  assert.equal(setFilmGrain(100), 100)
   assert.equal(setPracticeMode(true), true)
   assert.equal(cameraSwayEnabled(), false)
   assert.equal(aimColor(), 'amber')

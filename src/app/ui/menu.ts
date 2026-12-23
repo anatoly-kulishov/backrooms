@@ -152,6 +152,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-credits')!.hidden = finished || mode === 'pause'
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
   document.getElementById('restart-level')!.hidden = mode !== 'pause'
+  document.getElementById('photo-mode')!.hidden = mode !== 'pause' || prologue
   document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
   document.getElementById('show-leaderboard')!.hidden = mode !== 'title' || survival
   document.getElementById('continue-run')!.hidden = mode !== 'title' || survival || !progress || continuing

@@ -2,6 +2,27 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.11',
+    highlights: {
+      ru: [
+        'Появился фоторежим: в паузе можно заморозить забег, скрыть HUD, облететь сцену на WASD, навести камеру мышью, изменить FOV колесом, включить сетку третей на G и сохранить PNG-кадр. Забег и рекорды не меняются',
+        'Удерживай X, чтобы обернуться: камера, подсказки взаимодействия, стрелки звука и панорама теперь считаются по направлению взгляда. Клавишу можно переназначить в настройках',
+        'В настройках появился переключатель «Скрыть HUD» для обычной игры. В комнате с полюсами окно смотрит в бесконечный повторяющийся коридор, низкие проходы выглядят как тёмные металлические вентиляционные короба, а картинка получила тёплый грейд, виньетку и заметное зерно',
+        'VHS-эффект перенесён из CSS в шейдер рендера: зерно, скан-линии, мягкость, сдвиг цвета и помехи ленты работают на всех уровнях качества и попадают в сохранённый кадр. Камера получила наклон на стрейфе, шаг, просадку при приземлении и плавный разворот Look Back',
+        'Добавлен наклон из-за угла на Q и R с проверкой стен, а фоторежим теперь доступен на сенсорных устройствах: камера двигается экранными кнопками, обзор идёт пальцем, сохранение и выход остаются внизу',
+        'На телефоне появились кнопки наклона и зум камеры в фоторежиме. В настройках графики добавлен ползунок силы зерна плёнки, а в окне с бесконечным коридором иногда проходит тёмный силуэт',
+      ],
+      en: [
+        'Photo mode is in: open Pause to freeze the run, hide the HUD, fly the camera with WASD, drag to look, change FOV with the wheel, toggle a rule-of-thirds grid with G and save a PNG frame. Runs and records stay untouched',
+        'Hold X to look back: the camera, interaction prompts, sound arrows and audio panning now follow your view direction. Rebind the key in Settings',
+        'Settings gained a Hide HUD toggle for normal play. The pole room now has a window into an endlessly repeating corridor, low passages read as dark metal ventilation ducts, and the image has a warmer grade, vignette and visible grain',
+        'The VHS look moved from CSS into the render shader: grain, scanlines, softness, colour bleed and tape artifacts run on every quality profile and reach saved frames. The camera gained strafe roll, step bob, landing dip and a smooth Look Back turn',
+        'Added corner lean on Q and R with wall checks, and Photo mode now works on touch devices: on-screen buttons move the camera, a finger drag looks around, and save and exit stay at the bottom',
+        'Phones gained touch lean buttons and photo camera zoom. Graphics settings now include a film grain strength slider, and a dark silhouette sometimes crosses the endless corridor window',
+      ],
+    },
+  },
+  {
     version: '0.9.10',
     highlights: {
       ru: [

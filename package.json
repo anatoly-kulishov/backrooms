@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -46,7 +46,8 @@
     "mobile:models": "sh scripts/build-mobile-models.sh",
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs",
     "capture:store": "node scripts/capture-store.mjs",
-    "capture:clips": "node scripts/capture-clips.mjs"
+    "capture:clips": "node scripts/capture-clips.mjs",
+    "capture:trailer": "node scripts/capture-trailer.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

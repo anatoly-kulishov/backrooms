@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Box3, Mesh, Scene } from 'three'
 import test from 'node:test'
 import { filmSetSolids, filmSetSpots, buildFilmSets } from '../src/level0/render/film-sets'
+import { buildEndlessWindow, updateEndlessWindow } from '../src/level0/render/endless-window'
 import { glitchSolids, type StructuralGlitch } from '../src/level0/render/glitches'
 import { ceilingGlitchMeshes, structuralGlitchMeshes } from '../src/level0/render/glitch-view'
 import { CELL, coreCell, wingCells } from '../src/level0/world/plan'
@@ -54,12 +55,25 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
 
   const scene = new Scene()
   const group = buildFilmSets(scene)
+  buildEndlessWindow(scene)
   assert.ok(scene.getObjectByName('film-laundry-chute'))
   assert.ok(scene.getObjectByName('film-sloped-corridor'))
   assert.ok(scene.getObjectByName('film-dinner-room'))
   assert.ok(scene.getObjectByName('film-dinner-fridge'))
   assert.ok(scene.getObjectByName('film-mural'))
   assert.ok(scene.getObjectByName('film-showroom-fragment'))
+  assert.ok(scene.getObjectByName('film-endless-window'))
+  assert.ok(scene.getObjectByName('film-endless-window-glass'))
+  const silhouette = scene.getObjectByName('film-endless-silhouette')!
+  assert.ok(silhouette)
+  const window = scene.getObjectByName('film-endless-window')!
+  window.userData.endlessWindow.nextAt = 0
+  updateEndlessWindow(window, 0)
+  updateEndlessWindow(window, 1.7)
+  assert.equal(silhouette.visible, true)
+  assert.ok(((silhouette as Mesh).material as { opacity: number }).opacity > 0)
+  updateEndlessWindow(window, 5)
+  assert.equal(silhouette.visible, false)
   let meshes = 0
   group.traverse(part => {
     if (part instanceof Mesh) meshes++

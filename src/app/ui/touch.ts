@@ -13,7 +13,7 @@ export function touchControls(actions: Actions) {
   const nub = stick.querySelector('div')!
   const crouch = panel.querySelector<HTMLButtonElement>('[data-action="crouch"]')
   const use = panel.querySelector<HTMLButtonElement>('[data-action="use"]')
-  const motion = { forward: 0, right: 0, sprint: false, crouch: false }
+  const motion = { forward: 0, right: 0, sprint: false, crouch: false, leanLeft: false, leanRight: false }
   const held = new Map<number, HTMLButtonElement>()
   let moving: number | undefined
   let looking: number | undefined
@@ -86,8 +86,13 @@ export function touchControls(actions: Actions) {
       held.set(e.pointerId, button)
       panel.setPointerCapture(e.pointerId)
       button.classList.add('held')
-      const action = button.dataset.action as keyof Omit<Actions, 'look'>
-      pressAction(action)
+      const action = button.dataset.action
+      if (action === 'leanLeft' || action === 'leanRight') {
+        motion[action] = true
+        return
+      }
+      if (!action) return
+      pressAction(action as keyof Omit<Actions, 'look'>)
       return
     }
     const onStick = stick.contains(target)
@@ -123,6 +128,8 @@ export function touchControls(actions: Actions) {
     if (button) {
       held.delete(e.pointerId)
       button.classList.remove('held')
+      const action = button.dataset.action
+      if (action === 'leanLeft' || action === 'leanRight') motion[action] = false
     }
   }
   panel.addEventListener('pointerup', release)
@@ -138,8 +145,9 @@ export function touchControls(actions: Actions) {
     const target = e.target as HTMLElement
     const button = target.closest('button')
     if (!button || !panel.contains(button)) return
-    const action = button.dataset.action as keyof Omit<Actions, 'look'>
-    if (action) pressAction(action)
+    const action = button.dataset.action
+    if (action === 'leanLeft' || action === 'leanRight') return
+    if (action) pressAction(action as keyof Omit<Actions, 'look'>)
   })
   return {
     motion,
@@ -157,6 +165,8 @@ export function touchControls(actions: Actions) {
       move(centerX, centerY)
       resetStick()
       motion.crouch = false
+      motion.leanLeft = false
+      motion.leanRight = false
       crouch?.setAttribute('aria-pressed', 'false')
       held.forEach(button => button.classList.remove('held'))
       held.clear()

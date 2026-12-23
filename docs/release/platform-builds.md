@@ -53,6 +53,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
+## Размеры сборок 0.9.11
+
+Замер 23.12.2026 на macOS после `npm run build`: финальный standalone `dist/` содержит 226 файлов и весит 40 МБ распакованно. ZIP для itch.io (`VITE_PLATFORM=standalone VITE_BASE=./`) содержит 254 файла и весит 29 МБ, `release/backrooms-0.9.11-web.zip` лежит в корне архива с `index.html`. Проверены `npm run build`, `npm test` (274 из 274), `npm run smoke` и `npm run smoke:levels`.
+
 ## Размеры сборок 0.9.10
 
 Замер после `npm run build`: финальный standalone `dist/` содержит 230 файлов и весит 40 МБ распакованно. Удалены неиспользуемые `outlet.webp` и `switch.webp`, скрытые экраны и мёртвый код. `npm run check:platforms` прошёл для yandex, vk, crazygames, standalone-zip и standalone.

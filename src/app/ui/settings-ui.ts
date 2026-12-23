@@ -3,6 +3,8 @@ import { clearCloudQueue } from '../campaign/cloud'
 import {
   aimColor,
   captionSize,
+  filmGrain,
+  hideHud,
   loadComfortSettings,
   parseAimColor,
   parseCaptionSize,
@@ -10,6 +12,8 @@ import {
   setCameraSway,
   setCaptionSize,
   setFoundFootage,
+  setHideHud,
+  setFilmGrain,
   setIntroEnabled,
   setPracticeMode,
   setReducedFlashes,
@@ -91,6 +95,18 @@ export function bindPreferenceControls() {
   showFieldOfView(look.fieldOfView)
   fov.addEventListener('input', () => {
     showFieldOfView(setFieldOfView(fov.valueAsNumber))
+  })
+
+  const grainSlider = document.querySelector<HTMLInputElement>('#film-grain')!
+  const grainReadout = document.querySelector<HTMLOutputElement>('#film-grain-label')!
+  const showFilmGrain = (value: number) => {
+    grainSlider.valueAsNumber = value
+    grainSlider.setAttribute('aria-valuetext', value ? `${value}%` : t('off'))
+    grainReadout.value = value ? `${value}%` : t('off')
+  }
+  showFilmGrain(filmGrain())
+  grainSlider.addEventListener('input', () => {
+    showFilmGrain(setFilmGrain(grainSlider.valueAsNumber))
   })
 
   const invertToggle = document.querySelector<HTMLInputElement>('#invert-toggle')!
@@ -203,6 +219,7 @@ export function bindPreferenceControls() {
   const swayToggle = document.querySelector<HTMLInputElement>('#sway-toggle')!
   const aimColorSelect = document.querySelector<HTMLSelectElement>('#aim-color')!
   const practiceToggle = document.querySelector<HTMLInputElement>('#practice-toggle')!
+  const hideHudToggle = document.querySelector<HTMLInputElement>('#hide-hud-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
   const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
   const applyAimColorClass = () => {
@@ -213,12 +230,14 @@ export function bindPreferenceControls() {
   const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
   root.classList.toggle('found-footage', comfort.foundFootage)
+  root.classList.toggle('hide-hud', comfort.hideHud)
   flashesToggle.checked = comfort.reducedFlashes
   captionsToggle.checked = comfort.soundCaptions
   footageToggle.checked = comfort.foundFootage
   swayToggle.checked = comfort.cameraSway
   aimColorSelect.value = comfort.aimColor
   practiceToggle.checked = comfort.practiceMode
+  hideHudToggle.checked = comfort.hideHud
   introToggle.checked = comfort.intro
   routeToggle.checked = comfort.routeHints
   captionSizeSelect.value = comfort.captionSize
@@ -248,6 +267,9 @@ export function bindPreferenceControls() {
     setPracticeMode(practiceToggle.checked)
     document.dispatchEvent(new Event('backrooms:comfort'))
   })
+  hideHudToggle.addEventListener('change', () => {
+    root.classList.toggle('hide-hud', setHideHud(hideHudToggle.checked))
+  })
   introToggle.addEventListener('change', () => {
     setIntroEnabled(introToggle.checked)
   })
@@ -264,6 +286,7 @@ export function bindPreferenceControls() {
     quality.dispatchEvent(new Event('change'))
     showSensitivity(setLookSensitivity(LOOK_SENSITIVITY_DEFAULT))
     showFieldOfView(setFieldOfView(FIELD_OF_VIEW_DEFAULT))
+    showFilmGrain(setFilmGrain(100))
     invertToggle.checked = setInvertLookY(false)
     const prefersReduced = typeof matchMedia === 'function' &&
       matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -273,6 +296,7 @@ export function bindPreferenceControls() {
       [footageToggle, true],
       [swayToggle, true],
       [practiceToggle, false],
+      [hideHudToggle, false],
       [introToggle, true],
       [routeToggle, false],
     ]

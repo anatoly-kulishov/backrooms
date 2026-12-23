@@ -19,7 +19,7 @@ import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './game/interac
 import { generatedExtrasInCell } from './render/generated-extras'
 import { StandeeVoice, standeeInCell } from './render/standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/content/i18n'
-import { cameraSwayEnabled, foundFootageEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
+import { cameraSwayEnabled, filmGrain, foundFootageEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/ui/found-footage'
 import { hasEscaped } from '../app/campaign/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign/campaign'
@@ -81,6 +81,12 @@ const debug = document.querySelector('pre')!
 const camcorder = document.querySelector<HTMLElement>('#camcorder')!
 const camcorderTime = document.querySelector<HTMLElement>('#camcorder-time')!
 const camcorderBattery = document.querySelector<HTMLElement>('#camcorder-battery i')!
+const photoHud = document.querySelector<HTMLElement>('#photo-hud')!
+const photoStatus = document.querySelector<HTMLElement>('#photo-status')!
+const photoSave = document.querySelector<HTMLButtonElement>('#photo-save')!
+const photoGrid = document.querySelector<HTMLButtonElement>('#photo-grid')!
+const photoExit = document.querySelector<HTMLButtonElement>('#photo-exit')!
+const photoMoveButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-photo-move]')]
 const DEPOT_EVENTS: readonly DistantSound[] = ['knock', 'door', 'scrape']
 const SURVIVAL_DISTANT: readonly DistantSound[] = ['knock', 'door', 'scrape', 'whisper']
 
@@ -346,7 +352,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     camera.updateProjectionMatrix()
   }
   syncFieldOfView()
-  const post = quality === 'high' ? createPostFX(renderer, scene, camera) : undefined
+  const post = capture ? undefined : createPostFX(renderer, scene, camera, { bloom: quality === 'high' })
   runtime?.onLoadStage?.('scene')
   if (survival) stream(spawn.x, spawn.z)
 
@@ -360,7 +366,18 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playing = false,
     jump = false,
     started = false,
-    redraw = true
+    redraw = true,
+    photoActive = false,
+    photoYaw = 0,
+    photoPitch = 0,
+    photoFov = 72,
+    photoDragId = -1,
+    photoLastX = 0,
+    photoLastY = 0,
+    photoShadowAt = 0
+  const photoPos = new T.Vector3()
+  const photoTouch = { forward: 0, back: 0, left: 0, right: 0, up: 0, down: 0, zoomIn: 0, zoomOut: 0 }
+  const photoTouchHeld = new Map<number, string>()
   let previousTime = performance.now(),
     lag = 0,
     time = 0,
@@ -423,6 +440,15 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let playerVz = 0
   let playerJumped = false
   let playerSprinting = false
+  let cameraRoll = 0
+  let bobPhase = 0
+  let bobAmount = 0
+  let landingDip = 0
+  let wasGrounded = sim.grounded
+  let lookBackBlend = 0
+  let leanDistance = 0
+  let leanX = 0
+  let leanZ = 0
   let exposure = baseExposure
   let exposureTarget = baseExposure
   let activeEncounter: EncounterEvent | undefined
@@ -447,7 +473,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   /** Pick an unseen spot behind the player for the level 1 ambush. */
   function hiddenSpawnPoint(): { x: number; z: number } {
-    const look = lookDir(pitch, yaw)
+    const look = lookDir(pitch, viewYaw())
     let best: { x: number; z: number } | undefined
     let bestScore = Infinity
     for (const [ix, iz] of stage?.wing.cells ?? []) {
@@ -493,7 +519,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function syncCamera(eye: T.Vector3) {
     camera.position.copy(eye)
-    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    camera.rotation.set(pitch, viewYaw(), 0, 'YXZ')
     camera.updateMatrixWorld()
     projectionScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projectionScreen)
@@ -504,7 +530,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const dz = z - curr.z
     const distance = Math.hypot(dx, dz)
     if (distance < 0.8) return true
-    const look = lookDir(pitch, yaw)
+    const look = lookDir(pitch, viewYaw())
     const dot = (dx * look.x + dz * look.z) / distance
     if (dot < 0.25) return false
     return sightNav.hasSight({ x: curr.x, z: curr.z }, { x, z }, sealed)
@@ -596,8 +622,21 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (survivalBestValue.textContent !== bestText) survivalBestValue.textContent = bestText
   }
 
+  function resetCameraMotion() {
+    cameraRoll = 0
+    bobPhase = 0
+    bobAmount = 0
+    landingDip = 0
+    lookBackBlend = 0
+    leanDistance = 0
+    leanX = 0
+    leanZ = 0
+    wasGrounded = sim.grounded
+  }
+
   function respawn() {
     setInverted(false)
+    resetCameraMotion()
     if ('resetBeingLights' in built) built.resetBeingLights()
     clearIntroHint()
     survivalHud.hidden = true
@@ -768,8 +807,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const aim = waypointRoute.next ?? target
     const aimX = aim.x - curr.x
     const aimZ = aim.z - curr.z
-    const forward = -aimX * Math.sin(yaw) - aimZ * Math.cos(yaw)
-    const right = aimX * Math.cos(yaw) - aimZ * Math.sin(yaw)
+    const view = viewYaw()
+    const forward = -aimX * Math.sin(view) - aimZ * Math.cos(view)
+    const right = aimX * Math.cos(view) - aimZ * Math.sin(view)
     const bearing = Math.round(Math.atan2(right, forward) * 180 / Math.PI)
     const metres = Math.max(1, Math.round(waypointRoute.distance))
     const label = t(target.label)
@@ -788,7 +828,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const being = entity.body.position
     const distance = Math.hypot(being.x - curr.x, being.z - curr.z)
     if (distance <= 6 * CELL) return entity.investigate(curr.x, curr.z, time, sealed)
-    const look = lookDir(pitch, yaw)
+    const look = lookDir(pitch, viewYaw())
     const spots = farAmbushCandidates(curr.x, curr.z, look, {
       hidden: (x, z) => !isVisiblePoint(x, z),
       allowed: (ix, iz) => !corridorLow(ix, iz) && world.storyIndex(ix, iz) === undefined,
@@ -812,7 +852,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   /** Survival-only surprise: the Being silently relocates to an unseen nearby hall. */
   function survivalHaunt(): boolean {
     if (wasChasing || run.protected) return false
-    const look = lookDir(pitch, yaw)
+    const look = lookDir(pitch, viewYaw())
     const spots = farAmbushCandidates(curr.x, curr.z, look, {
       hidden: (x, z) => !isVisiblePoint(x, z),
       allowed: (ix, iz) => !corridorLow(ix, iz) && world.storyIndex(ix, iz) === undefined,
@@ -872,7 +912,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         encounters.dismiss(time)
         return false
       }
-      const { gain, pan } = spatial(eye, yaw, { x: event.x, y: 1.5, z: event.z })
+      const { gain, pan } = spatial(eye, viewYaw(), { x: event.x, y: 1.5, z: event.z })
       if (gain > 0.01 && audio.audible) {
         audio.distant('scrape', 1.15 * gain, pan)
         seenEvent = event.id
@@ -883,7 +923,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         return false
       }
       alterCell(event.cell[0], event.cell[1], curr.x, curr.z)
-      const { gain, pan } = spatial(eye, yaw, {
+      const { gain, pan } = spatial(eye, viewYaw(), {
         x: event.cell[0] * CELL,
         y: 1.5,
         z: event.cell[1] * CELL,
@@ -891,7 +931,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (gain > 0.01) audio.distant('whisper', 0.75 * gain, pan)
     } else if (event.kind === 'blackout') {
       setBlackout(event.cells, true, curr.x, curr.z, 'event')
-      const { gain, pan } = spatial(eye, yaw, {
+      const { gain, pan } = spatial(eye, viewYaw(), {
         x: event.cell[0] * CELL,
         y: 2.4,
         z: event.cell[1] * CELL,
@@ -1327,7 +1367,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!playing || over || prologueActive) return
     const eye = new T.Vector3().copy(sim.position)
     eye.y += sim.eyeOffset
-    const target = interact.target(eye, lookDir(pitch, yaw), canSeeInteract)
+    eye.x += leanX
+    eye.z += leanZ
+    const target = interact.target(eye, lookDir(pitch, viewYaw()), canSeeInteract)
     if (!target) return
     if (survival && interact.isExit(target)) {
       confuseSurvivalDoor()
@@ -1747,6 +1789,154 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
   }
   if (!runtime) play.onclick = () => requestStart(document.documentElement.classList.contains('touch') ? 'touch' : 'mouse')
+  function syncPhotoTouch() {
+    photoTouch.forward = photoTouch.back = photoTouch.left = photoTouch.right = 0
+    photoTouch.up = photoTouch.down = photoTouch.zoomIn = photoTouch.zoomOut = 0
+    for (const move of photoTouchHeld.values()) {
+      if (move in photoTouch) photoTouch[move as keyof typeof photoTouch] = 1
+    }
+  }
+
+  function releasePhotoTouch(pointerId: number) {
+    if (!photoTouchHeld.delete(pointerId)) return
+    syncPhotoTouch()
+  }
+
+  for (const button of photoMoveButtons) {
+    button.addEventListener('pointerdown', e => {
+      if (!photoActive || e.button !== 0) return
+      e.preventDefault()
+      photoTouchHeld.set(e.pointerId, button.dataset.photoMove ?? '')
+      button.setPointerCapture?.(e.pointerId)
+      syncPhotoTouch()
+    })
+    const release = (e: PointerEvent) => releasePhotoTouch(e.pointerId)
+    button.addEventListener('pointerup', release)
+    button.addEventListener('pointercancel', release)
+    button.addEventListener('lostpointercapture', release)
+  }
+
+  function togglePhotoGrid() {
+    const on = !root.classList.contains('photo-grid-on')
+    root.classList.toggle('photo-grid-on', on)
+    photoGrid.setAttribute('aria-pressed', String(on))
+  }
+
+  function enterPhotoMode() {
+    if (!started || over || prologueActive || photoActive) return
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    photoActive = true
+    photoPos.copy(camera.position)
+    photoYaw = yaw
+    photoPitch = pitch
+    photoFov = camera.fov
+    photoDragId = -1
+    photoTouchHeld.clear()
+    syncPhotoTouch()
+    keys.clear()
+    setFreeLook(false)
+    menu.hidden = true
+    aim.hidden = true
+    root.classList.add('photo-mode')
+    root.classList.remove('photo-grid-on')
+    photoGrid.setAttribute('aria-pressed', 'false')
+    photoHud.hidden = false
+    photoStatus.textContent = ''
+    stream(photoPos.x, photoPos.z)
+    shadows(photoPos.x, photoPos.z)
+    renderer.shadowMap.needsUpdate = true
+    photoShadowAt = performance.now() + 500
+    previousTime = performance.now()
+    redraw = true
+    scheduleFrame()
+  }
+
+  function exitPhotoMode() {
+    if (!photoActive) return
+    photoActive = false
+    photoDragId = -1
+    photoTouchHeld.clear()
+    syncPhotoTouch()
+    root.classList.remove('photo-mode')
+    root.classList.remove('photo-grid-on')
+    photoGrid.setAttribute('aria-pressed', 'false')
+    photoHud.hidden = true
+    photoStatus.textContent = ''
+    keys.clear()
+    camera.fov = fieldOfViewSetting()
+    camera.updateProjectionMatrix()
+    camera.position.copy(sim.position)
+    camera.position.y += sim.eyeOffset
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    camera.updateMatrixWorld()
+    menu.hidden = false
+    aim.hidden = true
+    if (touch.active) touch.hide()
+    setPauseTime(prologueActive ? time : run.seconds)
+    setMode('pause')
+    redraw = true
+    previousTime = performance.now()
+    scheduleFrame()
+  }
+
+  function savePhotoFrame() {
+    camera.position.copy(photoPos)
+    camera.rotation.set(photoPitch, photoYaw, 0, 'YXZ')
+    camera.fov = photoFov
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    syncFilm(foundFootageEnabled())
+    if (post) post.render()
+    else renderer.render(scene, camera)
+    try {
+      const anchor = document.createElement('a')
+      anchor.href = canvas.toDataURL('image/png')
+      anchor.download = `backrooms-photo-${world.levelId}-${Date.now()}.png`
+      anchor.click()
+      photoStatus.textContent = t('photoSaved')
+    } catch {
+      photoStatus.textContent = t('photoSaveFailed')
+    }
+  }
+
+  function updatePhotoCamera(dtPhoto: number, now: number) {
+    const forward = actionDown('forward') - actionDown('back') + photoTouch.forward - photoTouch.back
+    const right = actionDown('right') - actionDown('left') + photoTouch.right - photoTouch.left
+    const up = (keys.has('Space') ? 1 : 0) - (actionDown('crouch') ? 1 : 0) + photoTouch.up - photoTouch.down
+    if (forward || right || up) {
+      const speed = (actionDown('sprint') ? 7 : 3.5) * dtPhoto
+      const sin = Math.sin(photoYaw)
+      const cos = Math.cos(photoYaw)
+      photoPos.x += (-sin * forward + cos * right) * speed
+      photoPos.z += (-cos * forward - sin * right) * speed
+      photoPos.y += up * speed
+      const dx = photoPos.x - curr.x
+      const dz = photoPos.z - curr.z
+      const dist = Math.hypot(dx, dz)
+      if (dist > 12) {
+        photoPos.x = curr.x + (dx / dist) * 12
+        photoPos.z = curr.z + (dz / dist) * 12
+      }
+      photoPos.y = T.MathUtils.clamp(photoPos.y, 0.3, 4.5)
+      redraw = true
+    }
+    const zoom = photoTouch.zoomIn - photoTouch.zoomOut
+    if (zoom) {
+      photoFov = T.MathUtils.clamp(photoFov - zoom * 30 * dtPhoto, 40, 100)
+      redraw = true
+    }
+    if (now >= photoShadowAt) {
+      photoShadowAt = now + 500
+      stream(photoPos.x, photoPos.z)
+      shadows(photoPos.x, photoPos.z)
+      renderer.shadowMap.needsUpdate = true
+    }
+  }
+
+  document.getElementById('photo-mode')?.addEventListener('click', enterPhotoMode)
+  photoGrid.addEventListener('click', togglePhotoGrid)
+  photoSave.addEventListener('click', savePhotoFrame)
+  photoExit.addEventListener('click', exitPhotoMode)
   document.getElementById('skip-prologue')?.addEventListener('click', () => {
     if (!prologueActive) return
     finishPrologue(true)
@@ -1790,7 +1980,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       dt: 0, forward: 0, right: 0, sprint: false, yaw, pitch, time: 0,
       sway: { yaw: 0, pitch: 0, roll: 0 },
     })
-    renderer.render(prologue.scene, camera)
+    syncFilm(foundFootageEnabled(), time)
+    if (post) post.render(prologue.scene, camera)
+    else renderer.render(prologue.scene, camera)
     tell(t('prologueIntro'), 6)
     trace('prologue')
   }
@@ -1965,6 +2157,36 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   canvas.addEventListener('pointerleave', () => {
     edgeLookX = edgeLookY = 0
   })
+  canvas.addEventListener('pointerdown', e => {
+    if (!photoActive) return
+    photoDragId = e.pointerId
+    photoLastX = e.clientX
+    photoLastY = e.clientY
+    canvas.setPointerCapture?.(e.pointerId)
+    e.preventDefault()
+  })
+  canvas.addEventListener('pointermove', e => {
+    if (!photoActive || e.pointerId !== photoDragId) return
+    const scale = lookSensitivity() * 0.0022
+    const dx = e.clientX - photoLastX
+    const dy = e.clientY - photoLastY
+    photoLastX = e.clientX
+    photoLastY = e.clientY
+    photoYaw -= dx * scale
+    photoPitch = T.MathUtils.clamp(photoPitch - (invertLookY() ? -dy : dy) * scale, -1.45, 1.45)
+    redraw = true
+  })
+  const endPhotoDrag = (e: PointerEvent) => {
+    if (e.pointerId === photoDragId) photoDragId = -1
+  }
+  canvas.addEventListener('pointerup', endPhotoDrag)
+  canvas.addEventListener('pointercancel', endPhotoDrag)
+  canvas.addEventListener('wheel', e => {
+    if (!photoActive) return
+    e.preventDefault()
+    photoFov = T.MathUtils.clamp(photoFov + Math.sign(e.deltaY) * 3, 40, 100)
+    redraw = true
+  }, { passive: false })
   window.addEventListener('keydown', e => {
     if (e.code === 'F3' && !play.disabled) {
       e.preventDefault()
@@ -1973,6 +2195,26 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         scheduleFrame()
         debug.hidden = !debug.hidden
       }
+    }
+    if (photoActive) {
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        exitPhotoMode()
+        return
+      }
+      if (e.code === 'Enter' && !e.repeat) {
+        e.preventDefault()
+        savePhotoFrame()
+        return
+      }
+      if (e.code === 'KeyG' && !e.repeat) {
+        e.preventDefault()
+        togglePhotoGrid()
+        return
+      }
+      if (e.code === 'Space') e.preventDefault()
+      keys.add(e.code)
+      return
     }
     if (!playing) return
     if (e.code === 'Escape') {
@@ -1996,6 +2238,26 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (action === 'sprint' && bound === 'ShiftLeft' && keys.has('ShiftRight')) return 1
     if (action === 'crouch' && bound === 'KeyC' && (keys.has('ControlLeft') || keys.has('ControlRight'))) return 1
     return 0
+  }
+
+  /** Facing used for view, prompts and audio while Look Back flips the camera. */
+  function viewYaw() {
+    return yaw + (playing && actionDown('lookBack') ? Math.PI : 0)
+  }
+
+  const LEAN_MAX = 0.42
+  function updateCameraLean(frameDt: number) {
+    const input = playing
+      ? ((actionDown('leanRight') || touch.motion.leanRight) ? 1 : 0) -
+        ((actionDown('leanLeft') || touch.motion.leanLeft) ? 1 : 0)
+      : 0
+    const view = viewYaw()
+    let target = 0
+    if (input !== 0) target = input * sim.leanClearance(input, view, sim.eyeOffset, LEAN_MAX)
+    leanDistance += (target - leanDistance) * (1 - Math.exp(-12 * Math.max(0.001, frameDt)))
+    if (Math.abs(target - leanDistance) < 0.001) leanDistance = target
+    leanX = Math.cos(view) * leanDistance
+    leanZ = -Math.sin(view) * leanDistance
   }
 
   let renderedPlay = false
@@ -2107,10 +2369,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const moved = Math.hypot(curr.x - spawn.x, curr.z - spawn.z)
     if (introHintElapsed < 6.5 && moved < 3.2) return
     introHintArmed = false
-    const look = lookDir(pitch, yaw)
+    const look = lookDir(pitch, viewYaw())
     hintUntil = time + 2.1
     const spot = { x: curr.x + look.x * 5.5, y: 2.3, z: curr.z + look.z * 5.5 }
-    const { gain, pan } = spatial({ x: curr.x, y: 1.6, z: curr.z }, yaw, spot)
+    const { gain, pan } = spatial({ x: curr.x, y: 1.6, z: curr.z }, viewYaw(), spot)
     if (gain > 0.01) {
       audio.distant('buzz', Math.max(0.5, 1.15 * gain), pan)
       audio.distant('scrape', 0.75 * gain, pan)
@@ -2140,7 +2402,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       haptic('warning')
       tell(t('houndSummon'), 2.6)
       if (soundCaptions()) threatCaptionView.show(
-        `${t('soundWhistle')} ${soundArrow(being.x - curr.x, being.z - curr.z, yaw)}`,
+        `${t('soundWhistle')} ${soundArrow(being.x - curr.x, being.z - curr.z, viewYaw())}`,
         1.7, time, 3,
       )
       trace('survival-hound-summon')
@@ -2159,11 +2421,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         const spot = survivalHound.position
         if (spot) {
           const pos = { x: spot.x, y: 0.9, z: spot.z }
-          const { pan } = spatial({ x: curr.x, y: 1.3, z: curr.z }, yaw, pos)
+          const { pan } = spatial({ x: curr.x, y: 1.3, z: curr.z }, viewYaw(), pos)
           audio.houndGrowl(pos, 1.08, true)
           audio.cue('stone2', 0.42, 1.32, undefined, pan)
           if (soundCaptions()) threatCaptionView.show(
-            `${t('soundHound')} ${soundArrow(pos.x - curr.x, pos.z - curr.z, yaw)}`,
+            `${t('soundHound')} ${soundArrow(pos.x - curr.x, pos.z - curr.z, viewYaw())}`,
             1.8, time, 3,
           )
         }
@@ -2193,7 +2455,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (spot) {
           const pos = { x: spot.x, y: 0.75, z: spot.z }
           const distance = Math.hypot(spot.x - curr.x, spot.z - curr.z)
-          const { pan, gain } = spatial({ x: curr.x, y: 1.3, z: curr.z }, yaw, pos)
+          const { pan, gain } = spatial({ x: curr.x, y: 1.3, z: curr.z }, viewYaw(), pos)
           const near = Math.min(1, 0.22 + gain * 1.5 + Math.max(0, 1 - distance / 18) * 0.55)
           if (result === 'step') {
             const step = `stone${Math.floor(Math.random() * 4)}` as 'stone0' | 'stone1' | 'stone2' | 'stone3'
@@ -2205,7 +2467,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             audio.houndGrowl(pos, 0.52 + near * 0.9, close)
             if (gain > 0.08 && Math.random() < 0.5) audio.breath(pos, Math.min(0.65, 0.35 + gain), false)
             if (soundCaptions()) threatCaptionView.show(
-              `${t('houndNear')} ${soundArrow(spot.x - curr.x, spot.z - curr.z, yaw)}`,
+              `${t('houndNear')} ${soundArrow(spot.x - curr.x, spot.z - curr.z, viewYaw())}`,
               1.1, time, 2,
             )
           }
@@ -2294,6 +2556,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     const eye = prev.clone().lerp(curr, lag / dt)
     eye.y += sim.eyeOffset
+    eye.x += leanX
+    eye.z += leanZ
     syncCamera(eye)
     const encounterTick = encounters.update(time, curr, !!stage || wasChasing || run.protected, pressure)
     if (encounterTick.ended) completeEncounter(encounterTick.ended)
@@ -2371,14 +2635,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       const pos = { x: screen.x, y: screen.y + 0.8, z: screen.z }
       audio.loop('story-crt', 'signal', 0.23, 0.6, pos, 0, !canSeeInteract(pos.x, pos.z))
       if (time >= nextScreenCaption) {
-        const dir = soundArrow(pos.x - curr.x, pos.z - curr.z, yaw)
+        const dir = soundArrow(pos.x - curr.x, pos.z - curr.z, viewYaw())
         run.note('screenHum', 'service', dir)
         if (soundCaptions()) soundCaptionView.show(t('screenHum') + ' ' + dir, 2, time, 2)
         nextScreenCaption = time + 5
       }
     }
     if (voice && !interact.isOn(VOICE) && Math.hypot(voice.x - curr.x, voice.z - curr.z) < 10 && time >= nextVoiceCaption) {
-      const dir = soundArrow(voice.x - curr.x, voice.z - curr.z, yaw)
+      const dir = soundArrow(voice.x - curr.x, voice.z - curr.z, viewYaw())
       if (!survival) run.note('voiceReady', 'service', dir)
       if (soundCaptions()) soundCaptionView.show(t('voiceReady') + ' ' + dir, 2, time, 2)
       nextVoiceCaption = time + 5
@@ -2405,7 +2669,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         audio.loop('radio-noise', 'tune', 0.11, 0.64 + (interact.tuner.station + 1) * 0.12, radioPos, 0, occluded)
       }
     }
-    ambience.hum(eye, yaw, time, { lamps, wet, dark: !locallyLit, depth, inverted })
+    ambience.hum(eye, viewYaw(), time, { lamps, wet, dark: !locallyLit, depth, inverted })
     const activeStandees = standees()
     const voiceState = standeeVoice.update(
       { x: curr.x, z: curr.z },
@@ -2425,7 +2689,23 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       audio.cue('tune', 0.13, 0.48, { x: voiceState.spot.x, y: 1.35, z: voiceState.spot.z })
     }
     voiceCaption = voiceState.caption
-    ambience.distant(eye, yaw, time, activeStandees, Math.random)
+    ambience.distant(eye, viewYaw(), time, activeStandees, Math.random)
+  }
+
+  function syncFilm(foundFootageActive: boolean, seconds = run.seconds) {
+    if (!post) return
+    const reduced = reducedFlashes()
+    const state = camcorderState(seconds, wasChasing, time < hurtUntil, reduced)
+    const jitter = tapeJitter(time, state.instability)
+    post.setFilm({
+      time,
+      reduced,
+      vhs: foundFootageActive ? (reduced ? 0.35 : 1) : 0,
+      instability: state.instability,
+      roll: jitter.roll / Math.max(1, window.innerHeight),
+      jitter: jitter.jitter,
+      grain: filmGrain() / 100,
+    })
   }
 
   function paintCamcorder(active: boolean, seconds: number) {
@@ -2433,12 +2713,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!active) return
     const hurt = time < hurtUntil
     const state = camcorderState(seconds, wasChasing, hurt, reducedFlashes())
-    const jitter = tapeJitter(time, state.instability)
     camcorder.classList.toggle('glitch', state.instability > 0.24)
     camcorder.classList.toggle('hurt', hurt)
     camcorder.classList.toggle('low-battery', state.lowBattery)
-    camcorder.style.setProperty('--cam-glitch', state.instability.toFixed(2))
-    camcorder.style.setProperty('--cam-roll', jitter.roll.toFixed(1) + 'px')
     if (camcorderBattery) camcorderBattery.style.transform = `scaleX(${state.battery.toFixed(3)})`
     const second = Math.floor(seconds)
     if (second !== lastCamcorderSecond) {
@@ -2450,16 +2727,17 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function frame(now: number) {
     frameId = undefined
     if (!active()) return
-    syncFieldOfView()
-    if (playing || !started || chairShot) scheduleFrame()
-    if (!playing && started && !redraw && !chairShot) return
+    if (!photoActive) syncFieldOfView()
+    if (playing || !started || chairShot || photoActive) scheduleFrame()
+    if (!photoActive && !playing && started && !redraw && !chairShot) return
     const elapsed = Math.max(0, now - previousTime)
-    if (!playing && !redraw && !capture && elapsed < 1000 / profiles[quality].menuFps - 1) return
+    if (!photoActive && !playing && !redraw && !capture && elapsed < 1000 / profiles[quality].menuFps - 1) return
     previousTime = now
     if (playing && budget) {
       const next = budget.sample(elapsed, quality)
       if (next !== quality) {
         quality = next
+        post?.setBloom(next === 'high')
         setTextureAnisotropyLimit(profiles[next].anisotropy)
         setEnvironmentQuality(next)
         configureShadows()
@@ -2472,6 +2750,19 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
     }
     if (pendingResize) applyResize()
+    if (photoActive) {
+      const dtPhoto = Math.min(0.05, Math.max(0, elapsed / 1000))
+      updatePhotoCamera(dtPhoto, now)
+      camera.position.copy(photoPos)
+      camera.rotation.set(photoPitch, photoYaw, 0, 'YXZ')
+      camera.fov = photoFov
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      syncFilm(foundFootageEnabled())
+      if (post) post.render()
+      else renderer.render(scene, camera)
+      return
+    }
     stream(curr.x, curr.z)
     syncGeneratedStations(curr.x, curr.z)
     if (chairShot) {
@@ -2517,7 +2808,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         scheduleFrame()
         return
       }
-      renderer.render(prologue!.scene, camera)
+      syncFilm(foundFootageEnabled(), time)
+      if (post) post.render(prologue!.scene, camera)
+      else renderer.render(prologue!.scene, camera)
       scheduleFrame()
       return
     }
@@ -2542,6 +2835,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         playerVx = (curr.x - prev.x) / dt
         playerVz = (curr.z - prev.z) / dt
         playerSpeed = Math.hypot(playerVx, playerVz)
+        const drop = prevFeetY - currFeetY
+        if (!wasGrounded && sim.grounded && drop > 0.002) {
+          landingDip = Math.min(0.16, landingDip + Math.max(0.018, drop * 0.55))
+        }
+        wasGrounded = sim.grounded
         if (events.jumped) playerJumped = true
         if (events.sprinting) playerSprinting = true
         ambience.travel(
@@ -2565,23 +2863,62 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
       if (!over) {
         const frameSeconds = Math.min(0.1, elapsed / 1000)
+        updateCameraLean(frameSeconds)
         updateIntroHint(frameSeconds)
         updateEnvironment(frameSeconds)
         updateSurvivalHound(frameSeconds)
       }
+    } else {
+      updateCameraLean(Math.min(0.1, elapsed / 1000))
     }
     if (!playing) exposureTarget = baseExposure
     const alpha = playing ? lag / dt : 1
     const eye = prev.clone().lerp(curr, alpha)
-    eye.y += sim.eyeOffset
+    const cameraDt = Math.min(0.1, Math.max(0.001, elapsed / 1000))
+    const motionOn = playing && foundFootageEnabled() && cameraSwayEnabled() && !reducedFlashes()
+    if (motionOn) {
+      const view = viewYaw()
+      const strafe = playerVx * Math.cos(view) - playerVz * Math.sin(view)
+      const targetRoll = T.MathUtils.clamp(strafe / 7.5, -1, 1) * 0.022
+      cameraRoll += (targetRoll - cameraRoll) * (1 - Math.exp(-8 * cameraDt))
+      const speedFactor = Math.min(1, playerSpeed / 4.5)
+      const groundFactor = sim.grounded ? 1 : 0
+      const crouchScale = sim.crouched ? 0.45 : 1
+      bobPhase += playerSpeed * cameraDt * 7.2
+      bobAmount += (speedFactor * groundFactor * crouchScale - bobAmount) * (1 - Math.exp(-10 * cameraDt))
+    } else {
+      cameraRoll += (0 - cameraRoll) * (1 - Math.exp(-8 * cameraDt))
+      bobAmount += (0 - bobAmount) * (1 - Math.exp(-10 * cameraDt))
+    }
+    landingDip += (0 - landingDip) * (1 - Math.exp(-14 * cameraDt))
+    const bobY = Math.sin(bobPhase * 2) * 0.016 * bobAmount
+    const bobRoll = Math.sin(bobPhase) * 0.006 * bobAmount
+    if (playing) {
+      const targetLookBack = actionDown('lookBack') ? 1 : 0
+      lookBackBlend += (targetLookBack - lookBackBlend) * (1 - Math.exp(-16 * cameraDt))
+      if (Math.abs(targetLookBack - lookBackBlend) < 0.001) lookBackBlend = targetLookBack
+    } else {
+      lookBackBlend = 0
+    }
+    const lookTurn = lookBackBlend * Math.PI
+    const turnRoll = Math.sin(lookBackBlend * Math.PI) * 0.03 * (actionDown('lookBack') ? 1 : -1)
+    eye.y += sim.eyeOffset + bobY + landingDip
+    eye.x += leanX
+    eye.z += leanZ
     const sway = foundFootageEnabled() && cameraSwayEnabled()
       ? handheldSway(time, Math.min(1, playerSpeed / 4), reducedFlashes())
       : { yaw: 0, pitch: 0, roll: 0 }
+    const leanRoll = -leanDistance * 0.07
     camera.position.copy(eye)
-    camera.rotation.set(pitch + sway.pitch, yaw + sway.yaw, sway.roll, 'YXZ')
+    camera.rotation.set(
+      pitch + sway.pitch,
+      yaw + lookTurn + sway.yaw,
+      sway.roll + cameraRoll + bobRoll + turnRoll + leanRoll,
+      'YXZ',
+    )
     paintCamcorder(playing && foundFootageEnabled() && !chairShot, time)
     if (playing) {
-      const look = lookDir(pitch, yaw)
+      const look = lookDir(pitch, viewYaw())
       const presenceCues = updatePresences(
         curr.x, curr.z, look.x, look.z, time,
         playerSprinting ? 1 : sim.crouched ? 0 : Math.min(0.6, playerSpeed / 5),
@@ -2593,7 +2930,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           { x: cue.x, z: cue.z },
           sealed,
         )
-        const arrow = soundArrow(cue.x - curr.x, cue.z - curr.z, yaw)
+        const arrow = soundArrow(cue.x - curr.x, cue.z - curr.z, viewYaw())
         const key: CopyKey = cue.cue === 'mimic' ? 'soundMimic'
           : cue.cue === 'hunt' ? 'soundHound' : 'soundLunge'
         if (soundCaptions()) threatCaptionView.show(`${t(key)} ${arrow}`, 1.3, time, 3)
@@ -2620,7 +2957,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             if (!run.protected && distance <= 15) entity.investigate(radioPos.x, radioPos.z, time, sealed)
             if (soundCaptions() && time >= nextRadioCaption && Math.hypot(curr.x - radioPos.x, curr.z - radioPos.z) < 16) {
               soundCaptionView.show(
-                `${t('soundRadio')} ${soundArrow(radioPos.x - curr.x, radioPos.z - curr.z, yaw)}`,
+                `${t('soundRadio')} ${soundArrow(radioPos.x - curr.x, radioPos.z - curr.z, viewYaw())}`,
                 1.4,
                 time,
               )
@@ -2639,7 +2976,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             if (!run.protected && distance <= 14) entity.investigate(crtPos.x, crtPos.z, time, sealed)
             if (soundCaptions() && time >= nextRadioCaption && Math.hypot(curr.x - crtPos.x, curr.z - crtPos.z) < 16) {
               soundCaptionView.show(
-                `${t('soundScreen')} ${soundArrow(crtPos.x - curr.x, crtPos.z - curr.z, yaw)}`,
+                `${t('soundScreen')} ${soundArrow(crtPos.x - curr.x, crtPos.z - curr.z, viewYaw())}`,
                 1.1,
                 time,
               )
@@ -2717,7 +3054,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           { x: beingPos.x, z: beingPos.z },
           sealed,
         )
-        const beingArrow = soundArrow(beingPos.x - curr.x, beingPos.z - curr.z, yaw)
+        const beingArrow = soundArrow(beingPos.x - curr.x, beingPos.z - curr.z, viewYaw())
         if ('beingLights' in built && !run.protected && !beingDormant() && entityState.cue !== 'attack' &&
             built.beingLights(time, curr.x, curr.z, sealed)) trace('being-lights')
         if (!firstSighting && entity.body.visible) {
@@ -2756,7 +3093,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (entityState.cue === 'knock' || entityState.cue === 'scrape') {
           const cue = entityState.cue
           trace('being-' + cue)
-          const { pan } = spatial(eye, yaw, beingPos)
+          const { pan } = spatial(eye, viewYaw(), beingPos)
           const gain = Math.min(0.6, 3.2 / entityDist) * (1 - entityDist / 28)
           audio.distant(cue, gain, pan)
           // Give the sound room in the mix, without masking the next chase warning.
@@ -2824,7 +3161,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (playing && !over) {
       const eyeNow = new T.Vector3().copy(sim.position)
       eyeNow.y += sim.eyeOffset
-      focused = interact.target(eyeNow, lookDir(pitch, yaw), canSeeInteract)
+      eyeNow.x += leanX
+      eyeNow.z += leanZ
+      focused = interact.target(eyeNow, lookDir(pitch, viewYaw()), canSeeInteract)
     }
     aim.classList.toggle('valid', Boolean(focused))
     touch.setUseReady(Boolean(focused))
@@ -2850,7 +3189,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const exposureStep = 1 - Math.exp(-exposureRate * Math.min(0.05, elapsed / 1000))
     exposure += (exposureTarget - exposure) * exposureStep
     renderer.toneMappingExposure = exposure
-    if (post && quality === 'high' && !capture) post.render()
+    syncFilm(foundFootageEnabled())
+    if (post) post.render()
     else renderer.render(scene, camera)
     metrics.recordFrame(elapsed, {
       calls: renderer.info.render.calls,

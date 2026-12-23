@@ -7,6 +7,8 @@ const CAPTION_SIZE_KEY = 'backrooms.captionSize'
 const SWAY_KEY = 'backrooms.cameraSway'
 const AIM_COLOR_KEY = 'backrooms.aimColor'
 const PRACTICE_KEY = 'backrooms.practice'
+const HUD_KEY = 'backrooms.hideHud'
+const GRAIN_KEY = 'backrooms.filmGrain'
 const SAFETY_KEY = 'backrooms.safetyNotice'
 
 export type CaptionSize = 'normal' | 'large' | 'xlarge'
@@ -19,6 +21,8 @@ let footageOn = true
 let cameraSwayOn = true
 let aimColorValue: AimColor = 'white'
 let practiceOn = false
+let hudHidden = false
+let filmGrainValue = 100
 let introOn = true
 let routeHintsOn = false
 
@@ -50,6 +54,21 @@ export function cameraSwayEnabled() {
 
 export function practiceMode() {
   return practiceOn
+}
+
+export function hideHud() {
+  return hudHidden
+}
+
+export function parseFilmGrain(raw: string | number | null | undefined) {
+  if (raw === null || raw === undefined || raw === '') return 100
+  const value = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(value)) return 100
+  return Math.min(100, Math.max(0, Math.round(value / 5) * 5))
+}
+
+export function filmGrain() {
+  return filmGrainValue
 }
 
 export function reducedFlashes() {
@@ -85,6 +104,8 @@ export function loadComfortSettings() {
     cameraSwayOn = parseFlag(localStorage.getItem(SWAY_KEY), true)
     aimColorValue = parseAimColor(localStorage.getItem(AIM_COLOR_KEY))
     practiceOn = parseFlag(localStorage.getItem(PRACTICE_KEY), false)
+    hudHidden = parseFlag(localStorage.getItem(HUD_KEY), false)
+    filmGrainValue = parseFilmGrain(localStorage.getItem(GRAIN_KEY))
   } catch {
     flashesReduced = prefersReduced
     captionsOn = true
@@ -92,6 +113,8 @@ export function loadComfortSettings() {
     cameraSwayOn = true
     aimColorValue = 'white'
     practiceOn = false
+    hudHidden = false
+    filmGrainValue = 100
     introOn = true
     routeHintsOn = false
     captionSizeValue = 'normal'
@@ -100,7 +123,8 @@ export function loadComfortSettings() {
     reducedFlashes: flashesReduced, soundCaptions: captionsOn,
     captionSize: captionSizeValue, foundFootage: footageOn,
     cameraSway: cameraSwayOn, aimColor: aimColorValue, practiceMode: practiceOn,
-    intro: introOn, routeHints: routeHintsOn,
+    intro: introOn, routeHints: routeHintsOn, hideHud: hudHidden,
+    filmGrain: filmGrainValue,
   }
 }
 
@@ -162,6 +186,26 @@ export function setAimColor(value: AimColor) {
     /* Optional storage. */
   }
   return aimColorValue
+}
+
+export function setHideHud(value: boolean) {
+  hudHidden = value
+  try {
+    localStorage.setItem(HUD_KEY, value ? '1' : '0')
+  } catch {
+    /* Optional storage. */
+  }
+  return hudHidden
+}
+
+export function setFilmGrain(value: number) {
+  filmGrainValue = parseFilmGrain(value)
+  try {
+    localStorage.setItem(GRAIN_KEY, String(filmGrainValue))
+  } catch {
+    /* Optional storage. */
+  }
+  return filmGrainValue
 }
 
 export function setPracticeMode(value: boolean) {

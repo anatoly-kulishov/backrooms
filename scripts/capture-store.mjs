@@ -11,6 +11,7 @@ const OUT = 'docs/media/store'
 const CHROME = process.env.CHROMIUM_PATH || undefined
 const FONT_BARLOW = await readFile('node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2')
 const FONT_MONO = await readFile('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2')
+const GRAIN = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.72'/%3E%3C/svg%3E"
 const fontFace = (family, data, weight) =>
   `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${data.toString('base64')}) format('woff2');}`
 
@@ -24,139 +25,59 @@ const SEED_SCRIPT = () => {
   } catch { /* Optional storage. */ }
 }
 
-async function savePng(name, dataUrl) {
-  const bytes = Buffer.from(dataUrl.replace(/^data:image\/\w+;base64,/, ''), 'base64')
-  await writeFile(`${OUT}/${name}`, bytes)
-  console.log('wrote', `${OUT}/${name}`, bytes.length, 'bytes')
-}
-
 async function launch() {
   return chromium.launch({ channel: CHROME ? undefined : 'chrome', executablePath: CHROME, headless: true })
 }
 
-async function captureStills(browser, base) {
+async function hideOverlay(page) {
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas#view')
+    for (const node of document.querySelectorAll('body *')) {
+      if (node === canvas || node.contains(canvas) || canvas?.contains(node)) continue
+      node.style.visibility = 'hidden'
+    }
+    document.body.style.background = '#000'
+  })
+}
+
+async function captureExplore(browser, grader, base, { level, startReady, shots }) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   try {
-    await page.goto(base + '?splashShot=1&shotScale=1', { waitUntil: 'domcontentloaded' })
-    await page.waitForFunction(() => window.__splashReady === true, null, { timeout: 60000 })
-    await page.evaluate(() => document.fonts.ready)
-    for (const [preset, file] of [
-      ['stockroom', '01-stockroom.png'],
-      ['depth', '02-level0-corridor.png'],
-      ['doorway', '03-stop-doorway.png'],
-      ['armchair', '04-level0-room.png'],
-    ]) {
-      const ok = await page.evaluate(name => window.__splashGo(name), preset)
-      if (!ok) throw new Error(`preset ${preset} missing`)
-      await page.waitForTimeout(400)
-      await savePng(file, await page.evaluate(() => window.__splashPng()))
+    await page.addInitScript(SEED_SCRIPT)
+    await page.goto(`${base}?explore=1&seed=42&level=${level}`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 120000 })
+    await page.waitForTimeout(startReady)
+    await hideOverlay(page)
+    for (const [file, x, z, yaw, pitch] of shots) {
+      await page.evaluate(([x, z, yaw, pitch]) => window.__exploreGo(x, z, yaw, pitch), [x, z, yaw, pitch])
+      await page.waitForTimeout(900)
+      const raw = await page.screenshot({ type: 'png' })
+      const graded = await gradePng(grader, raw)
+      await writeFile(`${OUT}/${file}`, graded)
+      console.log('wrote', `${OUT}/${file}`, graded.length, 'bytes')
     }
   } finally {
     await page.close()
   }
 }
 
-async function startDesktop(page, base, level) {
-  await page.addInitScript(SEED_SCRIPT)
-  await page.goto(`${base}?dev=1&skipPrologue=1&seed=42&level=${level}`, { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector('html.menu-ready', { timeout: 60000 })
-  await page.locator('#play').click()
-  await page.waitForFunction(() => window.__dev?.snapshot().playing === true, undefined, { timeout: 120000 })
-  await page.evaluate(() => {
-    window.__dev.setGod(true)
-    window.__dev.setBeingOff(true)
-    document.querySelector('#dev-panel')?.remove()
-  })
-  await page.waitForTimeout(600)
+function gradeHtml(dataUrl) {
+  return `<!doctype html><html><head><style>
+    *{box-sizing:border-box;margin:0}
+    html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+    .wrap{position:relative;width:100%;height:100%;overflow:hidden}
+    img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.8) contrast(1.22) saturate(.76) sepia(.14) hue-rotate(-6deg)}
+    .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,220,140,.045),rgba(38,28,8,.12));mix-blend-mode:soft-light}
+    .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 26%,rgba(0,0,0,.18) 54%,rgba(0,0,0,.66) 100%)}
+    .grain{position:absolute;inset:-12%;opacity:.3;mix-blend-mode:overlay;background:url("${GRAIN}") 0 0/220px 220px repeat}
+  </style></head><body><div class="wrap"><img src="${dataUrl}"><div class="tint"></div><div class="vignette"></div><div class="grain"></div></div></body></html>`
 }
 
-async function shootSpot(page, spot, file, before) {
-  if (spot) {
-    const found = await page.evaluate(id => window.__dev.teleport(id), spot)
-    if (!found) throw new Error(`dev spot ${spot} missing`)
-  }
-  if (before) await page.evaluate(before)
-  await page.waitForTimeout(700)
-  await page.screenshot({ path: `${OUT}/${file}` })
-  console.log('wrote', `${OUT}/${file}`)
-}
-
-async function captureExplore(browser, base) {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-  try {
-    await page.addInitScript(SEED_SCRIPT)
-    await page.goto(`${base}?explore=1&seed=42&level=level0`, { waitUntil: 'domcontentloaded' })
-    await page.waitForFunction(() => typeof window.__exploreGo === 'function', undefined, { timeout: 120000 })
-    await page.waitForTimeout(1200)
-
-    // Start room south wall: radio, blue tape door, CRT.
-    await page.evaluate(() => window.__exploreGo(0.15, 1.35, 0, -0.04))
-    await page.waitForTimeout(900)
-    await page.screenshot({ path: `${OUT}/05-start-room-devices.png` })
-
-    // Close view of the blue tape door for the store cover, scene without HUD.
-    await page.evaluate(() => window.__exploreGo(0.1, -0.55, 0, -0.02))
-    await page.waitForTimeout(900)
-    await page.evaluate(() => {
-      const canvas = document.querySelector('canvas#view')
-      for (const node of document.querySelectorAll('body *')) {
-        if (node === canvas || node.contains(canvas) || canvas?.contains(node)) continue
-        node.style.visibility = 'hidden'
-      }
-      document.body.style.background = '#000'
-    })
-    await page.waitForTimeout(250)
-    await page.screenshot({ path: `${OUT}/06-blue-tape-door.png` })
-  } finally {
-    await page.close()
-  }
-
-  const page2 = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-  try {
-    await startDesktop(page2, base, 'level0')
-    await shootSpot(page2, 'being', '07-being.png', () => {
-      window.__dev.setBeingOff(false)
-    })
-  } finally {
-    await page2.close()
-  }
-
-  const level1 = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-  try {
-    await startDesktop(level1, base, 'level1')
-    await shootSpot(level1, 'exit', '08-freight-depot.png')
-  } finally {
-    await level1.close()
-  }
-}
-
-async function captureMobile(browser, base) {
-  const context = await browser.newContext({
-    viewport: { width: 844, height: 390 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-    locale: 'ru-RU',
-    userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-  })
-  const page = await context.newPage()
-  try {
-    await page.addInitScript(SEED_SCRIPT)
-    await page.goto(`${base}?dev=1&seed=42&skipPrologue=1&level=level0`, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('html.menu-ready', { timeout: 60000 })
-    await page.locator('#play').tap()
-    await page.waitForFunction(() => window.__dev?.snapshot().playing === true, undefined, { timeout: 120000 })
-    await page.evaluate(() => {
-      window.__dev.setGod(true)
-      window.__dev.setBeingOff(true)
-      document.querySelector('#dev-panel')?.remove()
-    })
-    await page.waitForTimeout(800)
-    await page.screenshot({ path: `${OUT}/09-mobile-controls.png` })
-    console.log('wrote', `${OUT}/09-mobile-controls.png`)
-  } finally {
-    await context.close()
-  }
+async function gradePng(grader, png) {
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`
+  await grader.setContent(gradeHtml(dataUrl), { waitUntil: 'load' })
+  await grader.evaluate(() => Promise.all([...document.images].map(img => img.decode().catch(() => {}))))
+  return grader.screenshot({ type: 'png' })
 }
 
 function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) {
@@ -165,19 +86,21 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     ${fontFace('IBM Plex Mono', FONT_MONO, 500)}
     *{box-sizing:border-box;margin:0}
     html,body{width:${width}px;height:${height}px;overflow:hidden;background:#0d0c08}
-    .cover{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:${Math.round(width * 0.055)}px;color:#f6edc9;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase}
-    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${background.toString('base64')}) center/cover no-repeat}
-    .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,12,8,.08) 0%,rgba(13,12,8,.22) 40%,rgba(13,12,8,.9) 100%)}
-    .content{position:relative;display:flex;flex-direction:column;gap:${Math.round(height * 0.018)}px}
-    .the{display:flex;align-items:center;gap:24px;color:#ffd65a;font-size:${Math.round(width * 0.055 * titleScale)}px;font-weight:700;letter-spacing:.08em}
-    .the:after{content:'';flex:1;height:4px;background:#ffd65a}
-    .name{font-size:${Math.round(width * 0.185 * titleScale)}px;line-height:.82;letter-spacing:.015em;color:#faf1d4;white-space:nowrap}
-    .tag{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.024 * Math.min(1, titleScale + .05))}px;line-height:1.35;color:#e8dfbf;text-transform:none;letter-spacing:.01em;max-width:90%}
-    body.narrow .the{font-size:${Math.round(width * 0.085)}px}
-    body.narrow .name{font-size:${Math.round(width * 0.2)}px}
-    body.narrow .tag{font-size:${Math.round(width * 0.038)}px}
-    body.square .the{font-size:${Math.round(width * 0.06)}px}
-    body.square .name{font-size:${Math.round(width * 0.185)}px}
+    .cover{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:${Math.round(width * 0.06)}px;color:#f6edc9;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase}
+    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${background.toString('base64')}) 46% center/cover no-repeat}
+    body.narrow .bg, body.square .bg{background-position:68% center}
+    .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,7,4,0) 40%,rgba(8,7,4,.42) 66%,rgba(8,7,4,.88) 100%)}
+    .content{position:relative;display:flex;flex-direction:column;gap:${Math.round(height * 0.012)}px}
+    .the{display:flex;align-items:center;gap:10px;color:#ffd65a;font-size:${Math.round(width * 0.03 * titleScale)}px;font-weight:700;letter-spacing:.22em}
+    .the:after{content:'';width:${Math.round(width * 0.06)}px;height:2px;background:#ffd65a}
+    .name{font-size:${Math.round(width * 0.095 * titleScale)}px;line-height:.82;letter-spacing:.02em;color:#faf1d4;white-space:nowrap}
+    .tag{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.019 * Math.min(1, titleScale + .05))}px;line-height:1.35;color:#e8dfbf;text-transform:none;letter-spacing:.01em;max-width:82%}
+    body.narrow .the{font-size:${Math.round(width * 0.04)}px}
+    body.narrow .name{font-size:${Math.round(width * 0.11)}px}
+    body.narrow .tag{font-size:${Math.round(width * 0.03)}px}
+    body.square .the{font-size:${Math.round(width * 0.04)}px}
+    body.square .name{font-size:${Math.round(width * 0.11)}px}
+    body.square .tag{font-size:${Math.round(width * 0.026)}px}
   </style></head><body class="${width < height ? 'narrow' : width === height ? 'square' : ''}">
     <div class="cover"><div class="bg"></div><div class="shade"></div>
       <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}</div>
@@ -185,7 +108,7 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
 }
 
 async function captureCovers(browser) {
-  const background = await readFile(`${OUT}/06-blue-tape-door.png`)
+  const background = await readFile(`${OUT}/02-blue-tape-door.png`)
   const covers = [
     { file: 'cover-1920x1080.png', width: 1920, height: 1080, tagline: '' },
     { file: 'cover-800x1200.png', width: 800, height: 1200, tagline: '' },
@@ -211,12 +134,28 @@ await mkdir(OUT, { recursive: true })
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const base = server.resolvedUrls.local[0]
 const browser = await launch()
+const grader = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 try {
-  await captureStills(browser, base)
-  await captureExplore(browser, base)
-  await captureMobile(browser, base)
+  await captureExplore(browser, grader, base, {
+    level: 'level0',
+    startReady: 1200,
+    shots: [
+      ['01-pole-room.png', -0.6, 3.0, Math.PI + 0.12, -0.02],
+      ['02-blue-tape-door.png', -1.5, -0.45, -0.56, -0.03],
+      ['03-furniture-pile.png', 0, -1.55, Math.PI, -0.04],
+      ['04-endless-window.png', 0.2, 6.5, -1.88, -0.02],
+    ],
+  })
+  await captureExplore(browser, grader, base, {
+    level: 'level1',
+    startReady: 1500,
+    shots: [
+      ['05-freight-depot.png', 5.4, 5.4, -Math.PI / 2, -0.03],
+    ],
+  })
   await captureCovers(browser)
 } finally {
+  await grader.close()
   await browser.close()
   await server.close()
 }

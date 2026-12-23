@@ -39,7 +39,6 @@
         <source data-src="/loading/menu-loop.webm" type="video/webm" />
         <source data-src="/loading/menu-loop.mp4" type="video/mp4" />
       </video>
-      <div id="grain" aria-hidden="true"></div>
       <div id="camcorder" hidden aria-hidden="true">
         <div class="camcorder-top">
           <span class="cam-rec"><i></i>REC</span>
@@ -50,7 +49,6 @@
           <span id="camcorder-time">00:00:00</span>
           <span id="camcorder-battery" class="cam-battery"><i></i></span>
         </div>
-        <div class="cam-tracking"></div>
       </div>
       <div id="aim" hidden aria-hidden="true"></div>
       <div class="hud">
@@ -85,13 +83,47 @@
         </div>
       </div>
     </div>
+    <div id="photo-hud" hidden>
+      <div id="photo-grid-lines" aria-hidden="true"></div>
+      <div class="photo-top">
+        <span class="photo-title" data-i18n="photoMode">Photo mode</span>
+        <span class="photo-hint photo-hint-desktop" data-i18n="photoHint">WASD move · Drag to look · Space/C height · Wheel zoom · Enter save · Esc exit</span>
+        <span class="photo-hint photo-hint-touch" data-i18n="photoHintTouch">Buttons move · Drag the scene to look · Save or exit below</span>
+      </div>
+      <div class="photo-bottom">
+        <div id="photo-status" role="status" aria-live="polite"></div>
+        <div class="photo-actions">
+          <button type="button" id="photo-grid" aria-pressed="false" data-i18n="photoGrid">Grid</button>
+          <button type="button" id="photo-save" data-i18n="photoSave">Save frame</button>
+          <button type="button" id="photo-exit" data-i18n="photoExit">Exit</button>
+        </div>
+      </div>
+      <div id="photo-touch" class="photo-touch" data-i18n-aria="photoControls" aria-label="Photo camera controls">
+        <div class="photo-move">
+          <button type="button" data-photo-move="forward" data-i18n-aria="keyForward" aria-label="Forward"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+          <button type="button" data-photo-move="left" data-i18n-aria="keyLeft" aria-label="Left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+          <button type="button" data-photo-move="back" data-i18n-aria="keyBack" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
+          <button type="button" data-photo-move="right" data-i18n-aria="keyRight" aria-label="Right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+        <div class="photo-touch-right">
+          <div class="photo-zoom">
+            <button type="button" data-photo-move="zoomIn" data-i18n-aria="photoZoomIn" aria-label="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.5 15.5 5 5M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+            <button type="button" data-photo-move="zoomOut" data-i18n-aria="photoZoomOut" aria-label="Zoom out"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></svg></button>
+          </div>
+          <div class="photo-height">
+            <button type="button" data-photo-move="up" data-i18n-aria="photoUp" aria-label="Raise camera">+</button>
+            <button type="button" data-photo-move="down" data-i18n-aria="photoDown" aria-label="Lower camera">-</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <main inert aria-hidden="true" data-mode="title">
       <header class="topbar">
         <div class="build">
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.10</span>
+            <span data-version-label>v0.9.11</span>
           </button>
         </div>
         <div class="volume">
@@ -230,6 +262,9 @@
                     <button type="button" class="key-binding" data-bind="jump"><span data-i18n="jump">Jump</span><kbd>Space</kbd></button>
                     <button type="button" class="key-binding" data-bind="crouch"><span data-i18n="crouch">Crouch</span><kbd>C</kbd></button>
                     <button type="button" class="key-binding" data-bind="use"><span data-i18n="use">Use</span><kbd>E</kbd></button>
+                    <button type="button" class="key-binding" data-bind="lookBack"><span data-i18n="keyLookBack">Look back</span><kbd>X</kbd></button>
+                    <button type="button" class="key-binding" data-bind="leanLeft"><span data-i18n="keyLeanLeft">Lean left</span><kbd>Q</kbd></button>
+                    <button type="button" class="key-binding" data-bind="leanRight"><span data-i18n="keyLeanRight">Lean right</span><kbd>R</kbd></button>
                   </div>
                 </div>
                 <label class="setting-row setting-toggle">
@@ -284,6 +319,16 @@
                 </label>
                 <label class="setting-row setting-toggle">
                   <span class="setting-copy">
+                    <span data-i18n="hideHud">Hide HUD</span>
+                    <small id="hide-hud-hint" data-i18n="hideHudHint">Hide timer, crosshair, captions and camcorder while playing.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="hide-hud-toggle" type="checkbox" role="switch" aria-label="Hide HUD" aria-describedby="hide-hud-hint" data-i18n-aria="hideHud" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
                     <span data-i18n="practiceMode">Practice mode</span>
                     <small id="practice-hint" data-i18n="practiceHint">The Being stays dormant. Runs do not update records or checkpoints.</small>
                   </span>
@@ -315,6 +360,13 @@
                   <small id="quality-hint" aria-live="polite" data-i18n="qualityHint">Applies when the game loads.</small>
                   <button type="button" class="menu-action" id="quality-reload" hidden data-i18n="reloadGame">Reload</button>
                 </div>
+                <label class="setting-row setting-volume">
+                  <span data-i18n="filmGrain">Film grain</span>
+                  <span class="range-row">
+                    <input id="film-grain" type="range" min="0" max="100" step="5" value="100" aria-label="Film grain" data-i18n-aria="filmGrain" aria-valuetext="100%" />
+                    <output id="film-grain-label" for="film-grain">100%</output>
+                  </span>
+                </label>
               </section>
               <section id="settings-panel-profile" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-profile" data-settings-panel="profile" tabindex="0" hidden>
                 <div class="setting-row setting-profile">
@@ -384,6 +436,10 @@
                 <div id="error" role="alert"></div>
                 <div id="share-status" role="status"></div>
                 <div class="secondary-actions" role="group" aria-label="More actions" data-i18n-aria="menuGroupActions">
+                  <button type="button" class="menu-action" id="photo-mode" title="Freeze the scene, hide the HUD and frame a shot. Runs stay untouched." data-i18n-title="photoModeHint" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>
+                    <span data-i18n="photoMode">Photo mode</span>
+                  </button>
                   <button type="button" class="menu-action" id="skip-prologue" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>
                     <span data-i18n="skipIntro">Skip intro</span>
@@ -585,6 +641,8 @@
           <li class="desktop-only"><kbd data-i18n="mouseKey">Mouse</kbd><span data-i18n="onboardLook">Look around</span></li>
           <li class="desktop-only"><kbd data-key="use">E</kbd><span data-i18n="onboardUse">Use the radio, CRT and switches</span></li>
           <li class="desktop-only"><kbd data-key="sprint">Shift</kbd><kbd data-key="jump">Space</kbd><kbd data-key="crouch">C</kbd><span data-i18n="onboardExtras">Sprint, jump, crouch</span></li>
+          <li class="desktop-only"><kbd data-key="lookBack">X</kbd><span data-i18n="keyLookBack">Look back</span></li>
+          <li class="desktop-only"><kbd data-key="leanLeft">Q</kbd><kbd data-key="leanRight">R</kbd><span data-i18n="keyLean">Lean left / right</span></li>
           <li class="desktop-only"><kbd>Esc</kbd><span data-i18n="pause">Pause</span></li>
           <li class="desktop-only"><kbd>M</kbd><span data-i18n="sound">Sound</span></li>
           <li class="touch-only"><span data-i18n="onboardTouchMove">Left stick or the left half of the screen to move. Swipe the scene to look.</span></li>
@@ -619,6 +677,12 @@
         <div></div>
       </div>
       <div class="abilities">
+        <button data-action="leanLeft" aria-label="Lean left" data-i18n-aria="keyLeanLeft">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7M8 12h11"/></svg>
+        </button>
+        <button data-action="leanRight" aria-label="Lean right" data-i18n-aria="keyLeanRight">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M16 12H5"/></svg>
+        </button>
         <button data-action="jump" aria-label="Jump" data-i18n-aria="jump">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M5 20h14"/></svg>
         </button>

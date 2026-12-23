@@ -29,6 +29,7 @@ import { createLevel0Nav } from '../game/nav'
 import { currentLayout } from '../world/layout'
 import { buildLevel0Props } from './props'
 import { buildPoleRoom } from './pole-room'
+import { buildEndlessWindow, updateEndlessWindow } from './endless-window'
 import { buildFilmSets } from './film-sets'
 import { buildLevel0SetPieces, loadLevel0SetPieceAssets, type SetPieceViewer } from './set-pieces'
 import { loadChairModels, loadLevel0Models } from './models'
@@ -363,6 +364,12 @@ export async function buildLevel0(
     roughness: 0.72,
     metalness: 0.12,
   })
+  const ductMat = new T.MeshStandardMaterial({
+    color: '#8a8471',
+    roughness: 0.7,
+    metalness: 0.08,
+    dithering: true,
+  })
   const glitchPileMat = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.9,
@@ -450,7 +457,7 @@ export async function buildLevel0(
       }),
     }
   }
-  for (const material of [wallMat, floorMat, ceilMat, glitchPileMat, glitchDarkMat, glitchEmissiveMat, stopSignMat]) {
+  for (const material of [wallMat, floorMat, ceilMat, metalMat, ductMat, glitchPileMat, glitchDarkMat, glitchEmissiveMat, stopSignMat]) {
     applyRoomDarkness(material)
   }
   for (const mats of Object.values(regionMats)) {
@@ -461,6 +468,7 @@ export async function buildLevel0(
 
   function chunkMaterial(key: string): T.Material {
     if (key === 'metal') return metalMat
+    if (key === 'duct') return ductMat
     if (key === 'glitch-pile') return glitchPileMat
     if (key === 'glitch-dark') return glitchDarkMat
     if (key === 'glitch-emissive') return glitchEmissiveMat
@@ -609,6 +617,7 @@ export async function buildLevel0(
   const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
   buildPoleRoom(scene)
+  const endlessWindow = buildEndlessWindow(scene)
   buildFilmSets(scene)
   const setPieceNav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
     allowCell: (x, z) => !corridorLow(x, z),
@@ -859,15 +868,20 @@ export async function buildLevel0(
           if (finish.startsWith('furn-') && furnitureLayer) continue
           if (finish.startsWith('glitch-')) continue
           const geo = new T.BoxGeometry(w, h, d)
+          const duct = corridorLow(ix, iz)
           const key = finish === 'floor'
             ? `floor:${region.id}`
-            : finish === 'ceiling' || finish === 'low-ceiling'
-              ? `ceiling:${region.id}`
-              : finish === 'metal'
-                ? 'metal'
-                : finish.startsWith('furn-')
-                  ? finish
-                  : `wall:${region.id}`
+            : finish === 'low-ceiling' && duct
+              ? 'duct'
+              : finish === 'ceiling' || finish === 'low-ceiling'
+                ? `ceiling:${region.id}`
+                : finish === 'metal'
+                  ? 'metal'
+                  : finish.startsWith('furn-')
+                    ? finish
+                    : finish === 'wall' && duct
+                      ? 'duct'
+                      : `wall:${region.id}`
           const family = key.split(':')[0]
           if (family === 'floor') worldUvMeters(geo, FLOOR_TILE, FLOOR_TILE, x, y, z)
           else if (family === 'ceiling') worldUvMeters(geo, CEIL_TILE, CEIL_TILE, x, y, z)
@@ -887,8 +901,8 @@ export async function buildLevel0(
         const family = key.includes(':') ? key.split(':')[0] : key
         const mesh = new T.Mesh(merged, chunkMaterial(key))
         mesh.receiveShadow = family === 'floor' || family === 'wall' || family === 'ceiling' ||
-          key === 'metal' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
-        mesh.castShadow = family === 'wall' || key === 'metal' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
+          key === 'metal' || key === 'duct' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
+        mesh.castShadow = family === 'wall' || key === 'metal' || key === 'duct' || key === 'glitch-pile' || key === 'glitch-metal' || key === 'stop-sign'
         group.add(mesh)
       }
     }
@@ -1314,6 +1328,7 @@ export async function buildLevel0(
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
     setPieces.update(time, soften, viewer)
+    updateEndlessWindow(endlessWindow, time)
     lampLayer.pulse(time, soften, dip)
   }
 

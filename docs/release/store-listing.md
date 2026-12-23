@@ -28,7 +28,7 @@
 
 Большинство дверей ведёт в случайные комнаты. Приседай, чтобы шуметь меньше, ломай линию видимости и уходи от Существа: целей и выхода нет, только время, которое ты продержишься. В низких проходах можно спрятаться, но от гончей они не спасают.
 
-Проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
+Проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. В комнате с полюсами окно смотрит в коридор, который повторяется без конца. Удерживай X, чтобы обернуться, наклоняйся на Q и R, чтобы выглянуть из-за угла, а в паузе доступен фоторежим со скрытым HUD, сеткой третей на G и сохранением кадра. На телефоне камера фоторежима двигается экранными кнопками и зумом. В настройках графики есть ползунок зерна плёнки. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
 
 Одиночная игра. Клавиатура и мышь на компьютере; сенсорное управление в альбомной ориентации на поддерживаемых мобильных устройствах.
 
@@ -38,7 +38,7 @@ A night shift at a furniture warehouse ends at a service door. Beyond it are yel
 
 Most doors lead into random rooms. Crouch to move more quietly, break line of sight and stay away from the Being: there are no objectives or exits, only the time you survive. Low passages hide you from the Being, but not from the hound.
 
-Test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
+Test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. In the pole room, a window looks into a corridor that keeps repeating. Hold X to look back, lean with Q and R to peek around corners, and open Photo mode from Pause to hide the HUD, toggle a rule-of-thirds grid with G and save a frame. On phones the photo camera moves with on-screen buttons and zoom. Graphics settings include a film grain slider. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
 
 Single-player. Keyboard and mouse on desktop; landscape touch controls on supported mobile devices.
 
@@ -46,9 +46,9 @@ Single-player. Keyboard and mouse on desktop; landscape touch controls on suppor
 
 ## Теги
 
-Horror, First-person, 3D, Puzzle, Stealth, Survival, Single-player, Atmospheric, Liminal, Found Footage.
+Horror, Backrooms, First-person, Survival Horror, Psychological Horror, Stealth, Single-player, Atmospheric, Liminal, Found Footage.
 
-Использовать только поддерживаемые площадкой теги. Если лимит меньше, первыми оставить Horror, First-person, Puzzle, Stealth, 3D. Не ставить Multiplayer, Co-op, Open World.
+Использовать только поддерживаемые площадкой теги. Если лимит меньше, первыми оставить Horror, Backrooms, First-person, Survival Horror, Stealth. Не ставить Multiplayer, Co-op, Open World.
 
 ## FAQ
 
@@ -77,18 +77,15 @@ Horror, First-person, 3D, Puzzle, Stealth, Survival, Single-player, Atmospheric,
 
 Основной кадр: синяя дверь на контрасте с жёлтым светом. Запасной: взгляд в пространство, которого не должно быть. Модель Существа в маркетинг не ставить до решения по правам из [asset-rights.md](../asset-rights.md).
 
-Скриншоты, 1920x1080 без рамок браузера, готовятся скриптом:
+Скриншоты, 1920x1080 без рамок браузера и HUD, сняты без Being и обработаны плёночным грейдом (зерно, виньетка, приглушённый свет). Готовятся скриптом:
 
-1. `01-stockroom.png`: мебельный склад из пролога.
-2. `02-level0-corridor.png`: Level 0, жёлтый коридор и гул ламп.
-3. `03-stop-doorway.png`: дверной проём со знаком STOP.
-4. `04-level0-room.png`: комната Level 0 с креслом.
-5. `05-start-room-devices.png`: стартовая комната с радио, дверью из синего скотча и CRT, HUD с целью.
-6. `06-blue-tape-door.png`: крупный план двери из синего скотча, основа для обложек.
-7. `08-freight-depot.png`: Freight Depot с грузовым лифтом.
-8. `09-mobile-controls.png`: мобильный кадр с реальными органами управления.
+1. `01-pole-room.png`: комната с наклонёнными столбами, объявлениями о пропаже и STOP в глубине.
+2. `02-blue-tape-door.png`: дверь из синего скотча, плакат M.E.G. и CRT в стартовой комнате, основа для обложек.
+3. `03-furniture-pile.png`: куча мебели с CRT и надписями на стене.
+4. `04-endless-window.png`: окно в комнате с полюсами, за которым коридор повторяется без конца.
+5. `05-freight-depot.png`: Freight Depot со стеллажами, коробками и разметкой.
 
-`07-being.png` снят, но в публикацию не идёт до решения по правам на модель Being из [asset-rights.md](../asset-rights.md).
+Кадр с Being в публикацию не идёт до решения по правам на модель из [asset-rights.md](../asset-rights.md).
 
 Обложки:
 
@@ -124,4 +121,4 @@ Horror, First-person, 3D, Puzzle, Stealth, Survival, Single-player, Atmospheric,
 
 ## Статус
 
-Тексты обновлены под позиционирование «Отвернись, и проход исчезнет». Скриншоты и обложки собраны в `docs/media/store/` (`npm run capture:store`). Три вертикальных ролика 1080x1920 записаны из игры и лежат в `docs/media/clips/`: `door.mp4` (проход исчезает, около 8 с), `steps.mp4` (Существо приближается, около 10 с), `depot.mp4` (дверь из скотча, затем грузовой лифт, около 6 с). Пересъёмка: `npm run capture:clips`. Ролики короткие и без звука, это заготовки под монтаж. URL для `docs/privacy.md` и регистрация в кабинетах площадок остаются за автором.
+Тексты обновлены под позиционирование «Отвернись, и проход исчезнет». Скриншоты и обложки собраны в `docs/media/store/` (`npm run capture:store`). Три вертикальных ролика 1080x1920 записаны из игры и лежат в `docs/media/clips/`: `door.mp4` (проход исчезает, около 8 с), `steps.mp4` (Существо приближается, около 10 с), `depot.mp4` (дверь из скотча, затем грузовой лифт, около 6 с). Пересъёмка: `npm run capture:clips`. Горизонтальный трейлер для itch.io: `docs/media/clips/trailer-16x9.mp4`, 25,8 с, 1280x720, 30 fps, со звуковой дорожкой из темы, гула ламп, шума ленты и игровых эффектов; пересъёмка: `npm run capture:trailer`. Вертикальные ролики короткие и без звука. URL для `docs/privacy.md` и регистрация в кабинетах площадок остаются за автором.

@@ -1,5 +1,5 @@
 export const KEY_ACTIONS = [
-  'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'use',
+  'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'use', 'lookBack', 'leanLeft', 'leanRight',
 ] as const
 
 export type KeyAction = (typeof KEY_ACTIONS)[number]
@@ -14,6 +14,9 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   jump: 'Space',
   crouch: 'KeyC',
   use: 'KeyE',
+  lookBack: 'KeyX',
+  leanLeft: 'KeyQ',
+  leanRight: 'KeyR',
 }
 
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM'])

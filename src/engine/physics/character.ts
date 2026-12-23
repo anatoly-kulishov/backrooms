@@ -180,6 +180,35 @@ export class Motion {
   get position() {
     return this.body.translation()
   }
+  /** Furthest sideways camera offset that stays clear of walls. */
+  leanClearance(side: number, yaw: number, eyeOffset: number, max = 0.42) {
+    if (side === 0) return 0
+    const p = this.position
+    const probe = new RAPIER.Ball(0.12)
+    const rx = Math.cos(yaw) * side
+    const rz = -Math.sin(yaw) * side
+    for (const factor of [1, 0.72, 0.48, 0.24]) {
+      const dist = max * factor
+      const at = { x: p.x + rx * dist, y: p.y + eyeOffset, z: p.z + rz * dist }
+      let blocked = false
+      this.world.intersectionsWithShape(
+        at,
+        identity,
+        probe,
+        collider => {
+          if (collider === this.capsule) return true
+          blocked = true
+          return false
+        },
+        undefined,
+        undefined,
+        this.capsule,
+      )
+      if (!blocked) return dist
+    }
+    return 0
+  }
+
 
   setSolid(solid: Solid, enabled: boolean) {
     this.world.getCollider(this.colliders.get(solid)!).setEnabled(enabled)

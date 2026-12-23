@@ -22,28 +22,6 @@ html.aim-cyan #aim.valid::after { border-color: #8ce9ff; }
   border-radius: 50%;
   box-shadow: 0 0 4px #001c1a8c;
 }
-#grain {
-  position: fixed;
-  inset: -8%;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
-  animation: grain 0.9s steps(4) infinite;
-  transition: opacity 0.4s ease;
-}
-body:has(main[hidden]) #grain {
-  opacity: 0.055;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #grain {
-    animation: none;
-  }
-}
-
 #touch-controls {
   position: fixed;
   inset: 0;
@@ -135,6 +113,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
   display: grid;
   grid-template-columns: auto auto;
   grid-template-areas:
+    "leanLeft leanRight"
     "jump crouch"
     "use use";
   justify-items: end;
@@ -150,6 +129,8 @@ body:has(#sound-toggle:not(:checked)) .waves {
   transition: transform 0.08s ease, background-color 0.12s ease, color 0.12s ease;
   pointer-events: auto;
 }
+#touch-controls .abilities [data-action='leanLeft'] { grid-area: leanLeft; width: 44px; height: 44px; border-radius: 12px; }
+#touch-controls .abilities [data-action='leanRight'] { grid-area: leanRight; width: 44px; height: 44px; border-radius: 12px; }
 #touch-controls .abilities [data-action='jump'] { grid-area: jump; }
 #touch-controls .abilities [data-action='crouch'] { grid-area: crouch; }
 #touch-controls .abilities [data-action='use'] {
@@ -436,7 +417,7 @@ body:has(main:not([hidden])) .hud {
   }
 }
 
-/* Found-footage camcorder layer. HUD stays above it in DOM order. */
+/* Found-footage camcorder readout. Picture artifacts live in the render shader. */
 #camcorder {
   position: absolute;
   inset: 0;
@@ -450,37 +431,6 @@ body:has(main:not([hidden])) .hud {
 }
 body:has(main:not([hidden])) #camcorder { display: none !important; }
 html:not(.found-footage) #camcorder { display: none !important; }
-#camcorder::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(to bottom, #0000001c 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 48%, #00000059 100%);
-  mix-blend-mode: multiply;
-}
-#camcorder::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #ff304010, transparent 18%, transparent 82%, #3aa0ff14);
-  mix-blend-mode: screen;
-  opacity: calc(0.55 + var(--cam-glitch, 0) * 0.45);
-}
-#camcorder.glitch::before {
-  background:
-    repeating-linear-gradient(to bottom, #0000002e 0 2px, transparent 2px 4px),
-    linear-gradient(180deg, transparent 0 34%, #ffffff24 34% 36%, transparent 36% 100%),
-    radial-gradient(ellipse at center, transparent 42%, #00000080 100%);
-  transform: translateY(var(--cam-roll, 0px));
-}
-#camcorder.hurt::after {
-  background:
-    linear-gradient(90deg, #ff304054, transparent 18%, transparent 82%, #3aa0ff38),
-    repeating-linear-gradient(to bottom, transparent 0 3px, #ff54421f 3px 5px);
-}
-#camcorder.glitch .cam-tracking { opacity: 0.62; animation-duration: 1.4s; }
-#camcorder.hurt .cam-tracking { opacity: 0.82; animation-duration: 0.7s; }
 #camcorder.hurt .cam-rec { color: #ffd6cc; }
 .camcorder-top, .camcorder-bottom {
   position: absolute;
@@ -532,36 +482,17 @@ html:not(.found-footage) #camcorder { display: none !important; }
   animation: cam-rec 1.6s steps(2, end) infinite;
 }
 #camcorder.low-battery .cam-battery i { background: #ff7c66; }
-.cam-tracking {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 18%;
-  height: 7px;
-  background: linear-gradient(transparent, #ffffff30, #00000030, transparent);
-  opacity: 0.22;
-  animation: cam-track 7.3s linear infinite;
-}
 @keyframes cam-rec {
   0%, 49% { opacity: 1; }
   50%, 100% { opacity: 0.15; }
 }
-@keyframes cam-track {
-  0% { transform: translateY(-20vh); opacity: 0; }
-  8% { opacity: 0.32; }
-  30% { transform: translateY(80vh); opacity: 0.18; }
-  60% { transform: translateY(40vh); opacity: 0; }
-  100% { transform: translateY(-20vh); opacity: 0; }
-}
 .touch .camcorder-top, .touch .camcorder-bottom { padding: 10px 14px; font-size: 10px; }
 .touch .cam-rec { position: relative; top: calc(var(--top) + 46px); }
-.touch .cam-mode, .touch .cam-battery, .touch .cam-tracking { display: none; }
+.touch .cam-mode, .touch .cam-battery { display: none; }
 html.reduce-flashes #camcorder .cam-rec i,
-html.reduce-flashes #camcorder .cam-tracking,
-html.reduce-flashes #camcorder.low-battery .cam-battery,
-html.reduce-flashes #grain { animation: none; }
+html.reduce-flashes #camcorder.low-battery .cam-battery { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  #camcorder .cam-rec i, #camcorder .cam-tracking, #camcorder.low-battery .cam-battery { animation: none; }
+  #camcorder .cam-rec i, #camcorder.low-battery .cam-battery { animation: none; }
 }
 
 html.caption-large :is(#caption, .sound-captions > div) { font-size: 1.34em; }
