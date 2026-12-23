@@ -3,6 +3,7 @@
  * Run: npm run build && npm run capture:store
  * Output: docs/media/store/*.png
  */
+import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -172,6 +173,8 @@ try {
     ],
   })
   await captureCovers(browser)
+  const shrink = spawnSync('python3', ['scripts/shrink-store-png.py', OUT], { stdio: 'inherit' })
+  if (shrink.status !== 0) throw new Error('shrink-store-png failed')
 } finally {
   await grader.close()
   await browser.close()

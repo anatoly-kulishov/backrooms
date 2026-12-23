@@ -25,6 +25,7 @@
 | `smoke.mjs` | headless-прогон меню и уровней |
 | `hud-scenario.mjs`, `touch-scenario.mjs` | сценарии интерфейса и сенсора |
 | `capture-splash.mjs`, `capture-store.mjs`, `capture-clips.mjs`, `capture-chair-shot.mjs` | превью, карточки и ролики |
+| `shrink-store-png.py` | сжатие PNG тяжелее 3 МБ в `docs/media/store/` под лимит загрузки площадок; вызывается из `capture-store.mjs` |
 | `telegram-profile.mjs` | профиль бота Telegram |
 
 ## Связанные папки

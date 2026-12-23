@@ -2,6 +2,17 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.12',
+    highlights: {
+      ru: [
+        'Скриншоты для карточек площадок обновлены: пять кадров 1920x1080 сжаты до 1,4-1,6 МБ с сохранением зерна и грейда, чтобы проходить лимит загрузки 3 МБ. Игровая сборка не менялась',
+      ],
+      en: [
+        'Store screenshots were refreshed: five 1920x1080 frames now weigh 1.4-1.6 MB with the same grain and grade, fitting the 3 MB upload limit. The game build is unchanged',
+      ],
+    },
+  },
+  {
     version: '0.9.11',
     highlights: {
       ru: [
