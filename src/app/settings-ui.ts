@@ -11,7 +11,6 @@ import {
   setCaptionSize,
   setFoundFootage,
   setIntroEnabled,
-  setNavigationMode,
   setPracticeMode,
   setReducedFlashes,
   setRouteHints,
@@ -206,7 +205,6 @@ export function bindPreferenceControls() {
   const practiceToggle = document.querySelector<HTMLInputElement>('#practice-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
   const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
-  const navigationSelect = document.querySelector<HTMLSelectElement>('#navigation')!
   const applyAimColorClass = () => {
     const color = aimColor()
     root.classList.toggle('aim-amber', color === 'amber')
@@ -223,7 +221,6 @@ export function bindPreferenceControls() {
   practiceToggle.checked = comfort.practiceMode
   introToggle.checked = comfort.intro
   routeToggle.checked = comfort.routeHints
-  navigationSelect.value = comfort.navigation
   captionSizeSelect.value = comfort.captionSize
   applyCaptionSizeClass()
   applyAimColorClass()
@@ -257,9 +254,6 @@ export function bindPreferenceControls() {
   routeToggle.addEventListener('change', () => {
     setRouteHints(routeToggle.checked)
   })
-  navigationSelect.addEventListener('change', () => {
-    setNavigationMode(navigationSelect.value as ReturnType<typeof loadComfortSettings>['navigation'])
-  })
 
   const resetButton = document.querySelector<HTMLButtonElement>('#settings-reset')
   const resetStatus = document.querySelector<HTMLElement>('#settings-reset-status')
@@ -286,8 +280,6 @@ export function bindPreferenceControls() {
       toggle.checked = checked
       toggle.dispatchEvent(new Event('change'))
     }
-    navigationSelect.value = 'full'
-    navigationSelect.dispatchEvent(new Event('change'))
     aimColorSelect.value = 'white'
     aimColorSelect.dispatchEvent(new Event('change'))
     captionSizeSelect.value = 'normal'

@@ -34,6 +34,7 @@ const LEVEL0_TEXTURES = [
   '/artwork/level0/stain.webp',
   '/artwork/level0/wall-marks.webp',
   '/artwork/level0/safety-poster.webp',
+  '/artwork/level0/missing-poster.webp',
 ] as const
 
 /** KTX2 transcoder files loaded before the first compressed surface decode. */

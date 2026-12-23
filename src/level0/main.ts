@@ -19,7 +19,7 @@ import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './interact'
 import { generatedExtrasInCell } from './generated-extras'
 import { StandeeVoice, standeeInCell } from './standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/i18n'
-import { cameraSwayEnabled, foundFootageEnabled, introEnabled, navigationHints, practiceMode, reducedFlashes, soundCaptions } from '../app/comfort'
+import { cameraSwayEnabled, foundFootageEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/found-footage'
 import { hasEscaped } from '../app/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign'
@@ -52,7 +52,7 @@ import { STAGE_RETURN, STAGE_RETURN_ID } from './stage-return'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/dev-mode'
 import { stageNpc } from './visitors'
 import { createPrologue, preloadPrologueModels } from './prologue'
-import { HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalHoundTarget } from './survival-hound'
+import { HOUND_DUCT_CLEAR_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from './survival-hound'
 import type { PresenceCue } from './presences'
 import { isGeneratedRoomVisible } from './visibility'
 import { Level0Run, doorRefusal, canExitLevel, runMode } from './run'
@@ -400,6 +400,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let survivalCampTime = 0
   let survivalCampWarned = false
   let survivalSummonAt = 0
+  let survivalDuctAbsent = 0
   let nextHoundCue = 0
   let seenLandmark = false,
     sealed = false,
@@ -643,7 +644,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       run.updateStage(true)
       respawn()
       trace('resume')
-      if (navigationHints() === 'full') tell(t('stageLevel1'), 4)
+      tell(t('stageLevel1'), 4)
       return
     }
     if (progress.radio) interact.use('radio')
@@ -667,7 +668,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     respawn()
     run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))
     trace('resume')
-    if (navigationHints() === 'full') tell(t(nextGuide()), 4)
+    tell(t(nextGuide()), 4)
   }
 
   function closeRun(outcome: RunResult['outcome'], realExit = false) {
@@ -732,7 +733,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   /** Show direction and distance along the walkable route to the next objective. */
   function renderWaypoint(cellX: number, cellZ: number) {
-    const target = navigationHints() === 'full' && playing && !over ? currentWaypoint() : undefined
+    const target = playing && !over ? currentWaypoint() : undefined
     if (!target) {
       hideWaypoint()
       return
@@ -1479,6 +1480,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     survivalCampTime = 0
     survivalCampWarned = false
     survivalSummonAt = 0
+    survivalDuctAbsent = 0
     nextHoundCue = 0
     standeeVoice.silence()
     caption.hidden = true
@@ -1583,6 +1585,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     survivalCampTime = 0
     survivalCampWarned = false
     survivalSummonAt = 0
+    survivalDuctAbsent = 0
     nextHoundCue = 0
     survivalHound.reset(scene)
     nextAwayHint = 0
@@ -1884,7 +1887,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       audio.cue('draw', 0.18)
       if (survival) tell(t('survivalIntro'), 2.4)
       else if (!stage) tell(t('intro'), 2.4)
-      else if (navigationHints() === 'full') tell(t('stageLevel1'), 2.4)
+      else tell(t('stageLevel1'), 2.4)
     }
     if (!prologueActive) {
       run.visit(curr.x, curr.z)
@@ -1997,14 +2000,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let renderedPlay = false
   let objectiveShown = ''
   function renderObjective() {
-    const navigation = navigationHints()
-    const key = [navigation, wasChasing, run.signals.length, run.log.length, run.phase, sealed, interact.isOn('radio'), interact.isOn('crt')].join(':')
+    const key = [wasChasing, run.signals.length, run.log.length, run.phase, sealed, interact.isOn('radio'), interact.isOn('crt')].join(':')
     if (key === objectiveShown) return
     objectiveShown = key
-    if (navigation === 'off') {
-      objective.hidden = true
-      return
-    }
     renderRunHUD(hud())
   }
 
@@ -2021,7 +2019,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!seenLandmark && Math.hypot(curr.x - dampSpot.x, curr.z - dampSpot.z) < 1.35) {
       seenLandmark = true
       run.note('stainClue', 'start')
-      if (navigationHints() === 'full') tell(t(nextGuide()), 4)
+      tell(t(nextGuide()), 4)
     }
 
     if (!sealed && run.signals.length >= 2) {
@@ -2124,8 +2122,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const cellX = Math.round(curr.x / CELL)
     const cellZ = Math.round(curr.z / CELL)
     const inDuct = survivalHoundTarget([cellX, cellZ])
-    if (inDuct && playerSpeed < 0.6) survivalCampTime += frameDt
-    else survivalCampTime = Math.max(0, survivalCampTime - frameDt * 2)
+    const inDuctZone = survivalDuctZone([cellX, cellZ])
+    if (inDuctZone) survivalDuctAbsent = 0
+    else survivalDuctAbsent += frameDt
+    const ductCleared = survivalDuctAbsent >= HOUND_DUCT_CLEAR_SECONDS
+    // Moving back and forth in the duct is still loitering: dwell accrues at any speed.
+    if (inDuct) survivalCampTime += frameDt
+    else if (ductCleared) survivalCampTime = Math.max(0, survivalCampTime - frameDt * 2)
     if (survivalCampTime <= 0) survivalCampWarned = false
     if (inDuct && wasChasing && !survivalHound.active && survivalSummonAt === 0) {
       survivalSummonAt = time + HOUND_SUMMON_SECONDS
@@ -2141,8 +2144,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       )
       trace('survival-hound-summon')
     }
-    if (!inDuct && !survivalHound.active) survivalSummonAt = 0
-    const summonReady = survivalSummonAt > 0 && time >= survivalSummonAt
+    if (!inDuctZone && !survivalHound.active && ductCleared) survivalSummonAt = 0
+    const summonReady = survivalSummonAt > 0 && time >= survivalSummonAt && inDuctZone
     if (survivalCampTime >= HOUND_WARN_SECONDS && !survivalCampWarned) {
       survivalCampWarned = true
       tell(t('houndWarning'), 3.2)
@@ -2172,11 +2175,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     survivalHound.updateDissolve(frameDt, scene)
     if (survivalHound.active) {
       const result = survivalHound.update(frameDt, time, curr.x, curr.z)
-      if (!inDuct) {
+      if (ductCleared) {
         survivalHound.dismiss(scene)
         survivalCampTime = 0
         survivalCampWarned = false
         survivalSummonAt = 0
+        survivalDuctAbsent = 0
         nextHoundCue = 0
         tell(t('houndLost'), 2.2)
       } else if (result === 'caught') {
@@ -2243,9 +2247,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     lastFarTier = tier
     if (tier > 0) {
       if (!survival && time >= nextFarHint && time >= until) {
-        if (tier >= 2 || navigationHints() === 'full') {
-          tell(t(tier >= 2 ? 'guideFarHunt' : 'guideFar'), tier >= 2 ? 5 : 4.5)
-        }
+        tell(t(tier >= 2 ? 'guideFarHunt' : 'guideFar'), tier >= 2 ? 5 : 4.5)
         nextFarHint = time + (tier >= 2 ? 35 : 55)
       }
       if (!run.protected && !wasChasing && time >= nextFarHunt) {
@@ -2255,7 +2257,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           : sent ? (tier >= 2 ? 9 + Math.random() * 3 : 14 + Math.random() * 4) : 4
         nextFarHunt = time + delay
       }
-    } else if (!survival && navigationHints() === 'full') {
+    } else if (!survival) {
       const guide = run.hint(nextGuide())
       if (guide) tell(t(guide), 5)
     }

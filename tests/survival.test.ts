@@ -18,7 +18,7 @@ import {
   survivalRest,
   survivalSpawn,
 } from '../src/level0/survival'
-import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, SurvivalHound, survivalHoundTarget } from '../src/level0/survival-hound'
+import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from '../src/level0/survival-hound'
 import { Scene } from 'three'
 import { configureWorld } from '../src/level0/world'
 import { Level0Run } from '../src/level0/run'
@@ -107,6 +107,29 @@ test('survival hound targets low maintenance ducts only', () => {
     }
   }
   assert.equal(found, true)
+})
+
+test('duct zone covers the mouth so stepping to its edge cannot reset the hound', () => {
+  configureWorld('level0', 42)
+  let duct: [number, number] | undefined
+  for (let x = -20; x <= 20 && !duct; x++) {
+    for (let z = -20; z <= 20 && !duct; z++) {
+      if (survivalHoundTarget([x, z])) duct = [x, z]
+    }
+  }
+  assert.ok(duct)
+  assert.equal(survivalDuctZone(duct), true)
+  assert.equal(survivalDuctZone([duct[0] + 1, duct[1]]), true)
+  assert.equal(survivalDuctZone([duct[0], duct[1] - 1]), true)
+  let far: [number, number] | undefined
+  for (let x = -20; x <= 20 && !far; x++) {
+    for (let z = -20; z <= 20 && !far; z++) {
+      const cell: [number, number] = [x, z]
+      if (!survivalDuctZone(cell) && !coreCell(x, z) && !corridorLow(x, z)) far = cell
+    }
+  }
+  assert.ok(far)
+  assert.equal(survivalDuctZone(far), false)
 })
 
 test('a chasing Being summons the hound into a low passage much faster than camping', () => {

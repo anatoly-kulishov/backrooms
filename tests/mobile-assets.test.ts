@@ -221,6 +221,15 @@ test('stockroom poster uses one compact texture on both profiles', () => {
   assert.ok(poster.length < 48 * 1024)
 })
 
+test('missing-person flyer uses the printed photo texture on both profiles', () => {
+  const url = '/artwork/level0/missing-poster.webp'
+  assert.ok(DEFERRED_ASSETS.includes(url))
+  assert.equal(level0Asset(url, true), url)
+  const poster = readFileSync('public' + url)
+  assert.deepEqual(webpSize(poster), [768, 1024])
+  assert.ok(poster.length < 96 * 1024)
+})
+
 test('asset profile only redirects generated variants', () => {
   const normal = '/artwork/level0/carpet011-normal.ktx2'
   assert.equal(level0Asset(normal), normal)

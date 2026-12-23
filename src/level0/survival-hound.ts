@@ -8,10 +8,12 @@ import { createLevel0Nav, type NavPoint } from './nav'
 
 /** Warning delay before the hound enters a low passage. */
 export const HOUND_WARN_SECONDS = 4
-/** Time a stationary player may camp in a low passage before the hound is sent in. */
+/** Time a player may stay in a low passage before the hound is sent in. */
 export const HOUND_SPAWN_SECONDS = 7
 /** A Being that sees the player enter a low passage whistles the hound in fast. */
 export const HOUND_SUMMON_SECONDS = 1.5
+/** Time away from the duct zone before the camp and summon timers clear. */
+export const HOUND_DUCT_CLEAR_SECONDS = 2.5
 export const HOUND_SPEED = 3.7
 export const HOUND_CATCH_RADIUS = 1.5
 export const HOUND_GRACE_SECONDS = 0.7
@@ -20,6 +22,19 @@ export const HOUND_DISSOLVE_SECONDS = 0.8
 /** Low maintenance cells are the places the Being cannot enter. */
 export function survivalHoundTarget(cell: PresenceCell) {
   return !coreCell(cell[0], cell[1]) && corridorLow(cell[0], cell[1])
+}
+
+/** A low passage plus its mouth, so stepping to the edge cannot reset the hound. */
+export function survivalDuctZone(cell: PresenceCell) {
+  if (survivalHoundTarget(cell)) return true
+  const [x, z] = cell
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dz) continue
+      if (survivalHoundTarget([x + dx, z + dz])) return true
+    }
+  }
+  return false
 }
 
 function cellAt(x: number, z: number): PresenceCell {

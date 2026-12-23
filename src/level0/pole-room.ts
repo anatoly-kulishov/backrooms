@@ -58,80 +58,26 @@ function woodTexture() {
   return tex
 }
 
-function posterTexture() {
+function posterFallbackTexture() {
   if (typeof document === 'undefined') return undefined
   const canvas = document.createElement('canvas')
-  canvas.width = 384
-  canvas.height = 512
+  canvas.width = 768
+  canvas.height = 1024
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
   ctx.fillStyle = '#ddd8c7'
-  ctx.fillRect(0, 0, 384, 512)
-  ctx.fillStyle = 'rgba(120, 108, 86, 0.16)'
-  for (let i = 0; i < 26; i++) ctx.fillRect((i * 71) % 384, (i * 97) % 512, 48, 2)
-  ctx.strokeStyle = '#2b2822'
+  ctx.fillRect(0, 0, 768, 1024)
+  ctx.strokeStyle = '#191713'
   ctx.lineWidth = 4
-  ctx.strokeRect(10, 10, 364, 492)
+  ctx.strokeRect(20, 20, 727, 983)
   ctx.fillStyle = '#191713'
   ctx.textAlign = 'center'
-  ctx.font = 'bold 62px Arial, sans-serif'
-  ctx.fillText('MISSING', 192, 78)
-  ctx.fillRect(24, 94, 336, 3)
-  const portrait = (cx: number, hair: string, long: boolean) => {
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(cx - 68, 112, 136, 154)
-    ctx.clip()
-    ctx.fillStyle = '#c9c5b8'
-    ctx.fillRect(cx - 68, 112, 136, 154)
-    ctx.fillStyle = '#5d5950'
-    ctx.beginPath()
-    ctx.ellipse(cx, 242, long ? 58 : 46, 48, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#b9b1a0'
-    ctx.beginPath()
-    ctx.ellipse(cx, 190, 40, 50, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = hair
-    ctx.beginPath()
-    if (long) ctx.ellipse(cx, 156, 52, 44, 0, Math.PI, Math.PI * 2)
-    else ctx.ellipse(cx, 152, 44, 28, 0, Math.PI, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#322d27'
-    ctx.beginPath()
-    ctx.ellipse(cx - 15, 184, 4, 3, 0, 0, Math.PI * 2)
-    ctx.ellipse(cx + 15, 184, 4, 3, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#4d3d33'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(cx, 198, 13, 0.2, Math.PI - 0.2)
-    ctx.stroke()
-    ctx.restore()
-    ctx.strokeStyle = '#454039'
-    ctx.lineWidth = 2
-    ctx.strokeRect(cx - 68, 112, 136, 154)
-  }
-  portrait(105, '#2e2822', true)
-  portrait(279, '#4a4035', false)
-  ctx.fillStyle = '#211f1b'
-  ctx.font = 'bold 18px Arial, sans-serif'
-  ctx.fillText('KATHRINE TAYLOR', 105, 294)
-  ctx.fillText('ROBERT FRANKLIN', 279, 294)
-  ctx.font = '15px Arial, sans-serif'
-  ctx.fillText('San Jose, California', 105, 314)
-  ctx.fillText('San Jose, California', 279, 314)
-  ctx.font = '13px Arial, sans-serif'
-  const left = ['AGE: 23', 'HEIGHT: 5\'6"', 'WEIGHT: 115 LBS', 'HAIR: BROWN', 'EYES: BROWN']
-  const right = ['AGE: 27', 'HEIGHT: 6\'0"', 'WEIGHT: 185 LBS', 'HAIR: BLONDE', 'EYES: BLUE']
-  left.forEach((line, i) => ctx.fillText(line, 105, 338 + i * 19))
-  right.forEach((line, i) => ctx.fillText(line, 279, 338 + i * 19))
-  ctx.fillRect(24, 438, 336, 2)
-  ctx.font = 'bold 16px Arial, sans-serif'
-  ctx.fillText('LAST SEEN JULY 3rd, 1990 - EAST SAN JOSE', 192, 462)
-  ctx.font = '12px Arial, sans-serif'
-  ctx.fillText('IF YOU HAVE ANY INFORMATION, PLEASE CONTACT', 192, 484)
-  ctx.fillText('THE SAN JOSE POLICE DEPT.', 192, 500)
+  ctx.font = 'bold 132px Arial, sans-serif'
+  ctx.fillText('MISSING', 384, 162)
+  ctx.fillRect(48, 188, 671, 6)
+  ctx.font = 'bold 34px Arial, sans-serif'
+  ctx.fillText('KATHRINE TAYLOR', 202, 584)
+  ctx.fillText('ROBERT FRANKLIN', 566, 584)
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
@@ -200,7 +146,7 @@ export function buildPoleRoom(scene: T.Scene) {
   }
 
   const woodMap = woodTexture()
-  const posterMap = posterTexture()
+  const posterMap = posterFallbackTexture()
   const wood = new T.MeshStandardMaterial({
     map: woodMap,
     color: woodMap ? '#ffffff' : '#6b4c2d',
@@ -223,6 +169,15 @@ export function buildPoleRoom(scene: T.Scene) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
+  void new T.TextureLoader().loadAsync('/artwork/level0/missing-poster.webp').then(texture => {
+    texture.colorSpace = T.SRGBColorSpace
+    texture.anisotropy = 4
+    posterMat.map = texture
+    posterMat.emissiveMap = texture
+    posterMat.color.set('#ffffff')
+    posterMat.emissive.set('#ffffff')
+    posterMat.needsUpdate = true
+  }).catch(() => undefined)
   const metal = new T.MeshStandardMaterial({ color: '#4c4737', roughness: 0.55, metalness: 0.42 })
 
   const group = new T.Group()

@@ -3,14 +3,12 @@ const CAPTION_KEY = 'backrooms.soundCaptions'
 const FOOTAGE_KEY = 'backrooms.foundFootage'
 const INTRO_KEY = 'backrooms.intro'
 const ROUTE_KEY = 'backrooms.routeHints'
-const NAVIGATION_KEY = 'backrooms.navigation'
 const CAPTION_SIZE_KEY = 'backrooms.captionSize'
 const SWAY_KEY = 'backrooms.cameraSway'
 const AIM_COLOR_KEY = 'backrooms.aimColor'
 const PRACTICE_KEY = 'backrooms.practice'
 const SAFETY_KEY = 'backrooms.safetyNotice'
 
-export type NavigationMode = 'full' | 'minimal' | 'off'
 export type CaptionSize = 'normal' | 'large' | 'xlarge'
 export type AimColor = 'white' | 'amber' | 'cyan'
 
@@ -23,16 +21,11 @@ let aimColorValue: AimColor = 'white'
 let practiceOn = false
 let introOn = true
 let routeHintsOn = false
-let navigationMode: NavigationMode = 'full'
 
 export function parseFlag(raw: string | null | undefined, fallback: boolean) {
   if (raw === '1' || raw === 'true') return true
   if (raw === '0' || raw === 'false') return false
   return fallback
-}
-
-export function parseNavigationMode(raw: string | null | undefined): NavigationMode {
-  return raw === 'minimal' || raw === 'off' ? raw : 'full'
 }
 
 export function parseCaptionSize(raw: string | null | undefined): CaptionSize {
@@ -79,10 +72,6 @@ export function routeHintsEnabled() {
   return routeHintsOn
 }
 
-export function navigationHints(): NavigationMode {
-  return navigationMode
-}
-
 export function loadComfortSettings() {
   const prefersReduced = typeof matchMedia === 'function' &&
     matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -92,7 +81,6 @@ export function loadComfortSettings() {
     footageOn = parseFlag(localStorage.getItem(FOOTAGE_KEY), true)
     introOn = parseFlag(localStorage.getItem(INTRO_KEY), true)
     routeHintsOn = parseFlag(localStorage.getItem(ROUTE_KEY), false)
-    navigationMode = parseNavigationMode(localStorage.getItem(NAVIGATION_KEY))
     captionSizeValue = parseCaptionSize(localStorage.getItem(CAPTION_SIZE_KEY))
     cameraSwayOn = parseFlag(localStorage.getItem(SWAY_KEY), true)
     aimColorValue = parseAimColor(localStorage.getItem(AIM_COLOR_KEY))
@@ -106,14 +94,13 @@ export function loadComfortSettings() {
     practiceOn = false
     introOn = true
     routeHintsOn = false
-    navigationMode = 'full'
     captionSizeValue = 'normal'
   }
   return {
     reducedFlashes: flashesReduced, soundCaptions: captionsOn,
     captionSize: captionSizeValue, foundFootage: footageOn,
     cameraSway: cameraSwayOn, aimColor: aimColorValue, practiceMode: practiceOn,
-    intro: introOn, routeHints: routeHintsOn, navigation: navigationMode,
+    intro: introOn, routeHints: routeHintsOn,
   }
 }
 
@@ -222,14 +209,4 @@ export function markSafetyNoticeSeen() {
   } catch {
     /* Optional storage. */
   }
-}
-
-export function setNavigationMode(value: NavigationMode) {
-  navigationMode = parseNavigationMode(value)
-  try {
-    localStorage.setItem(NAVIGATION_KEY, navigationMode)
-  } catch {
-    /* Optional storage. */
-  }
-  return navigationMode
 }

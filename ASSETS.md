@@ -126,6 +126,7 @@ Each Blender script calls its texture generator and writes source GLBs to `artwo
 | `lore-en.webp`, `lore-ru.webp` | `scripts/build-lore-print.py` | 1536 × 896 | 768 × 448 |
 | `wall-marks.webp` | `blender/wall_marks.py` | 2048 × 2048 | 1024 × 1024 |
 | `safety-poster.webp` | `scripts/build-safety-poster.py` | 480 × 640 | Same file |
+| `missing-poster.webp` | `scripts/build-missing-poster.py` from Burst photos [young-woman-portrait](https://burst.shopify.com/stock-photos/photos/young-woman-portrait) by Matthew Henry and [portrait-of-a-young-man-smiling](https://burst.shopify.com/stock-photos/photos/portrait-of-a-young-man-smiling) by Shopify Partners ([Burst license](https://burst.shopify.com/license)) in `artwork-src/level0/missing/` | 768 × 1024 | Same file |
 
 Run the generators with Python 3 and Pillow. The output contains project graphics, including eight hand-lettered wall markings.
 

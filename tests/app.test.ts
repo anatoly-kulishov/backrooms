@@ -20,7 +20,7 @@ import {
   parseInvertY,
   parseLookSensitivity,
 } from '../src/app/look'
-import { markSafetyNoticeSeen, parseFlag, parseNavigationMode, safetyNoticeSeen } from '../src/app/comfort'
+import { markSafetyNoticeSeen, parseFlag, safetyNoticeSeen } from '../src/app/comfort'
 import { isBetterRun, parseRunRecord } from '../src/app/record'
 import { soundArrow } from '../src/app/sound-captions'
 import { createSoundCaptionView } from '../src/app/sound-caption-view'
@@ -296,11 +296,6 @@ test('comfort flags and best-run records reject malformed storage', () => {
   assert.equal(parseFlag('0', true), false)
   assert.equal(parseFlag('nope', true), true)
   assert.equal(parseFlag(null, false), false)
-  assert.equal(parseNavigationMode('full'), 'full')
-  assert.equal(parseNavigationMode('minimal'), 'minimal')
-  assert.equal(parseNavigationMode('off'), 'off')
-  assert.equal(parseNavigationMode('nope'), 'full')
-  assert.equal(parseNavigationMode(null), 'full')
   assert.deepEqual(parseRunRecord('{"elapsed":65.4,"rooms":8,"events":2}'), {
     elapsed: 65.4,
     rooms: 8,
