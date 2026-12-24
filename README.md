@@ -1,4 +1,4 @@
-# The Backrooms
+# The Backrooms: Endless Survival
 
 By **Anatoly Kulishov**. A liminal first-person game inspired by [The Backrooms](https://en.wikipedia.org/wiki/The_Backrooms).
 

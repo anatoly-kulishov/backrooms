@@ -110,6 +110,7 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     .the{display:flex;align-items:center;gap:10px;color:#ffd65a;font-size:${Math.round(width * 0.03 * titleScale)}px;font-weight:700;letter-spacing:.22em}
     .the:after{content:'';width:${Math.round(width * 0.075)}px;height:2px;background:#ffd65a;box-shadow:0 0 10px rgba(255,214,90,.5)}
     .name{font-size:${Math.round(width * 0.105 * titleScale)}px;line-height:.82;letter-spacing:.02em;color:#fbf1d1;white-space:nowrap}
+    .edition{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.02 * Math.min(1, titleScale + .05))}px;line-height:1.2;letter-spacing:.24em;color:#ffd65a;text-transform:uppercase;margin-top:${Math.max(2, Math.round(height * 0.006))}px;text-shadow:0 3px 18px rgba(0,0,0,.8)}
     .tag{font-family:'IBM Plex Mono',monospace;font-size:${Math.round(width * 0.019 * Math.min(1, titleScale + .05))}px;line-height:1.35;color:#e8dfbf;text-transform:none;letter-spacing:.01em;max-width:86%}
     .kicker{margin-top:${Math.round(height * 0.008)}px;font-family:'IBM Plex Mono',monospace;font-size:${Math.max(8, Math.round(width * 0.014))}px;letter-spacing:.17em;color:#c8b981}
     body.narrow .the{font-size:${Math.round(width * 0.04)}px}
@@ -122,7 +123,7 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     <div class="cover"><div class="bg"></div><div class="chroma-r"></div><div class="chroma-b"></div><div class="glow"></div>
       <div class="scan"></div><div class="shade"></div><div class="vignette"></div><div class="tracking"></div><div class="grain"></div>
       <div class="rec">REC</div><div class="date">20 JUNE 1999</div>
-      <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}<div class="kicker">FOUND FOOTAGE SURVIVAL HORROR</div></div>
+      <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div><div class="edition">Endless Survival</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}<div class="kicker">FOUND FOOTAGE SURVIVAL HORROR</div></div>
     </div></body></html>`
 }
 
@@ -163,6 +164,9 @@ try {
       ['02-blue-tape-door.png', -1.5, -0.45, -0.56, -0.03],
       ['03-furniture-pile.png', 0, -1.55, Math.PI, -0.04],
       ['04-endless-window.png', 0.2, 6.5, -1.88, -0.02],
+      ['05-dinner-room.png', 26.05, 9.9, -2.343, -0.24],
+      ['06-fridge-head.png', 25.35, 9.85, 0.33, -0.6],
+      ['07-observation-camera.png', 4.3, 5.8, 2.798, -0.425],
     ],
   })
   await captureCovers(browser)

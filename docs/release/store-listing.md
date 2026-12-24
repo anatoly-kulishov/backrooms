@@ -2,9 +2,11 @@
 
 Тексты и чек-лист подачи для itch.io, Яндекс Игр, CrazyGames и резервных каналов (VK, Newgrounds, Telegram). Факты о содержании и возрасте берите из [content-rating.md](../game/content-rating.md), политику из [PRIVACY.md](../privacy.md), права на ассеты из [asset-rights.md](../asset-rights.md).
 
-Название The Backrooms рабочее до проверки товарного знака. Вариант Blue Tape Door тоже требует отдельной проверки.
+Название The Backrooms: Endless Survival принято как рабочее до проверки товарного знака. Подзаголовок Endless Survival не меняет имя серии The Backrooms и отличает карточку игры от других проектов по Backrooms; вариант Blue Tape Door тоже требует отдельной проверки.
 
 ## Позиционирование
+
+Официальное название: **The Backrooms: Endless Survival**. Подзаголовок отличает игру от других проектов по Backrooms и прямо называет публичный режим «Выживание», в котором нет выхода и целей, только время и рекорд.
 
 - Обещание: «Отвернись, и проход исчезнет». Пространство меняется, когда игрок отворачивается.
 - В карточку и ролик вынести четыре отличия: исчезающий проход, стелс на слух, два разных пространства, повторяемые seed и режим тренировки.
@@ -13,7 +15,7 @@
 
 ## Название и короткие описания
 
-- Title: The Backrooms
+- Title: The Backrooms: Endless Survival
 - Автор: Anatoly Kulishov
 - Слоган RU: Отвернись, и проход исчезнет.
 - Tagline EN: Look away, and the passage disappears.
@@ -26,9 +28,9 @@
 
 Ночная смена на мебельном складе заканчивается у служебной двери. За ней жёлтые комнаты, гул ламп и Существо, которое слышит твои шаги.
 
-Большинство дверей ведёт в случайные комнаты. Приседай, чтобы шуметь меньше, ломай линию видимости и уходи от Существа: целей и выхода нет, только время, которое ты продержишься. В низких проходах можно спрятаться, но от гончей они не спасают.
+Большинство дверей ведёт в случайные комнаты, а синие двери из скотча в дальних залах переносят в соседние помещения. Восемь именованных комнат, включая столовую с сидящими фигурами и открытым холодильником, при смене seed меняются местами. Приседай, чтобы шуметь меньше, ломай линию видимости и уходи от Существа: целей и выхода нет, только время, которое ты продержишься. В низких проходах можно спрятаться, но от гончей они не спасают.
 
-Проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. В комнате с полюсами окно смотрит в коридор, который повторяется без конца. Удерживай X, чтобы обернуться, наклоняйся на Q и E, чтобы выглянуть из-за угла, а в паузе доступен фоторежим со скрытым HUD, сеткой третей на G и сохранением кадра. На телефоне камера фоторежима двигается экранными кнопками и зумом. В настройках графики есть ползунок зерна плёнки. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
+Проверь себя в бесконечном «Выживании» или освой управление в «Тренировке», где Существо спит. Планировка Level 0 меняется от забега к забегу, понравившийся seed можно повторить. В вентшахте можно подняться по лестнице, пролезть по низкому проходу и спуститься обратно. В комнате с полюсами окно смотрит в коридор, который повторяется без конца, а у кресла стоит камера наблюдения ASYNC на штативе. Воздух густой, лампы гудят и мерцают, дальние комнаты тонут в темноте. Удерживай X, чтобы обернуться, наклоняйся на Q и E, чтобы выглянуть из-за угла, а в паузе доступен фоторежим со скрытым HUD, сеткой третей на G и сохранением кадра. На телефоне камера фоторежима двигается экранными кнопками и зумом. В настройках графики есть ползунок зерна плёнки. Субтитры включены по умолчанию. В настройках можно уменьшить вспышки и отключить покачивание камеры.
 
 Одиночная игра. Клавиатура и мышь на компьютере; сенсорное управление в альбомной ориентации на поддерживаемых мобильных устройствах.
 
@@ -36,9 +38,9 @@
 
 A night shift at a furniture warehouse ends at a service door. Beyond it are yellow rooms, buzzing lights, and a Being that can hear your footsteps.
 
-Most doors lead into random rooms. Crouch to move more quietly, break line of sight and stay away from the Being: there are no objectives or exits, only the time you survive. Low passages hide you from the Being, but not from the hound.
+Most doors lead into random rooms, while blue tape doors in the far halls carry you into neighbouring spaces. The eight named rooms, including the dinner room with seated figures and an open refrigerator, shuffle places with every seed. Crouch to move more quietly, break line of sight and stay away from the Being: there are no objectives or exits, only the time you survive. Low passages hide you from the Being, but not from the hound.
 
-Test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. In the pole room, a window looks into a corridor that keeps repeating. Hold X to look back, lean with Q and E to peek around corners, and open Photo mode from Pause to hide the HUD, toggle a rule-of-thirds grid with G and save a frame. On phones the photo camera moves with on-screen buttons and zoom. Graphics settings include a film grain slider. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
+Test yourself in endless Survival, or learn the controls in Practice while the Being sleeps. Level 0 changes between runs, and you can replay a seed you like. In the ventilation shaft you can climb the ladder, crawl through the low passage and descend back to the floor. In the pole room, a window looks into a corridor that keeps repeating, and an ASYNC observation camera stands on its tripod by the armchair. The air is thick, lamps hum and flicker, and distant rooms sink into darkness. Hold X to look back, lean with Q and E to peek around corners, and open Photo mode from Pause to hide the HUD, toggle a rule-of-thirds grid with G and save a frame. On phones the photo camera moves with on-screen buttons and zoom. Graphics settings include a film grain slider. Subtitles are on by default. Settings let you reduce flashing and turn off camera sway.
 
 Single-player. Keyboard and mouse on desktop; landscape touch controls on supported mobile devices.
 
@@ -83,6 +85,9 @@ Horror, Backrooms, First-person, Survival Horror, Psychological Horror, Stealth,
 2. `02-blue-tape-door.png`: дверь из синего скотча, плакат M.E.G. и CRT в стартовой комнате, основа для обложек.
 3. `03-furniture-pile.png`: куча мебели с CRT и надписями на стене.
 4. `04-endless-window.png`: окно в комнате с полюсами, за которым коридор повторяется без конца.
+5. `05-dinner-room.png`: обеденный зал с сидящими фигурами Microsoft Rocketbox, сервированным столом и стульями из GLB.
+6. `06-fridge-head.png`: открытый холодильник с реалистичной головой на тарелке.
+7. `07-observation-camera.png`: камера наблюдения ASYNC на штативе в комнате с креслом.
 
 Кадр с Being в публикацию не идёт до решения по правам на модель из [asset-rights.md](../asset-rights.md).
 
@@ -119,4 +124,4 @@ Horror, Backrooms, First-person, Survival Horror, Psychological Horror, Stealth,
 
 ## Статус
 
-Тексты обновлены под позиционирование «Отвернись, и проход исчезнет». Скриншоты и обложки собраны в `docs/media/store/` (`npm run capture:store`). Два вертикальных ролика 1080x1920 записаны из игры и лежат в `docs/media/clips/`: `door.mp4` (проход исчезает, около 8 с), `steps.mp4` (Существо приближается, около 10 с). Пересъёмка: `npm run capture:clips`. Горизонтальный трейлер для itch.io: `docs/media/clips/trailer-16x9.mp4`, 30,9 с, 1920x1080, 30 fps, с леттербоксом, плёночным грейдом, подписями сцен, темой, гулом ламп, шумом ленты и игровыми эффектами; пересъёмка: `npm run capture:trailer`. Вертикальные ролики короткие и без звука. URL для `docs/privacy.md` и регистрация в кабинетах площадок остаются за автором. В 0.9.12 пять скриншотов сжаты до 1,4-1,6 МБ, чтобы проходить лимит загрузки площадок 3 МБ. В 0.9.13 удалён кадр `05-freight-depot.png` и ролик `depot.mp4`, трейлер переснят без Freight Depot. В 0.9.14 обновлены фигуры и голова в столовой, камера наблюдения на штативе, атмосфера Уровня 0, возврат по лестнице вентшахты и синие двери из скотча в «Выживании»; подпись сборки обновлена на v0.9.14.
+Тексты обновлены под название «The Backrooms: Endless Survival» и позиционирование «Отвернись, и проход исчезнет». Семь скриншотов и пять обложек собраны в `docs/media/store/` (`npm run capture:store`); копии для загрузки лежат в `~/Downloads/backrooms-itch/screenshots/`, `~/Downloads/backrooms-itch/covers/` и там же описания `description-ru.txt` и `description-en.txt`. Два вертикальных ролика 1080x1920 записаны из игры и лежат в `docs/media/clips/`: `door.mp4` (проход исчезает, около 8 с), `steps.mp4` (Существо приближается, около 10 с). Пересъёмка: `npm run capture:clips`. Горизонтальный трейлер для itch.io: `docs/media/clips/trailer-16x9.mp4`, 30,9 с, 1920x1080, 30 fps, с леттербоксом, плёночным грейдом, подписями сцен, темой, гулом ламп, шумом ленты и игровыми эффектами; пересъёмка: `npm run capture:trailer`. Вертикальные ролики короткие и без звука. URL для `docs/privacy.md` и регистрация в кабинетах площадок остаются за автором. В 0.9.12 пять скриншотов сжаты до 1,4-1,6 МБ, чтобы проходить лимит загрузки площадок 3 МБ. В 0.9.13 удалён кадр `05-freight-depot.png` и ролик `depot.mp4`, трейлер переснят без Freight Depot. В 0.9.14 обновлены фигуры и голова в столовой, камера наблюдения на штативе, атмосфера Уровня 0, возврат по лестнице вентшахты и синие двери из скотча в «Выживании»; официальное название в игре, на обложках и в карточках: The Backrooms: Endless Survival, подпись сборки обновлена на v0.9.14.

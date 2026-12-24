@@ -69,6 +69,7 @@ export function refreshMenuLabels() {
   const mode = (menu().dataset.mode as MenuMode | undefined) ?? 'title'
   const title = menu().querySelector('h1')!
   const kicker = menu().querySelector<HTMLElement>('#result-kicker')
+  const edition = menu().querySelector<HTMLElement>('.edition')
   const tagline = menu().querySelector<HTMLElement>('.tagline')
   const playLabel = menu().querySelector('[data-play-label]')!
   const leave = menu().querySelector<HTMLButtonElement>('#leave')
@@ -127,6 +128,7 @@ export function refreshMenuLabels() {
     document.getElementById('objective-current')?.textContent?.trim(),
     document.getElementById('objective-count')?.textContent?.trim(),
   ].filter(Boolean).join(' · ')
+  if (edition) edition.hidden = mode !== 'title'
   if (tagline) {
     tagline.textContent = survival
       ? mode === 'over'

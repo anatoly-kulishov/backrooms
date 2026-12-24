@@ -527,6 +527,18 @@ h1:lang(ru):not(:has(span)) {
   font-size: clamp(30px, 5vw, 76px);
   letter-spacing: -0.035em;
 }
+.edition {
+  width: fit-content;
+  margin-top: clamp(10px, 1.7dvh, 20px);
+  color: var(--accent);
+  font: 600 clamp(12px, 1.25vw, 18px)/1.2 var(--mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px #0008;
+}
+.edition + .tagline {
+  margin-top: clamp(8px, 1.5dvh, 16px);
+}
 .tagline {
   margin-top: clamp(14px, 2.5dvh, 28px);
   max-width: 44ch;

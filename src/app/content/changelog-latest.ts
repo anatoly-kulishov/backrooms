@@ -9,6 +9,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'Голова в холодильнике заменена реалистичной моделью из аватара Rocketbox: шея обрезана и запечена с тёмным срезом, фигуры и голова получили desktop и mobile GLB, кредиты и лицензии в документации',
         'Лестница вентшахты теперь спускает обратно с верхней площадки, синие двери из скотча в сгенерированных залах работают и в «Выживании», а авторская дверь по-прежнему уводит в случайный зал',
         'Камера наблюдения ASYNC больше не висит в воздухе: корпус, объектив и красный светодиод собраны на головке штатива и соединены с его ногами',
+        'У игры появился официальный подзаголовок Endless Survival: он показывает публичный режим выживания и отличает игру от других проектов по Backrooms, а в меню под названием выводится строка «Бесконечное выживание»',
         'Атмосфера Уровня 0 стала теснее и ближе к лору: плотнее и ближе туман, раньше темнеют дальние комнаты, уже двери и коридоры, больше тоннелей, низких проходов, балок и перегородок, меньше и холоднее свет, сильнее мерцание ламп; в узких местах усиливаются виньетка, поджатие обзора, низкий гул, давление и сердцебиение',
       ],
       en: [
@@ -16,6 +17,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'The severed head in the refrigerator is now a realistic Rocketbox avatar head with a cut neck and baked dark cross-section; the figures and the head ship as desktop and mobile GLBs with credits and licenses',
         'The ventilation shaft ladder descends back from the top landing, generated blue tape doors work in Survival too, and the authored tape door still sends the player to a random hall',
         'The ASYNC observation camera no longer floats in the air: its body, lens and red recording LED sit on the tripod head and connect to the legs',
+        'The game gained the official subtitle Endless Survival to name the public survival mode and set it apart from other Backrooms projects; the menu shows the localized subtitle under the title',
         'Level 0 atmosphere is tighter and closer to the lore: closer, denser fog, earlier room darkness, narrower doorways and corridors, more tunnels, low passages, beams and partitions, colder and dimmer light and stronger lamp flicker; tight spaces add a stronger vignette, field of view pull, low drone, pressure and heartbeat',
       ],
     },
