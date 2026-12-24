@@ -238,7 +238,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     return { x: (cx + 3) * CELL, z: (cz + 2) * CELL }
   }
   function placeSurvivalBeing() {
-    if (!survival) return
+    if (!survival || beingDormant()) return
     const spot = survivalBeingPoint()
     entity.place(spot.x, spot.z, Math.random() * Math.PI * 2)
   }
