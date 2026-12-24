@@ -117,7 +117,15 @@ function renderMap(resetView = false) {
   const dialog = document.querySelector<HTMLDialogElement>('#level-map')
   if (!dialog || !canvas || !renderer) return
   const previous = !resetView && baseBox && viewBox
-    ? { zoom: baseBox.w / viewBox.w, cx: viewBox.x + viewBox.w / 2, cy: viewBox.y + viewBox.h / 2 }
+    ? {
+        zoom: baseBox.w / viewBox.w,
+        cx: viewBox.x + viewBox.w / 2,
+        cy: viewBox.y + viewBox.h / 2,
+        baseW: baseBox.w,
+        baseH: baseBox.h,
+        originX: Number(svgEl?.dataset.originX),
+        originY: Number(svgEl?.dataset.originY),
+      }
     : undefined
   canvas.innerHTML = renderer(currentSnapshot())
   svgEl = canvas.querySelector('svg')
@@ -127,7 +135,30 @@ function renderMap(resetView = false) {
   if (previous) {
     const vw = baseBox.w / previous.zoom
     const vh = baseBox.h / previous.zoom
-    viewBox = clampBox({ x: previous.cx - vw / 2, y: previous.cy - vh / 2, w: vw, h: vh })
+    const moved =
+      !Number.isFinite(previous.originX) || !Number.isFinite(previous.originY) ||
+      previous.originX !== Number(svgEl.dataset.originX) ||
+      previous.originY !== Number(svgEl.dataset.originY) ||
+      previous.baseW !== baseBox.w || previous.baseH !== baseBox.h
+    const playerX = Number(svgEl.dataset.playerX)
+    const playerY = Number(svgEl.dataset.playerY)
+    const hasPlayer = Number.isFinite(playerX) && Number.isFinite(playerY)
+    let centerX = previous.cx
+    let centerY = previous.cy
+    if (hasPlayer) {
+      const outside =
+        playerX < previous.cx - vw * 0.38 || playerX > previous.cx + vw * 0.38 ||
+        playerY < previous.cy - vh * 0.38 || playerY > previous.cy + vh * 0.38
+      if (moved || outside) {
+        centerX = playerX
+        centerY = playerY
+      }
+    } else if (moved) {
+      viewBox = { ...baseBox }
+      syncView()
+      return
+    }
+    viewBox = clampBox({ x: centerX - vw / 2, y: centerY - vh / 2, w: vw, h: vh })
   } else {
     viewBox = { ...baseBox }
   }
