@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { DistantSound, Mixer } from '../app/audio/audio'
 import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/character'
 import { spatial } from '../shared/audio'
+import { travelToSurvival } from '../app/campaign/survival'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './world/plan'
 import { LEVEL0_VENT_LADDER } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
@@ -1658,6 +1659,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function restartLevel() {
     if (menu.hidden) return
+    if (survival) {
+      travelToSurvival(true)
+      return
+    }
     if (persist && !practiceActive()) clearCampaignProgress(world.levelId)
     setFreeLook(false)
     restartRun()

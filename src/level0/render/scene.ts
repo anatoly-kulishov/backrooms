@@ -143,7 +143,6 @@ function stopSignTexture() {
 }
 
 type LandmarkMaterials = {
-  stain: T.MeshStandardMaterial
   arrow: T.MeshStandardMaterial
   messages: T.MeshStandardMaterial[]
 }
@@ -178,18 +177,6 @@ function landmarkMaterials(): LandmarkMaterials {
     polygonOffsetUnits: -2,
   })
   landmarkMats = {
-    stain: new T.MeshStandardMaterial({
-      color: '#41351f',
-      transparent: true,
-      opacity: 0.42,
-      roughness: 1,
-      metalness: 0,
-      depthWrite: false,
-      dithering: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
     arrow: painted(arrow),
     messages: messages.map(painted),
   }
@@ -198,14 +185,6 @@ function landmarkMaterials(): LandmarkMaterials {
 
 function addLandmark(group: T.Group, mark: GeneratedLandmark) {
   const mats = landmarkMaterials()
-  if (mark.kind === 'stain') {
-    const mesh = new T.Mesh(new T.CircleGeometry(mark.w / 2, 20), mats.stain)
-    mesh.rotation.x = -Math.PI / 2
-    mesh.rotation.z = mark.yaw
-    mesh.position.set(mark.x, mark.y, mark.z)
-    group.add(mesh)
-    return
-  }
   const material = mark.kind === 'arrow'
     ? mats.arrow
     : mats.messages[((mark.variant ?? 0) % mats.messages.length + mats.messages.length) % mats.messages.length]

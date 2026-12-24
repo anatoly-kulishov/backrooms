@@ -21,7 +21,7 @@ export const VENT_SHAFT = {
   stepRun: 0.21,
   rise: 1.15 / 9,
   topY: 1.15,
-  crawl: 1.42,
+  crawl: 1.66,
   roofThickness: 1.15 / 9 + 0.02,
   wall: 0.06,
   ladderZ: 8.55,

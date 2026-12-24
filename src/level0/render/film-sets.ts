@@ -13,7 +13,6 @@ export const filmSetSpots = {
   slopedCorridor: { x: CHUTE_CELL.x + 2.15, z: -CELL / 2 + WALL },
   dinner: { x: DINNER_CELL.x + 1.1, z: DINNER_CELL.z + 1.1 },
   showroom: { x: 5 * CELL - (CELL / 2 - 0.65), z: -CELL / 2 + WALL + 0.08 },
-  mural: { x: CHUTE_CELL.x - (CELL / 2 - 0.55), z: -CELL / 2 + WALL + 0.025 },
 } as const
 
 /** Collision boxes for the laundry chute and dinner room. */
@@ -60,66 +59,6 @@ function canvasTexture(
     tex.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', redraw))
   }
   return tex
-}
-
-function muralTexture() {
-  return canvasTexture(640, 560, (ctx, w, h) => {
-    ctx.fillStyle = '#d3c17e'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = 'rgba(52, 44, 30, 0.75)'
-    ctx.lineWidth = 7
-    ctx.lineCap = 'round'
-    // Crude gathering of figures around a dark doorway: eyes, stick limbs and arrows.
-    ctx.strokeRect(36, 34, w - 72, h - 68)
-    ctx.fillStyle = 'rgba(38, 32, 22, 0.82)'
-    ctx.fillRect(w / 2 - 58, h - 230, 116, 190)
-    ctx.fillStyle = '#d3c17e'
-    ctx.fillRect(w / 2 - 40, h - 214, 80, 174)
-    for (const [cx, cy, scale] of [[128, 230, 1], [512, 220, 0.9], [220, 380, 0.85], [440, 370, 1.05]] as const) {
-      ctx.strokeStyle = 'rgba(54, 45, 30, 0.85)'
-      ctx.lineWidth = 6
-      ctx.beginPath()
-      ctx.ellipse(cx, cy, 38 * scale, 46 * scale, 0.1, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.fillStyle = 'rgba(40, 34, 24, 0.9)'
-      ctx.beginPath()
-      ctx.ellipse(cx - 13 * scale, cy - 8 * scale, 5 * scale, 7 * scale, 0, 0, Math.PI * 2)
-      ctx.ellipse(cx + 13 * scale, cy - 8 * scale, 5 * scale, 7 * scale, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(54, 45, 30, 0.85)'
-      ctx.beginPath()
-      ctx.moveTo(cx, cy + 44 * scale)
-      ctx.lineTo(cx, cy + 130 * scale)
-      ctx.moveTo(cx - 55 * scale, cy + 80 * scale)
-      ctx.lineTo(cx + 55 * scale, cy + 78 * scale)
-      ctx.moveTo(cx, cy + 130 * scale)
-      ctx.lineTo(cx - 34 * scale, cy + 186 * scale)
-      ctx.moveTo(cx, cy + 130 * scale)
-      ctx.lineTo(cx + 38 * scale, cy + 184 * scale)
-      ctx.stroke()
-    }
-    // Repeating crude eyes along the bottom and one long arrow to the dark opening.
-    ctx.fillStyle = 'rgba(46, 38, 26, 0.8)'
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath()
-      ctx.ellipse(70 + i * 86, h - 46, 22, 11, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#d3c17e'
-      ctx.beginPath()
-      ctx.arc(70 + i * 86, h - 46, 5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = 'rgba(46, 38, 26, 0.8)'
-    }
-    ctx.strokeStyle = 'rgba(122, 42, 32, 0.78)'
-    ctx.lineWidth = 8
-    ctx.beginPath()
-    ctx.moveTo(100, h - 112)
-    ctx.lineTo(w / 2 - 76, h - 112)
-    ctx.lineTo(w / 2 - 34, h - 138)
-    ctx.moveTo(w / 2 - 76, h - 112)
-    ctx.lineTo(w / 2 - 34, h - 86)
-    ctx.stroke()
-  })
 }
 
 function storeSignTexture() {
@@ -259,18 +198,6 @@ export function buildFilmSets(scene: T.Scene) {
   lintel.rotation.z = 0.13
   addBox(0.06, 1.15, 0.05, steel, -0.42, 1.05, 0.06, portal)
   addBox(0.05, 1.5, 0.06, steel, -0.33, 0.76, -0.12, portal).rotation.x = -0.36
-
-  // Crude mural on the south wall return beside the gateway in (4,0).
-  const muralMap = muralTexture()
-  const muralMat = applyRoomDarkness(new T.MeshStandardMaterial({
-    ...(muralMap ? { map: muralMap } : {}),
-    color: muralMap ? '#ffffff' : '#c9b672',
-    roughness: 0.94,
-  }))
-  const mural = new T.Mesh(new T.PlaneGeometry(0.98, 0.86), muralMat)
-  mural.name = 'film-mural'
-  mural.position.set(CHUTE_CELL.x - (CELL / 2 - 0.55), 1.55, -CELL / 2 + WALL + 0.025)
-  group.add(mural)
 
   // A regular stop sign on the north wall return of (4,0).
   const stopMap = stopTexture()

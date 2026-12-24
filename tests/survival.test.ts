@@ -80,6 +80,9 @@ test('survival URL keeps the level at Level 0 and seeds missing runs', () => {
   const seeded = new URL('https://backrooms.example/?survival=1&seed=77')
   assert.equal(survivalSeed(seeded), 77)
   assert.equal(survivalUrl(seeded).searchParams.get('seed'), '77')
+  const fresh = survivalUrl(seeded, true)
+  assert.notEqual(fresh.searchParams.get('seed'), '77')
+  assert.notEqual(survivalSeed(fresh), undefined)
 })
 
 test('survival pressure grows proportionally with time and keeps tightening', () => {

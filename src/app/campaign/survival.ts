@@ -74,22 +74,22 @@ export function survivalSeed(url = new URL(location.href)) {
   return raw && Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 0xffff_ffff ? parsed : undefined
 }
 
-export function survivalUrl(url = new URL(location.href)) {
+export function survivalUrl(url = new URL(location.href), freshRun = false) {
   const next = new URL(url.href)
   next.searchParams.set(SURVIVAL_PARAM, '1')
   next.searchParams.set('level', 'level0')
   next.searchParams.delete('resume')
-  if (survivalSeed(next) === undefined) next.searchParams.set('seed', String(newSeed()))
+  if (freshRun || survivalSeed(next) === undefined) next.searchParams.set('seed', String(newSeed()))
   return next
 }
 
-export function travelToSurvival() {
+export function travelToSurvival(freshRun = false) {
   try {
     sessionStorage.setItem(SURVIVAL_AUTO_KEY, '1')
   } catch {
     /* Optional storage. */
   }
-  const next = survivalUrl()
+  const next = survivalUrl(new URL(location.href), freshRun)
   history.replaceState(history.state, '', next.href)
   location.reload()
 }

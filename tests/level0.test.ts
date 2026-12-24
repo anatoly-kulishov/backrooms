@@ -666,35 +666,29 @@ test('authored graffiti sits on one flat wall face and never crosses corners', (
   }
 })
 
-test('generated landmarks include damp carpet, arrows and stay still warnings', () => {
-  let stains = 0
+test('generated landmarks include arrows and stay still warnings', () => {
   let arrows = 0
   let messages = 0
   for (let x = -20; x <= 20; x++) {
     for (let z = -20; z <= 20; z++) {
       const mark = generatedLandmark(x, z)
       if (!mark) continue
-      if (mark.kind === 'stain') {
-        stains++
-        assert.ok(mark.y < 0.05, 'carpet stain should lie on the floor')
+      assert.ok(mark.y > 1, `${mark.kind} should hang on a wall`)
+      const lx = mark.x - x * CELL
+      const lz = mark.z - z * CELL
+      const half = CELL / 2
+      if (Math.abs(lx) > Math.abs(lz)) {
+        const expected = lx > 0 ? half - WALL - 0.014 : half - 0.014
+        assert.ok(Math.abs(Math.abs(lx) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off x wall`)
       } else {
-        assert.ok(mark.y > 1, `${mark.kind} should hang on a wall`)
-        const lx = mark.x - x * CELL
-        const lz = mark.z - z * CELL
-        const half = CELL / 2
-        if (Math.abs(lx) > Math.abs(lz)) {
-          const expected = lx > 0 ? half - WALL - 0.014 : half - 0.014
-          assert.ok(Math.abs(Math.abs(lx) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off x wall`)
-        } else {
-          const expected = lz > 0 ? half - WALL - 0.014 : half - 0.014
-          assert.ok(Math.abs(Math.abs(lz) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off z wall`)
-        }
-        if (mark.kind === 'arrow') arrows++
-        else messages++
+        const expected = lz > 0 ? half - WALL - 0.014 : half - 0.014
+        assert.ok(Math.abs(Math.abs(lz) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off z wall`)
       }
+      if (mark.kind === 'arrow') arrows++
+      else messages++
     }
   }
-  assert.ok(stains > 0 && arrows > 0 && messages > 0, `stains=${stains} arrows=${arrows} messages=${messages}`)
+  assert.ok(arrows > 0 && messages > 0, `arrows=${arrows} messages=${messages}`)
 })
 
 

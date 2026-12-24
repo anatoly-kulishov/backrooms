@@ -448,23 +448,28 @@ export function buildLevel0Lore(scene: T.Scene) {
   log.rotation.z = 0.08
   station.add(log)
   const camera = new T.Group()
-  camera.position.set(0.22, 1.055, -0.115)
+  camera.position.set(0.22, 1.0225, -0.115)
   camera.rotation.y = Math.PI
-  const cameraBox = box(camera, 0.24, 0.15, 0.14, dark, 0, 0, 0)
+  const cameraBox = box(camera, 0.24, 0.15, 0.14, dark, 0, 0.075, 0)
   const lens = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 0.09, 14), steel)
   lens.rotation.x = Math.PI / 2
-  lens.position.set(0, 0, 0.11)
+  lens.position.set(0, 0.075, 0.11)
   camera.add(lens)
   const recLed = new T.Mesh(
     new T.SphereGeometry(0.012, 8, 6),
     new T.MeshStandardMaterial({ color: '#4b100c', emissive: '#ff3b22', emissiveIntensity: 1.4 }),
   )
-  recLed.position.set(0.028, 0.105, 0.145)
+  recLed.position.set(0.03, 0.13, 0.075)
   camera.add(recLed)
   station.add(camera)
   modelLoads.push(swapProp(camera, '/artwork/level0/props/wall_cctv_camera.glb', {
     x: 0, y: 0, z: -0.015, scale: 0.88,
-  }, [cameraBox, lens]))
+  }, [cameraBox, lens]).then(model => {
+    if (!model) return model
+    // Seat the recording LED on the upper front corner of the loaded CCTV housing.
+    recLed.position.set(0.034, 0.171, 0.111)
+    return model
+  }))
   modelLoads.push(placeProp(station, '/artwork/level0/props/recorder.glb', {
     x: -0.35, y: 1.024, z: -0.105, ry: Math.PI / 2, scale: 0.95,
   }))
@@ -491,11 +496,15 @@ export function buildLevel0Lore(scene: T.Scene) {
     new T.SphereGeometry(0.014, 8, 6),
     new T.MeshStandardMaterial({ color: '#4b100c', emissive: '#ff3b22', emissiveIntensity: 1.6 }),
   )
-  tripodLed.position.set(0.032, 1.43, 0.12)
+  tripodLed.position.set(0.03, 1.42, 0.12)
   tripod.add(tripodLed)
   modelLoads.push(swapProp(tripod, '/artwork/level0/props/wall_cctv_camera.glb', {
     x: 0, y: 1.245, z: 0, scale: 1.0,
-  }, [tripodBox, tripodLens]))
+  }, [tripodBox, tripodLens]).then(model => {
+    if (!model) return model
+    tripodLed.position.set(0.038, 1.44, 0.14)
+    return model
+  }))
   scene.add(shadow(tripod))
 
   // The white door back to reality on the south return of wing cell (5,2).

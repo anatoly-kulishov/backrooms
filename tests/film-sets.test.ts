@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { Box3, Mesh, Scene } from 'three'
+import { Mesh, Scene } from 'three'
 import test from 'node:test'
 import { filmSetSolids, filmSetSpots, buildFilmSets } from '../src/level0/render/film-sets'
 import { buildEndlessWindow, updateEndlessWindow } from '../src/level0/render/endless-window'
@@ -51,7 +51,7 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
       Math.abs(solid[0] - x * CELL) <= CELL / 2 && Math.abs(solid[2] - z * CELL) <= CELL / 2,
     ))
   }
-  assert.ok(filmSetSpots.chute && filmSetSpots.slopedCorridor && filmSetSpots.mural)
+  assert.ok(filmSetSpots.chute && filmSetSpots.slopedCorridor)
 
   const scene = new Scene()
   const group = buildFilmSets(scene)
@@ -60,7 +60,7 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
   assert.ok(scene.getObjectByName('film-sloped-corridor'))
   assert.ok(scene.getObjectByName('film-dinner-room'))
   assert.ok(scene.getObjectByName('film-dinner-fridge'))
-  assert.ok(scene.getObjectByName('film-mural'))
+  assert.equal(scene.getObjectByName('film-mural'), undefined)
   assert.ok(scene.getObjectByName('film-showroom-fragment'))
   assert.ok(scene.getObjectByName('film-endless-window'))
   assert.ok(scene.getObjectByName('film-endless-window-glass'))
@@ -79,10 +79,6 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
     if (part instanceof Mesh) meshes++
   })
   assert.ok(meshes >= 30)
-  const mural = scene.getObjectByName('film-mural')!
-  mural.updateMatrixWorld(true)
-  const box = new Box3().setFromObject(mural)
-  assert.ok(box.max.x - box.min.x > 0.9 && box.max.y - box.min.y > 0.8)
 })
 
 test('generated glitches cover piled furniture, tilted walls, arches, stop signs and ceiling damage', () => {

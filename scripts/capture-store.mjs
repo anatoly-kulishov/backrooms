@@ -121,7 +121,7 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
   </style></head><body class="${width < height ? 'narrow' : width === height ? 'square' : ''}">
     <div class="cover"><div class="bg"></div><div class="chroma-r"></div><div class="chroma-b"></div><div class="glow"></div>
       <div class="scan"></div><div class="shade"></div><div class="vignette"></div><div class="tracking"></div><div class="grain"></div>
-      <div class="rec">REC</div><div class="date">12 MAY 1996</div>
+      <div class="rec">REC</div><div class="date">20 JUNE 1999</div>
       <div class="content"><div class="the">THE</div><div class="name">BACKROOMS</div>${tagline ? `<div class="tag">${tagline}</div>` : ''}<div class="kicker">FOUND FOOTAGE SURVIVAL HORROR</div></div>
     </div></body></html>`
 }

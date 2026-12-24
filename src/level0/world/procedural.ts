@@ -320,7 +320,7 @@ export function generatedOfficeCell(ix: number, iz: number) {
   return zoneHash(ix, iz, 241) < 0.24
 }
 
-export type GeneratedLandmarkKind = 'stain' | 'arrow' | 'message'
+export type GeneratedLandmarkKind = 'arrow' | 'message'
 export const GENERATED_MESSAGE_VARIANTS = GENERATED_WARNING_COUNT
 export type GeneratedLandmark = {
   kind: GeneratedLandmarkKind
@@ -360,7 +360,7 @@ function landmarkWall(ix: number, iz: number, pick: number) {
   }
 }
 
-/** Canonical sparse marks: damp carpet, painted arrows and "stay still" warnings. */
+/** Canonical sparse marks: painted arrows and "stay still" warnings. */
 export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | undefined {
   if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
@@ -374,20 +374,6 @@ export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | u
   }
   const h = cellRandom(ix, iz, 271)
   if (h >= (feature ? 0.14 : 0.08)) return undefined
-  if (h < 0.03) {
-    const dx = (cellRandom(ix, iz, 272) - 0.5) * 1.2
-    const dz = (cellRandom(ix, iz, 273) - 0.5) * 1.2
-    const size = 0.75 + cellRandom(ix, iz, 274) * 0.55
-    return {
-      kind: 'stain',
-      x: ix * CELL + dx,
-      y: 0.011,
-      z: iz * CELL + dz,
-      yaw: cellRandom(ix, iz, 275) * Math.PI * 2,
-      w: size,
-      h: size,
-    }
-  }
   const message = feature === 'dark' ? h >= 0.03 : h >= 0.064
   const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 276))
   if (!wall) return undefined

@@ -574,7 +574,14 @@ const confirmReplace = document.getElementById('replace-confirm')!
 document.getElementById('replace-cancel')!.addEventListener('click', () => replaceDialog.close())
 
 function chooseRun(opener: HTMLElement) {
-  if (survival) return launch()
+  if (survival) {
+    const mode = menu.dataset.mode
+    if (mode === 'complete' || mode === 'over') {
+      travelToSurvival(true)
+      return
+    }
+    return launch()
+  }
   if (menu.dataset.mode !== 'title' || reload) return launch()
   const selection = campaignSelection()
   const played = root.classList.contains('played')

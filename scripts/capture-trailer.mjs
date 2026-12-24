@@ -111,7 +111,7 @@ async function titleCard(page, file) {
     .date{position:absolute;right:48px;top:42px;font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:.1em;color:#d8cdab}
   </style></head><body>
     <div class="glow"></div><div class="scan"></div><div class="grain"></div><div class="band"></div>
-    <div class="rec">REC</div><div class="date">12 MAY 1996</div>
+    <div class="rec">REC</div><div class="date">20 JUNE 1999</div>
     <div class="wrap">
       <div class="the">THE</div>
       <div class="name">BACKROOMS</div>

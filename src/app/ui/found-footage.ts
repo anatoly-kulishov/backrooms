@@ -1,4 +1,4 @@
-export const CAMCORDER_STAMP = '12 MAY 1996'
+export const CAMCORDER_STAMP = '20 JUNE 1999'
 
 /** VHS-style timecode: HH:MM:SS, clamped and independent of locale. */
 export function formatTimecode(seconds: number) {
