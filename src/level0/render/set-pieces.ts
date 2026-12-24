@@ -26,15 +26,15 @@ const LADDER_SCALE = 0.834
 const LADDER_BOTTOM_Z = 0.42
 /** CRT screen overlay, measured from the pile's television_02 front face. */
 const TV_SCREEN = {
-  x: -0.0788,
-  y: 1.6161,
-  z: -0.1918,
+  x: -0.3187,
+  y: 1.6011,
+  z: -0.0019,
   width: 0.4,
   height: 0.29,
 }
-const TV_RIGHT = new T.Vector3(-0.9932, -0.06, 0.0997).normalize()
-const TV_UP = new T.Vector3(-0.0646, 0.997, -0.0438).normalize()
-const TV_FRONT = new T.Vector3(-0.0967, -0.0499, -0.9941).normalize()
+const TV_RIGHT = new T.Vector3(-0.9978, -0.03, 0.0599).normalize()
+const TV_UP = new T.Vector3(-0.0311, 0.9994, -0.0182).normalize()
+const TV_FRONT = new T.Vector3(-0.0594, -0.02, -0.998).normalize()
 const HAZMAT_SCALE = 0.55
 const HAZMAT_MODEL_BASE_Y = 0.003
 

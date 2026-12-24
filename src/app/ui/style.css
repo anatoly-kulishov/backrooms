@@ -694,6 +694,38 @@ main:is([data-mode='title'], [data-mode='pause']) .secondary-actions button:is(:
   border-color: var(--accent);
   background: #373322;
 }
+main[data-mode='pause'] { scrollbar-width: none; }
+main[data-mode='pause']::-webkit-scrollbar { display: none; }
+/* Mobile pause: put Map and Photo mode on one row so safe-area insets never scroll. */
+@media (orientation: landscape) and (max-height: 720px), (pointer: coarse) and (orientation: landscape) {
+  main[data-mode='pause'] {
+    padding-block: var(--top) var(--bottom);
+    gap: 6px;
+  }
+  main[data-mode='pause'] .menu-main { gap: 10px; }
+  main[data-mode='pause'] .menu-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 22rem);
+    --item-height: clamp(36px, 9dvh, 44px);
+    --item-gap: 4px;
+  }
+  main[data-mode='pause'] .menu-options :is(#play, #restart-level, #leave) { grid-column: 1 / -1; }
+  main[data-mode='pause'] .menu-options :is(#show-map, #photo-mode, #show-journal, #skip-prologue) {
+    grid-column: auto;
+  }
+  main[data-mode='pause'] .result-kicker { margin-bottom: 4px; font-size: 11px; }
+  main[data-mode='pause'] .tagline {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  main[data-mode='pause'] .menu-options :is(.actions, .secondary-actions) > button {
+    min-height: var(--item-height);
+    padding: 6px 10px;
+    gap: 8px;
+    font-size: 13px;
+  }
+}
 @media (min-width: 520px) and (max-height: 760px) {
   main:is([data-mode='title'], [data-mode='pause']) .menu-options {
     width: min(100%, var(--menu-button-width));
