@@ -113,20 +113,21 @@ export function buildPoleRoom(scene: T.Scene) {
     return geo
   }
 
-  // Flat-ish flyer bent around the south side of a pole; does not inherit
-  // the pole's axial roll, so every notice stays readable from the doorway.
+  // Wrap every flyer around the pole surface with a small clear gap so its
+  // edges never cut through the wood. It ignores the pole's axial roll, so
+  // every notice stays readable from the doorway.
   const flyerGeometry = (pole: (typeof POLES)[number]) => {
     const width = 0.46
     const height = 0.6
-    const radius = 0.68
-    const geo = new T.PlaneGeometry(width, height, 8, 1)
-    geo.rotateY(Math.PI)
+    const radius = pole.radius + 0.018
+    const geo = new T.PlaneGeometry(width, height, 14, 1)
     const pos = geo.getAttribute('position')
-    const surface = pole.radius * 1.03 + 0.014
+    const span = width / radius
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const sag = radius - Math.sqrt(Math.max(0, radius * radius - x * x))
-      pos.setZ(i, -surface + sag)
+      const u = pos.getX(i) / width
+      const theta = u * span
+      pos.setX(i, -radius * Math.sin(theta))
+      pos.setZ(i, -radius * Math.cos(theta))
     }
     pos.needsUpdate = true
     geo.computeVertexNormals()

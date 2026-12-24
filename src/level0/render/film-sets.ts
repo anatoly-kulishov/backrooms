@@ -152,7 +152,7 @@ function priceTagTexture() {
     ctx.fillText('$19.99', w / 2, 86)
     ctx.fillStyle = '#3a3324'
     ctx.font = 'bold 26px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText(t('signOttoman'), w / 2, 128, w - 20)
+    ctx.fillText(t('signShelf'), w / 2, 128, w - 20)
   }, true)
 }
 
@@ -408,8 +408,10 @@ export function buildFilmSets(scene: T.Scene) {
     emissive: signMap ? '#8b7a4a' : '#000000',
     emissiveIntensity: signMap ? 0.16 : 0,
   }))
-  const sign = new T.Mesh(new T.PlaneGeometry(1.0, 0.22), signMat)
-  sign.position.set(shelfX, 2.42, shelfZ + 0.2)
+  const wallFaceZ = -CELL / 2 + WALL
+  const sign = new T.Mesh(new T.PlaneGeometry(1.04, 0.216), signMat)
+  // Mount the sign flush on the wall above the shelf instead of letting it float.
+  sign.position.set(shelfX, 2.42, wallFaceZ + 0.012)
   showroom.add(sign)
   const tagMap = priceTagTexture()
   const tagMat = applyRoomDarkness(new T.MeshStandardMaterial({
@@ -429,7 +431,7 @@ export function buildFilmSets(scene: T.Scene) {
   addBox(0.05, 0.52, 0.5, woodDark, eastX - 0.12, 0.28, eastZ, showroom)
   addBox(0.3, 0.22, 0.3, cardboardDark, eastX - 0.28, 0.78, eastZ, showroom).rotation.z = 0.24
   const sign2 = new T.Mesh(new T.PlaneGeometry(0.66, 0.15), signMat)
-  sign2.position.set(eastX - 0.02, 1.86, eastZ)
+  sign2.position.set(5 * CELL + CELL / 2 - WALL - 0.012, 1.86, eastZ)
   sign2.rotation.y = -Math.PI / 2
   showroom.add(sign2)
   // A few toy furniture floor decals: price tags stuck to the carpet.

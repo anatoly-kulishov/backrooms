@@ -148,7 +148,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-controls')!.hidden = finished || mode === 'pause'
   document.getElementById('show-credits')!.hidden = finished || mode === 'pause'
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
-  document.getElementById('show-map')!.hidden = mode === 'title'
+  document.getElementById('show-map')!.hidden = mode !== 'pause'
   document.getElementById('restart-level')!.hidden = mode !== 'pause'
   document.getElementById('photo-mode')!.hidden = mode !== 'pause' || prologue
   document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
