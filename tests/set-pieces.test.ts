@@ -157,6 +157,20 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.ok(Math.abs(leader.position.z - CELL) <= CELL / 2 - WALL)
   assert.ok(setPieceSpots.hazmat.a.x !== setPieceSpots.hazmat.b.x)
   assert.notDeepEqual(boneQuats(leader), bonesBefore, 'hazmat limbs should animate')
+  const flightCase = leader.getObjectByName('set-hazmat-case')
+  assert.ok(flightCase, 'carrying walker has the flight case')
+  let carryingHand: { getWorldPosition(target: Vector3): Vector3; name: string } | undefined
+  leader.traverse(part => {
+    if (!carryingHand && (part as { isBone?: boolean }).isBone && /^hand_r_/.test(part.name)) {
+      carryingHand = part as unknown as { getWorldPosition(target: Vector3): Vector3; name: string }
+    }
+  })
+  assert.ok(carryingHand, 'right hand bone exists')
+  scene.updateMatrixWorld(true)
+  const handPoint = carryingHand.getWorldPosition(new Vector3())
+  const caseBox = boxOf(flightCase)
+  const caseTop = new Vector3((caseBox.min.x + caseBox.max.x) / 2, caseBox.max.y, (caseBox.min.z + caseBox.max.z) / 2)
+  assert.ok(handPoint.distanceTo(caseTop) < 0.22, `flight case stays in the right hand, gap ${handPoint.distanceTo(caseTop).toFixed(2)} m`)
   let tvAfter = tvBefore
   scene.traverse(part => {
     if (part instanceof Mesh && part.material instanceof Object && 'emissiveIntensity' in part.material) {

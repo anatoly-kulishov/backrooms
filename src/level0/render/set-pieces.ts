@@ -40,7 +40,6 @@ const TV_RIGHT = new T.Vector3(-0.9932, -0.06, 0.0997).normalize()
 const TV_UP = new T.Vector3(-0.0646, 0.997, -0.0438).normalize()
 const TV_FRONT = new T.Vector3(-0.0967, -0.0499, -0.9941).normalize()
 const HAZMAT_SCALE = 0.55
-const HAZMAT_CASE_POSITION = { x: -0.3, y: 0.68, z: 0.14 }
 const HAZMAT_MODEL_BASE_Y = 0.003
 
 export const SETPIECE_MODEL_URLS = {
@@ -87,7 +86,7 @@ export async function loadLevel0SetPieceAssets(
 }
 
 /** Blend imported static set pieces into the low-lit halls without relying on chrome. */
-function prepareStatic(root: T.Object3D, lift = 0.12) {
+function prepareStatic<O extends T.Object3D>(root: O, lift = 0.12): O {
   root.traverse(object => {
     if (!(object instanceof T.Mesh) || object instanceof T.SkinnedMesh) return
     const materials = Array.isArray(object.material) ? object.material : [object.material]
@@ -312,6 +311,7 @@ type HazmatFigure = {
   model: T.Group
   strideOffset: number
   carrying: boolean
+  flightCase?: T.Group
   bones: {
     upperArmL: BoneRig
     lowerArmL: BoneRig
@@ -321,10 +321,14 @@ type HazmatFigure = {
     calfL: BoneRig
     thighR: BoneRig
     calfR: BoneRig
+    handR: T.Bone
   }
 }
 
 const POSE_QUAT = new T.Quaternion()
+const HAND_POSITION = new T.Vector3()
+/** The flight case hangs just below the carrying walker's right palm. */
+const CASE_HAND_OFFSET = { x: -0.13, y: -0.16, z: -0.03 } as const
 
 function rigBone(bone: T.Bone): BoneRig {
   const world = bone.getWorldQuaternion(new T.Quaternion()).invert()
@@ -350,6 +354,7 @@ function createHazmatFigure(
 ): HazmatFigure {
   const root = new T.Group()
   const model = cloneSkeleton(template) as T.Group
+  prepareStatic(model, 0.2)
   model.position.set(0, HAZMAT_MODEL_BASE_Y, 0)
   root.add(model)
   root.updateMatrixWorld(true)
@@ -362,6 +367,7 @@ function createHazmatFigure(
     if (!match) throw new Error(`Hazmat bone missing: ${pattern}`)
     return match
   }
+  const handR = find(/^hand_r_/)
   const bones = {
     upperArmL: rigBone(find(/^upperarm_l_/)),
     lowerArmL: rigBone(find(/^lowerarm_l_/)),
@@ -371,19 +377,18 @@ function createHazmatFigure(
     calfL: rigBone(find(/^calf_l_/)),
     thighR: rigBone(find(/^thigh_r_/)),
     calfR: rigBone(find(/^calf_r_/)),
+    handR,
   }
 
+  let flightCase: T.Group | undefined
   if (carrying) {
-    const flightCase = prepareStatic(caseTemplate.clone(true), 0.12)
-    flightCase.scale.setScalar(HAZMAT_SCALE)
-    flightCase.position.set(
-      HAZMAT_CASE_POSITION.x,
-      HAZMAT_CASE_POSITION.y,
-      HAZMAT_CASE_POSITION.z,
-    )
-    root.add(flightCase)
+    const prepared = prepareStatic(caseTemplate.clone(true) as T.Group, 0.16)
+    prepared.name = 'set-hazmat-case'
+    prepared.scale.setScalar(HAZMAT_SCALE)
+    root.add(prepared)
+    flightCase = prepared
   }
-  return { root, model, strideOffset, carrying, bones }
+  return { root, model, strideOffset, carrying, flightCase, bones }
 }
 
 function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: number) {
@@ -400,6 +405,14 @@ function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: 
     rotateBone(bones.lowerArmR, -0.18, 0)
     rotateBone(bones.upperArmL, stride * 0.9, -0.58)
     rotateBone(bones.lowerArmL, -0.12, 0)
+    figure.root.updateMatrixWorld(true)
+    bones.handR.getWorldPosition(HAND_POSITION)
+    const hand = figure.root.worldToLocal(HAND_POSITION)
+    figure.flightCase?.position.set(
+      hand.x + CASE_HAND_OFFSET.x,
+      hand.y + CASE_HAND_OFFSET.y,
+      hand.z + CASE_HAND_OFFSET.z,
+    )
   } else {
     // The unburdened walker raises a hand to halt when the player approaches.
     rotateBone(bones.upperArmL, stride * 1.2, -0.58)
