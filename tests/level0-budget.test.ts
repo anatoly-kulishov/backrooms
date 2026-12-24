@@ -1,22 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
-import { FrameBudget, initialQuality, isSoftwareRenderer, parseQuality, pixelRatio, profiles, type Quality } from '../src/engine/render/quality'
+import { FrameBudget, FRAME_WINDOW, initialQuality, isSoftwareRenderer, MIN_RESOLUTION_SCALE, parseQuality, pixelRatio, profiles, QUALITY_ORDER, wantsMobileAssets, type Quality } from '../src/engine/render/quality'
 import { CELL } from '../src/level0/world/plan'
 import { setTextureAnisotropyLimit, tuneTexture, WORLD_ANISOTROPY } from '../src/engine/render/materials'
 import { reachableLightCells, sampleLamps } from '../src/level0/render/scene'
 
 test('quality preference overrides mobile defaults while unknown values fall back to auto', () => {
-  assert.equal(initialQuality(true, false, 'auto'), 'balanced')
-  assert.equal(initialQuality(false, true, 'auto'), 'balanced')
+  assert.equal(initialQuality(true, false, 'auto'), 'low')
+  assert.equal(initialQuality(false, true, 'auto'), 'low')
   assert.equal(initialQuality(false, false, parseQuality('other')), 'high')
   assert.equal(initialQuality(true, true, parseQuality('high')), 'high')
-  assert.equal(initialQuality(false, false, parseQuality('low')), 'low')
+  assert.equal(initialQuality(false, false, parseQuality('minimal')), 'minimal')
+  assert.equal(initialQuality(false, false, 'auto', { saveData: true }), 'minimal')
+  assert.equal(initialQuality(false, false, 'auto', { memory: 2 }), 'minimal')
+})
+
+test('mobile asset tier follows touch, low profiles and weak device hints', () => {
+  assert.equal(wantsMobileAssets('high', { touch: false }), false)
+  assert.equal(wantsMobileAssets('high', { touch: true }), true)
+  assert.equal(wantsMobileAssets('low', {}), true)
+  assert.equal(wantsMobileAssets('minimal', {}), true)
+  assert.equal(wantsMobileAssets('balanced', {}), false)
+  assert.equal(wantsMobileAssets('balanced', { touch: true }), true)
+  assert.equal(wantsMobileAssets('high', { memory: 4 }), true)
+  assert.equal(wantsMobileAssets('high', { cores: 4 }), true)
+  assert.equal(wantsMobileAssets('high', { saveData: true }), true)
+  assert.equal(wantsMobileAssets('high', { memory: 8, cores: 8 }), false)
 })
 
 test('render and sampler budgets apply in portrait, landscape and on high DPI monitors', () => {
   try {
-    for (const profile of ['low', 'balanced', 'high'] as const) {
+    for (const profile of QUALITY_ORDER) {
       const limits = profiles[profile]
       for (const [w, h] of [[393, 852], [852, 393], [3840, 2160]]) {
         const ratio = pixelRatio(profile, w, h, 3, 0)
@@ -31,6 +46,11 @@ test('render and sampler budgets apply in portrait, landscape and on high DPI mo
     setTextureAnisotropyLimit(WORLD_ANISOTROPY)
   }
   assert.equal(profiles.low.shadowSize, 0)
+  assert.equal(profiles.minimal.shadowSize, 0)
+  assert.equal(profiles.minimal.post, false)
+  assert.equal(profiles.minimal.normalMaps, false)
+  assert.ok(profiles.minimal.lights < profiles.low.lights)
+  assert.ok(profiles.low.lights < profiles.balanced.lights)
 })
 
 test('software WebGL renderers are detected from the debug renderer string', () => {
@@ -44,25 +64,37 @@ test('software WebGL renderers are detected from the debug renderer string', () 
   assert.equal(isSoftwareRenderer(fake('ANGLE (Apple, Apple M3 Pro, OpenGL 4.1)')), false)
 })
 
-test('automatic quality only steps down after consecutive slow windows and stops at low', () => {
-  const steady = new FrameBudget()
-  let steady30: Quality = 'high'
-  for (let i = 0; i < 300; i++) steady30 = steady.sample(33, steady30)
-  assert.equal(steady30, 'high', '30 fps stays playable without downgrading')
+test('frame budget steps down on consecutive slow p95 windows and floors at minimal scale', () => {
+  const fast = new FrameBudget()
+  let state = { quality: 'high' as Quality, scale: 1 }
+  for (let i = 0; i < 300; i++) state = fast.sample(16.7, state.quality, state.scale)
+  assert.equal(state.quality, 'high')
+  assert.equal(state.scale, 1)
+
   const budget = new FrameBudget()
-  let current: Quality = 'high'
-  const run = (frames: number, ms: number) => {
-    for (let i = 0; i < frames; i++) current = budget.sample(ms, current)
-    return current
+  state = { quality: 'high', scale: 1 }
+  const run = (windows: number, ms: number) => {
+    for (let i = 0; i < windows * FRAME_WINDOW; i++) state = budget.sample(ms, state.quality, state.scale)
+    return state
   }
-  assert.equal(run(60, 50), 'high')
-  assert.equal(run(60, 16), 'high')
-  assert.equal(run(119, 50), 'high')
-  assert.equal(run(1, 50), 'balanced')
-  assert.equal(run(120, 50), 'low')
-  assert.equal(run(120, 50), 'low')
-  assert.equal(run(240, 50), 'low')
+  // 30 fps is below the high profile target and must step down after two windows.
+  assert.equal(run(1, 33).quality, 'high')
+  assert.equal(run(1, 33).quality, 'balanced')
+  assert.equal(run(1, 33).quality, 'balanced')
+  assert.equal(run(1, 33).quality, 'low')
+  // Low accepts 30 fps.
+  assert.equal(run(4, 33).quality, 'low')
+  // 24 fps on low drops to minimal, then scales resolution down to the floor.
+  assert.equal(run(2, 42).quality, 'minimal')
+  assert.equal(run(2, 42).scale, 0.85)
+  assert.equal(run(2, 42).scale, 0.7)
+  assert.equal(run(2, 42).scale, MIN_RESOLUTION_SCALE)
+  assert.equal(run(4, 42).scale, MIN_RESOLUTION_SCALE)
+  // Recovery has hysteresis and raises the scale slowly.
+  assert.equal(run(7, 16).scale, MIN_RESOLUTION_SCALE)
+  assert.equal(run(1, 16).scale, 0.65)
 })
+
 
 test('sealed gate blocks light even with a route around the wall', () => {
   assert.ok(reachableLightCells(1, 0, false).has('1,1'))

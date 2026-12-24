@@ -1,6 +1,6 @@
 # Чек-лист релиза
 
-Короткий порядок подготовки и проверки выпуска The Backrooms. Команды выполняются из корня репозитория. Готовим версию 0.9.14.
+Короткий порядок подготовки и проверки выпуска The Backrooms. Команды выполняются из корня репозитория. Готовим версию 0.9.15.
 
 ## 1. Версия и changelog
 
@@ -25,7 +25,8 @@
 - `docs/game/improvement-roadmap.md`: срез версии и готовность;
 - `docs/game/ui-audit.md`: фактические проверки выпуска;
 - `docs/game/ui-plan.md` и `docs/game/backrooms-lore-research.md`: ссылки и имена файлов;
-- `docs/release/perf-baseline.md`, `docs/release/mobile-baseline.md`, `docs/release/store-listing.md` и `public/mobile/CREDITS.txt`: замеры, протокол мобильной базы, тексты площадок и мобильные атрибуции;
+- `docs/release/perf-baseline.md`, `docs/release/mobile-baseline.md`, `docs/release/store-listing.md` и `public/mobile/CREDITS.txt`: замеры, протокол мобильной базы, тексты площадок, метаданные itch (языки, ввод, доступность, чувствительный контент) и мобильные атрибуции;
+- `docs/development/best-practices.md` и `docs/development/new-game-checklist.md`: правила производительности, доступности и старт нового проекта;
 - `src/app/content/changelog-latest.ts`: заметные игрокам изменения на двух языках без длинных и средних тире.
 
 ## 3. Автоматические проверки
@@ -39,8 +40,12 @@ npm run smoke
 npm run smoke:levels
 npm run scenario:hud
 npm run scenario:touch
+npm run perf:gate
+npm run perf:software
 git diff --check
 ```
+
+`npm run perf:gate` собирает `dist/` локально и проверяет пресет `weak` (640x360, DPR 2, touch, CPU 6x) в профиле `minimal`: p95 кадра и ходьбы, отсутствие long tasks в игре, потери контекста и отклик на ввод. `npm run perf:software` снимает нижнюю границу на SwiftShader и сравнивается глазами, в жёсткий порог не входит.
 
 `npm run build` включает `tsc --noEmit`. `npm run test:precache` пересобирает `dist/` и проверяет сгенерированный `dist/sw.js`: установочный precache, отказ установки и кэширование MP3. `npm run check:platforms` собирает все площадочные варианты, проверяет отсутствие `menu-credit`, GitHub-ссылок и Telegram SDK в платформенных сборках и относительные пути в ZIP-сборке, затем пересобирает обычный standalone `dist/`. `npm run smoke` открывает production-сборку в headless Chromium и проверяет предупреждение первого запуска, «Как играть», настройки, запуск уровня, загрузку KTX2/Basis и отсутствие ошибок страницы. `npm run smoke:levels` дополнительно запускает Уровень 0 через dev-обзор и проверяет загрузку без ошибок страницы.
 
@@ -69,6 +74,8 @@ npm run build
 - «Выживание»: старт в стартовой комнате, переход через двери в сгенерированные залы, выключатели и тёмные дальние комнаты, повторяющиеся кресла, радио и телевизоры, картонные гости со звуком.
 - Низкий проход: погоня Существа и свист с быстрым вызовом гончей, 7 секунд пребывания для обычного вызова, отсутствие сброса таймеров у края туннеля, растворение гончей при потере следа.
 - Загрузка и меню на телефоне: мобильные loop-ролики, отсутствие лагов при переходе между комнатами и работе сгенерированных станций.
+- Производительность 0.9.15: на слабом устройстве и в обычном браузере стартовая локация и ходьба по Уровню 0 без подлагов; профиль `minimal` включается по `saveData`, низкой памяти или вручную; переключатель «Показывать FPS» в настройках графики показывает FPS, среднее и максимальное время кадра, профиль, масштаб и вызовы; Reduce flashing отключает зерно и VHS на всех профилях, включая minimal.
+- Доступность 0.9.15: `npm run smoke` без нарушений axe-core, `scenario:hud` и `scenario:touch` зелёные; субтитры, размер, переназначение клавиш, моно-аудио, скрытие HUD, покачивание камеры и тренировочный режим проверены на minimal и low.
 - Дойдите до дальних залов Уровня 0. Проверьте переходы между глубинами, изменение света и звука и погружение мебели.
 - Запишите сигнал экрана и войдите в мерцающий телевизор. Пройдите Уровень -0 обратно к исходным комнатам.
 - Столовая 0.9.14: фигуры за столом собраны из GLB Microsoft Rocketbox, голова в холодильнике использует `dinner_head.glb` со срезом шеи, а резервные процедурные модели остаются только до загрузки.
@@ -94,5 +101,6 @@ npm run build
 - Медиа 0.9.13: горизонтальный трейлер `docs/media/clips/trailer-16x9.mp4` переснят без Freight Depot, длительность 30,9 секунды, 1920x1080, 30 fps; удалены `docs/media/clips/depot.mp4` и `docs/media/store/05-freight-depot.png`, осталось четыре скриншота и пять обложек.
 - Медиа 0.9.14: официальное название The Backrooms: Endless Survival выведено в `<title>`, Open Graph, Twitter, меню под заголовком и на обложках; `npm run capture:store` собирает семь скриншотов (добавлены `05-dinner-room.png`, `06-fridge-head.png`, `07-observation-camera.png`) и пять обложек из кадра с Существом и ходоками в химзащите; трейлер переснят: 33,8 с, 1920x1080, 30 fps, звук AAC, финальная карточка THE BACKROOMS / ENDLESS SURVIVAL; ZIP `release/backrooms-0.9.14-web.zip` весит 39 300 795 байт, 226 файлов, `index.html` в корне; сборка и трейлер скопированы в `~/Downloads/backrooms-itch/The Backrooms 0.9.14/`.
 - Store-медиа 0.9.12: `npm run capture:store` сжимает PNG тяжелее 3 МБ через `scripts/shrink-store-png.py`; пять скриншотов в `docs/media/store/` весят 1,4-1,6 МБ при 1920x1080, обложки не тронуты.
+- Сборка 0.9.15: `VITE_PLATFORM=standalone VITE_BASE=./` упакована в `release/backrooms-0.9.15-web.zip` (39 931 458 байт, 226 файлов, `index.html` в корне), после упаковки обычный `dist/` пересобран. Проверены `npm test` (279), `npm run build`, `npm run test:precache`, `npm run check:platforms`, `npm run smoke:levels`, `npm run perf:gate`, `git diff --check`.
 - Проверка лицензий: в сборке нет `caveman_cutout`, гость и бутылка из Blender загружаются, атрибуции CC BY на месте.
 - Для площадок: заполнить возрастную анкету по `docs/game/content-rating.md`, приложить `docs/privacy.md`, проверить загрузку SDK площадки в CSP и в кабинете площадки.

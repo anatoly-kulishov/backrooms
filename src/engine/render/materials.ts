@@ -5,9 +5,19 @@ export const WORLD_ANISOTROPY = 16
 export const MODEL_ANISOTROPY = 8
 
 let textureLimit = WORLD_ANISOTROPY
+let normalMapsOn = true
 
 export function setTextureAnisotropyLimit(limit: number) {
   textureLimit = limit
+}
+
+/** Minimal profile trades normal-map detail for fill-rate and memory. */
+export function setNormalMapsEnabled(enabled: boolean) {
+  normalMapsOn = enabled
+}
+
+export function normalMapsEnabled() {
+  return normalMapsOn
 }
 
 export type TextureQuality = {
@@ -45,7 +55,10 @@ export function tuneMaterial<M extends T.Material>(
   }
   if (pbr.map) tuneTexture(pbr.map, { srgb: true, anisotropy })
   if (pbr.emissiveMap) tuneTexture(pbr.emissiveMap, { srgb: true, anisotropy })
-  if (pbr.normalMap) tuneTexture(pbr.normalMap, { srgb: false, anisotropy })
+  if (pbr.normalMap) {
+    if (normalMapsOn) tuneTexture(pbr.normalMap, { srgb: false, anisotropy })
+    else pbr.normalMap = null
+  }
   if (pbr.roughnessMap) tuneTexture(pbr.roughnessMap, { srgb: false, anisotropy })
   if (pbr.metalnessMap) tuneTexture(pbr.metalnessMap, { srgb: false, anisotropy })
   if (pbr.aoMap) tuneTexture(pbr.aoMap, { srgb: false, anisotropy })

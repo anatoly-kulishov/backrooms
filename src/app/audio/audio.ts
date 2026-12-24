@@ -260,6 +260,19 @@ export class Mixer {
     if (!this.mobile) await (this.speech ??= this.loadSpeech())
   }
 
+  /** Decode greeter speech only when the device is idle, off the load path. */
+  warmSpeech(delay = 2500) {
+    if (this.mobile || this.speech) return
+    const start = () => {
+      this.speech ??= this.loadSpeech()
+    }
+    const idle = (window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+    }).requestIdleCallback
+    if (typeof idle === 'function') idle(start, { timeout: delay + 4000 })
+    else window.setTimeout(start, delay)
+  }
+
   private async loadEffects() {
     try {
       const decoder = new OfflineAudioContext(1, 1, this.mobile ? 24000 : 48000)

@@ -6,7 +6,8 @@ Facts about the current build for completing platform age and content questionna
 
 - First-person exploration of empty liminal interiors: yellow rooms, fluorescent lights, damp carpet, stockrooms and warehouse bays.
 - Horror atmosphere with ambient drones, sudden synthesized noises and distant voices.
-- Animated entities and watchers appear in darker areas and can pursue or catch the player. The defeat screen is a dark camera-style overlay with a distorted sound tail. There is no visible blood, gore, dismemberment or body horror close-up in the shipped assets.
+- Animated entities and watchers appear in darker areas and can pursue or catch the player. The defeat screen is a dark camera-style overlay with a distorted sound tail.
+- The dinner room in the east wing includes seated Rocketbox figures at a laid table and an open refrigerator containing a realistic severed head model with a dark neck cross-section. There are no close-up gore scenes, active violence or blood effects in the shipped assets.
 - No sexual content, nudity, romantic themes, alcohol, tobacco, drugs, gambling, real-money purchases or loot boxes.
 - No chat, user-generated content, external social features or links to third-party sites in platform builds.
 
@@ -31,7 +32,7 @@ Facts about the current build for completing platform age and content questionna
 
 ## Suggested warnings for store cards
 
-- Horror atmosphere, flashing lights, sudden sounds and pursuit by entities.
+- Horror atmosphere, flashing lights, sudden sounds, pursuit by entities and a realistic severed head prop in the dinner room.
 - Photosensitivity: mention the Reduce flashing setting.
 - A practice mode without the Being is available for players who want to explore the levels without pursuit.
 - A content warning dialog appears once per device before the menu: horror atmosphere, sudden noises, flashing fluorescent lights and entity pursuit, with a pointer to **Settings > Gameplay > Reduce flashing**. The player confirms it with **I understand** / **Принимаю**; it is stored in `backrooms.safetyNotice` and not shown again. Add a platform-level age badge if the store requires one.

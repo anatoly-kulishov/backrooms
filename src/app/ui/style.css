@@ -280,6 +280,27 @@ pre {
   padding: 12px;
   line-height: 1.6;
 }
+#fps-meter {
+  position: absolute;
+  top: calc(var(--top) + 30px);
+  right: var(--right);
+  z-index: 6;
+  padding: 3px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+  background: #08151ecc;
+  color: var(--accent);
+  font: 600 10px/1.3 var(--mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  opacity: 0.86;
+}
+.touch #fps-meter {
+  top: calc(var(--top) + 70px);
+  padding: 2px 5px;
+  font-size: 9px;
+}
+
 h1, h2, p, dl, dd, ul, ol { margin: 0; }
 ul, ol { list-style: none; padding: 0; }
 :where(main, dialog, #loading) {

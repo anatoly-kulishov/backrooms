@@ -209,11 +209,12 @@ export function buildPoleRoom(scene: T.Scene) {
     posterMat.needsUpdate = true
     if (previous && previous !== texture && previous !== posterMap) previous.dispose()
   }
+  let posterReady = Promise.resolve()
   if (typeof document !== 'undefined') {
     const syncPoster = () => { void loadPoster(getLang()) }
     document.addEventListener('backrooms:lang', syncPoster)
     posterMat.addEventListener('dispose', () => document.removeEventListener('backrooms:lang', syncPoster))
-    void loadPoster(posterRequested)
+    posterReady = loadPoster(posterRequested)
   }
   const metal = new T.MeshStandardMaterial({ color: '#4c4737', roughness: 0.55, metalness: 0.42 })
 
@@ -235,5 +236,5 @@ export function buildPoleRoom(scene: T.Scene) {
   const site = activeWorld().locations.site('poles')
   group.position.set(site.x, 0, site.z)
   scene.add(group)
-  return group
+  return { group, ready: posterReady }
 }

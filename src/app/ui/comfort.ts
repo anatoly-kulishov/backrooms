@@ -2,13 +2,13 @@ const FLASH_KEY = 'backrooms.reduceFlashes'
 const CAPTION_KEY = 'backrooms.soundCaptions'
 const FOOTAGE_KEY = 'backrooms.foundFootage'
 const INTRO_KEY = 'backrooms.intro'
-const ROUTE_KEY = 'backrooms.routeHints'
 const CAPTION_SIZE_KEY = 'backrooms.captionSize'
 const SWAY_KEY = 'backrooms.cameraSway'
 const AIM_COLOR_KEY = 'backrooms.aimColor'
 const PRACTICE_KEY = 'backrooms.practice'
 const HUD_KEY = 'backrooms.hideHud'
 const GRAIN_KEY = 'backrooms.filmGrain'
+const FPS_KEY = 'backrooms.fpsCounter'
 const SAFETY_KEY = 'backrooms.safetyNotice'
 
 export type CaptionSize = 'small' | 'normal' | 'large' | 'xlarge'
@@ -23,8 +23,8 @@ let aimColorValue: AimColor = 'white'
 let practiceOn = false
 let hudHidden = false
 let filmGrainValue = 100
+let fpsCounterOn = false
 let introOn = true
-let routeHintsOn = false
 
 export function parseFlag(raw: string | null | undefined, fallback: boolean) {
   if (raw === '1' || raw === 'true') return true
@@ -87,8 +87,8 @@ export function introEnabled() {
   return introOn
 }
 
-export function routeHintsEnabled() {
-  return routeHintsOn
+export function fpsCounterEnabled() {
+  return fpsCounterOn
 }
 
 export function loadComfortSettings() {
@@ -99,13 +99,13 @@ export function loadComfortSettings() {
     captionsOn = parseFlag(localStorage.getItem(CAPTION_KEY), true)
     footageOn = parseFlag(localStorage.getItem(FOOTAGE_KEY), true)
     introOn = parseFlag(localStorage.getItem(INTRO_KEY), true)
-    routeHintsOn = parseFlag(localStorage.getItem(ROUTE_KEY), false)
     captionSizeValue = parseCaptionSize(localStorage.getItem(CAPTION_SIZE_KEY))
     cameraSwayOn = parseFlag(localStorage.getItem(SWAY_KEY), true)
     aimColorValue = parseAimColor(localStorage.getItem(AIM_COLOR_KEY))
     practiceOn = parseFlag(localStorage.getItem(PRACTICE_KEY), false)
     hudHidden = parseFlag(localStorage.getItem(HUD_KEY), false)
     filmGrainValue = parseFilmGrain(localStorage.getItem(GRAIN_KEY))
+    fpsCounterOn = parseFlag(localStorage.getItem(FPS_KEY), false)
   } catch {
     flashesReduced = prefersReduced
     captionsOn = true
@@ -115,16 +115,16 @@ export function loadComfortSettings() {
     practiceOn = false
     hudHidden = false
     filmGrainValue = 100
+    fpsCounterOn = false
     introOn = true
-    routeHintsOn = false
     captionSizeValue = 'normal'
   }
   return {
     reducedFlashes: flashesReduced, soundCaptions: captionsOn,
     captionSize: captionSizeValue, foundFootage: footageOn,
     cameraSway: cameraSwayOn, aimColor: aimColorValue, practiceMode: practiceOn,
-    intro: introOn, routeHints: routeHintsOn, hideHud: hudHidden,
-    filmGrain: filmGrainValue,
+    intro: introOn, hideHud: hudHidden,
+    filmGrain: filmGrainValue, fpsCounter: fpsCounterOn,
   }
 }
 
@@ -218,6 +218,16 @@ export function setPracticeMode(value: boolean) {
   return practiceOn
 }
 
+export function setFpsCounter(value: boolean) {
+  fpsCounterOn = value
+  try {
+    localStorage.setItem(FPS_KEY, value ? '1' : '0')
+  } catch {
+    /* Optional storage. */
+  }
+  return fpsCounterOn
+}
+
 export function setIntroEnabled(value: boolean) {
   introOn = value
   try {
@@ -226,16 +236,6 @@ export function setIntroEnabled(value: boolean) {
     /* Optional storage. */
   }
   return introOn
-}
-
-export function setRouteHints(value: boolean) {
-  routeHintsOn = value
-  try {
-    localStorage.setItem(ROUTE_KEY, value ? '1' : '0')
-  } catch {
-    /* Optional storage. */
-  }
-  return routeHintsOn
 }
 
 /** First-launch content and photosensitivity notice. Stored per device, not per run. */

@@ -363,14 +363,15 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   const tuner = new Tuner()
   const symbolAnchor = new T.Group()
   symbolAnchor.position.copy(screenCenter)
-  void loadDevice('radio', radioCrateGroup, led, [...radioCrateGroup.children, ...radio.children])
-  void loadDevice('crt', crt, screen, crt.children.filter(child => child !== crtLight)).then(loaded => {
+  const deviceLoads: Array<Promise<unknown>> = []
+  deviceLoads.push(loadDevice('radio', radioCrateGroup, led, [...radioCrateGroup.children, ...radio.children]))
+  deviceLoads.push(loadDevice('crt', crt, screen, crt.children.filter(child => child !== crtLight)).then(loaded => {
     if (!loaded) return
     // Match the convex glass even when streamed furniture was unavailable.
     symbolAnchor.position.set(0, 0.851, 0.235)
     crtLight.position.copy(symbolAnchor.position)
     crtLight.position.z += 0.2
-  })
+  }))
   crt.add(symbolAnchor)
   const showDial = dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122)
   const showSymbol = dialDisplay(symbolAnchor, 0.25, 0.23, 0, 0, 0)
@@ -801,6 +802,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   return {
     tuner,
+    ready: Promise.all(deviceLoads).then(() => undefined),
     darkSwitches,
     target,
     hint,

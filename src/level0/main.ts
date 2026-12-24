@@ -6,7 +6,7 @@ import { travelToSurvival } from '../app/campaign/survival'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, shiftGate, shiftWalls } from './world/plan'
 import { currentVentLadder } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
-import { applyEnvironment, setTextureAnisotropyLimit } from '../engine/render/materials'
+import { applyEnvironment, setNormalMapsEnabled, setTextureAnisotropyLimit } from '../engine/render/materials'
 import { createPostFX } from '../engine/render/post'
 import { configureShadowMap, createGameCamera, createRenderer } from '../engine/render/renderer'
 import { configureKtx2 } from '../engine/render/textures'
@@ -21,7 +21,7 @@ import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './game/interac
 import { generatedExtrasInCell } from './render/generated-extras'
 import { StandeeVoice, standeeInCell } from './render/standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/content/i18n'
-import { cameraSwayEnabled, filmGrain, foundFootageEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
+import { cameraSwayEnabled, filmGrain, foundFootageEnabled, fpsCounterEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/ui/found-footage'
 import { hasEscaped } from '../app/campaign/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign/campaign'
@@ -42,7 +42,7 @@ import { haptic } from '../app/boot/telegram'
 import { enterImmersive } from '../app/ui/immersive'
 import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPortraitTouch, markPlayed, setMenuMode, setPauseTime, type MenuMode } from '../app/ui/menu'
 import { mark } from '../app/boot/ready'
-import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, type Quality } from '../engine/render/quality'
+import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, urlResolutionScale, type Quality } from '../engine/render/quality'
 import { fieldOfViewSetting, invertLookY, lookSensitivity } from '../app/ui/look'
 import { bindActionCode, keyActionForCode, keyLabel, loadKeyBindings, type KeyAction } from '../app/ui/keybindings'
 import { touchControls } from '../app/ui/touch'
@@ -81,6 +81,7 @@ const soundCaption = document.querySelector<HTMLElement>('#sound-caption')!
 const soundCaptionView = createSoundCaptionView(soundCaption)
 const threatCaptionView = createSoundCaptionView(document.querySelector<HTMLElement>('#threat-caption')!)
 const debug = document.querySelector('pre')!
+const fpsMeter = document.querySelector<HTMLElement>('#fps-meter')!
 const camcorder = document.querySelector<HTMLElement>('#camcorder')!
 const camcorderTime = document.querySelector<HTMLElement>('#camcorder-time')!
 const camcorderBattery = document.querySelector<HTMLElement>('#camcorder-battery i')!
@@ -148,8 +149,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const exit = noclip.trigger
   const wing = currentLayout().wing
   const budget = !capture && qualityPreference() === 'auto' ? new FrameBudget() : undefined
-  const deferChairs = telegram && quality !== 'high' && !capture
+  // Chairs and props load under the loading overlay so gameplay never parses a GLB mid-step.
+  const deferChairs = false
   setTextureAnisotropyLimit(profiles[quality].anisotropy)
+  setNormalMapsEnabled(profiles[quality].normalMaps)
+  let resolutionScale = urlResolutionScale()
   let hostActive = runtime?.active ?? true
   let contextLost = false
   let frameId: number | undefined
@@ -191,7 +195,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const metrics = createLevel0Metrics()
   const definition = levelDefinition(world.levelId)
   const built = await definition.build({
-    scene, sim, metrics, furniture, deferChairs, ambientPresences: !survival,
+    scene, sim, metrics, furniture, deferChairs, ambientPresences: !survival, quality,
   })
   const {
     shiftMeshes,
@@ -330,7 +334,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
   configureShadows()
   const envBase = 0.2
-  const environment = quality !== 'low' ? applyEnvironment(renderer, scene, envBase) : undefined
+  const environment = profiles[quality].environment ? applyEnvironment(renderer, scene, envBase) : undefined
   let blackoutDim = 0
   let sightingDim = 0
   let sightingUntil = 0
@@ -339,7 +343,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let firstSighting = false
   const lightDim = () => Math.max(blackoutDim, sightingDim, hintDim)
   const envIntensity = (next: Quality) =>
-    next === 'low' ? 0 : envBase * (next === 'balanced' ? 0.75 : 1)
+    !profiles[next].environment ? 0 : envBase * (next === 'balanced' ? 0.75 : 1)
       * (1 - Math.max(0.55 * blackoutDim, 0.7 * lightDim()))
   const setEnvironmentQuality = (next: Quality) =>
     environment?.setIntensity(envIntensity(next))
@@ -356,9 +360,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     camera.updateProjectionMatrix()
   }
   syncFieldOfView()
-  const post = capture && !splashFilm ? undefined : createPostFX(renderer, scene, camera, { bloom: !splashFilm && quality === 'high' })
+  const wantsPost = splashFilm || (!capture && profiles[quality].post)
+  let post = wantsPost ? createPostFX(renderer, scene, camera, { bloom: !splashFilm && quality === 'high' }) : undefined
   runtime?.onLoadStage?.('scene')
-  if (survival) stream(spawn.x, spawn.z)
+  built.prewarmChunks(spawn.x, spawn.z)
+  syncGeneratedStations(spawn.x, spawn.z)
 
   for (let i = 0; i < 3 && !sim.grounded; i++)
     sim.step({ forward: 0, right: 0, yaw: 0, sprint: false, jump: false })
@@ -931,6 +937,30 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
   const portrait = matchMedia('(orientation: portrait)')
 
+  let fpsFrames = 0
+  let fpsTime = 0
+  let fpsWorst = 0
+  let fpsNextUpdate = 0
+  function updateFpsMeter(now: number, elapsedMs: number) {
+    if (!playing || !fpsCounterEnabled()) {
+      if (!fpsMeter.hidden) fpsMeter.hidden = true
+      fpsFrames = fpsTime = fpsWorst = fpsNextUpdate = 0
+      return
+    }
+    fpsFrames++
+    fpsTime += elapsedMs
+    if (elapsedMs > fpsWorst) fpsWorst = elapsedMs
+    if (now < fpsNextUpdate) return
+    const fps = fpsTime > 0 ? Math.round(fpsFrames * 1000 / fpsTime) : 0
+    const avg = fpsFrames ? fpsTime / fpsFrames : 0
+    const perf = metrics.snapshot()
+    const scale = resolutionScale < 0.999 ? ` · ${resolutionScale.toFixed(2)}x` : ''
+    fpsMeter.textContent = `${fps} FPS · ${avg.toFixed(1)}ms · max ${Math.round(fpsWorst)}ms · ${quality}${scale} · ${perf.render.calls} calls`
+    fpsMeter.hidden = false
+    fpsFrames = fpsTime = fpsWorst = 0
+    fpsNextUpdate = now + 250
+  }
+
   let pendingResize = false
   function resize() {
     pendingResize = redraw = true
@@ -939,7 +969,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function applyResize() {
     pendingResize = false
-    const fit = fitRenderer(renderer, camera, quality, telegram)
+    const fit = fitRenderer(renderer, camera, quality, telegram, resolutionScale)
     const search = new URLSearchParams(location.search)
     const shotScale = Number(search.get('shotScale'))
     // Capture-only override: render loader art above the gameplay pixel budget.
@@ -2737,19 +2767,30 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (!photoActive && !playing && !redraw && !capture && elapsed < 1000 / profiles[quality].menuFps - 1) return
     previousTime = now
     if (playing && budget) {
-      const next = budget.sample(elapsed, quality)
-      if (next !== quality) {
-        quality = next
-        post?.setBloom(next === 'high')
-        setTextureAnisotropyLimit(profiles[next].anisotropy)
-        setEnvironmentQuality(next)
-        configureShadows()
-        nextShadow = 0
-        pendingResize = true
-        mark('quality-' + next)
-        if (time >= until) {
-          tell(t(next === 'low' ? 'qualityReducedLow' : 'qualityReducedBalanced'), 2.8)
+      const step = budget.sample(elapsed, quality, resolutionScale)
+      if (step.changed) {
+        quality = step.quality
+        resolutionScale = step.scale
+        if (step.reason === 'quality') {
+          post?.setBloom(quality === 'high')
+          setTextureAnisotropyLimit(profiles[quality].anisotropy)
+          setEnvironmentQuality(quality)
+          configureShadows()
+          if (quality === 'minimal' && post) {
+            post.dispose()
+            post = undefined
+          }
+          nextShadow = 0
+          mark('quality-' + quality)
+          if (time >= until) {
+            const key: CopyKey = quality === 'minimal' ? 'qualityReducedMinimal'
+              : quality === 'low' ? 'qualityReducedLow' : 'qualityReducedBalanced'
+            tell(t(key), 2.8)
+          }
+        } else if (step.reason === 'scale-down') {
+          mark('scale-' + resolutionScale.toFixed(2))
         }
+        pendingResize = true
       }
     }
     if (pendingResize) applyResize()
@@ -2766,7 +2807,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       else renderer.render(scene, camera)
       return
     }
-    stream(curr.x, curr.z)
+    stream(curr.x, curr.z, elapsed)
     syncGeneratedStations(curr.x, curr.z)
     if (chairShot) {
       if (shotManual) return
@@ -2827,7 +2868,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         pitch = T.MathUtils.clamp(pitch - edgeY * 1.5 * edgeScale * frameSeconds, -1.45, 1.45)
       }
       run.tick(elapsed / 1000)
-      lag += Math.min(0.1, elapsed / 1000)
+      // Cap catch-up to three fixed steps so slow devices do not spiral.
+      lag = Math.min(lag + Math.min(0.1, elapsed / 1000), dt * 3)
       while (lag >= dt) {
         prev.copy(curr)
         const prevFeetY = sim.feetY
@@ -3204,6 +3246,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
     })
+    updateFpsMeter(now, elapsed)
     if (telemetry && playing && time >= nextTelemetry) {
       drainGlErrors()
       console.info('[backrooms] metrics', snapshot())
@@ -3384,6 +3427,57 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   runtime?.onController?.(controller)
   scheduleFrame()
   await Promise.all([firstFrame, assetsReady])
+
+  /** Upload every texture that the scene uses before gameplay draws it. */
+  function primeSceneTextures(root: T.Object3D) {
+    const seen = new Set<T.Texture>()
+    const upload = (texture: T.Texture | null | undefined) => {
+      if (!texture || seen.has(texture) || !(texture as T.Texture & { image?: unknown }).image) return
+      seen.add(texture)
+      try {
+        renderer.initTexture(texture)
+      } catch {
+        /* Optional texture warm-up. */
+      }
+    }
+    upload(scene.environment)
+    root.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      for (const material of materials) {
+        const slots = material as unknown as Record<string, unknown>
+        for (const key of [
+          'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap',
+          'aoMap', 'alphaMap', 'bumpMap', 'specularMap', 'lightMap',
+        ]) {
+          const value = slots[key]
+          if (value instanceof T.Texture) upload(value)
+        }
+      }
+    })
+  }
+
+  /** Draw once from a gameplay pose under the loading overlay to upload GPU buffers. */
+  function warmDrawFromPose(pose: { x: number; y: number; z: number; yaw: number; pitch: number }, root: T.Scene) {
+    const savedPos = camera.position.clone()
+    const savedQuat = camera.quaternion.clone()
+    const savedFov = camera.fov
+    camera.position.set(pose.x, pose.y, pose.z)
+    camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    try {
+      if (post) post.render(root, camera)
+      else renderer.render(root, camera)
+    } finally {
+      camera.position.copy(savedPos)
+      camera.quaternion.copy(savedQuat)
+      camera.fov = savedFov
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+    }
+  }
+
   if (shouldPlayPrologue()) {
     try {
       prologue ??= createPrologue(audio)
@@ -3396,6 +3490,25 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       // overlay, so the first playable frame has no pop-in or shader stall.
       await prologue.ready
       await renderer.compileAsync(prologue.scene, camera)
+      primeSceneTextures(prologue.scene)
+      const pPos = camera.position.clone()
+      const pQuat = camera.quaternion.clone()
+      const pFov = camera.fov
+      try {
+        prologue.reset()
+        prologue.update(camera, {
+          dt: 0, forward: 0, right: 0, sprint: false, yaw: 0, pitch: -0.03, time: 0,
+          sway: { yaw: 0, pitch: 0, roll: 0 },
+        })
+        if (post) post.render(prologue.scene, camera)
+        else renderer.render(prologue.scene, camera)
+      } finally {
+        camera.position.copy(pPos)
+        camera.quaternion.copy(pQuat)
+        camera.fov = pFov
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+      }
     } catch (err) {
       console.warn('Prologue warm-up failed', err)
     }
@@ -3403,9 +3516,30 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   // Compile Level 0 materials before the player can leave the stockroom, so
   // the cut after the fall does not stall on a black canvas.
   try {
+    await Promise.all([interact.ready, audio.load()])
+  } catch (err) {
+    console.warn('Device or audio warm-up failed', err)
+  }
+  try {
     await renderer.compileAsync(scene, camera)
   } catch (err) {
     console.warn('Level 0 shader warm-up failed', err)
+  }
+  // Prime the spawn view: textures and geometry upload under the loading
+  // overlay instead of stalling the first playable frame.
+  try {
+    primeSceneTextures(scene)
+    shadows(spawn.x, spawn.z)
+    renderer.shadowMap.needsUpdate = true
+    warmDrawFromPose({
+      x: spawn.x,
+      y: 0.915 + sim.eyeOffset,
+      z: spawn.z,
+      yaw: spawn.yaw,
+      pitch: -0.05,
+    }, scene)
+  } catch (err) {
+    console.warn('Spawn view warm-up failed', err)
   }
   runtime?.onLoadStage?.('ready')
   return controller

@@ -566,10 +566,16 @@ export function buildLevel0Graffiti(scene: T.Scene) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   })
-  new T.TextureLoader().load(level0Asset('/artwork/level0/decals/wall-marks.webp'), map => {
-    material.map = tuneTexture(map, { srgb: true, anisotropy: MODEL_ANISOTROPY })
-    fallback.dispose()
-  }, undefined, () => console.warn('Wall stencils unavailable, retaining hand-painted markings'))
+  const textureReady = new Promise<void>(resolve => {
+    new T.TextureLoader().load(level0Asset('/artwork/level0/decals/wall-marks.webp'), map => {
+      material.map = tuneTexture(map, { srgb: true, anisotropy: MODEL_ANISOTROPY })
+      fallback.dispose()
+      resolve()
+    }, undefined, () => {
+      console.warn('Wall stencils unavailable, retaining hand-painted markings')
+      resolve()
+    })
+  })
 
   const marks = currentLevel0Graffiti()
   marks.forEach((mark, i) => {
@@ -587,6 +593,7 @@ export function buildLevel0Graffiti(scene: T.Scene) {
     }
     scene.add(mesh)
   })
+  return textureReady
 }
 
 /** The fallback uses the same UV layout and remains readable offline. */

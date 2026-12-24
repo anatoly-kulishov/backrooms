@@ -55,6 +55,16 @@ const DEVICES: Record<string, DevicePreset> = {
     cpuThrottle: 4,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   },
+  /** Budget 2020 Android: 720p panel, 6x CPU throttle, touch controls. */
+  weak: {
+    id: 'weak',
+    viewport: { width: 640, height: 360 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    cpuThrottle: 6,
+    userAgent: 'Mozilla/5.0 (Linux; Android 10; Redmi 9A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  },
 }
 
 const MIME: Record<string, string> = {
@@ -228,6 +238,12 @@ const seed = Math.max(0, Math.floor(Number(option('seed', '42')) || 42))
 const windowMs = Math.max(250, Number(option('window', '1200')) || 1200)
 const cache = option('cache', 'clean') as CacheMode
 const quality = option('quality', '')
+const software = flag('software')
+const soakSeconds = Math.max(0, Number(option('soak', '0')) || 0)
+const startWaitMs = Math.max(0, Number(option('start-wait', '0')) || 0)
+const gate = flag('gate')
+const maxP95 = Number(option('max-p95', '33.3')) || 33.3
+const maxLongTask = Number(option('max-long-task', '250')) || 250
 const outDir = resolve(option('out', 'test-results/perf/latest'))
 
 if (!levels.length || !devices.length) {
@@ -243,6 +259,9 @@ const executablePath = findChromium()
 const browser = await chromium.launch({
   headless: !flag('headed'),
   ...(executablePath ? { executablePath } : {}),
+  ...(software
+    ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+    : {}),
 })
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const buildId = `${pkg.version}+${process.env.BUILD_SHA ?? 'local'}`
@@ -282,12 +301,29 @@ const INIT_SCRIPT = `(() => {
     }
   }
   window.__perfProbe = probe
+  var allFrames = []
+  window.__perfAllFrames = allFrames
+  var lastAllFrame = 0
+  function allFrameLoop(time) {
+    if (lastAllFrame) {
+      allFrames.push([Math.round(lastAllFrame * 100) / 100, Math.round((time - lastAllFrame) * 100) / 100])
+    }
+    lastAllFrame = time
+    requestAnimationFrame(allFrameLoop)
+  }
+  requestAnimationFrame(allFrameLoop)
   var longTasks = []
   window.__perfLongTasks = longTasks
+  var longTaskSpans = []
+  window.__perfLongTaskSpans = longTaskSpans
   try {
     var observer = new PerformanceObserver(function (list) {
       list.getEntries().forEach(function (entry) {
         longTasks.push(Math.round(entry.duration * 100) / 100)
+        longTaskSpans.push({
+          start: Math.round(entry.startTime * 100) / 100,
+          duration: Math.round(entry.duration * 100) / 100
+        })
       })
     })
     observer.observe({ type: 'longtask', buffered: true })
@@ -373,9 +409,13 @@ async function launchGame(page: import('playwright-core').Page, level: 'level0',
   const keyAt = await page.evaluate(() => performance.now())
   await page.keyboard.down('KeyW')
   const moved = await page.waitForFunction(() => {
-    const dev = (window as unknown as { __dev: { snapshot(): { position: { x: number; z: number } } } }).__dev
-    const now = dev.snapshot().position
-    return Math.hypot(now.x - window.__perfStartX, now.z - window.__perfStartZ) > 0.04
+    const w = window as unknown as {
+      __dev: { snapshot(): { position: { x: number; z: number } } }
+      __perfStartX: number
+      __perfStartZ: number
+    }
+    const now = w.__dev.snapshot().position
+    return Math.hypot(now.x - w.__perfStartX, now.z - w.__perfStartZ) > 0.04
   }, undefined, { timeout: 1500 }).then(() => true).catch(() => false)
   await page.keyboard.up('KeyW')
   const controlAt = await page.evaluate(() => performance.now())
@@ -386,6 +426,8 @@ async function launchGame(page: import('playwright-core').Page, level: 'level0',
       __level0Metrics: () => Record<string, unknown>
       __backroomsVitals: () => Record<string, unknown>
       __perfLongTasks: number[]
+      __perfLongTaskSpans: Array<{ start: number; duration: number }>
+      __perfAllFrames: Array<[number, number]>
       __perfContextLost?: number
     }
     const marks = performance.getEntriesByType('mark')
@@ -407,12 +449,22 @@ async function launchGame(page: import('playwright-core').Page, level: 'level0',
     const gl = canvas?.getContext('webgl2')
     const ext = gl?.getExtension('WEBGL_debug_renderer_info')
     const gpu = gl ? (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'NA'
+    const memory = (performance as unknown as {
+      memory?: { usedJSHeapSize?: number; totalJSHeapSize?: number; jsHeapSizeLimit?: number }
+    }).memory
     return {
       clickAt: Math.round(w.__perfClickAt * 100) / 100,
       marks,
       timing,
       longTasks: w.__perfLongTasks ?? [],
+      longTaskSpans: w.__perfLongTaskSpans ?? [],
+      allFrames: w.__perfAllFrames ?? [],
       contextLost: w.__perfContextLost ?? 0,
+      memory: memory?.usedJSHeapSize !== undefined ? {
+        usedMB: Math.round(memory.usedJSHeapSize / 104857.6) / 10,
+        totalMB: Math.round((memory.totalJSHeapSize ?? 0) / 104857.6) / 10,
+        limitMB: Math.round((memory.jsHeapSizeLimit ?? 0) / 104857.6) / 10,
+      } : null,
       dev: w.__dev.snapshot(),
       metrics: w.__level0Metrics(),
       vitals: w.__backroomsVitals(),
@@ -446,7 +498,46 @@ async function launchGame(page: import('playwright-core').Page, level: 'level0',
   }
   const transferBytes = data.timing.reduce((sum, item) => sum + item.transferSize, 0)
   const encodedBytes = data.timing.reduce((sum, item) => sum + item.encodedBodySize, 0)
-  return { ...data, phases, transferBytes, encodedBytes, errors, pageErrors, failedRequests, resources, moved, controlAt }
+  const playAt = mark('first-play-frame') ?? mark('game-started') ?? data.clickAt
+  const gameplayLongTasks = data.longTaskSpans
+    .filter(entry => entry.start >= playAt)
+    .map(entry => entry.duration)
+  const gameplayLongTaskMax = gameplayLongTasks.length ? Math.max(...gameplayLongTasks) : 0
+  const startupFrames = data.allFrames
+    .filter(([at]) => at >= playAt && at <= playAt + 3000)
+    .map(([, ms]) => ms)
+  const startup = summarizeFrames(startupFrames)
+  return {
+    ...data, phases, transferBytes, encodedBytes, errors, pageErrors, failedRequests, resources, moved, controlAt,
+    gameplayLongTasks, gameplayLongTaskMax, startup, startupFrames,
+  }
+}
+
+async function soakPasses(page: import('playwright-core').Page, points: Point[], seconds: number) {
+  const passes: Array<Record<string, unknown>> = []
+  const deadline = Date.now() + seconds * 1000
+  let pass = 0
+  while (Date.now() < deadline) {
+    pass++
+    const pooled: number[] = []
+    for (const point of points) {
+      await page.evaluate(({ x, z, yaw, pitch }) => {
+        const dev = (window as unknown as { __dev: { teleportTo(x: number, z: number, yaw: number, pitch: number): boolean } }).__dev
+        dev.teleportTo(x, z, yaw, pitch)
+      }, point)
+      await page.waitForTimeout(Math.min(200, windowMs))
+      await page.evaluate(() => {
+        const probe = (window as unknown as { __perfProbe: { start(): void } }).__perfProbe
+        probe.start()
+      })
+      await page.waitForTimeout(Math.min(500, windowMs))
+      const frames = await page.evaluate(() => (window as unknown as { __perfProbe: { stop(): number[] } }).__perfProbe.stop())
+      pooled.push(...frames)
+    }
+    passes.push({ pass, frame: summarizeFrames(pooled) })
+    console.log(`soak pass ${pass}: p95 ${(passes.at(-1)!.frame as { p95: number }).p95}`)
+  }
+  return passes
 }
 
 async function collectSegments(page: import('playwright-core').Page, points: Point[]) {
@@ -489,6 +580,37 @@ async function collectSegments(page: import('playwright-core').Page, points: Poi
   return segments
 }
 
+async function collectWalk(page: import('playwright-core').Page, spawn: Point, durationMs = 2500) {
+  await page.evaluate(({ x, z, yaw, pitch }) => {
+    const dev = (window as unknown as {
+      __dev: {
+        teleportTo(x: number, z: number, yaw: number, pitch: number): boolean
+        snapshot(): { position: { x: number; z: number } }
+      }
+    }).__dev
+    dev.teleportTo(x, z, yaw, pitch)
+    const position = dev.snapshot().position
+    ;(window as unknown as { __walkStartX: number; __walkStartZ: number }).__walkStartX = position.x
+    ;(window as unknown as { __walkStartX: number; __walkStartZ: number }).__walkStartZ = position.z
+  }, spawn)
+  await page.waitForTimeout(300)
+  await page.keyboard.down('KeyW')
+  await page.evaluate(() => (window as unknown as { __perfProbe: { start(): void } }).__perfProbe.start())
+  await page.waitForTimeout(durationMs)
+  const frames = await page.evaluate(() => (window as unknown as { __perfProbe: { stop(): number[] } }).__perfProbe.stop())
+  await page.keyboard.up('KeyW')
+  const moved = await page.evaluate(() => {
+    const w = window as unknown as {
+      __dev: { snapshot(): { position: { x: number; z: number } } }
+      __walkStartX: number
+      __walkStartZ: number
+    }
+    const p = w.__dev.snapshot().position
+    return Math.hypot(p.x - w.__walkStartX, p.z - w.__walkStartZ)
+  })
+  return { frame: summarizeFrames(frames), frames: frames.map(ms => Math.round(ms * 100) / 100), moved: Math.round(moved * 100) / 100 }
+}
+
 async function warmPage(context: import('playwright-core').BrowserContext, preset: DevicePreset) {
   const page = await newMeasuredPage(context, preset)
   try {
@@ -527,10 +649,23 @@ try {
             await install.close()
           }
           const measured = await launchGame(firstPage!, level, preset)
+          if (startWaitMs > 0) await firstPage!.waitForTimeout(startWaitMs)
           const points = routeFor(seed)
           const segments = await collectSegments(firstPage!, points)
           const pooled = segments.flatMap(segment => segment.frames as number[])
           const frame = summarizeFrames(pooled)
+          const walk = await collectWalk(firstPage!, points.find(point => point.name === 'stage-0') ?? points[0])
+          const timely = await firstPage!.evaluate(() => (window as unknown as {
+            __perfAllFrames: Array<[number, number]>
+          }).__perfAllFrames)
+          const playMark = measured.marks.find(entry => entry.name === 'first-play-frame')
+            ?? measured.marks.find(entry => entry.name === 'game-started')
+          const playAt = playMark?.at ?? measured.clickAt
+          const startupFrames = timely
+            .filter(([at]) => at >= playAt && at <= playAt + 3000)
+            .map(([, ms]) => ms)
+          const startup = summarizeFrames(startupFrames)
+          const soak = soakSeconds > 0 ? await soakPasses(firstPage!, points, soakSeconds) : []
           const sawContextLoss = (measured.metrics.render as { contextLost: number }).contextLost
           const record = {
             build: buildId,
@@ -557,6 +692,11 @@ try {
             requests: measured.timing.length,
             long_tasks: measured.longTasks.length,
             long_task_max_ms: measured.longTasks.length ? Math.max(...measured.longTasks) : 0,
+            gameplay_long_tasks: measured.gameplayLongTasks.length,
+            gameplay_long_task_max_ms: measured.gameplayLongTaskMax,
+            start_p95: startup.p95 ?? 'NA',
+            start_max: startup.max ?? 'NA',
+            start_gt50: startup.gt50,
             context_losses: sawContextLoss + measured.contextLost,
             outcome: measured.pageErrors.length || measured.errors.length ? 'error' : 'completed',
             quality_mode: quality || 'auto',
@@ -568,6 +708,15 @@ try {
             nav_p95_ms: (measured.metrics.nav as { maxMs?: number } | undefined)?.maxMs ?? 'NA',
             metric_quality: (measured.metrics as { quality?: string }).quality ?? 'NA',
             control_input: measured.moved ? 'moved' : 'no-response',
+            software: software ? 'swiftshader' : 'default',
+            js_heap_mb: measured.memory?.usedMB ?? 'NA',
+            walk_p95: walk.frame.p95 ?? 'NA',
+            walk_p99: walk.frame.p99 ?? 'NA',
+            walk_max: walk.frame.max ?? 'NA',
+            walk_moved_m: walk.moved,
+            soak_passes: soak.length || 'NA',
+            soak_p95_first: soak[0]?.frame && typeof soak[0].frame === 'object' ? (soak[0].frame as { p95: number | null }).p95 ?? 'NA' : 'NA',
+            soak_p95_last: soak.length ? (soak.at(-1)!.frame as { p95: number | null }).p95 ?? 'NA' : 'NA',
           }
           records.push(record)
           details.push({
@@ -577,6 +726,10 @@ try {
             resources: measured.timing,
             responses: measured.resources,
             longTaskMs: measured.longTasks,
+            longTaskSpans: measured.longTaskSpans,
+            gameplayLongTasks: measured.gameplayLongTasks,
+            startup,
+            startupFrames,
             errors: measured.errors,
             pageErrors: measured.pageErrors,
             failedRequests: measured.failedRequests,
@@ -584,7 +737,10 @@ try {
             vitals: measured.vitals,
             metrics: measured.metrics,
             dev: measured.dev,
+            memory: measured.memory,
             segments,
+            walk,
+            soak,
           })
           console.log(
             `${deviceId} ${level} run ${run}/${runs}: play->control ${record.play_to_control_ms} ms, ` +
@@ -618,6 +774,11 @@ try {
             requests: 'NA',
             long_tasks: 'NA',
             long_task_max_ms: 'NA',
+            gameplay_long_tasks: 'NA',
+            gameplay_long_task_max_ms: 'NA',
+            start_p95: 'NA',
+            start_max: 'NA',
+            start_gt50: 'NA',
             context_losses: 'NA',
             outcome: 'error',
             quality_mode: quality || 'auto',
@@ -629,6 +790,15 @@ try {
             nav_p95_ms: 'NA',
             metric_quality: 'NA',
             control_input: 'NA',
+            software: software ? 'swiftshader' : 'default',
+            js_heap_mb: 'NA',
+            walk_p95: 'NA',
+            walk_p99: 'NA',
+            walk_max: 'NA',
+            walk_moved_m: 'NA',
+            soak_passes: 'NA',
+            soak_p95_first: 'NA',
+            soak_p95_last: 'NA',
             error: message,
           }
           records.push(record)
@@ -656,7 +826,38 @@ writeFileSync(join(outDir, 'runs.json'), JSON.stringify({
   windowMs,
   cache,
   qualityMode: quality || 'auto',
-  deviceNote: 'android and iphone presets are Chromium emulation, not physical devices',
+  software,
+  soakSeconds,
+  deviceNote: 'android, iphone and weak presets are Chromium emulation, not physical devices',
   runs: details,
 }, null, 2) + '\n')
 console.log(`Saved ${records.length} runs to ${outDir}`)
+if (gate) {
+  const failures: string[] = []
+  for (const record of records) {
+    const tag = `${record.device} ${record.level} run ${record.run}`
+    if (record.outcome !== 'completed') failures.push(`${tag}: outcome ${record.outcome}`)
+    if (typeof record.frame_p95 === 'number' && record.frame_p95 > maxP95) {
+      failures.push(`${tag}: p95 ${record.frame_p95} ms > ${maxP95} ms`)
+    }
+    if (typeof record.gameplay_long_task_max_ms === 'number' && record.gameplay_long_task_max_ms > maxLongTask) {
+      failures.push(`${tag}: gameplay long task ${record.gameplay_long_task_max_ms} ms > ${maxLongTask} ms`)
+    }
+    if (typeof record.context_losses === 'number' && record.context_losses > 0) {
+      failures.push(`${tag}: context losses ${record.context_losses}`)
+    }
+    if (record.control_input !== 'moved') failures.push(`${tag}: input ${record.control_input}`)
+    if (typeof record.walk_p95 === 'number' && record.walk_p95 > maxP95) {
+      failures.push(`${tag}: walk p95 ${record.walk_p95} ms > ${maxP95} ms`)
+    }
+    if (typeof record.walk_max === 'number' && record.walk_max > Math.max(maxP95 * 2, 66.6)) {
+      failures.push(`${tag}: walk spike ${record.walk_max} ms > ${Math.round(Math.max(maxP95 * 2, 66.6) * 10) / 10} ms`)
+    }
+  }
+  if (failures.length) {
+    console.error('Perf gate failed:\n' + failures.join('\n'))
+    process.exitCode = 1
+  } else {
+    console.log(`Perf gate passed: p95 <= ${maxP95} ms, long task <= ${maxLongTask} ms`)
+  }
+}

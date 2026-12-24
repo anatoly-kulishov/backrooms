@@ -465,6 +465,7 @@ html:not(.found-footage) #camcorder { display: none !important; }
 .cam-mode, .cam-stamp { color: #f4f0dcb8; }
 .cam-battery {
   position: relative;
+  box-sizing: border-box;
   width: 26px;
   height: 12px;
   border: 1.5px solid #f4f0dcc4;
@@ -474,15 +475,20 @@ html:not(.found-footage) #camcorder { display: none !important; }
   content: '';
   position: absolute;
   right: -4px;
-  top: 3px;
+  top: 50%;
   width: 2px;
-  height: 4px;
+  height: 5px;
+  border-radius: 0 1px 1px 0;
   background: #f4f0dcc4;
+  transform: translateY(-50%);
 }
 .cam-battery i {
   position: absolute;
-  inset: 2px;
-  width: 100%;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  right: 2px;
+  width: auto;
   transform-origin: left center;
   background: #f4f0dcc4;
 }

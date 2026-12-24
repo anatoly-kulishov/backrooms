@@ -14,10 +14,10 @@ import {
   setFoundFootage,
   setHideHud,
   setFilmGrain,
+  setFpsCounter,
   setIntroEnabled,
   setPracticeMode,
   setReducedFlashes,
-  setRouteHints,
   setSoundCaptions,
 } from './comfort'
 import { showDialog } from './dialogs'
@@ -107,6 +107,12 @@ export function bindPreferenceControls() {
   showFilmGrain(filmGrain())
   grainSlider.addEventListener('input', () => {
     showFilmGrain(setFilmGrain(grainSlider.valueAsNumber))
+  })
+
+  const fpsToggle = document.querySelector<HTMLInputElement>('#fps-toggle')!
+  fpsToggle.checked = loadComfortSettings().fpsCounter
+  fpsToggle.addEventListener('change', () => {
+    setFpsCounter(fpsToggle.checked)
   })
 
   const invertToggle = document.querySelector<HTMLInputElement>('#invert-toggle')!
@@ -222,7 +228,6 @@ export function bindPreferenceControls() {
   const practiceToggle = document.querySelector<HTMLInputElement>('#practice-toggle')!
   const hideHudToggle = document.querySelector<HTMLInputElement>('#hide-hud-toggle')!
   const introToggle = document.querySelector<HTMLInputElement>('#intro-toggle')!
-  const routeToggle = document.querySelector<HTMLInputElement>('#route-hints-toggle')!
   const applyAimColorClass = () => {
     const color = aimColor()
     root.classList.toggle('aim-amber', color === 'amber')
@@ -240,7 +245,6 @@ export function bindPreferenceControls() {
   practiceToggle.checked = comfort.practiceMode
   hideHudToggle.checked = comfort.hideHud
   introToggle.checked = comfort.intro
-  routeToggle.checked = comfort.routeHints
   captionSizeSelect.value = comfort.captionSize
   applyCaptionSizeClass()
   applyAimColorClass()
@@ -274,9 +278,6 @@ export function bindPreferenceControls() {
   introToggle.addEventListener('change', () => {
     setIntroEnabled(introToggle.checked)
   })
-  routeToggle.addEventListener('change', () => {
-    setRouteHints(routeToggle.checked)
-  })
 
   const resetButton = document.querySelector<HTMLButtonElement>('#settings-reset')
   const resetStatus = document.querySelector<HTMLElement>('#settings-reset-status')
@@ -288,6 +289,7 @@ export function bindPreferenceControls() {
     showSensitivity(setLookSensitivity(LOOK_SENSITIVITY_DEFAULT))
     showFieldOfView(setFieldOfView(FIELD_OF_VIEW_DEFAULT))
     showFilmGrain(setFilmGrain(100))
+    fpsToggle.checked = setFpsCounter(false)
     invertToggle.checked = setInvertLookY(false)
     const prefersReduced = typeof matchMedia === 'function' &&
       matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -299,7 +301,6 @@ export function bindPreferenceControls() {
       [practiceToggle, false],
       [hideHudToggle, false],
       [introToggle, true],
-      [routeToggle, false],
     ]
     for (const [toggle, checked] of defaults) {
       toggle.checked = checked

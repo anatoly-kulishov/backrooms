@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.9.14",
+  "version": "0.9.15",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -27,6 +27,9 @@
     "scenario:hud": "node scripts/hud-scenario.mjs",
     "scenario:touch": "node scripts/touch-scenario.mjs",
     "perf:baseline": "node --import tsx tools/mobile-baseline.mts",
+    "perf:weak": "node --import tsx tools/mobile-baseline.mts --devices weak --runs 3 --quality minimal --out test-results/perf/weak",
+    "perf:software": "node --import tsx tools/mobile-baseline.mts --devices weak --runs 1 --quality minimal --software --out test-results/perf/software",
+    "perf:gate": "node --import tsx tools/mobile-baseline.mts --devices weak --runs 1 --quality minimal --gate --out test-results/perf/gate",
     "icons": "node scripts/build-icons.mjs",
     "splash": "node scripts/capture-splash.mjs",
     "voices": "node --import tsx tools/voice-bank.mjs",

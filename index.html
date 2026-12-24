@@ -123,7 +123,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.14</span>
+            <span data-version-label>v0.9.15</span>
           </button>
         </div>
         <div class="volume">
@@ -338,22 +338,13 @@
                     <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
-                <label class="setting-row setting-toggle">
-                  <span class="setting-copy">
-                    <span data-i18n="routeHints">Floor route marks</span>
-                    <small id="route-hints-hint" data-i18n="routeHintsHint">Blue tape chevrons point through the main passages. Off by default.</small>
-                  </span>
-                  <span class="switch">
-                    <input id="route-hints-toggle" type="checkbox" role="switch" aria-label="Floor route marks" aria-describedby="route-hints-hint" data-i18n-aria="routeHints" />
-                    <span class="switch-track" aria-hidden="true"></span>
-                  </span>
-                </label>
               </section>
               <section id="settings-panel-graphics" class="settings-group settings-panel-group" role="tabpanel" aria-labelledby="settings-tab-graphics" data-settings-panel="graphics" tabindex="0" hidden>
                 <div class="setting-row setting-quality">
                   <label for="quality" id="quality-label" data-i18n="quality">Graphics quality</label>
                   <select id="quality" aria-labelledby="quality-label" aria-describedby="quality-hint">
                     <option value="auto" data-i18n="qualityAuto">Auto</option>
+                    <option value="minimal" data-i18n="qualityMinimal">Minimal</option>
                     <option value="low" data-i18n="qualityLow">Low</option>
                     <option value="balanced" data-i18n="qualityBalanced">Balanced</option>
                     <option value="high" data-i18n="qualityHigh">High</option>
@@ -366,6 +357,16 @@
                   <span class="range-row">
                     <input id="film-grain" type="range" min="0" max="100" step="5" value="100" aria-label="Film grain" data-i18n-aria="filmGrain" aria-valuetext="100%" />
                     <output id="film-grain-label" for="film-grain">100%</output>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="fpsCounter">Show FPS</span>
+                    <small id="fps-counter-hint" data-i18n="fpsCounterHint">Shows FPS, frame time, graphics profile and draw calls while playing.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="fps-toggle" type="checkbox" role="switch" aria-label="Show FPS" aria-describedby="fps-counter-hint" data-i18n-aria="fpsCounter" />
+                    <span class="switch-track" aria-hidden="true"></span>
                   </span>
                 </label>
               </section>
@@ -734,6 +735,7 @@
         </button>
       </div>
     </div>
+    <div id="fps-meter" role="status" aria-live="off" hidden></div>
     <pre hidden></pre>
     <div id="loading" role="region" data-i18n-aria="loading" data-preview="halls" hidden>
       <div id="loading-tip" class="loading-tip"></div>

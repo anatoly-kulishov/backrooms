@@ -1,5 +1,5 @@
 import { level0Asset } from '../../app/assets/assets'
-import { reducedFlashes, routeHintsEnabled } from '../../app/ui/comfort'
+import { reducedFlashes } from '../../app/ui/comfort'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from '../world/plan'
@@ -44,10 +44,11 @@ import { generatedNoclipInCell } from '../game/noclip'
 import { applyRoomDarkness, setRoomDarkCells, setRoomDarkViewer } from './room-dark'
 import { LEVEL0_FOG_COLOR, LEVEL0_FOG_DENSITY } from '../game/atmosphere'
 import { buildGeneratedArmchairFallback, generatedArmchairInCell, generatedArmchairSolid, type GeneratedExtra } from './generated-extras'
-import { placeProp } from './prop-models'
+import { cloneProp, loadPropModel, placeProp } from './prop-models'
 import { WORLD_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
 import { loadKtx2Texture } from '../../engine/render/textures'
 import { activeWorld, hashInt } from '../world/world'
+import { profiles, type Quality } from '../../engine/render/quality'
 
 const loader = new T.TextureLoader()
 
@@ -286,7 +287,10 @@ export async function buildLevel0(
   metrics?: Level0Metrics,
   deferChairs = false,
   ambientPresences = true,
+  quality: Quality = 'balanced',
 ) {
+  const profile = profiles[quality]
+  const withNormals = profile.normalMaps
   const { solids: level0Layout, wing: level0Wing } = currentLayout()
   const [
     wallMap, wallNorm, wallRough,
@@ -295,14 +299,14 @@ export async function buildLevel0(
     stainMap,
   ] = await Promise.all([
     loadMap('/artwork/level0/surfaces/backrooms-wall-diffuse.ktx2', true),
-    loadMap('/artwork/level0/surfaces/backrooms-wall-normal.ktx2', false),
+    withNormals ? loadMap('/artwork/level0/surfaces/backrooms-wall-normal.ktx2', false) : undefined,
     loadMap('/artwork/level0/surfaces/backrooms-wall-roughness.ktx2', false),
     // ambientCG Carpet011 (CC0) - Sol A/B winner candidate vs amini carpet.
     loadMap('/artwork/level0/surfaces/carpet011-color.ktx2', true),
-    loadMap('/artwork/level0/surfaces/carpet011-normal.ktx2', false),
+    withNormals ? loadMap('/artwork/level0/surfaces/carpet011-normal.ktx2', false) : undefined,
     loadMap('/artwork/level0/surfaces/carpet011-roughness.ktx2', false),
     loadMap('/artwork/level0/surfaces/backrooms-ceiling-tile-diffuse.ktx2', true),
-    loadMap('/artwork/level0/surfaces/backrooms-ceiling-tile-normal.ktx2', false),
+    withNormals ? loadMap('/artwork/level0/surfaces/backrooms-ceiling-tile-normal.ktx2', false) : undefined,
     loadMap('/artwork/level0/surfaces/backrooms-ceiling-tile-roughness.ktx2', false),
     loadMap('/artwork/level0/decals/stain.webp', true),
   ])
@@ -492,6 +496,8 @@ export async function buildLevel0(
   const SHADOW_REACH = 9
   const SHADOW_INTENSITY = 0.2
   const shadowKey = new T.DirectionalLight(0xfff0c8, SHADOW_INTENSITY)
+  // Minimal profile drops the directional fill light to save fragment work.
+  shadowKey.visible = quality !== 'minimal'
   let shadowTargetIntensity = SHADOW_INTENSITY
   /** Scale the fill light and shadow key while a local blackout is active. */
   function setBlackoutDim(value: number) {
@@ -566,30 +572,9 @@ export async function buildLevel0(
   }
 
   const tapeMat = buildNoclipTape(scene)
-  // A pair of short painter's tape strips points through each reserved
-  // doorway, including the turns. Batch the entire trail into one draw.
-  const trail: T.BufferGeometry[] = []
-  const { route } = activeWorld()
-  for (let i = 3; i < route.length - 1; i++) {
-    const [x, z] = route[i]
-    const dx = route[i + 1][0] - x
-    const dz = route[i + 1][1] - z
-    for (const side of [-1, 1]) {
-      const strip = new T.BoxGeometry(0.096, 0.006, 0.5)
-      strip.rotateY(side * 0.68)
-      strip.translate(-side * 0.145, 0.012, 1.24)
-      strip.rotateY(Math.atan2(dx, dz))
-      trail.push(strip.translate(x * CELL, 0, z * CELL))
-    }
-  }
-  const trailMesh = new T.Mesh(mergeGeometries(trail, false), tapeMat)
-  trailMesh.visible = routeHintsEnabled()
-  trailMesh.name = 'route-hints'
-  scene.add(trailMesh)
-  trail.forEach(strip => strip.dispose())
   const beforeProps = new Set(scene.children)
   buildLevel0Props(scene)
-  buildPoleRoom(scene)
+  const poleRoom = buildPoleRoom(scene)
   const endlessWindow = buildEndlessWindow(scene)
   buildFilmSets(scene)
   const setPieceNav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
@@ -613,18 +598,49 @@ export async function buildLevel0(
       obj.receiveShadow = true
     })
   }
-  buildLevel0Graffiti(scene)
+  const graffitiReady = buildLevel0Graffiti(scene)
   const lore = buildLevel0Lore(scene)
   const modelsReady = loadLevel0Models(scene, sim).catch(err => {
     console.warn('Level 0 prop models unavailable', err)
   })
   const entity = buildEntity(scene, level0Wing, metrics)
+  // Streamed chunks and start-room devices mount authored props during play.
+  // Parse the prototypes under the loading overlay and keep hidden clones in the
+  // scene so compileAsync precompiles their materials before the first step.
+  const warmProps = new T.Group()
+  warmProps.name = 'warm-props'
+  warmProps.visible = false
+  scene.add(warmProps)
+  const propWarmup = Promise.all([
+    '/artwork/level0/models/armchair.glb',
+    '/artwork/level0/models/greeter.glb',
+    '/artwork/level0/devices/radio.glb',
+    '/artwork/level0/devices/crt.glb',
+    '/artwork/level0/devices/switch.glb',
+    '/artwork/level0/devices/outlet.glb',
+  ].map(url => loadPropModel(url).then(template => {
+    const clone = cloneProp(template)
+    clone.position.set(0, -50, 0)
+    clone.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      for (const material of materials) {
+        if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
+      }
+    })
+    warmProps.add(clone)
+  }).catch(err => {
+    console.warn(`Prop warm-up unavailable: ${url}`, err)
+  })))
   const assetsReady = Promise.all([
     deferChairs ? undefined : loadChairModels(scene),
     modelsReady,
     setPiecesReady,
     lore.ready,
     entity.dressedReady,
+    propWarmup,
+    graffitiReady,
+    poleRoom.ready,
   ]).then(() => undefined)
 
   /** Put a cell's practical light on a real working fixture, never in empty air. */
@@ -699,9 +715,9 @@ export async function buildLevel0(
 
   // Streamed infinite halls: 2x2-cell chunks merged per material.
   const CHUNK = CHUNK_SIZE
-  const LOAD_RADIUS = 4
-  const UNLOAD_RADIUS = 5
-  const LIGHT_POOL = 6
+  const LOAD_RADIUS = profile.loadRadius
+  const UNLOAD_RADIUS = profile.loadRadius + 1
+  const LIGHT_POOL = profile.lights
   type Chunk = {
     key: string
     group: T.Group
@@ -717,6 +733,8 @@ export async function buildLevel0(
   const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
+  let pendingCooldown = 0
+  let busySkips = 0
   let lastStream = ''
   const CORE_LAMPS_KEY = '__core__'
   const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
@@ -942,6 +960,7 @@ export async function buildLevel0(
     const lampStart = performance.now()
     lampLayer.setChunk(chunkKey, chunkLamps)
     metrics?.recordLampUpdate(performance.now() - lampStart)
+    invalidateLampCache()
     for (const { extra, fallback } of armchairFallbacks) {
       void placeProp(group, '/artwork/level0/models/armchair.glb', {
         x: extra.x,
@@ -978,6 +997,7 @@ export async function buildLevel0(
     const lampStart = performance.now()
     lampLayer.removeChunk(chunk.key)
     metrics?.recordLampUpdate(performance.now() - lampStart)
+    invalidateLampCache()
     scene.remove(chunk.group)
     const owned = new Set<T.MeshStandardMaterial>()
     chunk.group.traverse(obj => {
@@ -1095,6 +1115,7 @@ export async function buildLevel0(
       else target.delete(key)
     }
     if (!keys.size) return
+    invalidateLampCache()
     syncDarkCells()
     let coreChanged = false
     for (const key of keys) {
@@ -1123,16 +1144,30 @@ export async function buildLevel0(
     }
   }
 
+  // Lamp sight checks depend on the room, circuits and sealed gate, not on the
+  // exact step inside a cell. Cache the window and invalidate on light changes.
+  let lampCache: { key: string; result: ReturnType<typeof sampleLamps> } | undefined
+  let lampCacheVersion = 0
+  const invalidateLampCache = () => {
+    lampCacheVersion++
+    lampCache = undefined
+  }
+
   function lampEnvironment(x: number, z: number, sight: LampSight) {
     setRoomDarkViewer(x, z)
+    const cellKey = `${Math.round(x / CELL)},${Math.round(z / CELL)},${lampCacheVersion}`
+    if (lampCache?.key === cellKey) return lampCache.result
     function* lamps() {
       yield* coreLamps
       for (const chunk of chunks.values()) yield* chunk.lamps
     }
-    return sampleLamps(lamps(), x, z, sight)
+    const result = sampleLamps(lamps(), x, z, sight)
+    lampCache = { key: cellKey, result }
+    return result
   }
 
   function rebuildLampChunks(touched: Chunk[]) {
+    if (touched.length) invalidateLampCache()
     for (const chunk of touched) {
       const lamps: LampPlacement[] = []
       for (const [ix, iz] of chunk.cells) lamps.push(...cellLampPlacements(ix, iz))
@@ -1177,7 +1212,7 @@ export async function buildLevel0(
   }
 
   /** Keep generated halls around the player cell loaded, one chunk per frame. */
-  function stream(px: number, pz: number) {
+  function stream(px: number, pz: number, frameMs = 0) {
     const cx = Math.round(px / CELL)
     const cz = Math.round(pz / CELL)
     const centerKey = `${cx},${cz}`
@@ -1224,13 +1259,29 @@ export async function buildLevel0(
       }
       updateLightPool(cx, cz)
     }
-    if (poolSealed !== shiftMeshes.some(mesh => mesh.visible)) updateLightPool(cx, cz)
-    const next = pendingBuild.shift()
-    if (next && !chunks.has(next.key) && !builtEmpty.has(next.key)) {
-      if (!buildChunk(next.chx, next.chz)) builtEmpty.add(next.key)
-      else {
-        changed = true
-        updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+    if (poolSealed !== shiftMeshes.some(mesh => mesh.visible)) {
+      invalidateLampCache()
+      updateLightPool(cx, cz)
+    }
+    if (pendingCooldown > 0) pendingCooldown--
+    // Prefetch only on frames that already fit the budget. A long busy streak
+    // still gets one fallback build so the ring cannot fall behind forever.
+    else if (frameMs > 24 && busySkips++ < 10) {
+      // Wait for a spare frame.
+    } else {
+      busySkips = 0
+      const next = pendingBuild.shift()
+      if (next && !chunks.has(next.key) && !builtEmpty.has(next.key)) {
+        const buildStart = performance.now()
+        const builtChunk = buildChunk(next.chx, next.chz)
+        const buildMs = performance.now() - buildStart
+        // Slow CPUs skip frames between prefetch builds instead of stalling each frame.
+        pendingCooldown = buildMs > 8 ? 3 : buildMs > 3 ? 1 : 0
+        if (!builtChunk) builtEmpty.add(next.key)
+        else {
+          changed = true
+          updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+        }
       }
     }
     if (changed) updateLoadedMetrics()
@@ -1292,7 +1343,6 @@ export async function buildLevel0(
       updateLightPool(x, z)
     }
     tapeMat.emissiveIntensity = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(phase * 1.4))
-    trailMesh.visible = routeHintsEnabled()
     furnitureLayer?.pulse(phase)
     lore.pulse(time)
     setPieces.update(time, soften, viewer)
@@ -1346,6 +1396,20 @@ export async function buildLevel0(
     return cues
   }
 
+  /** Build every chunk inside the load radius under the loading overlay. */
+  function prewarmChunks(px: number, pz: number) {
+    stream(px, pz)
+    let guard = 0
+    while (pendingBuild.length && guard++ < 64) {
+      const next = pendingBuild.shift()!
+      if (chunks.has(next.key) || builtEmpty.has(next.key)) continue
+      if (!buildChunk(next.chx, next.chz)) builtEmpty.add(next.key)
+    }
+    pendingCooldown = 0
+    updateLightPool(Math.round(px / CELL), Math.round(pz / CELL))
+    updateLoadedMetrics()
+  }
+
   function resetPresences() {
     hiddenPresences.clear()
     for (const item of presenceObjects.values()) resetPresenceItem(item)
@@ -1376,6 +1440,7 @@ export async function buildLevel0(
     pulse,
     entity,
     stream,
+    prewarmChunks,
     standees,
     shadows,
     setShadowSize,

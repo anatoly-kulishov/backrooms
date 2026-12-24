@@ -125,3 +125,15 @@ Horror, Backrooms, First-person, Survival Horror, Psychological Horror, Stealth,
 ## Статус
 
 Тексты обновлены под название «The Backrooms: Endless Survival» и позиционирование «Отвернись, и проход исчезнет». Семь скриншотов и пять обложек собраны в `docs/media/store/` (`npm run capture:store`); обложки строятся из игрового кадра с Существом в дверном проёме и ходоками в химзащите (сцена `?being=1`), а не из скриншота стартовой комнаты; копии для загрузки лежат в `~/Downloads/backrooms-itch/screenshots/`, `~/Downloads/backrooms-itch/covers/` и там же описания `description-ru.txt` и `description-en.txt`; свежая сборка `backrooms-0.9.14-web.zip` и трейлер лежат в `~/Downloads/backrooms-itch/The Backrooms 0.9.14/`. Два вертикальных ролика 1080x1920 записаны из игры и лежат в `docs/media/clips/`: `door.mp4` (проход исчезает, около 8 с), `steps.mp4` (Существо приближается, около 10 с). Пересъёмка: `npm run capture:clips`. Горизонтальный трейлер для itch.io: `docs/media/clips/trailer-16x9.mp4`, 33,8 с, 1920x1080, 30 fps, со звуком, плёночным грейдом, подписями сцен: синяя дверь из скотча, столовая с фигурами Rocketbox, голова в холодильнике, вентшахта и низкий проход, исчезающий проход, Существо и финальная карточка THE BACKROOMS / ENDLESS SURVIVAL; пересъёмка: `npm run capture:trailer`. Вертикальные ролики короткие и без звука. URL для `docs/privacy.md` и регистрация в кабинетах площадок остаются за автором. В 0.9.12 пять скриншотов сжаты до 1,4-1,6 МБ, чтобы проходить лимит загрузки площадок 3 МБ. В 0.9.13 удалён кадр `05-freight-depot.png` и ролик `depot.mp4`, трейлер переснят без Freight Depot. В 0.9.14 обновлены фигуры и голова в столовой, камера наблюдения на штативе, атмосфера Уровня 0, возврат по лестнице вентшахты и синие двери из скотча в «Выживании»; официальное название в игре, на обложках и в карточках: The Backrooms: Endless Survival, подпись сборки обновлена на v0.9.14.
+
+## Метаданные itch.io 0.9.15
+
+Classification:
+
+- Input methods: Keyboard, Mouse, Touch.
+- Average session duration: A few minutes.
+- Multiplayer support: не заполнять, игра одиночная.
+- Player count: Min 1, Max 1.
+- Languages: English, Russian.
+- Accessibility: Subtitles, Configurable controls. Не отмечать High-contrast, Interactive tutorial, One button, Blind friendly, Textless и Color-blind friendly, пока соответствующих режимов нет в билде.
+- Audience & Content: Has sensitive content включено. Причина: хоррор-атмосфера, мерцающие лампы, резкие звуки, преследование существом и реалистичная отрубленная голова в холодильнике столовой. Show content warning включено, текст совпадает с предупреждением первого запуска в игре.

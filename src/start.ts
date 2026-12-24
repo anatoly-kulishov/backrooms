@@ -22,7 +22,7 @@ import { connectTelegram, isTelegramEntry } from './app/boot/telegram'
 import { createPlatformAdapter } from './app/boot/platform'
 import { AdScheduler } from './app/boot/ads'
 import { bindPlatformCampaignSync } from './app/boot/platform-saves'
-import { initialQuality, isSoftwareRenderer, parseQuality, type QualityPreference } from './engine/render/quality'
+import { deviceHints, initialQuality, isSoftwareRenderer, parseQuality, wantsMobileAssets, type QualityPreference } from './engine/render/quality'
 import { Mixer } from './app/audio/audio'
 import { consumeSurvivalAuto, isSurvival, leaveSurvival, survivalSeed, survivalUrl, travelToSurvival } from './app/campaign/survival'
 import type { Level0Controller } from './level0/main'
@@ -392,30 +392,37 @@ async function prepare(mode: 'mouse' | 'touch') {
   if (!capture) preparedRun = currentRunKey()
   quality.disabled = true
   const requestedQuality = parseQuality(quality.value)
-  let profile = initialQuality(telegram, mode === 'touch', requestedQuality)
+  const hints = deviceHints(mode === 'touch', telegram)
+  let profile = initialQuality(telegram, mode === 'touch', requestedQuality, hints)
   try {
     await afterPaint()
     if (!queued && !capture) return
     setLoadProgress('prepare', 12)
-    const graphics = canvas.getContext('webgl2', { antialias: profile !== 'low', alpha: false })
+    const graphics = canvas.getContext('webgl2', {
+      antialias: profile !== 'low' && profile !== 'minimal',
+      alpha: false,
+    })
     if (!graphics) {
       startupError = 'webglError'
       mark('webgl-unavailable')
       return
     }
     mark('webgl-ready')
-    if (requestedQuality === 'auto' && profile !== 'low' && isSoftwareRenderer(graphics)) {
+    if (requestedQuality === 'auto' && profile !== 'low' && profile !== 'minimal' && isSoftwareRenderer(graphics)) {
       profile = 'low'
       mark('quality-low')
     }
-    setMobileAssets(telegram && profile === 'low')
+    setMobileAssets(wantsMobileAssets(profile, hints))
     setLoadProgress('engine', 22)
     mark('mode-import')
     const { level0Main } = await import('./level0/main')
     if (preparedRun && preparedRun !== currentRunKey()) return
     setLoadProgress('world', 42)
     const mix = audio
-    void mix.load().then(() => workerSeed?.())
+    void mix.load().then(() => {
+      workerSeed?.()
+      mix.warmSpeech()
+    })
     controller = await level0Main(mix, {
       telegram,
       context: graphics,
@@ -495,6 +502,18 @@ function launch() {
   if (!preparing) void prepare(mode)
 }
 
+function canWarmDeferred() {
+  if (!navigator.onLine) return false
+  const nav = navigator as Navigator & {
+    deviceMemory?: number
+    connection?: { saveData?: boolean; effectiveType?: string }
+  }
+  if (nav.connection?.saveData) return false
+  if (nav.connection?.effectiveType && /(^|-)2g$/.test(nav.connection.effectiveType)) return false
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return false
+  return !root.classList.contains('touch')
+}
+
 function registerWebWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator) || import.meta.env.BASE_URL !== '/') return
   void navigator.serviceWorker.register('/sw.js').then(async () => {
@@ -513,8 +532,10 @@ function registerWebWorker() {
     navigator.serviceWorker.addEventListener('controllerchange', workerSeed)
     workerSeed()
     // Warm optional assets in the background so the menu stays instant and
-    // offline play is still ready once the browser is idle.
+    // offline play is still ready once the browser is idle. Skip the desktop
+    // heavy list on phones, slow or metered connections and low-memory devices.
     window.setTimeout(() => {
+      if (!canWarmDeferred()) return
       const worker = navigator.serviceWorker.controller ?? ready.active
       worker?.postMessage('cache-deferred')
     }, 2000)

@@ -6,6 +6,7 @@ import type { Motion } from '../../engine/physics/character'
 import type { LevelAssetManifest } from '../../app/assets/asset-manifest'
 import type { FurnitureAssets } from '../render/furniture'
 import type { Level0Metrics } from '../game/metrics'
+import type { Quality } from '../../engine/render/quality'
 import type { buildLevel0 } from '../render/scene'
 import { GENERATOR_VERSION } from '../../shared/run-report'
 import { LEVEL_REGISTRY, levelMeta } from '../../app/campaign/level-registry'
@@ -23,6 +24,8 @@ export type LevelBuildContext = {
   deferChairs?: boolean
   /** Decorative watchers and ambient hounds; off in Survival. */
   ambientPresences?: boolean
+  /** Initial quality profile; light pool and load radius are baked from it. */
+  quality?: Quality
 }
 
 export type LevelModule = {
@@ -72,6 +75,7 @@ function makeDefinition(id: CampaignLevel): LevelDefinition {
           context.metrics,
           context.deferChairs,
           context.ambientPresences,
+          context.quality,
         ),
     }))
     return loaded

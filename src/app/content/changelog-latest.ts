@@ -2,6 +2,27 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.15',
+    highlights: {
+      ru: [
+        'Убраны подлаги в стартовой локации и при ходьбе по Уровню 0: залы рядом со стартом, мебель, гости, устройства и звук загружаются под экраном загрузки, текстуры и стартовый вид прогреваются в GPU до игры, а новые чанки достраиваются только в свободные кадры. Генерация больше не запускается на ходу',
+        'Слабые устройства получили профиль «Минимальная»: 640x360-960x540, меньше источников света, без постобработки, normal-карт, теней и env map, радиус стриминга меньше. На телефонах и устройствах с низкой памятью включаются облегчённые мобильные текстуры и модели',
+        'Авто-качество теперь снижается по p95 кадра за 2-3 секунды: High, Balanced, Low и Minimal, а на нижнем профиле дополнительно уменьшает разрешение без перезагрузки. На touch-устройствах старт идёт с Low, на слабых флагах устройства с Minimal',
+        'В настройках графики появился переключатель «Показывать FPS»: во время игры он показывает FPS, среднее и максимальное время кадра, профиль, масштаб разрешения и число вызовов отрисовки',
+        'Убрана устаревшая настройка «Метки маршрута на полу»: в «Выживании» нет прохождения и основного пути, а синяя дверь из скотча осталась частью сцены',
+        'Reduce flashing и prefers-reduced-motion работают и на минимальном профиле: без мерцаний, зерна плёнки и прокрутки VHS',
+      ],
+      en: [
+        'Removed stutters in the starting area and while walking Level 0: halls around the spawn, furniture, greeters, devices and audio now load under the loading screen, textures and the spawn view are uploaded to the GPU before play, and new chunks build only on spare frames. Generation no longer runs mid-walk',
+        'Weak devices gained a Minimal profile: 640x360 to 960x540, fewer lights, no post chain, normal maps, shadows or env map, and a smaller streaming radius. Phones and low-memory devices load compact mobile textures and models',
+        'Auto quality now steps down on the p95 frame budget within 2-3 seconds across High, Balanced, Low and Minimal, and the lowest profile also lowers resolution without reloading. Touch devices start on Low, and low-memory devices start on Minimal',
+        'Graphics settings gained a Show FPS toggle: during play it shows FPS, average and worst frame time, profile, resolution scale and draw calls',
+        'Removed the outdated Floor route marks setting: Survival has no walkthrough or main route, while the blue tape door stays part of the scene',
+        'Reduce flashing and prefers-reduced-motion work on the minimal profile too: no flashes, film grain or VHS roll',
+      ],
+    },
+  },
+  {
     version: '0.9.14',
     highlights: {
       ru: [

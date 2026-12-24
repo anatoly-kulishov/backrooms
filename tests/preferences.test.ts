@@ -27,6 +27,7 @@ import {
   cameraSwayEnabled,
   captionSize,
   filmGrain,
+  fpsCounterEnabled,
   hideHud,
   loadComfortSettings,
   parseAimColor,
@@ -37,6 +38,7 @@ import {
   setCameraSway,
   setCaptionSize,
   setFilmGrain,
+  setFpsCounter,
   setHideHud,
   setPracticeMode,
 } from '../src/app/ui/comfort'
@@ -211,6 +213,14 @@ test('assist settings persist camera sway, crosshair color and practice mode', (
   assert.equal(loadComfortSettings().cameraSway, true)
   assert.equal(loadComfortSettings().aimColor, 'cyan')
   assert.equal(loadComfortSettings().practiceMode, false)
+
+  assert.equal(loadComfortSettings().fpsCounter, false)
+  assert.equal(fpsCounterEnabled(), false)
+  assert.equal(setFpsCounter(true), true)
+  assert.equal(fpsCounterEnabled(), true)
+  assert.equal(loadComfortSettings().fpsCounter, true)
+  assert.equal(setFpsCounter(false), false)
+  assert.equal(loadComfortSettings().fpsCounter, false)
 })
 
 test('render telemetry counts context loss, restoration and WebGL errors', () => {
