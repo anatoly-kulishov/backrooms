@@ -429,7 +429,7 @@ export function bindShellVolume() {
     show()
   })
   window.addEventListener('keydown', event => {
-    if (!attached && event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (!attached && event.code === 'KeyM' && event.shiftKey && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       toggle.click()
     }
   })

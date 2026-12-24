@@ -2178,7 +2178,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       pause()
       return
     }
-    if (e.code === 'Tab' && !e.repeat) {
+    if (e.code === 'KeyM' && !e.shiftKey && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault()
       pause()
       window.dispatchEvent(new CustomEvent('backrooms:open-map'))

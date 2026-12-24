@@ -19,7 +19,7 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   leanRight: 'KeyE',
 }
 
-export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM', 'Tab'])
+export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM'])
 
 const STORAGE = 'backrooms.keybindings.v1'
 

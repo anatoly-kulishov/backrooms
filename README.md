@@ -143,12 +143,12 @@ Open the address Vite prints and click **Start game**. The level starts as soon 
 | X | Look back (default binding, remappable in Settings > Gameplay) |
 | Q · E | Lean left and right (remappable in Settings > Gameplay) |
 | F | Use the nearby device you are facing |
-| M | Mute or restore sound |
-| Tab | Open the map and pause the run |
+| M | Open the map and pause the run |
+| Shift+M | Mute or restore sound |
 | F3 | Toggle debug readout |
 | Esc | Pause and release the mouse |
 
-**Map** in Pause and on the end screens shows authored Level 0 rooms, explored halls, offices and the prologue stockroom. Drag to pan, use the wheel or pinch to zoom, or open it with **Tab** during a run. The prologue stockroom panel tracks your position until the fall into Level 0.
+**Map** in Pause and on the end screens shows authored Level 0 rooms, explored halls, offices and the prologue stockroom. Drag to pan, use the wheel or pinch to zoom, or open it with **M** during a run. The prologue stockroom panel tracks your position until the fall into Level 0.
 
 Pause has **Photo mode**: it freezes the scene, hides the HUD, lets you fly the camera with WASD, drag to look, zoom with the wheel, toggle a rule-of-thirds grid with G and save a PNG frame. On touch devices the photo camera uses on-screen move, height and zoom buttons with drag look. Touch controls also include hold-to-lean buttons. **Settings > Graphics > Film grain** controls grain and tape noise strength. **Settings > Gameplay > Hide HUD** hides the normal HUD during play.
 
@@ -162,7 +162,7 @@ Settings opens from the top bar and has four tabs: **Profile**, **Gameplay**, **
 
 - **Profile**: nickname, cloud sync status, **Sync now** and **Reset progress**. Reset clears checkpoints, unlocked levels, records, the Survival best time and collection, keeps settings, clears the saved intro flag and returns the next run to the stockroom prologue.
 - **Audio**: sound, master volume, effects, voice and music volume, mono audio, sound captions and subtitle size (Small, Normal, Large, Extra large). Mono audio downmixes spatial cues for one-ear or single-speaker setups.
-- **Gameplay**: look sensitivity, field of view, invert vertical look, key bindings, reduce flashing, found footage, camera sway, crosshair color, real-world intro, **Hide HUD**, practice mode and **Floor route marks**. Found footage controls the VHS pass and the REC readout; Hide HUD hides the timer, crosshair, captions and camcorder while playing. Practice mode keeps the Being dormant and marks the run as non-record: checkpoints, records and leaderboards stay untouched. Camera sway can be turned off while keeping the VHS overlay, and the crosshair can be white, amber or cyan. Select an action in **Keys**, then press a key; a conflicting key swaps with the other action. Esc, F3, M and Tab stay fixed. The controls cheat sheet and title help follow the current bindings. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
+- **Gameplay**: look sensitivity, field of view, invert vertical look, key bindings, reduce flashing, found footage, camera sway, crosshair color, real-world intro, **Hide HUD**, practice mode and **Floor route marks**. Found footage controls the VHS pass and the REC readout; Hide HUD hides the timer, crosshair, captions and camcorder while playing. Practice mode keeps the Being dormant and marks the run as non-record: checkpoints, records and leaderboards stay untouched. Camera sway can be turned off while keeping the VHS overlay, and the crosshair can be white, amber or cyan. Select an action in **Keys**, then press a key; a conflicting key swaps with the other action. Esc, F3 and M stay fixed. The controls cheat sheet and title help follow the current bindings. Floor route marks are blue painter's tape chevrons that point along the main route through reserved doorways. They are off by default; the blue tape door itself stays visible because it is part of the Level 0 story.
 - **Graphics**: quality preset and **Film grain** strength from 0 to 100%. Quality applies after reloading the game; the grain slider takes effect at once.
 
 To regenerate synthesized audio after editing, run `node tools/sound-bank.mjs` (FFmpeg with libopus), then rebuild the mobile audio copies with `python3 scripts/build-mobile.py`. The title track is the external Creepy (CrEEP) by TokyoGeisha; the synthesized title loop in the script runs only with `--title` and overwrites `src/app/audio/title.ogg`. Greeter voices live in `src/app/audio/greeter.ogg` with timings in `src/app/audio/greeter.json`; rebuild them with `npm run voices` (needs `uvx edge-tts` and FFmpeg with libopus; it also refreshes the mobile copies).

@@ -103,7 +103,7 @@ export class Mixer {
     }
     this.toggle.onchange = () => this.enable(this.toggle.checked)
     window.addEventListener('keydown', e => {
-      if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+      if (e.code === 'KeyM' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
         this.enable(!this.toggle.checked)
       else if (this.title && !e.repeat && e.target !== this.toggle) this.resumeTitle()
     })
