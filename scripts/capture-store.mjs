@@ -62,6 +62,25 @@ async function captureExplore(browser, grader, base, { level, startReady, shots 
   }
 }
 
+async function captureCoverBackground(browser, base) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  try {
+    await page.addInitScript(SEED_SCRIPT)
+    await page.goto(`${base}?being=1&dev=1&seed=42&level=level0`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => typeof window.__beingReady === 'function', undefined, { timeout: 120000 })
+    await page.waitForFunction(() => window.__beingReady() === true, undefined, { timeout: 60000 })
+    await hideOverlay(page)
+    await page.evaluate(() => {
+      window.__dev.setGod(true)
+      window.__beingGo()
+    })
+    await page.waitForTimeout(2200)
+    return await page.screenshot({ type: 'png' })
+  } finally {
+    await page.close()
+  }
+}
+
 function gradeHtml(dataUrl) {
   return `<!doctype html><html><head><style>
     *{box-sizing:border-box;margin:0}
@@ -91,13 +110,11 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     *{box-sizing:border-box;margin:0}
     html,body{width:${width}px;height:${height}px;overflow:hidden;background:#0b0a06}
     .cover{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:${Math.round(width * 0.06)}px;color:#f6edc9;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase}
-    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 46% center/cover no-repeat;filter:brightness(.78) contrast(1.28) saturate(.84) sepia(.14) hue-rotate(-7deg)}
-    body.narrow .bg, body.square .bg{background-position:68% center}
-    .chroma-r,.chroma-b{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 46% center/cover no-repeat;mix-blend-mode:screen;opacity:.12;pointer-events:none}
-    body.narrow .chroma-r, body.narrow .chroma-b, body.square .chroma-r, body.square .chroma-b{background-position:68% center}
+    .bg{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 50% center/cover no-repeat;filter:brightness(1.18) contrast(1.16) saturate(1.02) sepia(.08) hue-rotate(-5deg)}
+    .chroma-r,.chroma-b{position:absolute;inset:0;background:url(data:image/png;base64,${bg}) 50% center/cover no-repeat;mix-blend-mode:screen;opacity:.12;pointer-events:none}
     .chroma-r{filter:sepia(1) saturate(8) hue-rotate(-45deg) contrast(1.4) brightness(.6);transform:translateX(-2px)}
     .chroma-b{filter:sepia(1) saturate(8) hue-rotate(145deg) contrast(1.4) brightness(.6);transform:translateX(2px)}
-    .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 68% 28%,rgba(255,224,138,.22),transparent 56%);mix-blend-mode:screen}
+    .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 62% 34%,rgba(255,224,138,.26),transparent 58%);mix-blend-mode:screen}
     .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 4px);opacity:.55}
     .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,7,4,.06) 0%,rgba(8,7,4,.08) 34%,rgba(8,7,4,.54) 64%,rgba(8,7,4,.95) 100%),linear-gradient(90deg,rgba(8,7,4,.5) 0%,rgba(8,7,4,.05) 60%)}
     .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 54% 44%,transparent 28%,rgba(0,0,0,.28) 58%,rgba(0,0,0,.82) 100%)}
@@ -127,8 +144,7 @@ function coverHtml({ width, height, background, tagline = '', titleScale = 1 }) 
     </div></body></html>`
 }
 
-async function captureCovers(browser) {
-  const background = await readFile(`${OUT}/02-blue-tape-door.png`)
+async function captureCovers(browser, background) {
   const covers = [
     { file: 'cover-1920x1080.png', width: 1920, height: 1080, tagline: '', titleScale: 1.06 },
     { file: 'cover-800x1200.png', width: 800, height: 1200, tagline: '', titleScale: 1.05 },
@@ -169,7 +185,8 @@ try {
       ['07-observation-camera.png', 4.3, 5.8, 2.798, -0.425],
     ],
   })
-  await captureCovers(browser)
+  const coverBackground = await captureCoverBackground(browser, base)
+  await captureCovers(browser, coverBackground)
   const shrink = spawnSync('python3', ['scripts/shrink-store-png.py', OUT], { stdio: 'inherit' })
   if (shrink.status !== 0) throw new Error('shrink-store-png failed')
 } finally {
