@@ -55,7 +55,7 @@ SDK scripts are loaded only on the matching platform target: `https://yandex.ru/
 
 ## Размеры сборок 0.9.14
 
-Замер 24.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 226 файлов, суммарный размер файлов 45 659 347 байт (43,5 МиБ). Добавлены четыре модели столовой в desktop и mobile, лицензии Rocketbox и две тестовые проверки. Проверены `npm run build` и `npm test` (278 из 278). ZIP для itch.io в 0.9.14 не пересобирался.
+Замер 24.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 226 файлов, суммарный размер файлов 45 660 530 байт (43,5 МиБ). Добавлены четыре модели столовой в desktop и mobile, лицензии Rocketbox, подзаголовок Endless Survival и две тестовые проверки. Проверены `npm run build` и `npm test` (278 из 278). ZIP для itch.io (`VITE_PLATFORM=standalone VITE_BASE=./`) содержит 226 файлов и весит 39 300 795 байт (37,5 МиБ), `release/backrooms-0.9.14-web.zip` лежит в корне архива с `index.html`, относительные пути `./assets` и `./basis`, без регистрации service worker.
 
 ## Размеры сборок 0.9.13
 
