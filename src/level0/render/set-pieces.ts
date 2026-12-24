@@ -42,6 +42,27 @@ const TV_FRONT = new T.Vector3(-0.0967, -0.0499, -0.9941).normalize()
 const HAZMAT_SCALE = 0.55
 const HAZMAT_MODEL_BASE_Y = 0.003
 
+const WALL_TILE = { u: 0.82, v: 1.15 } as const
+
+/** Match the authored room wallpaper projection on the shaft cladding. */
+function projectWallpaperUv(geo: T.BufferGeometry) {
+  const position = geo.getAttribute('position')
+  const normal = geo.getAttribute('normal')
+  const uv = geo.getAttribute('uv') as T.BufferAttribute
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    const nx = Math.abs(normal.getX(i))
+    const ny = Math.abs(normal.getY(i))
+    const nz = Math.abs(normal.getZ(i))
+    if (ny >= nx && ny >= nz) uv.setXY(i, x / WALL_TILE.u, z / WALL_TILE.v)
+    else if (nx >= nz) uv.setXY(i, z / WALL_TILE.u, y / WALL_TILE.v)
+    else uv.setXY(i, x / WALL_TILE.u, y / WALL_TILE.v)
+  }
+  uv.needsUpdate = true
+}
+
 export const SETPIECE_MODEL_URLS = {
   ladder: '/artwork/level0/setpieces/ladder.glb',
   pile: '/artwork/level0/setpieces/furniture_pile.glb',
@@ -190,7 +211,7 @@ function buildTunnelInterior() {
 }
 
 /** Outer shell, climbable shaft and stepped low duct share one vertex-coloured mesh. */
-function buildTunnelShell() {
+function buildTunnelShell(wallMat?: T.Material) {
   const t = ladderTunnel
   const pad = 0.03
   const padWidth = t.width + pad * 2
@@ -269,12 +290,8 @@ function buildTunnelShell() {
     const roofBottom = top + s.crawl
     box(width + wallW * 2, s.roofThickness, s.stepRun, cx,
       roofBottom + s.roofThickness / 2, z, roof)
-    const roofTop = roofBottom + s.roofThickness
-    box(wallW, roofTop, s.stepRun, s.x0 - wallW / 2, roofTop / 2, z, ductDark)
-    box(wallW, roofTop, s.stepRun, s.x1 + wallW / 2, roofTop / 2, z, ductDark)
   }
   const landingTop = landingRoofBottom + s.roofThickness
-  box(wallW, landingTop, landingDepth, s.x0 - wallW / 2, landingTop / 2, landingZ, duct)
   const mouthDepth = VENT_ROOF_END_Z - VENT_MOUTH_Z
   box(width + wallW * 2, s.roofThickness, mouthDepth, cx,
     s.crawl + s.roofThickness / 2, VENT_MOUTH_Z + mouthDepth / 2, roof)
@@ -294,8 +311,42 @@ function buildTunnelShell() {
     metalness: 0.04,
     dithering: true,
   }))
-  const mesh = new T.Mesh(merged, material)
+
+  // Wallpaper the outer faces so the shaft reads as part of the room wall,
+  // while the low tunnel mouth, stairs and interior stay dark metal.
+  const outerParts: T.BufferGeometry[] = []
+  const outerBox = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const geo = new T.BoxGeometry(w, h, d)
+    geo.translate(x, y, z)
+    projectWallpaperUv(geo)
+    const position = geo.getAttribute('position')
+    const colors = new Float32Array(position.count * 3).fill(1)
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+    outerParts.push(geo)
+  }
+  const outerTop = landingTop
+  const cladding = 0.02
+  const outerWidth = width + wallW * 2 + cladding * 2
+  const outerDepth = VENT_ROOF_END_Z - s.z0
+  const outerCx = cx
+  const outerCz = s.z0 + outerDepth / 2
+  // West face runs the whole depth; east face stops above the ladder landing.
+  outerBox(cladding, outerTop, outerDepth, s.x0 - wallW - cladding / 2, outerTop / 2, outerCz)
+  outerBox(cladding, outerTop, VENT_ROOF_END_Z - s.landingZ, s.x1 + wallW + cladding / 2, outerTop / 2, (s.landingZ + VENT_ROOF_END_Z) / 2)
+  // Front return above the low mouth.
+  outerBox(outerWidth, outerTop - s.crawl, cladding, outerCx, (outerTop + s.crawl) / 2, VENT_ROOF_END_Z + cladding / 2)
+  // Top cap closes the gap to the ceiling.
+  outerBox(outerWidth, cladding, outerDepth, outerCx, outerTop + cladding / 2, outerCz)
+  const outerGeo = mergeGeometries(outerParts, false) ?? new T.BufferGeometry()
+  outerParts.forEach(part => part.dispose())
+  const outerMat = wallMat ?? material
+  const combined = mergeGeometries([merged, outerGeo], true) ?? merged
+  merged.dispose()
+  outerGeo.dispose()
+  const mesh = new T.Mesh(combined, [material, outerMat])
   mesh.name = 'set-tunnel-shell'
+  mesh.receiveShadow = true
+  mesh.castShadow = true
   return mesh
 }
 
@@ -428,6 +479,7 @@ export function buildLevel0SetPieces(
   scene: T.Scene,
   navigation: Level0Nav,
   assets?: SetPieceAssets,
+  wallMat?: T.Material,
 ): Level0SetPieces {
   const footprints = buildFootprints()
   scene.add(footprints)
@@ -447,7 +499,7 @@ export function buildLevel0SetPieces(
   ladderMount.name = 'set-ladder-mount'
   ladderMount.position.set(VENT_SHAFT.x1 + VENT_SHAFT.wall, 0, VENT_SHAFT.ladderZ)
   ladderMount.rotation.y = Math.PI / 2
-  ladderTunnelGroup.add(buildTunnelInterior(), buildTunnelShell(), ladderMount)
+  ladderTunnelGroup.add(buildTunnelInterior(), buildTunnelShell(wallMat), ladderMount)
   scene.add(ladderTunnelGroup)
 
   // Shared polyline: the leader walks at leaderDistance, the follower trails

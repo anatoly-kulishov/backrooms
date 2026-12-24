@@ -625,7 +625,7 @@ export async function buildLevel0(
     obstacleMargin: 0.28,
     furnitureMargin: 0.35,
   })
-  const setPieces = buildLevel0SetPieces(scene, setPieceNav)
+  const setPieces = buildLevel0SetPieces(scene, setPieceNav, undefined, wallMat)
   const setPiecesReady = loadLevel0SetPieceAssets()
     .then(assets => setPieces.attach(assets))
     .catch(err => {
