@@ -36,5 +36,9 @@ https://polyhaven.com/a/painted_wooden_chair_02
 https://polyhaven.com/a/vintage_wooden_drawer_01
 https://polyhaven.com/a/WoodenTable_02
 
+Microsoft Rocketbox Avatar Library (Male_Adult_03, Male_Adult_02, Female_Adult_02) with sit_table animations, MIT License.
+https://github.com/microsoft/Microsoft-Rocketbox
+Seated Level 0 dinner figures: pose baked, textures resized to 512 px WebP, geometry meshopt compressed.
+
 Basis Universal transcoder (basis_transcoder.js and basis_transcoder.wasm), Apache License 2.0.
 https://github.com/BinomialLLC/basis_universal

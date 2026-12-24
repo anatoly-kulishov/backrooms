@@ -21,7 +21,7 @@ import {
   type StructuralGlitch,
 } from '../render/glitches'
 
-const OPEN_RATE = 0.68
+const OPEN_RATE = 0.62
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 
 /** Deterministic 0..1 from an undirected edge midpoint. */
@@ -89,8 +89,8 @@ export function generatedCeilingProfile(ix: number, iz: number): GeneratedCeilin
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return 'flat'
   const h = cellRandom(ix, iz, 311)
-  if (kind === 'hall' && h < 0.32) return 'soffit'
-  if (kind === 'room' && h >= 0.38 && h < 0.54) return 'beam'
+  if (kind === 'hall' && h < 0.44) return 'soffit'
+  if (kind === 'room' && h >= 0.30 && h < 0.56) return 'beam'
   return 'flat'
 }
 
@@ -102,12 +102,12 @@ export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
   if (kind === 'corridor') return 'plain'
   const h = cellRandom(ix, iz, 29)
   if (kind === 'hall') {
-    if (h < 0.4) return 'pillars'
-    if (h < 0.52) return 'frames'
+    if (h < 0.38) return 'pillars'
+    if (h < 0.57) return 'frames'
     return 'plain'
   }
-  if (h < 0.26) return 'partition'
-  if (h < 0.37) return 'frames'
+  if (h < 0.31) return 'partition'
+  if (h < 0.43) return 'frames'
   return 'plain'
 }
 
@@ -125,7 +125,7 @@ export const CRAWL_HEIGHT = 1.32
 export function corridorProfile(ix: number, iz: number): CorridorProfile | undefined {
   if (generatedCellKind(ix, iz) !== 'corridor') return undefined
   if (corridorLow(ix, iz)) return 'duct'
-  return cellRandom(ix, iz, 47) < 0.42 ? 'tunnel' : 'hallway'
+  return cellRandom(ix, iz, 47) < 0.58 ? 'tunnel' : 'hallway'
 }
 
 export function corridorTunnel(ix: number, iz: number) {
@@ -134,8 +134,8 @@ export function corridorTunnel(ix: number, iz: number) {
 
 export function corridorWidth(ix: number, iz: number) {
   if (corridorLow(ix, iz)) return 1.15 + cellRandom(ix, iz, 22) * 0.32
-  if (corridorTunnel(ix, iz)) return 1.42 + cellRandom(ix, iz, 23) * 0.26
-  return 1.7 + cellRandom(ix, iz, 21) * 1.15
+  if (corridorTunnel(ix, iz)) return 1.42 + cellRandom(ix, iz, 23) * 0.24
+  return 1.7 + cellRandom(ix, iz, 21) * 0.72
 }
 
 function corridorAccepts(ix: number, iz: number, horizontal: boolean) {
@@ -280,7 +280,28 @@ export function corridorLow(ix: number, iz: number) {
   for (const [dx, dz] of DIRS) {
     if (coreCell(ix + dx, iz + dz)) return false
   }
-  return cellRandom(ix, iz, 45) < 0.42
+  return cellRandom(ix, iz, 45) < 0.52
+}
+
+/** How tightly the generated cell boxes the player in, 0 open to 1 crawl. */
+export function generatedClaustrophobia(ix: number, iz: number) {
+  if (coreCell(ix, iz)) return 0.14
+  if (activeWorld().storyIndex(ix, iz) !== undefined) return 0.12
+  const kind = generatedCellKind(ix, iz)
+  if (kind === 'corridor') {
+    if (corridorLow(ix, iz)) return 1
+    const narrow = Math.min(1, Math.max(0, (2.42 - corridorWidth(ix, iz)) / 1))
+    return Math.min(1, 0.34 + narrow * 0.66 + (corridorTunnel(ix, iz) ? 0.08 : 0))
+  }
+  const style = generatedCellStyle(ix, iz)
+  const ceiling = generatedCeilingProfile(ix, iz)
+  let value = kind === 'hall' ? 0.08 : 0.16
+  if (style === 'partition') value = 0.46
+  else if (style === 'frames') value = 0.38
+  else if (style === 'pillars') value = 0.22
+  if (ceiling === 'beam') value += 0.08
+  else if (ceiling === 'soffit') value += 0.12
+  return Math.min(1, value)
 }
 
 export type GeneratedRegionId = 'yellow' | 'amber' | 'olive' | 'rose'
@@ -309,7 +330,7 @@ export function generatedRegion(ix: number, iz: number): GeneratedRegion {
 export function generatedDarkCell(ix: number, iz: number) {
   if (coreCell(ix, iz)) return false
   const region = generatedRegion(ix, iz)
-  const chance = region.id === 'olive' ? 0.16 : 0.035
+  const chance = region.id === 'olive' ? 0.24 : 0.06
   return cellRandom(ix, iz, 231) < chance
 }
 
@@ -406,8 +427,8 @@ export function level0EdgeOpening(ax: number, az: number, bx: number, bz: number
   } else {
     const hallEdge = generatedCellKind(ax, az) === 'hall' || generatedCellKind(bx, bz) === 'hall'
     width = hallEdge
-      ? 2.1 + edgeHash(ax, az, bx, bz, 31) * 0.9
-      : 1.45 + edgeHash(ax, az, bx, bz, 31) * 0.95
+      ? 1.9 + edgeHash(ax, az, bx, bz, 31) * 0.78
+      : 1.36 + edgeHash(ax, az, bx, bz, 31) * 0.78
   }
   width = Math.min(width, CELL - 0.9)
   if (aCor || bCor) return { width, offset: 0 }
@@ -891,8 +912,8 @@ export function generatedLampPattern(ix: number, iz: number) {
     }
   }
   const dim = kind === 'corridor'
-    ? (low ? cellRandom(ix, iz, 7) < 0.5 : cellRandom(ix, iz, 7) < 0.36)
-    : cellRandom(ix, iz, 7) < 0.18
+    ? (low ? cellRandom(ix, iz, 7) < 0.5 : cellRandom(ix, iz, 7) < 0.42)
+    : cellRandom(ix, iz, 7) < 0.24
   const dying = (salt: number): LampState => (cellRandom(ix, iz, salt) < 0.32 ? 'dim' : 'dead')
   if (kind === 'corridor') {
     if (low) {
@@ -900,11 +921,11 @@ export function generatedLampPattern(ix: number, iz: number) {
       return { dim: true, offsets: [] as Array<[number, number, LampState]> }
     }
     const first: LampState = dim
-      ? (cellRandom(ix, iz, 14) < 0.3 ? 'lit' : 'dim')
+      ? (cellRandom(ix, iz, 14) < 0.26 ? 'lit' : 'dim')
       : 'lit'
     const second: LampState = dim
       ? dying(15)
-      : (cellRandom(ix, iz, 11) > 0.55 ? 'lit' : dying(16))
+      : (cellRandom(ix, iz, 11) > 0.62 ? 'lit' : dying(16))
     const axis = corridorAxis(ix, iz)
     const offsets: Array<[number, number, LampState]> = axis === 'v'
       ? [[0, -1.25, first], [0, 1.25, second]]
@@ -912,18 +933,18 @@ export function generatedLampPattern(ix: number, iz: number) {
     return { dim, offsets }
   }
   const first: LampState = dim
-    ? (cellRandom(ix, iz, 14) < 0.28 ? 'lit' : 'dim')
+    ? (cellRandom(ix, iz, 14) < 0.22 ? 'lit' : 'dim')
     : 'lit'
   const second: LampState = dim
     ? dying(15)
-    : (cellRandom(ix, iz, 12) < 0.18 ? 'dim' : 'lit')
+    : (cellRandom(ix, iz, 12) < 0.24 ? 'dim' : 'lit')
   const third: LampState = dim
     ? dying(16)
-    : (cellRandom(ix, iz, 13) < 0.18 ? 'dim' : 'lit')
+    : (cellRandom(ix, iz, 13) < 0.24 ? 'dim' : 'lit')
   const fourth: LampState = dim
     ? 'dead'
-    : (cellRandom(ix, iz, 11) > 0.38
-      ? (cellRandom(ix, iz, 17) < 0.2 ? 'dim' : 'lit')
+    : (cellRandom(ix, iz, 11) > 0.33
+      ? (cellRandom(ix, iz, 17) < 0.24 ? 'dim' : 'lit')
       : dying(18))
   const offsets: Array<[number, number, LampState]> = [
     [-1.05, -0.85, first],

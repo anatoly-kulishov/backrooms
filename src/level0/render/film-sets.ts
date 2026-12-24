@@ -242,11 +242,27 @@ export function buildFilmSets(scene: T.Scene) {
   dinner.position.set(dx, 0, dz)
   group.add(dinner)
   dinner.add(buildDinnerTable())
+  const shadeLoaded = (model: T.Object3D) => model.traverse(part => {
+    if (!(part instanceof T.Mesh)) return
+    const materials = Array.isArray(part.material) ? part.material : [part.material]
+    for (const material of materials) {
+      if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
+    }
+  })
   const seats = [
-    { x: -0.9, z: 0.0, chairYaw: Math.PI, figureYaw: Math.PI / 2 + 0.05, style: 'suit' as const },
-    { x: 0.02, z: -0.69, chairYaw: Math.PI / 2, figureYaw: 0.06, style: 'cardigan' as const },
-    { x: 0.18, z: 0.69, chairYaw: -Math.PI / 2, figureYaw: Math.PI - 0.08, style: 'dress' as const },
-    { x: 0.93, z: 0.0, chairYaw: 0, figureYaw: 0, style: undefined },
+    {
+      x: -0.9, z: 0.0, chairYaw: Math.PI, figureYaw: Math.PI / 2 + 0.05,
+      style: 'suit' as const, model: '/artwork/level0/models/dinner_suit.glb',
+    },
+    {
+      x: 0.02, z: -0.69, chairYaw: Math.PI / 2, figureYaw: 0.06,
+      style: 'cardigan' as const, model: '/artwork/level0/models/dinner_knit.glb',
+    },
+    {
+      x: 0.18, z: 0.69, chairYaw: -Math.PI / 2, figureYaw: Math.PI - 0.08,
+      style: 'dress' as const, model: '/artwork/level0/models/dinner_dress.glb',
+    },
+    { x: 0.93, z: 0.0, chairYaw: 0, figureYaw: 0, style: undefined, model: undefined },
   ]
   seats.forEach((seat, index) => {
     const fallback = buildDinnerChairFallback()
@@ -262,20 +278,28 @@ export function buildFilmSets(scene: T.Scene) {
       receiveShadow: true,
     }).then(model => {
       if (!model) return
-      model.traverse(part => {
-        if (!(part instanceof T.Mesh)) return
-        const materials = Array.isArray(part.material) ? part.material : [part.material]
-        for (const material of materials) {
-          if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
-        }
-      })
+      shadeLoaded(model)
       fallback.removeFromParent()
     })
     if (!seat.style) return
     const figure = buildDinnerSimulacrum(seat.style, index)
     figure.position.set(seat.x, 0, seat.z)
     figure.rotation.y = seat.figureYaw
+    const figureName = figure.name
     dinner.add(figure)
+    void placeProp(dinner, seat.model, {
+      x: seat.x,
+      y: -0.01,
+      z: seat.z,
+      ry: seat.figureYaw,
+      castShadow: true,
+      receiveShadow: true,
+      name: figureName,
+    }).then(model => {
+      if (!model) return
+      shadeLoaded(model)
+      figure.removeFromParent()
+    })
   })
   // Refrigerator with its door left ajar and a pale severed head on the shelf.
   const fridge = buildDinnerFridge()

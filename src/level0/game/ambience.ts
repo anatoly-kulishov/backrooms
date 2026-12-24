@@ -20,6 +20,8 @@ export type AmbienceEnvironment = {
   dark?: boolean
   depth?: number
   inverted?: boolean
+  /** 0..1 how tightly walls close in around the listener. */
+  tightness?: number
 }
 
 /** Carpet footsteps and fluorescent room tone for Level 0. */
@@ -86,7 +88,7 @@ export class Level0Ambience {
       const level = (kind === 'chime' ? 1.65 : 1.25) * gain * (0.85 + random() * 0.3)
       this.mix.distant(kind, level, pan)
     }
-    this.nextDistant = time + 4.5 + random() * 5
+    this.nextDistant = time + 3.4 + random() * 4.6
   }
 
   /** Call once per physics step with the actions that actually happened. */
@@ -165,25 +167,30 @@ export class Level0Ambience {
     const dark = environment.dark ?? lamps.length === 0
     const wet = environment.wet ?? false
     const depth = environment.depth ?? 0
+    const tight = Math.min(1, Math.max(0, environment.tightness ?? 0))
     const drift = depth * Math.sin(time * 0.73)
     const rate = environment.inverted ? 0.48 : 1 - depth * 0.28 + drift * 0.04
     this.mix.loop(
       'hum',
       'interior',
-      live ? (dark ? 0.016 : 0.032) * (wet ? 1.15 : 1) : 0,
+      live ? (dark ? 0.022 : 0.042) * (wet ? 1.15 : 1) : 0,
       (wet ? 0.86 : 0.91) * rate,
     )
-    this.mix.loop('buzz', 'motor', live ? (dark ? 0.004 : 0.007) : 0, 1.82)
-    if (live && depth > 0.35) {
-      this.mix.loop('undertone', 'motor', (depth - 0.35) * (0.035 + drift * 0.012), rate * 0.65)
+    this.mix.loop('buzz', 'motor', live ? (dark ? 0.006 : 0.011) : 0, 1.82)
+    if (live && depth > 0.15) {
+      this.mix.loop('undertone', 'motor', (0.018 + (depth - 0.15) * 0.052 + drift * 0.012), rate * 0.65)
+    }
+    if (live && tight > 0.12) {
+      // Low pressure drone rises when corridors and beams close around the player.
+      this.mix.loop('pressure', 'motor', tight * (dark ? 0.034 : 0.026) * (wet ? 1.1 : 1), 0.52 * rate)
     }
     if (live) {
       lamps.forEach((lamp, index) => {
         const dim = lamp.state === 'dim'
         const position = { x: lamp.x, y: lamp.y, z: lamp.z }
         const wall = lamp.occluded === true
-        this.mix.loop(`lamp-buzz-${index}`, 'motor', dim ? 0.016 : 0.032, (dim ? 1.55 : 1.82) * rate, position, 0, wall)
-        this.mix.loop(`lamp-hum-${index}`, 'interior', dim ? 0.008 : 0.018, dim ? 0.72 : 0.9, position, 0, wall)
+        this.mix.loop(`lamp-buzz-${index}`, 'motor', dim ? 0.021 : 0.042, (dim ? 1.55 : 1.82) * rate, position, 0, wall)
+        this.mix.loop(`lamp-hum-${index}`, 'interior', dim ? 0.01 : 0.026, dim ? 0.72 : 0.9, position, 0, wall)
       })
     }
     this.mix.finishFrame()

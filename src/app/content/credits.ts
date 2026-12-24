@@ -190,6 +190,13 @@ export const CREDITS: readonly Credit[] = [
     source: 'https://github.com/BinomialLLC/basis_universal',
   },
   {
+    title: 'Microsoft Rocketbox Avatar Library',
+    author: 'Microsoft',
+    license: 'MIT',
+    source: 'https://github.com/microsoft/Microsoft-Rocketbox',
+    changed: true,
+  },
+  {
     title: 'Three.js',
     author: 'Three.js contributors',
     license: 'MIT',

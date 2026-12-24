@@ -1,0 +1,14 @@
+Microsoft Rocketbox Avatar Library
+Author: Microsoft
+Source: https://github.com/microsoft/Microsoft-Rocketbox
+License: MIT (see LICENSE-rocketbox.txt)
+
+Level 0 dinner figures:
+- dinner_suit.glb: Male_Adult_03 (m004) posed with m_sit_table_idle_neutral_01 frame 200
+- dinner_knit.glb: Male_Adult_02 (m003) posed with m_sit_table_gestic_thoughtful frame 240
+- dinner_dress.glb: Female_Adult_02 (f002) posed with f_sit_table_idle_look_around frame 240
+
+Modifications: seated pose baked into a single mesh centred on the chair origin with feet at y = 0;
+body, head and opacity textures resized to 1024 px or 512 px and converted to WebP; geometry
+quantized and compressed with meshopt. Rebuild with blender/dinner_figures.py and
+python3 scripts/optimize-models.py --dinner.

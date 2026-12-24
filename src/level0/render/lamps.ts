@@ -192,19 +192,19 @@ export function createLampLayer(scene: T.Scene): LampLayer {
   const litMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#fff5dc',
     emissive: '#fff0c4',
-    emissiveIntensity: 1.32,
+    emissiveIntensity: 1.42,
     roughness: 0.35,
     metalness: 0,
     dithering: true,
-  }), 0.075)
+  }), 0.11)
   const dimMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#dfd3b4',
     emissive: '#c5a367',
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.38,
     roughness: 0.45,
     metalness: 0,
     dithering: true,
-  }), 0.06)
+  }), 0.085)
   const deadMat = flickerMaterial(new T.MeshStandardMaterial({
     color: '#7b786c',
     emissive: '#1b1812',

@@ -24,6 +24,11 @@ MODELS = ['armchair.glb', 'ladderback_chair.glb', 'sunk_chair.glb']
 STORY = ['greeter.glb', 'almond.glb']
 ROOT_MODELS = {*MODELS, *STORY}
 DEVICES = [f'devices/{name}.glb' for name in ('radio', 'crt', 'stockroom_cabinet', 'outlet', 'switch', 'vhs')]
+DINNER_MODELS = {
+    'models/dinner_suit.glb': ((1024, 1024), 84, (512, 512), 80),
+    'models/dinner_knit.glb': ((1024, 1024), 84, (512, 512), 80),
+    'models/dinner_dress.glb': ((1024, 1024), 84, (512, 512), 80),
+}
 PROPS = SRC / 'props'
 SETPIECES = SRC / 'setpieces'
 # name -> (desktop cap or None, desktop quality, mobile cap, mobile quality)
@@ -97,6 +102,31 @@ def optimize_setpieces(desktop=True, mobile=True):
                 run('meshopt', textures, MOBILE / 'setpieces' / f'{name}.glb', '--level', 'high')
 
 
+
+def optimize_dinner(desktop=True, mobile=True):
+    """Rebuild the Rocketbox seated dinner figures with WebP textures."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for name, (desktop_cap, desktop_quality, mobile_cap, mobile_quality) in DINNER_MODELS.items():
+            source = SRC / name
+            if not source.exists():
+                raise SystemExit(f'Missing source model: {source}')
+            if desktop:
+                (DESKTOP / name).parent.mkdir(parents=True, exist_ok=True)
+                resized = work / f'{source.stem}.desktop-resized.glb'
+                run('resize', source, resized, '--width', desktop_cap[0], '--height', desktop_cap[1])
+                textures = work / f'{source.stem}.desktop-textures.glb'
+                run('webp', resized, textures, '--formats', '*', '--quality', desktop_quality, '--effort', '100')
+                run('meshopt', textures, DESKTOP / name, '--level', 'high')
+            if mobile:
+                (MOBILE / name).parent.mkdir(parents=True, exist_ok=True)
+                resized = work / f'{source.stem}.mobile-resized.glb'
+                run('resize', source, resized, '--width', mobile_cap[0], '--height', mobile_cap[1])
+                textures = work / f'{source.stem}.mobile-textures.glb'
+                run('webp', resized, textures, '--formats', '*', '--quality', mobile_quality, '--effort', '100')
+                run('meshopt', textures, MOBILE / name, '--level', 'high')
+
+
 def optimize(desktop=True, mobile=True, models=None):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -130,11 +160,14 @@ if __name__ == '__main__':
     parser.add_argument('--story', action='store_true', help='select greeter and almond water')
     parser.add_argument('--devices', action='store_true', help='select radio, CRT, stockroom cabinet, wall plates and VHS')
     parser.add_argument('--setpieces', action='store_true', help='select Level 0 set-piece models')
+    parser.add_argument('--dinner', action='store_true', help='select the Rocketbox dinner figures')
     args = parser.parse_args()
     desktop = not args.mobile or args.desktop
     mobile = not args.desktop or args.mobile
     if args.setpieces:
         optimize_setpieces(desktop=desktop, mobile=mobile)
+    elif args.dinner:
+        optimize_dinner(desktop=desktop, mobile=mobile)
     else:
         selected = (STORY if args.story else []) + (DEVICES if args.devices else [])
         optimize(desktop=desktop, mobile=mobile, models=selected)

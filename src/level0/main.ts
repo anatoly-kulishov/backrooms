@@ -34,6 +34,7 @@ import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world/world'
 import { depthStage, level0Depth } from './world/depth'
 import { corridorLow, storyCrtItem } from './world/procedural'
+import { fogDensity, INVERTED_FOG_COLOR, LEVEL0_FOG_COLOR, localTightness } from './game/atmosphere'
 import { currentLevel0Switches } from './render/props'
 import { soundArrow } from '../app/audio/sound-captions'
 import { createSoundCaptionView } from '../app/ui/sound-caption-view'
@@ -257,8 +258,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function setInverted(value: boolean) {
     inverted = value
     if (scene.fog instanceof T.FogExp2) {
-      scene.fog.color.set(value ? 0x334581 : 0x16140e)
-      scene.fog.density = value ? 0.105 : 0.038
+      scene.fog.color.set(value ? INVERTED_FOG_COLOR : LEVEL0_FOG_COLOR)
+      scene.fog.density = fogDensity(tightness, value)
     }
   }
   const interact = buildLevel0Interactables(scene, {
@@ -343,10 +344,15 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const setEnvironmentQuality = (next: Quality) =>
     environment?.setIntensity(envIntensity(next))
   const camera = createGameCamera()
+  let tightness = 0
+  let fovBase = fieldOfViewSetting()
+  camera.fov = fovBase
+  camera.updateProjectionMatrix()
   const syncFieldOfView = () => {
     const next = fieldOfViewSetting()
-    if (Math.abs(camera.fov - next) < 0.001) return
-    camera.fov = next
+    if (Math.abs(fovBase - next) < 0.001) return
+    fovBase = next
+    camera.fov = next - tightness * 5.5
     camera.updateProjectionMatrix()
   }
   syncFieldOfView()
@@ -604,6 +610,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     leanDistance = 0
     leanX = 0
     leanZ = 0
+    tightness = 0
+    if (Math.abs(camera.fov - fovBase) > 0.001) {
+      camera.fov = fovBase
+      camera.updateProjectionMatrix()
+    }
     wasGrounded = sim.grounded
   }
 
@@ -1271,6 +1282,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             roll: 0,
             jitter: 0,
             grain: filmGrain() / 100,
+            tightness: 0,
           })
         }
         if (prologueShot && shotPrologue) {
@@ -1339,6 +1351,21 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     haptic('warning')
     tell(t('doorLoopSurvival'), 3.2)
     trace('door-loop')
+  }
+
+  function crossGeneratedNoclip(spot: { exit: { x: number; z: number } }) {
+    sim.warp({ x: spot.exit.x, y: 0, z: spot.exit.z })
+    prev.copy(sim.position)
+    curr.copy(sim.position)
+    keys.clear()
+    jump = false
+    pitch = -0.05
+    noclipCool = 1.4
+    ambience.cut(time + 0.7)
+    audio.cue('cross', 0.48, 0.88)
+    audio.cue('fold', 0.22, 1.1)
+    haptic('warning')
+    tell(t('noclipDrop'), 3.2)
   }
 
   function useNearby() {
@@ -1530,6 +1557,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     soundCaptionView.clear()
     threatCaptionView.clear()
     haptic('success')
+    tightness = 0
+    if (Math.abs(camera.fov - fovBase) > 0.001) {
+      camera.fov = fovBase
+      camera.updateProjectionMatrix()
+    }
     if (realExit) {
       audio.cue('cross', 0.3, 0.68)
       audio.cue('fold', 0.2, 1.2)
@@ -1635,6 +1667,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     voiceCaption = ''
     aim.classList.remove('valid')
     ambience.reset()
+    resetCameraMotion()
     setInverted(false)
     ghost.visible = false
     sim.warp(spawn)
@@ -1965,6 +1998,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     lag = 0
     playerSpeed = playerVx = playerVz = 0
     playerJumped = playerSprinting = wasChasing = false
+    tightness = 0
+    camera.fov = fovBase
+    camera.updateProjectionMatrix()
     encounters.reset(time)
     if (!survival) {
       introHintArmed = true
@@ -2243,6 +2279,18 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (noclipCool > 0) noclipCool -= dt
       else if (nearNoclip(curr, pitch, yaw) && (forward > 0.15 || touch.motion.forward > 0.15)) {
         confuseSurvivalDoor()
+      } else if (forward > 0.15 || touch.motion.forward > 0.15) {
+        const dir = lookDir(pitch, yaw)
+        const spot = generatedNoclipHit(curr.x, curr.z, dir.x, dir.z)
+        if (spot) {
+          keys.clear()
+          playerSpeed = 0
+          playerVx = 0
+          playerVz = 0
+          playerJumped = false
+          playerSprinting = false
+          crossGeneratedNoclip(spot)
+        }
       }
       return false
     }
@@ -2309,21 +2357,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           yaw = Math.PI
           setInverted(true)
         }
-        sim.warp({ x: spot.exit.x, y: 0, z: spot.exit.z })
-        curr.copy(sim.position)
-        prev.copy(curr)
         playerSpeed = 0
         playerVx = 0
         playerVz = 0
         playerJumped = false
         playerSprinting = false
-        pitch = -0.05
-        noclipCool = 1.4
-        ambience.cut(time + 0.7)
-        audio.cue('cross', 0.48, 0.88)
-        audio.cue('fold', 0.22, 1.1)
-        haptic('warning')
-        tell(t(throughScreen ? 'inverseDrop' : 'noclipDrop'), 3.2)
+        crossGeneratedNoclip(spot)
+        if (throughScreen) tell(t('inverseDrop'), 3.2)
       }
     }
     return false
@@ -2465,6 +2505,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     mapExplored.add(`${cellX},${cellZ}`)
     if (inverted && cellZ >= -2) setInverted(false)
     const depth = inverted ? 1 : level0Depth(cellX, cellZ)
+    const tightTarget = Math.min(1, localTightness(curr.x, curr.z, sim.crouched) + depth * 0.16)
+    const tightStep = 1 - Math.exp(-3.2 * Math.max(0.001, Math.min(0.1, frameDt)))
+    tightness += (tightTarget - tightness) * tightStep
+    if (scene.fog instanceof T.FogExp2) scene.fog.density = fogDensity(tightness, inverted)
     const tier = farTier(cellX, cellZ)
     if (tier > lastFarTier) {
       if (tier > 0) {
@@ -2563,8 +2607,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     const exitPulse = run.exitReady && !reducedFlashes() ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
     const dim = lightDim()
-    exposureTarget = baseExposure - depth * 0.13 - Math.max(blackoutDim * 0.24, dim * 0.22)
-      + (locallyLit || dim > 0.5 ? 0 : 0.08) + (wet ? 0.015 : 0) + exitPulse
+    exposureTarget = baseExposure - depth * 0.13 - Math.max(blackoutDim * 0.24, dim * 0.22) - tightness * 0.07
+      + (locallyLit || dim > 0.5 ? 0 : 0.04) + (wet ? 0.015 : 0) + exitPulse
     if (activeEncounter?.kind === 'crt') {
       const id = crtInteractId(activeEncounter.id)
       if (interact.isOn(id)) {
@@ -2622,7 +2666,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         audio.loop('radio-noise', 'tune', 0.11, 0.64 + (interact.tuner.station + 1) * 0.12, radioPos, 0, occluded)
       }
     }
-    ambience.hum(eye, viewYaw(), time, { lamps, wet, dark: !locallyLit, depth, inverted })
+    ambience.hum(eye, viewYaw(), time, { lamps, wet, dark: !locallyLit, depth, inverted, tightness })
     const activeStandees = standees()
     const voiceState = standeeVoice.update(
       { x: curr.x, z: curr.z },
@@ -2643,6 +2687,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     voiceCaption = voiceState.caption
     ambience.distant(eye, viewYaw(), time, activeStandees, Math.random)
+    const targetFov = fovBase - tightness * 5.5
+    if (Math.abs(camera.fov - targetFov) > 0.002) {
+      camera.fov += (targetFov - camera.fov) * tightStep
+      camera.updateProjectionMatrix()
+    }
   }
 
   function syncFilm(foundFootageActive: boolean, seconds = run.seconds) {
@@ -2658,6 +2707,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       roll: jitter.roll / Math.max(1, window.innerHeight),
       jitter: jitter.jitter,
       grain: filmGrain() / 100,
+      tightness: playing && !over ? tightness : 0,
     })
   }
 
@@ -2824,7 +2874,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     } else {
       updateCameraLean(Math.min(0.1, elapsed / 1000))
     }
-    if (!playing) exposureTarget = baseExposure
+    if (!playing) {
+      exposureTarget = baseExposure
+      const baseFov = fovBase
+      if (Math.abs(camera.fov - baseFov) > 0.002) {
+        camera.fov += (baseFov - camera.fov) * (1 - Math.exp(-8 * Math.max(0.001, elapsed / 1000)))
+        camera.updateProjectionMatrix()
+      }
+    }
     const alpha = playing ? lag / dt : 1
     const eye = prev.clone().lerp(curr, alpha)
     const cameraDt = Math.min(0.1, Math.max(0.001, elapsed / 1000))
@@ -3080,6 +3137,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       const wingDist = Math.hypot(curr.x - wing.entity.homeX, curr.z - wing.entity.homeZ)
       let stress = 0
       if (sealed) stress += 0.4
+      stress += tightness * 0.16
       if (noclipDist < 6.5) stress += 0.45 * (1 - noclipDist / 6.5)
       if (wingDist < 16) stress += 0.18 * (1 - wingDist / 16)
       if (entityState.chasing) stress += 0.72 * (1 - Math.min(1, entityDist / 12)) + 0.12
@@ -3087,6 +3145,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         stress += 0.3 * (1 - Math.min(1, entityDist / 16))
       } else if (entityDist < 12) stress += 0.42 * (1 - entityDist / 12)
       if (playerSprinting) stress += 0.1
+      if (time < calmUntil) stress *= 0.45
       ambience.pulse(time, Math.min(1, stress))
       if (!debug.hidden) {
         const perf = metrics.snapshot()

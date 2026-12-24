@@ -74,6 +74,8 @@ export class Motion {
   private readonly colliders = new Map<Solid, number>()
   private ladders: Ladder[] = []
   private climbing?: Ladder
+  /** Top-landing mounts descend with the forward key that stepped onto the ladder. */
+  private climbingReversed = false
   private ladderCool = 0
   private isCrouched = false
   constructor(
@@ -225,6 +227,7 @@ export class Motion {
     this.vz = 0
     this.vy = 0
     this.climbing = undefined
+    this.climbingReversed = false
     this.ladderCool = 0
     this.grounded = true
     this.body.setTranslation(next, true)
@@ -263,12 +266,14 @@ export class Motion {
     if (this.climbing) {
       const ladder = this.climbing
       const p = this.position
+      const vertical = this.climbingReversed ? -forward : forward
       let y = p.y
-      if (forward !== 0) y += forward * CLIMB_SPEED * dt
+      if (vertical !== 0) y += vertical * CLIMB_SPEED * dt
       y = Math.max(ladder.bottomY, Math.min(ladder.topY, y))
-      if (ladder.topSpot && y >= ladder.topY - 0.001 && forward > 0.1) {
+      if (ladder.topSpot && y >= ladder.topY - 0.001 && vertical > 0.1) {
         const spot = ladder.topSpot
         this.climbing = undefined
+        this.climbingReversed = false
         this.ladderCool = 0.35
         this.vx = 0
         this.vy = 0
@@ -286,6 +291,7 @@ export class Motion {
       }
       if (jump) {
         this.climbing = undefined
+        this.climbingReversed = false
         this.ladderCool = 0.45
         this.vx = ladder.nx * 2.2
         this.vz = ladder.nz * 2.2
@@ -293,8 +299,9 @@ export class Motion {
         this.grounded = false
         pendingJump = true
         events.dismountedLadder = true
-      } else if (forward < -0.1 && y <= ladder.bottomY + 0.001) {
+      } else if (vertical < -0.1 && y <= ladder.bottomY + 0.001) {
         this.climbing = undefined
+        this.climbingReversed = false
         this.ladderCool = 0.25
         this.vx = 0
         this.vz = 0
@@ -325,6 +332,7 @@ export class Motion {
         if (along < -0.45 || along > 0.45) continue
         if (toward >= -0.25 * wishLength) continue
         this.climbing = ladder
+        this.climbingReversed = false
         this.grounded = false
         this.vx = 0
         this.vy = 0
@@ -337,6 +345,38 @@ export class Motion {
         this.world.step()
         events.mountedLadder = true
         return events
+      }
+    }
+
+    // Step onto the ladder from a raised landing: continuing forward descends,
+    // reversing climbs back up to the landing.
+    if (!this.climbing && this.grounded && this.ladderCool <= 0) {
+      const wishLength = Math.hypot(wishX, wishZ)
+      if (wishLength > 0.01) {
+        const p = this.position
+        for (const ladder of this.ladders) {
+          const spot = ladder.topSpot
+          if (!spot) continue
+          if (Math.hypot(p.x - spot.x, p.z - spot.z) > 1.15) continue
+          const topBodyY = spot.y + (this.isCrouched ? CROUCH_FEET : STAND_FEET) + 0.015
+          if (Math.abs(p.y - topBodyY) > 0.35) continue
+          const toward = wishX * ladder.nx + wishZ * ladder.nz
+          if (toward <= 0.25 * wishLength) continue
+          this.climbing = ladder
+          this.climbingReversed = forward > 0
+          this.grounded = false
+          this.vx = 0
+          this.vy = 0
+          this.vz = 0
+          this.body.setNextKinematicTranslation({
+            x: ladder.x,
+            y: ladder.topY,
+            z: ladder.z,
+          })
+          this.world.step()
+          events.mountedLadder = true
+          return events
+        }
       }
     }
 

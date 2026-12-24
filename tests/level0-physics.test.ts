@@ -329,6 +329,33 @@ test('ventilation shaft ladder climbs to the low landing and dismounts crouched'
   sim.world.free()
 })
 
+test('ventilation shaft ladder descends back from the low landing to the floor', () => {
+  const sim = level0()
+  sim.addLadder(LEVEL0_VENT_LADDER)
+  sim.warp({ x: VENT_LANDING_X, y: VENT_SHAFT.topY, z: VENT_SHAFT.ladderZ })
+  sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false, crouch: true })
+  assert.equal(sim.crouched, true)
+  let mounted = 0
+  let dismounted = 0
+  for (let i = 0; i < 180; i++) {
+    const events = sim.step({ right: 0, forward: 1, yaw: -Math.PI / 2, sprint: false, jump: false })
+    if (events.mountedLadder) mounted++
+    if (events.dismountedLadder) {
+      dismounted++
+      break
+    }
+  }
+  assert.equal(mounted, 1, 'stepping toward the ladder mounts it from the landing')
+  assert.equal(dismounted, 1, 'holding forward climbs down to the floor')
+  assert.equal(sim.onLadder, false)
+  for (let i = 0; i < 60; i++) {
+    sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false })
+  }
+  assert.ok(Math.abs(sim.feetY) < 0.05, `returned to the floor at ${sim.feetY}`)
+  assert.ok(sim.position.x > VENT_SHAFT.x1, 'ended on the room side of the shaft wall')
+  sim.world.free()
+})
+
 test('low sloped duct descends to the floor and lets the player stand again', () => {
   const sim = level0()
   sim.warp({ x: VENT_LANDING_X, y: VENT_SHAFT.topY, z: VENT_SHAFT.ladderZ })

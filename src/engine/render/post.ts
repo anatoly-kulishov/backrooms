@@ -14,6 +14,8 @@ export type FilmSettings = {
   jitter: number
   reduced: boolean
   grain: number
+  /** 0 open rooms, 1 tight corridors and crawlspaces. */
+  tightness: number
 }
 
 const DEFAULT_FILM: FilmSettings = {
@@ -24,6 +26,7 @@ const DEFAULT_FILM: FilmSettings = {
   jitter: 0,
   reduced: false,
   grain: 1,
+  tightness: 0,
 }
 
 /**
@@ -55,11 +58,12 @@ export function createPostFX(
       uJitter: { value: 0 },
       uGrainScale: { value: 1 },
       uAberration: { value: 0.0016 },
-      uVignette: { value: 0.4 },
-      uSaturation: { value: 0.88 },
-      uContrast: { value: 1.08 },
+      uVignette: { value: 0.48 },
+      uSaturation: { value: 0.8 },
+      uContrast: { value: 1.12 },
       uExposure: { value: 0.96 },
-      uTint: { value: new T.Vector3(1.03, 0.995, 0.92) },
+      uTint: { value: new T.Vector3(1.04, 1.0, 0.87) },
+      uTight: { value: 0 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -83,6 +87,7 @@ export function createPostFX(
       uniform float uContrast;
       uniform float uExposure;
       uniform vec3 uTint;
+      uniform float uTight;
       varying vec2 vUv;
 
       float hash(vec2 p) {
@@ -143,7 +148,11 @@ export function createPostFX(
         float grain = hash(gl_FragCoord.xy + vec2(frameTick * 13.0, frameTick * 7.0)) - 0.5;
         color += grain * uGrainScale * (0.045 + uVhs * (0.025 + uInstability * 0.075));
 
+        float breathe = 1.0 + sin(uTime * 1.7) * 0.14 * uMotion;
+        float tightEdge = smoothstep(0.04, 0.5, edge);
         color *= 1.0 - uVignette * smoothstep(0.12, 0.62, edge);
+        color *= 1.0 - uTight * (0.16 + 0.24 * tightEdge) * breathe;
+        color = mix(color, color * vec3(0.93, 0.95, 0.82), uTight * 0.38);
         gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
       }`,
   })
@@ -176,6 +185,7 @@ export function createPostFX(
       uniforms.uRoll.value = next.roll
       uniforms.uJitter.value = next.jitter
       uniforms.uGrainScale.value = next.grain
+      uniforms.uTight.value = next.tightness
     },
     render(nextScene?: T.Scene, nextCamera?: T.Camera) {
       const targetScene = nextScene ?? scene

@@ -1,10 +1,10 @@
 import * as T from 'three'
 
 export const MAX_DARK_CELLS = 4
-export const ROOM_DARKNESS = 0.18
+export const ROOM_DARKNESS = 0.1
 /** Rooms farther than this stay dark until the player approaches. */
-const VIEW_REVEAL_START = 8.5
-const VIEW_REVEAL_END = 16
+const VIEW_REVEAL_START = 6.5
+const VIEW_REVEAL_END = 12.5
 
 const darkCellsUniform = {
   value: Array.from({ length: MAX_DARK_CELLS }, () => new T.Vector2(-9999, -9999)),

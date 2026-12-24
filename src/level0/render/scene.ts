@@ -42,6 +42,7 @@ import { buildStandeeMesh, standeeInCell, standeeSolid, type StandeeSpot } from 
 import { buildEntity } from '../world/wing'
 import { generatedNoclipInCell } from '../game/noclip'
 import { applyRoomDarkness, setRoomDarkCells, setRoomDarkViewer } from './room-dark'
+import { LEVEL0_FOG_COLOR, LEVEL0_FOG_DENSITY } from '../game/atmosphere'
 import { buildGeneratedArmchairFallback, generatedArmchairInCell, generatedArmchairSolid, type GeneratedExtra } from './generated-extras'
 import { placeProp } from './prop-models'
 import { WORLD_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
@@ -478,10 +479,10 @@ export async function buildLevel0(
   stain.position.set(dampSpot.x, 0.011, dampSpot.z)
   scene.add(stain)
 
-  scene.background = new T.Color('#16140e')
-  scene.fog = new T.FogExp2(0x16140e, 0.038)
-  const AMBIENT_INTENSITY = 0.2
-  const ambient = new T.AmbientLight(0xfff2c8, AMBIENT_INTENSITY)
+  scene.background = new T.Color(LEVEL0_FOG_COLOR)
+  scene.fog = new T.FogExp2(LEVEL0_FOG_COLOR, LEVEL0_FOG_DENSITY)
+  const AMBIENT_INTENSITY = 0.14
+  const ambient = new T.AmbientLight(0xf6ecc4, AMBIENT_INTENSITY)
   scene.add(ambient)
   let blackoutDim = 0
 
@@ -489,7 +490,7 @@ export async function buildLevel0(
   // the cost of shadow maps on every fluorescent point light. It follows the
   // nearest working ceiling fixture so wall shadows match the room lights.
   const SHADOW_REACH = 9
-  const SHADOW_INTENSITY = 0.24
+  const SHADOW_INTENSITY = 0.2
   const shadowKey = new T.DirectionalLight(0xfff0c8, SHADOW_INTENSITY)
   let shadowTargetIntensity = SHADOW_INTENSITY
   /** Scale the fill light and shadow key while a local blackout is active. */
@@ -683,7 +684,7 @@ export async function buildLevel0(
     const cz = iz * CELL
     const anchor = fixtureLight(coreLampOffsets(ix, iz), cx, cz, ix * 7 + iz * 13)
     const dim = anchor?.dim ?? true
-    const base = anchor ? (dim ? 0.28 : 0.82) : 0
+    const base = anchor ? (dim ? 0.26 : 0.84) : 0
     if (!anchor || base <= 0) continue
     coreLights.set(`${ix},${iz}`, {
       ix,
@@ -778,7 +779,7 @@ export async function buildLevel0(
 
   // Constant light pool: Three.js recompiles materials whenever the visible light count changes.
   const lightPool = Array.from({ length: LIGHT_POOL }, () => {
-    const light = new T.PointLight(0xfff3d0, 0, 9.5, 1.55)
+    const light = new T.PointLight(0xfff3d0, 0, 8.8, 1.65)
     light.position.set(0, CEILING - 0.35, 0)
     scene.add(light)
     return light
@@ -1036,7 +1037,7 @@ export async function buildLevel0(
           y: corridorLow(ix, iz) ? CRAWL_HEIGHT - 0.18 : CEILING - 0.35,
           z: anchor.z,
           dim,
-          base: dim ? 0.28 : 0.82,
+          base: dim ? 0.26 : 0.84,
         })
       }
     }
@@ -1068,7 +1069,7 @@ export async function buildLevel0(
       }
       light.position.set(cell.x, cell.y, cell.z)
       light.color.set(cell.dim ? 0xc4b48a : 0xfff3d0)
-      light.distance = cell.dim ? 7 : 9.5
+      light.distance = cell.dim ? 6.2 : 8.8
       if (!soften || lastPulse === 0) light.intensity = cell.base
     }
   }
