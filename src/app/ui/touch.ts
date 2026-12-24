@@ -1,3 +1,5 @@
+import { haptic } from '../boot/telegram'
+
 type Actions = {
   look: (dx: number, dy: number) => void
   use: () => void
@@ -17,29 +19,48 @@ export function touchControls(actions: Actions) {
   const held = new Map<number, HTMLButtonElement>()
   let moving: number | undefined
   let looking: number | undefined
+  let sprinting = false
   let lastX = 0, lastY = 0
   let centerX = 0, centerY = 0, radius = 1
+  const SPRINT_ON = 0.84
+  const SPRINT_OFF = 0.74
 
   function move(x: number, y: number) {
     const dx = x - centerX, dy = y - centerY
     const length = Math.hypot(dx, dy)
     const extent = Math.min(1, length / radius)
     const scale = extent / Math.max(1, length)
-    // Ignore tiny thumb movements and reserve the outer rim for sprinting.
+    // Ignore tiny thumb movements and ramp up to walking speed before the rim.
     const speed = Math.max(0, Math.min(1, (extent - 0.12) / 0.65)) / Math.max(1, length)
     motion.right = dx * speed
     motion.forward = -dy * speed
-    motion.sprint = extent >= 0.96
-    stick.classList.toggle('sprinting', motion.sprint)
+    // Hysteresis keeps sprint from flickering near the threshold.
+    if (!sprinting && extent >= SPRINT_ON) {
+      sprinting = true
+      stick.classList.add('sprinting')
+      haptic('light')
+    } else if (sprinting && extent < SPRINT_OFF) {
+      sprinting = false
+      stick.classList.remove('sprinting')
+    }
+    motion.sprint = sprinting
     nub.style.transform = `translate(${dx * scale * radius}px, ${dy * scale * radius}px)`
   }
 
   function resetStick() {
-    stick.classList.remove('floating')
+    sprinting = false
+    motion.sprint = false
+    stick.classList.remove('floating', 'sprinting')
     stick.style.left = ''
     stick.style.top = ''
     stick.style.bottom = ''
     nub.style.transform = ''
+  }
+
+  function beginLook(e: PointerEvent) {
+    looking = e.pointerId
+    lastX = e.clientX
+    lastY = e.clientY
   }
 
   function beginStick(e: PointerEvent, fixed: boolean) {
@@ -95,15 +116,19 @@ export function touchControls(actions: Actions) {
       pressAction(action as keyof Omit<Actions, 'look'>)
       return
     }
-    const onStick = stick.contains(target)
-    if (onStick || e.clientX < innerWidth * 0.5) {
-      if (moving !== undefined) return
-      beginStick(e, onStick)
+    const box = stick.getBoundingClientRect()
+    const nearStick =
+      e.clientX >= box.left - 24 && e.clientX <= box.right + 24 &&
+      e.clientY >= box.top - 24 && e.clientY <= box.bottom + 24
+    const moveZone = stick.contains(target) || nearStick ||
+      (e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.45)
+    if (moveZone && moving === undefined) {
+      beginStick(e, stick.contains(target))
+    } else if (looking === undefined) {
+      // Anywhere outside the movement corner swipes the camera, including the left side.
+      beginLook(e)
     } else {
-      if (looking !== undefined) return
-      looking = e.pointerId
-      lastX = e.clientX
-      lastY = e.clientY
+      return
     }
     panel.setPointerCapture(e.pointerId)
   })

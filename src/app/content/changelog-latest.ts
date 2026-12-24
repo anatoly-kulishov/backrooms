@@ -10,6 +10,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'Слева от карты показан склад из пролога: стеллажи, стол с CRT, служебная дверь и жёлтая комната за ней. Пока идёт пролог, на плане склада видно положение и направление игрока',
         'Поправлены мелочи в интерфейсе и сценах: подписи таймера выровнены по центру, карта подтягивается к игроку при росте границ и не показывается на экране поимки, вывеска магазина закреплена на стене, ценник книжного шкафа подписан как шкаф, объявления о пропаже обёрнуты вокруг столбов, а окно в комнате с полюсами получило глубокую раму и проработанный бесконечный коридор',
         'Вентшахта пересобрана как аккуратный обойный короб до потолка без тёмного проёма и серых металлических стен, проход в ней стал выше и просторнее для приседа; низкие проходы и стены сгенерированных комнат оклеены обоями, ковровые ступени-ризеры, случайные пятна на ковре и настенный детский мурал убраны, красные светодиоды камер закреплены на корпусах, а каждый новый забег в «Выживании» получает новый seed и новую планировку',
+        'Мобильное управление стало отзывчивее: бег включается раньше и не дёргается у порога, обзор работает по всему экрану вне зоны стика и кнопок, кнопки наклона получили понятные иконки, а дата камеры больше не прячется под верхними плашками',
       ],
       en: [
         'The campaign now contains only Level 0: the Freight Depot is removed from the game, the Godot port, assets and the trailer. The blue tape door ends the run, while Level 0 saves and records stay intact',
@@ -17,6 +18,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'The prologue stockroom sits left of the map: shelving, a CRT desk, the service door and the yellow room beyond. During the prologue the map shows your position and view direction in the stockroom',
         'Visual polish across the HUD and scenes: survival timer labels are centered, the map recenters on the player when its bounds grow and is hidden on the caught screen, the shop sign is fixed to the wall, bookcase price tags say BOOKCASE, missing-person flyers wrap around the poles, and the pole-room window gained a deeper frame and a richer endless corridor',
         'The ventilation shaft is rebuilt as a clean wallpapered chase to the ceiling with no dark recess or gray metal walls and a roomier crouch passage, low passages and generated walls are wallpapered, carpet floor risers, random carpet stains and the childlike wall mural are gone, camera recording LEDs sit on the CCTV housings, and every new Survival run rolls a fresh seed and layout',
+        'Mobile controls are more responsive: sprint engages earlier without flickering at the threshold, camera look works anywhere outside the stick and button cluster, lean buttons got clearer icons, and the camcorder date clears the top host overlays',
       ],
     },
   },

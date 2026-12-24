@@ -90,6 +90,8 @@ body:has(#sound-toggle:not(:checked)) .waves {
   background: #e4e6a894;
   border: 2px solid #fff;
   border-radius: 50%;
+  box-shadow: 0 0 0 0 #ecd48500;
+  transition: box-shadow 0.12s ease;
   will-change: transform;
 }
 #stick svg {
@@ -99,6 +101,9 @@ body:has(#sound-toggle:not(:checked)) .waves {
 #stick.sprinting, #stick.sprinting div {
   border-color: var(--accent);
   background: #ecd48566;
+}
+#stick.sprinting div {
+  box-shadow: 0 0 0 4px #ecd48555, 0 0 18px #ecd48588;
 }
 #stick.floating {
   border-color: #e4e6a8cc;
@@ -131,6 +136,8 @@ body:has(#sound-toggle:not(:checked)) .waves {
 }
 #touch-controls .abilities [data-action='leanLeft'] { grid-area: leanLeft; width: 44px; height: 44px; border-radius: 12px; }
 #touch-controls .abilities [data-action='leanRight'] { grid-area: leanRight; width: 44px; height: 44px; border-radius: 12px; }
+#touch-controls .abilities [data-action='leanLeft'] svg,
+#touch-controls .abilities [data-action='leanRight'] svg { width: 21px; height: 21px; }
 #touch-controls .abilities [data-action='jump'] { grid-area: jump; }
 #touch-controls .abilities [data-action='crouch'] { grid-area: crouch; }
 #touch-controls .abilities [data-action='use'] {
@@ -150,6 +157,7 @@ body:has(#sound-toggle:not(:checked)) .waves {
 #touch-controls button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--ink);
+  box-shadow: 0 0 0 3px #e4e6a833, 0 0 18px #e4e6a877;
 }
 /* Sound stays visually quiet while enabled; only the mute state stands out. */
 #touch-controls [data-action='sound'][aria-pressed='true'] {
@@ -488,7 +496,7 @@ html:not(.found-footage) #camcorder { display: none !important; }
   50%, 100% { opacity: 0.15; }
 }
 .touch .camcorder-top, .touch .camcorder-bottom { padding: 10px 14px; font-size: 10px; }
-.touch .cam-rec { position: relative; top: calc(var(--top) + 46px); }
+.touch .cam-rec, .touch .cam-stamp { position: relative; top: calc(var(--top) + 46px); }
 .touch .cam-mode, .touch .cam-battery { display: none; }
 html.reduce-flashes #camcorder .cam-rec i,
 html.reduce-flashes #camcorder.low-battery .cam-battery { animation: none; }
