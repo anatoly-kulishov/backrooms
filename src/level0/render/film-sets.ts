@@ -306,6 +306,23 @@ export function buildFilmSets(scene: T.Scene) {
   fridge.position.set(dinnerSite.x + FRIDGE_LOCAL.x, 0, dinnerSite.z + FRIDGE_LOCAL.z)
   fridge.rotation.y = 0.78
   group.add(fridge)
+  const headFallback = fridge.getObjectByName('film-dinner-head-fallback')
+  void placeProp(fridge, '/artwork/level0/models/dinner_head.glb', {
+    x: 0.01,
+    y: 0.711,
+    z: 0.045,
+    rx: 0.04,
+    ry: 0.34,
+    rz: 0.2,
+    scale: 1.08,
+    castShadow: true,
+    receiveShadow: true,
+    name: 'film-dinner-head',
+  }).then(model => {
+    if (!model) return
+    shadeLoaded(model)
+    headFallback?.removeFromParent()
+  })
 
   // --- Showroom fragment: shelves, price tags and the store sign on wall returns.
   const showroom = new T.Group()

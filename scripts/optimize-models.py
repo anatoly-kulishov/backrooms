@@ -25,6 +25,7 @@ STORY = ['greeter.glb', 'almond.glb']
 ROOT_MODELS = {*MODELS, *STORY}
 DEVICES = [f'devices/{name}.glb' for name in ('radio', 'crt', 'stockroom_cabinet', 'outlet', 'switch', 'vhs')]
 DINNER_MODELS = {
+    'models/dinner_head.glb': ((1024, 1024), 84, (512, 512), 80),
     'models/dinner_suit.glb': ((1024, 1024), 84, (512, 512), 80),
     'models/dinner_knit.glb': ((1024, 1024), 84, (512, 512), 80),
     'models/dinner_dress.glb': ((1024, 1024), 84, (512, 512), 80),

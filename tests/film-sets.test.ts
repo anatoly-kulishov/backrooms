@@ -61,6 +61,7 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
   assert.ok(scene.getObjectByName('film-dinner-room'))
   assert.ok(scene.getObjectByName('film-dinner-fridge'))
   assert.ok(scene.getObjectByName('film-dinner-fridge-door'))
+  assert.ok(scene.getObjectByName('film-dinner-head-fallback'))
   assert.ok(scene.getObjectByName('film-dinner-table'))
   for (const index of [1, 2, 3]) {
     const figure = scene.getObjectByName(`film-dinner-simulacrum-${index}`)

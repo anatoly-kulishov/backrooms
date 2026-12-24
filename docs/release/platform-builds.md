@@ -53,6 +53,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
+## Размеры сборок 0.9.14
+
+Замер 24.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 226 файлов, суммарный размер файлов 45 659 347 байт (43,5 МиБ). Добавлены четыре модели столовой в desktop и mobile, лицензии Rocketbox и две тестовые проверки. Проверены `npm run build` и `npm test` (278 из 278). ZIP для itch.io в 0.9.14 не пересобирался.
+
 ## Размеры сборок 0.9.13
 
 Замер 24.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 216 файлов и весит 39,7 МиБ; удаление Freight Depot уменьшило сборку на 12 файлов. ZIP для itch.io (`VITE_PLATFORM=standalone VITE_BASE=./`) содержит 216 файлов и весит 34 МиБ, `release/backrooms-0.9.13-web.zip` лежит в корне архива с `index.html`. Проверены `npm run build`, `npm test` (272 из 272), `npm run smoke` и `npm run smoke:levels`.

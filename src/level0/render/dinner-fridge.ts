@@ -145,6 +145,7 @@ export function buildDinnerFridge(): T.Group {
   group.name = 'film-dinner-fridge'
   group.add(b.build({ castShadow: true, receiveShadow: true }), door)
   const head = buildDinnerHeadGroup('fridge', true)
+  head.name = 'film-dinner-head-fallback'
   head.scale.setScalar(1.02)
   head.position.set(0.01, 0.782, 0.045)
   group.add(head)

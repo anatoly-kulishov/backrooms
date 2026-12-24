@@ -66,6 +66,7 @@ const LEVEL0_MODELS = [
   '/artwork/level0/models/field_case.glb',
   '/artwork/level0/models/mirrored_stop.glb',
   '/artwork/level0/models/window.glb',
+  '/artwork/level0/models/dinner_head.glb',
   '/artwork/level0/models/dinner_suit.glb',
   '/artwork/level0/models/dinner_knit.glb',
   '/artwork/level0/models/dinner_dress.glb',

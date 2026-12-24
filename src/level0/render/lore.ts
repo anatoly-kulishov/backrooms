@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { getLang, t, type CopyKey, type Lang } from '../../app/content/i18n'
 import { level0Asset } from '../../app/assets/assets'
 import type { LoreEntryId, RunLogEvent } from '../../shared/run-report'
@@ -502,35 +503,54 @@ export function buildLevel0Lore(scene: T.Scene) {
   station.add(print.sheet('asyncSign', 0.62, 0.19, 0, 1.7, -0.245, Math.PI))
   scene.add(shadow(station))
 
-  // ASYNC observation camera in the armchair room.
+  // ASYNC observation camera in the armchair room, bolted to its tripod head.
   const tripod = new T.Group()
   tripod.position.set(armchair.x + TRIPOD_LOCAL.x, 0, armchair.z + TRIPOD_LOCAL.z)
   tripod.rotation.y = Math.atan2(-TRIPOD_LOCAL.x, -TRIPOD_LOCAL.z)
-  for (const angle of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-    const leg = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.28, 6), dark)
-    leg.position.set(Math.cos(angle) * 0.24, 0.6, Math.sin(angle) * 0.24)
-    leg.rotation.z = Math.cos(angle) * 0.32
-    leg.rotation.x = -Math.sin(angle) * 0.32
+  const up = new T.Vector3(0, 1, 0)
+  const strut = (from: T.Vector3, to: T.Vector3) => {
+    const length = from.distanceTo(to)
+    const leg = new T.Mesh(new T.CylinderGeometry(0.017, 0.022, length, 7), dark)
+    leg.position.copy(from).lerp(to, 0.5)
+    leg.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize())
     tripod.add(leg)
+    const pad = new T.Mesh(new T.SphereGeometry(0.034, 8, 5), dark)
+    pad.position.copy(from)
+    tripod.add(pad)
   }
-  const tripodBox = box(tripod, 0.26, 0.16, 0.2, dark, 0, 1.34, 0)
-  const tripodLens = new T.Mesh(new T.CylinderGeometry(0.055, 0.065, 0.1, 14), steel)
+  for (const angle of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+    strut(
+      new T.Vector3(Math.cos(angle) * 0.37, 0.018, Math.sin(angle) * 0.37),
+      new T.Vector3(Math.cos(angle) * 0.05, 1.238, Math.sin(angle) * 0.05),
+    )
+  }
+  const headPlate = new T.Mesh(new T.CylinderGeometry(0.082, 0.094, 0.042, 16), steel)
+  headPlate.position.y = 1.247
+  tripod.add(headPlate)
+  const headPost = new T.Mesh(new T.CylinderGeometry(0.03, 0.038, 0.085, 10), dark)
+  headPost.position.y = 1.303
+  tripod.add(headPost)
+  const cameraBody = new T.Mesh(new RoundedBoxGeometry(0.27, 0.17, 0.34, 3, 0.024), dark)
+  cameraBody.position.set(0, 1.375, 0)
+  tripod.add(cameraBody)
+  box(tripod, 0.12, 0.042, 0.18, steel, 0, 1.482, -0.02)
+  const tripodLens = new T.Mesh(new T.CylinderGeometry(0.062, 0.07, 0.11, 16), steel)
   tripodLens.rotation.x = Math.PI / 2
-  tripodLens.position.set(0, 1.34, 0.15)
+  tripodLens.position.set(0, 1.375, 0.215)
   tripod.add(tripodLens)
+  const tripodGlass = new T.Mesh(
+    new T.CylinderGeometry(0.052, 0.052, 0.014, 16),
+    new T.MeshStandardMaterial({ color: '#0b1114', roughness: 0.18, metalness: 0.58 }),
+  )
+  tripodGlass.rotation.x = Math.PI / 2
+  tripodGlass.position.set(0, 1.375, 0.273)
+  tripod.add(tripodGlass)
   const tripodLed = new T.Mesh(
     new T.SphereGeometry(0.014, 8, 6),
     new T.MeshStandardMaterial({ color: '#4b100c', emissive: '#ff3b22', emissiveIntensity: 1.6 }),
   )
-  tripodLed.position.set(0.03, 1.42, 0.12)
+  tripodLed.position.set(0.098, 1.432, 0.176)
   tripod.add(tripodLed)
-  modelLoads.push(swapProp(tripod, '/artwork/level0/props/wall_cctv_camera.glb', {
-    x: 0, y: 1.245, z: 0, scale: 1.0,
-  }, [tripodBox, tripodLens]).then(model => {
-    if (!model) return model
-    tripodLed.position.set(0.038, 1.44, 0.14)
-    return model
-  }))
   scene.add(shadow(tripod))
 
   // The white door back to reality on the dining room wall return.

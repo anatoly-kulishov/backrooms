@@ -2,6 +2,25 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.14',
+    highlights: {
+      ru: [
+        'Восемь именованных комнат (полюса, STOP, кресло, люк, хаб, вентшахта, лавка и ужин) переставляются по авторским ячейкам при смене seed, а столовая в крыле пересобрана: стол с посудой, настоящие стулья из GLB, готовые сидящие фигуры Microsoft Rocketbox (MIT) и холодильник с полками',
+        'Голова в холодильнике заменена реалистичной моделью из аватара Rocketbox: шея обрезана и запечена с тёмным срезом, фигуры и голова получили desktop и mobile GLB, кредиты и лицензии в документации',
+        'Лестница вентшахты теперь спускает обратно с верхней площадки, синие двери из скотча в сгенерированных залах работают и в «Выживании», а авторская дверь по-прежнему уводит в случайный зал',
+        'Камера наблюдения ASYNC больше не висит в воздухе: корпус, объектив и красный светодиод собраны на головке штатива и соединены с его ногами',
+        'Атмосфера Уровня 0 стала теснее и ближе к лору: плотнее и ближе туман, раньше темнеют дальние комнаты, уже двери и коридоры, больше тоннелей, низких проходов, балок и перегородок, меньше и холоднее свет, сильнее мерцание ламп; в узких местах усиливаются виньетка, поджатие обзора, низкий гул, давление и сердцебиение',
+      ],
+      en: [
+        'The eight named rooms (poles, STOP, armchair, chute, hub, vent, showroom and dinner) shuffle across authored cells per seed, and the wing dinner room is rebuilt with a laid table, authored ladderback chairs, ready seated Microsoft Rocketbox figures (MIT) and a stocked refrigerator',
+        'The severed head in the refrigerator is now a realistic Rocketbox avatar head with a cut neck and baked dark cross-section; the figures and the head ship as desktop and mobile GLBs with credits and licenses',
+        'The ventilation shaft ladder descends back from the top landing, generated blue tape doors work in Survival too, and the authored tape door still sends the player to a random hall',
+        'The ASYNC observation camera no longer floats in the air: its body, lens and red recording LED sit on the tripod head and connect to the legs',
+        'Level 0 atmosphere is tighter and closer to the lore: closer, denser fog, earlier room darkness, narrower doorways and corridors, more tunnels, low passages, beams and partitions, colder and dimmer light and stronger lamp flicker; tight spaces add a stronger vignette, field of view pull, low drone, pressure and heartbeat',
+      ],
+    },
+  },
+  {
     version: '0.9.13',
     highlights: {
       ru: [
@@ -9,8 +28,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'В паузе появилась карта Уровня 0: авторские комнаты, пройденные залы, офисы, метки старта, игрока, синего скотча и белой двери. Карту можно двигать мышью или пальцем, приближать колесом, щипком и кнопками, а клавиша M открывает её из игры; Shift+M выключает и возвращает звук',
         'Слева от карты показан склад из пролога: стеллажи, стол с CRT, служебная дверь и жёлтая комната за ней. Пока идёт пролог, на плане склада видно положение и направление игрока',
         'Поправлены мелочи в интерфейсе и сценах: подписи таймера выровнены по центру, карта подтягивается к игроку при росте границ и не показывается на экране поимки, вывеска магазина закреплена на стене, ценник книжного шкафа подписан как шкаф, объявления о пропаже обёрнуты вокруг столбов, а окно в комнате с полюсами получило глубокую раму и проработанный бесконечный коридор',
-        'Вентшахта пересобрана как аккуратный обойный короб до потолка без тёмного проёма и серых металлических стен, проход в ней стал выше и просторнее для приседа; низкие проходы и стены сгенерированных комнат оклеены обоями, ковровые ступени-ризеры, случайные пятна на ковре и настенный детский мурал убраны, красные светодиоды камер закреплены на корпусах, а каждый новый забег в «Выживании» получает новый seed и новую планировку. Восемь именованных комнат (полюса, STOP, кресло, люк, хаб, вентшахта, лавка и ужин) переставляются по авторским ячейкам при смене seed, а столовая в крыле собрана заново: стол с посудой, настоящие стулья из GLB, детализированные бледные фигуры и холодильник с полками и головой',
-        'Обеденные фигуры заменены готовыми сидящими аватарами Microsoft Rocketbox (MIT), лестница вентшахты теперь спускает обратно с верхней площадки, синие двери из скотча в сгенерированных залах работают и в «Выживании», а Уровень 0 стал теснее и мрачнее: коридоры и двери уже, потолки ниже, туман и темнота ближе, свет холоднее, громче гул ламп и низкое давление в узких проходах',
+        'Вентшахта пересобрана как аккуратный обойный короб до потолка без тёмного проёма и серых металлических стен, проход в ней стал выше и просторнее для приседа; низкие проходы и стены сгенерированных комнат оклеены обоями, ковровые ступени-ризеры, случайные пятна на ковре и настенный детский мурал убраны, красные светодиоды камер закреплены на корпусах, а каждый новый забег в «Выживании» получает новый seed и новую планировку',
         'Мобильное управление стало отзывчивее: бег включается раньше и не дёргается у порога, обзор работает по всему экрану вне зоны стика и кнопок, кнопки наклона получили понятные иконки, а дата камеры больше не прячется под верхними плашками',
       ],
       en: [
@@ -18,8 +36,7 @@ export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
         'Pause gained a Level 0 map: authored rooms, explored halls, offices, and start, player, blue tape and white door markers. Drag to pan, zoom with the wheel, pinch or buttons, or press M during a run to open it; Shift+M mutes or restores sound',
         'The prologue stockroom sits left of the map: shelving, a CRT desk, the service door and the yellow room beyond. During the prologue the map shows your position and view direction in the stockroom',
         'Visual polish across the HUD and scenes: survival timer labels are centered, the map recenters on the player when its bounds grow and is hidden on the caught screen, the shop sign is fixed to the wall, bookcase price tags say BOOKCASE, missing-person flyers wrap around the poles, and the pole-room window gained a deeper frame and a richer endless corridor',
-        'The ventilation shaft is rebuilt as a clean wallpapered chase to the ceiling with no dark recess or gray metal walls and a roomier crouch passage, low passages and generated walls are wallpapered, carpet floor risers, random carpet stains and the childlike wall mural are gone, camera recording LEDs sit on the CCTV housings, and every new Survival run rolls a fresh seed and layout. The eight named rooms (poles, STOP, armchair, chute, hub, vent, showroom and dinner) shuffle across authored cells per seed, and the wing dinner room is rebuilt with a laid table, authored ladderback chairs, detailed pale figures and a stocked open refrigerator',
-        'Dinner figures now use ready seated Microsoft Rocketbox avatars (MIT), the ventilation shaft ladder descends back from the top landing, generated blue tape doors work in Survival too, and Level 0 is tighter and darker: narrower corridors and doorways, lower ceilings, closer fog and darkness, colder light, louder lamp hum and low pressure in tight passages',
+        'The ventilation shaft is rebuilt as a clean wallpapered chase to the ceiling with no dark recess or gray metal walls and a roomier crouch passage, low passages and generated walls are wallpapered, carpet floor risers, random carpet stains and the childlike wall mural are gone, camera recording LEDs sit on the CCTV housings, and every new Survival run rolls a fresh seed and layout',
         'Mobile controls are more responsive: sprint engages earlier without flickering at the threshold, camera look works anywhere outside the stick and button cluster, lean buttons got clearer icons, and the camcorder date clears the top host overlays',
       ],
     },

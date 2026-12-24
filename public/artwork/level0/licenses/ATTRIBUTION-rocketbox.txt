@@ -4,6 +4,7 @@ Source: https://github.com/microsoft/Microsoft-Rocketbox
 License: MIT (see LICENSE-rocketbox.txt)
 
 Level 0 dinner figures:
+- dinner_head.glb: Male_Adult_03 (m004) rest-pose head and neck cut at z = 1.52 m with a capped dark neck cross-section
 - dinner_suit.glb: Male_Adult_03 (m004) posed with m_sit_table_idle_neutral_01 frame 200
 - dinner_knit.glb: Male_Adult_02 (m003) posed with m_sit_table_gestic_thoughtful frame 240
 - dinner_dress.glb: Female_Adult_02 (f002) posed with f_sit_table_idle_look_around frame 240

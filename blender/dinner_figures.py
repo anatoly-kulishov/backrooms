@@ -10,6 +10,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import bmesh
 import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,15 @@ FIGURES = [
         'frame': 240,
     },
 ]
+HEADS = [
+    {
+        'out': 'dinner_head.glb',
+        'avatar': 'Male_Adult_03',
+        'prefix': 'm004',
+        'anim': None,
+        'cut_z': 1.52,
+    },
+]
 TEXTURES = ['body_color', 'head_color', 'opacity_color', 'body_normal', 'head_normal']
 
 
@@ -55,9 +65,11 @@ def source_paths(cfg):
     folder = cfg['avatar']
     prefix = cfg['prefix']
     avatar = CACHE / f'{folder}.fbx'
-    anim = CACHE / f"{cfg['anim']}.max.fbx"
     fetch(f'{BASE}/Assets/Avatars/Adults/{folder}/Export/{folder}.fbx', avatar)
-    fetch(f'{BASE}/Assets/Animations/all_animations_max_motextr_static/{cfg["anim"]}.max.fbx', anim)
+    anim = None
+    if cfg.get('anim'):
+        anim = CACHE / f"{cfg['anim']}.max.fbx"
+        fetch(f'{BASE}/Assets/Animations/all_animations_max_motextr_static/{cfg["anim"]}.max.fbx', anim)
     textures = {}
     for part in TEXTURES:
         tga = CACHE / f'{prefix}_{part}.tga'
@@ -100,6 +112,107 @@ def material(name, color_png, normal_png=None, alpha=False):
             except Exception:
                 pass
     return mat
+
+
+def plain_material(name, rgba):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = rgba
+    bsdf.inputs['Roughness'].default_value = 0.72
+    return mat
+
+
+def assign_avatar_materials(baked_mesh, textures, keep_slots=0):
+    body = material('body', textures['body_color'], textures['body_normal'])
+    head = material('head', textures['head_color'], textures['head_normal'])
+    opacity = material('opacity', textures['opacity_color'], alpha=True)
+    buckets = {'body': body, 'head': head, 'opacity': opacity}
+    for index, old in enumerate(list(baked_mesh.materials)[:keep_slots]):
+        name = old.name.lower() if old else ''
+        baked_mesh.materials[index] = (
+            buckets['head'] if 'head' in name else buckets['opacity'] if 'opacity' in name else body
+        )
+    return buckets
+
+
+def bake_rest_mesh():
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mesh_obj = [o for o in bpy.context.scene.objects if o.type == 'MESH'][0]
+    evaluated = mesh_obj.evaluated_get(depsgraph)
+    baked_mesh = bpy.data.meshes.new_from_object(
+        evaluated,
+        preserve_all_data_layers=True,
+        depsgraph=depsgraph,
+    )
+    baked_mesh.transform(mesh_obj.matrix_world)
+    return baked_mesh
+
+
+def export_object(result, mesh, out_name):
+    scene = bpy.context.scene
+    scene.collection.objects.link(result)
+    for obj in list(scene.objects):
+        if obj is not result:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.ops.object.select_all(action='DESELECT')
+    result.select_set(True)
+    bpy.context.view_layer.objects.active = result
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / out_name
+    bpy.ops.export_scene.gltf(
+        filepath=str(path),
+        export_format='GLB',
+        use_selection=True,
+        export_apply=True,
+        export_yup=True,
+    )
+    print('wrote', path, 'verts', len(mesh.vertices), 'polys', len(mesh.polygons))
+
+
+def build_head(cfg):
+    avatar_fbx, _, textures = source_paths(cfg)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=str(avatar_fbx))
+    baked_mesh = bake_rest_mesh()
+
+    original_slots = len(baked_mesh.materials)
+    baked_mesh.materials.append(plain_material('neck_cut', (0.2, 0.045, 0.035, 1.0)))
+    cut_index = original_slots
+    bm = bmesh.new()
+    bm.from_mesh(baked_mesh)
+    geometry = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    bmesh.ops.bisect_plane(
+        bm,
+        geom=geometry,
+        dist=0.0001,
+        plane_co=(0.0, 0.0, cfg['cut_z']),
+        plane_no=(0.0, 0.0, 1.0),
+        clear_inner=True,
+    )
+    boundary = [edge for edge in bm.edges if edge.is_boundary]
+    if boundary:
+        capped = bmesh.ops.holes_fill(bm, edges=boundary, sides=0)
+        for face in capped.get('faces', []):
+            face.material_index = cut_index
+            face.smooth = False
+    bm.to_mesh(baked_mesh)
+    bm.free()
+
+    # Bottom-centre the severed neck so the fridge plate can seat it directly.
+    min_z = min(v.co.z for v in baked_mesh.vertices)
+    bottom = [v for v in baked_mesh.vertices if v.co.z <= min_z + 0.035]
+    cx = (min(v.co.x for v in bottom) + max(v.co.x for v in bottom)) / 2
+    cy = (min(v.co.y for v in bottom) + max(v.co.y for v in bottom)) / 2
+    for vert in baked_mesh.vertices:
+        vert.co.x -= cx
+        vert.co.y -= cy
+        vert.co.z -= min_z
+    baked_mesh.update()
+    assign_avatar_materials(baked_mesh, textures, keep_slots=original_slots)
+
+    result = bpy.data.objects.new('DinnerHead', baked_mesh)
+    export_object(result, baked_mesh, cfg['out'])
 
 
 def build(cfg):
@@ -184,3 +297,7 @@ if __name__ == '__main__':
         if selected and cfg['out'] not in selected:
             continue
         build(cfg)
+    for cfg in HEADS:
+        if selected and cfg['out'] not in selected:
+            continue
+        build_head(cfg)
