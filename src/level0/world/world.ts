@@ -1,6 +1,5 @@
 import { GENERATOR_VERSION, type CampaignLevel } from '../../shared/run-report'
 import { createCorePlan, edgeKey, hashInt } from './core'
-import { createStagePlan } from './stage-plan'
 
 export type WorldCell = readonly [number, number]
 export { GENERATOR_VERSION, edgeKey, hashInt }
@@ -40,7 +39,6 @@ export function createWorld(levelId: CampaignLevel, seed: number, version = GENE
     levelId, seed: normalized, version, salt,
     core: createCorePlan(normalized),
     alteredCells: new Set<string>(),
-    stage: levelId === 'level0' ? undefined : createStagePlan(levelId, normalized),
     greeter: GREETER, storyCrt: route[route.length - 1], route,
     storyIndex(x: number, z: number) {
       if (x < 0 || x > 4 || z >= 0 || z < -13) return undefined

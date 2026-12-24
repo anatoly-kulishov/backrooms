@@ -215,16 +215,6 @@ export class Level0Run {
     return true
   }
 
-  updateStage(ready: boolean) {
-    if (this.done || this.ready === ready) return false
-    this.ready = ready
-    if (ready) {
-      this.note('stageReady')
-      this.progress()
-    }
-    return ready
-  }
-
   get exitReady() { return this.ready && !this.done }
 
   finish(): RunStats {

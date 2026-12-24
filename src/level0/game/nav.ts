@@ -92,8 +92,8 @@ export function createLevel0Nav(
   wingLinks: readonly NavLink[],
   options: Level0NavOptions = {},
 ) {
-  const { stage, core } = activeWorld()
-  const cells: NavCell[] = stage?.wing.cells ?? [...mainCells, ...wingCells]
+  const { core } = activeWorld()
+  const cells: NavCell[] = [...mainCells, ...wingCells]
   const coreSet = new Set(cells.map(([x, z]) => cellKey(x, z)))
   const linkSet = new Set(
     [...level0Links, ...wingLinks]
@@ -118,7 +118,6 @@ export function createLevel0Nav(
 
   function linked(a: NavCell, b: NavCell, sealed: boolean, respectAllowed = true) {
     if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return false
-    if (stage) return stage.linked(a[0], a[1], b[0], b[1])
     if (respectAllowed && allowCell && (!allowCell(a[0], a[1]) || !allowCell(b[0], b[1]))) return false
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
@@ -133,7 +132,6 @@ export function createLevel0Nav(
   function opening(a: NavCell, b: NavCell) {
     const midX = ((a[0] + b[0]) / 2) * CELL
     const midZ = ((a[1] + b[1]) / 2) * CELL
-    if (stage) return { x: midX, z: midZ, half: stage.doorWidth / 2 }
     const aCore = coreSet.has(cellKey(a[0], a[1]))
     const bCore = coreSet.has(cellKey(b[0], b[1]))
     const { width, offset } = aCore && bCore
@@ -160,7 +158,6 @@ export function createLevel0Nav(
 
   function insideCorridorBounds(x: number, z: number) {
     const cell = cellAt(x, z)
-    if (stage) return coreSet.has(cellKey(cell[0], cell[1]))
     if (generatedCellKind(cell[0], cell[1]) !== 'corridor') return true
     if (!corridorIsStraight(cell[0], cell[1])) return true
     const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
@@ -177,7 +174,7 @@ export function createLevel0Nav(
     const cz = cell[1] * CELL
     let x = point.x
     let z = point.z
-    if (!stage && generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorIsStraight(cell[0], cell[1])) {
+    if (generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorIsStraight(cell[0], cell[1])) {
       const limit = corridorWidth(cell[0], cell[1]) / 2 - CORRIDOR_MARGIN
       if (corridorAxis(cell[0], cell[1]) === 'h') z = Math.min(cz + limit, Math.max(cz - limit, z))
       else x = Math.min(cx + limit, Math.max(cx - limit, x))
@@ -199,7 +196,6 @@ export function createLevel0Nav(
 
   const obstacleCache = new Map<string, Solid[]>()
   const furnitureCache = new Map<string, Solid[]>()
-  const stageProps = stage?.solids.filter(s => s[6] === 'prop')
   const empty: Solid[] = []
 
   function remember(cache: Map<string, Solid[]>, key: string, value: Solid[]) {
@@ -208,7 +204,6 @@ export function createLevel0Nav(
   }
 
   function obstaclesForCell(ix: number, iz: number): Solid[] {
-    if (stage) return empty
     const key = cellKey(ix, iz)
     let list = obstacleCache.get(key)
     if (!list) {
@@ -223,14 +218,14 @@ export function createLevel0Nav(
     const key = activeWorld().alteredCells.has(cell) ? cell + ':empty' : cell
     let list = furnitureCache.get(key)
     if (list) return list
-    if (!stage && !coreCell(ix, iz)) {
+    if (!coreCell(ix, iz)) {
       list = generatedFurniture(ix, iz).filter(([, y, , , h]) => y + h / 2 > 0.24 && y - h / 2 < 1.8)
       const spot = standeeInCell(ix, iz)
       if (spot) list = [...list, standeeSolid(spot)]
     } else {
       const cx = ix * CELL
       const cz = iz * CELL
-      list = (stageProps ?? CORE_PROPS).filter(
+      list = CORE_PROPS.filter(
         solid => Math.abs(solid[0] - cx) <= CELL / 2 + 0.4 && Math.abs(solid[2] - cz) <= CELL / 2 + 0.4,
       )
     }

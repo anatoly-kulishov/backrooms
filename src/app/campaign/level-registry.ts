@@ -1,4 +1,4 @@
-import type { CampaignLevel, RunLogEvent } from '../../shared/run-report'
+import type { CampaignLevel } from '../../shared/run-report'
 import type { CopyKey } from '../content/i18n'
 
 /**
@@ -9,19 +9,16 @@ type BaseLevelMeta = {
   id: CampaignLevel
   name: CopyKey
   lead: CopyKey
-  /** Loading-screen goal tip and stage objective key. */
+  /** Loading-screen goal tip. */
   goal: CopyKey
   /** Journal hint about the Being's behaviour on this level. */
   beingHint: CopyKey
 }
 
-export type LevelMeta =
-  | BaseLevelMeta & { kind: 'procedural'; survival: boolean }
-  | BaseLevelMeta & { kind: 'stage'; goal: CopyKey & RunLogEvent; survival: false }
+export type LevelMeta = BaseLevelMeta & { kind: 'procedural'; survival: boolean }
 
 export const LEVEL_REGISTRY: readonly LevelMeta[] = [
   { id: 'level0', name: 'level0Name', lead: 'tagline', goal: 'loadingTipGoal', beingHint: 'journalBeingHints', kind: 'procedural', survival: true },
-  { id: 'level1', name: 'level1Name', lead: 'level1Lead', goal: 'stageLevel1', beingHint: 'journalBeingStage1', kind: 'stage', survival: false },
 ]
 
 export const campaignLevels: readonly CampaignLevel[] = LEVEL_REGISTRY.map(level => level.id)

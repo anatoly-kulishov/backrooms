@@ -1,6 +1,6 @@
 import { showDialog } from './dialogs'
-import type { CampaignLevel, LoreEntryId, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../../shared/run-report'
-import { campaignSelection, clearCampaignProgress, isLevelUnlocked, nextCampaignLevel, rememberCampaignRecord, unlockNextLevel } from '../campaign/campaign'
+import type { LoreEntryId, RunBadge, RunHUD, RunLogEntry, RunResult, RunSignal } from '../../shared/run-report'
+import { campaignSelection, clearCampaignProgress, rememberCampaignRecord, unlockNextLevel } from '../campaign/campaign'
 import { queueRunSubmission } from '../campaign/cloud'
 import { getLang, t, tFormat, type CopyKey } from '../content/i18n'
 import { readBestRun } from '../campaign/record'
@@ -30,10 +30,6 @@ function show(id: string, value: string) {
   if (node && node.textContent !== value) node.textContent = value
 }
 
-export function stageTask(levelId: Exclude<CampaignLevel, 'level0'>, next: Pick<RunHUD, 'phase'>): CopyKey {
-  return next.phase === 'hunt' ? 'objectiveHunt' : levelMeta(levelId).goal
-}
-
 export function runTime(seconds: number, precision = false) {
   const minutes = Math.floor(seconds / 60)
   const whole = Math.floor(seconds % 60)
@@ -52,24 +48,16 @@ export function renderRunHUD(next: RunHUD) {
   }
   const current = document.getElementById('objective-current')!
   const count = document.getElementById('objective-count')!
-  let task: CopyKey
-  let summary: string
-  if (next.levelId === 'level0') {
-    task = next.phase === 'hunt' ? 'objectiveHunt' : next.signals.length < 2
-      ? 'objectiveExplore' : !next.sealed ? 'objectiveSeal' : !next.radio || !next.crt
-        ? 'objectiveActivate' : 'objectiveEnter'
-    if (task === 'objectiveExplore' && next.signals.includes('voice') && !next.signals.includes('screen')) {
-      task = 'voiceRecordedGoal'
-    }
-    summary = next.signals.length > 2 ? t('allSignals') : tFormat('objectiveSignals', { count: next.signals.length })
-  } else {
-    task = stageTask(next.levelId, next)
-    summary = ''
+  let task: CopyKey = next.phase === 'hunt' ? 'objectiveHunt' : next.signals.length < 2
+    ? 'objectiveExplore' : !next.sealed ? 'objectiveSeal' : !next.radio || !next.crt
+      ? 'objectiveActivate' : 'objectiveEnter'
+  if (task === 'objectiveExplore' && next.signals.includes('voice') && !next.signals.includes('screen')) {
+    task = 'voiceRecordedGoal'
   }
+  const summary = next.signals.length > 2 ? t('allSignals') : tFormat('objectiveSignals', { count: next.signals.length })
   show('objective-current', t(task))
   show('objective-count', summary)
-  objective.dataset.state = next.phase === 'hunt' ? 'hunt'
-    : next.levelId === 'level1' ? 'ready' : 'active'
+  objective.dataset.state = next.phase === 'hunt' ? 'hunt' : 'active'
   if (objective.hidden) objective.hidden = false
   if (current.hidden) current.hidden = false
   count.hidden = summary.length === 0
@@ -178,12 +166,6 @@ function displayJournal() {
     }
     hints.textContent = t(levelMeta(campaignSelection().levelId).beingHint)
   }
-}
-
-export function hasNextLevel() {
-  if (result?.survival) return false
-  const next = result?.outcome === 'escaped' && nextCampaignLevel(result.levelId)
-  return Boolean(next && isLevelUnlocked(next))
 }
 
 export function bindRunView() {

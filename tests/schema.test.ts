@@ -55,7 +55,7 @@ test('zod campaign envelope accepts schema 1 saves and migrates to the current s
 
 test('zod cloud record schema validates the result core and keeps display columns', () => {
   const row = {
-    outcome: 'escaped', levelId: 'level1', version: GENERATOR_VERSION, difficulty: 'normal',
+    outcome: 'escaped', levelId: 'level0', version: GENERATOR_VERSION, difficulty: 'normal',
     seed: 42, elapsed: 30.5, playerId: 'abc', badges: ['runner'],
   }
   assert.equal(cloudRecordSchema.safeParse(row).success, true)

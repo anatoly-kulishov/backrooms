@@ -30,7 +30,7 @@
 | `npm run test:precache` | Service worker: precache, повторная установка, MP3 fallback |
 | `npm run check:platforms` | Сборки площадок: ссылки, SDK, относительные пути |
 | `npm run smoke` | Продакшн-сборка в headless Chromium: меню, старт уровня, KTX2/Basis |
-| `npm run smoke:levels` | Level 0 и Freight Depot, выход через лифт |
+| `npm run smoke:levels` | Level 0 через dev-обзор |
 | `dotnet build godot/Backrooms.csproj` | C# часть Godot-порта |
 | `~/Applications/Godot_mono.app/Contents/MacOS/Godot --path godot --headless --import` | Импорт ассетов Godot |
 

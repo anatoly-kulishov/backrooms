@@ -55,7 +55,7 @@ import { coreCell } from '../src/level0/world/plan'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/world/archetypes'
 import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/render/standee'
 import { Level0Ambience } from '../src/level0/game/ambience'
-import { buildPresenceMesh, presenceInCell, stagePresence } from '../src/level0/game/presences'
+import { buildPresenceMesh, presenceInCell } from '../src/level0/game/presences'
 import { presenceRoute } from '../src/level0/game/presence-ai'
 import { buildLevel0Interactables } from '../src/level0/game/interact'
 import type { Mixer } from '../src/app/audio/audio'
@@ -1485,18 +1485,6 @@ test('presence route follows open generated edges and skips authored core cells'
   assert.ok(checked > 0, 'expected an open generated edge to test')
   const long = presenceRoute([30, 30], [30, 31], 2)
   assert.equal(long, undefined, 'node budget stops long searches')
-})
-
-test('warehouse has a hound away from the start room', () => {
-  const spot = stagePresence('level1')
-  assert.ok(spot)
-  assert.equal(spot.kind, 'hound')
-  const ix = Math.round(spot.x / CELL)
-  const iz = Math.round(spot.z / CELL)
-  assert.ok(ix !== 0 || iz !== 0)
-  assert.ok(Math.abs(spot.x - ix * CELL) < CELL / 2 && Math.abs(spot.z - iz * CELL) < CELL / 2)
-  assert.ok(buildPresenceMesh(spot).children.length >= 3)
-  assert.equal(stagePresence('level0'), undefined)
 })
 
 test('generated halls host rare facelings, smilers, hounds and skin-stealers outside the story route', () => {

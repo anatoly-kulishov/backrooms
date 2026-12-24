@@ -123,7 +123,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.12</span>
+            <span data-version-label>v0.9.13</span>
           </button>
         </div>
         <div class="volume">
@@ -406,12 +406,6 @@
               </div>
               <div class="menu-options">
                 <div class="actions">
-                  <button type="button" id="next-level" hidden>
-                    <span data-i18n="nextLevel">Next level</span>
-                    <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                      <path d="M1 11h22M14 2l9 9-9 9" />
-                    </svg>
-                  </button>
                   <button id="play" disabled>
                     <span data-play-label>Start game</span>
                     <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
@@ -468,6 +462,10 @@
                   <button type="button" class="menu-action" id="show-journal" aria-haspopup="dialog" aria-controls="journal" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 0 1 0-4h13V3H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13m-2-4v4M8 7h7"/></svg>
                     <span data-i18n="journal">Journal</span>
+                  </button>
+                  <button type="button" class="menu-action" id="show-map" aria-haspopup="dialog" aria-controls="level-map" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>
+                    <span data-i18n="map">Map</span>
                   </button>
                   <button type="button" class="menu-action" id="show-leaderboard" aria-haspopup="dialog" aria-controls="leaderboard">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3c0 5 2 6 5 6m9-6h4c0 5-2 6-5 6m-4 2v6m-4 0h8"/></svg>
@@ -553,6 +551,45 @@
         <h3 id="journal-lore-title" class="journal-section" data-i18n="journalLore" hidden>Found records</h3>
         <ul id="journal-lore" class="journal-entries journal-records" hidden></ul>
         <ol id="journal-entries" class="journal-entries"></ol>
+      </div>
+    </dialog>
+    <dialog id="level-map" class="level-map" aria-labelledby="map-title">
+      <div class="dialog-head">
+        <div class="map-heading">
+          <p class="map-kicker" data-i18n="mapKicker">Level 0 survey</p>
+          <h2 tabindex="-1" id="map-title" data-i18n="mapTitle">Mapped areas</h2>
+        </div>
+        <form method="dialog"><button type="submit" class="dialog-close" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+      </div>
+      <div class="map-stage">
+        <div id="level-map-canvas" class="map-canvas"></div>
+        <div class="map-controls" role="group" aria-label="Map controls" data-i18n-aria="mapControls">
+          <button type="button" id="map-zoom-in" aria-label="Zoom map in" data-i18n-aria="mapZoomIn" title="Zoom map in" data-i18n-title="mapZoomIn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <output id="map-zoom-level" aria-live="off">100%</output>
+          <button type="button" id="map-zoom-out" aria-label="Zoom map out" data-i18n-aria="mapZoomOut" title="Zoom map out" data-i18n-title="mapZoomOut">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" id="map-reset" aria-label="Fit map" data-i18n-aria="mapZoomReset" title="Fit map" data-i18n-title="mapZoomReset">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+          <button type="button" id="map-center-player" aria-label="Center on player" data-i18n-aria="mapCenterPlayer" title="Center on player" data-i18n-title="mapCenterPlayer" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="map-footer">
+        <ul class="map-legend" id="level-map-legend">
+          <li><i style="--swatch:#ecd18b"></i><span data-i18n="mapLegendRooms">Authored rooms</span></li>
+          <li><i style="--swatch:#f1dc9d"></i><span data-i18n="mapLegendMapped">Mapped halls</span></li>
+          <li><i style="--swatch:#d6be86"></i><span data-i18n="mapLegendCorridors">Corridors</span></li>
+          <li><i style="--swatch:#b9c7d2"></i><span data-i18n="mapLegendOffice">Offices</span></li>
+          <li><i class="start" style="--swatch:#f5e6b4"></i><span data-i18n="mapLegendStart">Start</span></li>
+          <li><i style="--swatch:#c2cbc7"></i><span data-i18n="mapLegendPrologue">Prologue stockroom</span></li>
+          <li><i style="--swatch:#e23b2e"></i><span data-i18n="mapLegendYou">You</span></li>
+        </ul>
+        <p class="map-note" id="level-map-note" data-i18n="mapHint">Visited rooms appear as you walk. Drag to pan, wheel or pinch to zoom.</p>
       </div>
     </dialog>
     <dialog id="leaderboard" class="controls-card" aria-labelledby="leaderboard-title">

@@ -1,6 +1,6 @@
 import type { CampaignLevel } from '../../shared/run-report'
 
-export type LoadingPreview = 'prologue' | 'halls' | 'stage'
+export type LoadingPreview = 'prologue' | 'halls'
 
 export type LoadingPreviewInput = {
   levelId: CampaignLevel
@@ -17,7 +17,6 @@ export type LoadingPreviewInput = {
  * the stockroom only when the prologue will actually play, otherwise Level 0 halls.
  */
 export function loadingPreview(input: LoadingPreviewInput): LoadingPreview {
-  if (input.levelId !== 'level0') return 'stage'
   if (input.capture || input.skipPrologue || !input.introEnabled || input.introDone ||
       input.played || input.resuming) return 'halls'
   return 'prologue'

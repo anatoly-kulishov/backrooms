@@ -5,13 +5,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { CopyKey } from '../../app/content/i18n'
 import { reducedFlashes } from '../../app/ui/comfort'
 import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from '../render/props'
-import type { StagePlan } from '../world/stage-plan'
 import { dialDisplay, Tuner } from '../world/tuning'
 import { CELL } from '../world/plan'
 import { MODEL_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
 import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreInteractId } from '../render/lore'
-import { stageNpc } from './visitors'
-import { STAGE_RETURN, STAGE_RETURN_ID } from '../world/stage-return'
 import { createModelBuilder } from '../render/model-builder'
 import { placeProp } from '../render/prop-models'
 
@@ -21,7 +18,7 @@ export const STOP = 'switch-stop'
 
 export type InteractId = string
 export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
-export type InteractKind = 'device' | 'radio' | 'crt' | 'switch' | 'voice' | 'lore' | 'exit' | 'npc'
+export type InteractKind = 'device' | 'radio' | 'crt' | 'switch' | 'voice' | 'lore' | 'exit'
 export type FarCrtRequest = {
   id: InteractId
   x: number
@@ -118,7 +115,6 @@ function startRoomCrt(source: T.BufferGeometry, screen: T.MeshStandardMaterial) 
 
 export type InteractOptions = {
   crtModel?: T.BufferGeometry
-  stage?: StagePlan
   voice?: { x: number; z: number }
   /** Forward the powered state to the instanced furniture screen shader. */
   setCrtPower?: (x: number, y: number, z: number, on: boolean) => void
@@ -246,7 +242,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   function place(group: T.Group, x: number, z: number, y: number) {
     group.position.set(x, y, z)
     group.rotation.y = Math.atan2(-x, -z)
-    if (!options.stage) scene.add(group)
+    scene.add(group)
   }
 
   function createRadio(ledMaterial: T.MeshStandardMaterial) {
@@ -364,31 +360,19 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   const tuner = new Tuner()
   const symbolAnchor = new T.Group()
   symbolAnchor.position.copy(screenCenter)
-  if (!options.stage) {
-    void loadDevice('radio', radioCrateGroup, led, [...radioCrateGroup.children, ...radio.children])
-    void loadDevice('crt', crt, screen, crt.children.filter(child => child !== crtLight)).then(loaded => {
-      if (!loaded) return
-      // Match the convex glass even when streamed furniture was unavailable.
-      symbolAnchor.position.set(0, 0.851, 0.235)
-      crtLight.position.copy(symbolAnchor.position)
-      crtLight.position.z += 0.2
-    })
-    crt.add(symbolAnchor)
-  }
-  const showDial = !options.stage ? dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122) : undefined
-  const showSymbol = !options.stage ? dialDisplay(symbolAnchor, 0.25, 0.23, 0, 0, 0) : undefined
+  void loadDevice('radio', radioCrateGroup, led, [...radioCrateGroup.children, ...radio.children])
+  void loadDevice('crt', crt, screen, crt.children.filter(child => child !== crtLight)).then(loaded => {
+    if (!loaded) return
+    // Match the convex glass even when streamed furniture was unavailable.
+    symbolAnchor.position.set(0, 0.851, 0.235)
+    crtLight.position.copy(symbolAnchor.position)
+    crtLight.position.z += 0.2
+  })
+  crt.add(symbolAnchor)
+  const showDial = dialDisplay(radio, 0.14, 0.044, 0.08, 0.16, 0.122)
+  const showSymbol = dialDisplay(symbolAnchor, 0.25, 0.23, 0, 0, 0)
 
-  const stageVisitor = options.stage ? stageNpc(options.stage.id) : undefined
-  const spots: Spot[] = options.stage ? [
-    ...(stageVisitor ? [{
-      id: stageVisitor.id, kind: 'npc' as const, label: 'talkSurvivor' as const,
-      x: stageVisitor.x, y: 1.35, z: stageVisitor.z, radius: stageVisitor.radius,
-    }] : []),
-    {
-      id: STAGE_RETURN_ID, kind: 'exit' as const, label: 'useRealityExit' as const,
-      x: STAGE_RETURN.x, y: STAGE_RETURN.y, z: STAGE_RETURN.z, radius: STAGE_RETURN.radius,
-    },
-  ] : [
+  const spots: Spot[] = [
     {
       id: 'radio',
       kind: 'radio',
@@ -516,10 +500,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       const ready = TRUTH_LORE_IDS.every(loreId => state[loreInteractId(loreId)] === true)
       return { id, kind: 'exit', on: ready, cue: 'click',
         message: ready ? 'realityExit' : 'realityLocked', x: spot.x, y: spot.y, z: spot.z }
-    }
-    if (spot.kind === 'npc') {
-      return { id, kind: 'npc', on: true, cue: 'click', message: 'talkSurvivor',
-        x: spot.x, y: spot.y, z: spot.z }
     }
     if (spot.kind === 'device') {
       state[id] = false

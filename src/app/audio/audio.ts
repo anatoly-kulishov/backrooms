@@ -615,62 +615,6 @@ export class Mixer {
     }
   }
 
-  /** A short splash and a low thud from a leak in the warehouse roof. */
-  depotDrip(volume: number, pan = 0) {
-    const ctx = this.ctx, input = this.input
-    if (!ctx || !input || !this.playing || volume < 0.004) return
-    const now = ctx.currentTime
-    const master = ctx.createGain()
-    master.gain.value = Math.min(0.8, volume)
-    const wall = ctx.createBiquadFilter()
-    wall.type = 'lowpass'
-    wall.frequency.value = 1700
-    wall.Q.value = 0.7
-    const panner = ctx.createStereoPanner()
-    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
-    master.connect(wall).connect(panner).connect(input)
-
-    const slap = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
-    const slapFilter = ctx.createBiquadFilter()
-    slapFilter.type = 'bandpass'
-    slapFilter.Q.value = 0.9
-    slapFilter.frequency.setValueAtTime(1450, now)
-    slapFilter.frequency.exponentialRampToValueAtTime(320, now + 0.13)
-    const slapGain = ctx.createGain()
-    slapGain.gain.setValueAtTime(0.0001, now)
-    slapGain.gain.exponentialRampToValueAtTime(0.62, now + 0.006)
-    slapGain.gain.setValueAtTime(0.62, now + 0.09)
-    slapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)
-    slap.connect(slapFilter).connect(slapGain).connect(master)
-    slap.start(now)
-    slap.stop(now + 0.18)
-
-    const thud = ctx.createOscillator()
-    thud.type = 'sine'
-    thud.frequency.setValueAtTime(92, now)
-    thud.frequency.exponentialRampToValueAtTime(54, now + 0.15)
-    const thudGain = ctx.createGain()
-    thudGain.gain.setValueAtTime(0.0001, now)
-    thudGain.gain.exponentialRampToValueAtTime(0.55, now + 0.008)
-    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15)
-    thud.connect(thudGain).connect(master)
-    thud.start(now)
-    thud.stop(now + 0.17)
-
-    slap.onended = () => {
-      slap.disconnect()
-      slapFilter.disconnect()
-      slapGain.disconnect()
-    }
-    thud.onended = () => {
-      thud.disconnect()
-      thudGain.disconnect()
-      wall.disconnect()
-      master.disconnect()
-      panner.disconnect()
-    }
-  }
-
   /** Low, wet growl and ragged breath from the Being when it is close. */
   breath(position: SoundPoint, intensity = 1, occluded = false) {
     const ctx = this.ctx, input = this.input

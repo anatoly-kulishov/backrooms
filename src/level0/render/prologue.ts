@@ -1206,6 +1206,7 @@ export function createPrologue(audio: Mixer) {
   // Local state.
   let x = 0
   let z = 3.85
+  let heading = 0
   let stride = 0
   let stepIndex = 0
   let falling = 0
@@ -1226,6 +1227,7 @@ export function createPrologue(audio: Mixer) {
   function reset() {
     x = 0
     z = 3.85
+    heading = 0
     stride = 0
     stepIndex = 0
     falling = 0
@@ -1238,6 +1240,7 @@ export function createPrologue(audio: Mixer) {
 
   function update(camera: T.PerspectiveCamera, input: PrologueInput): PrologueResult {
     const { dt, time } = input
+    heading = input.yaw
     const flicker = !reducedFlashes() && Math.sin(time * 19.3) * Math.sin(time * 7.1) > 0.72
     for (const [index, fixture] of fixtures.entries()) {
       const flickering = index === fixtures.length - 1 && flicker
@@ -1314,6 +1317,7 @@ export function createPrologue(audio: Mixer) {
     scene,
     update,
     reset,
+    position: () => ({ x, z, yaw: heading }),
     ready: Promise.all(propLoads).then(() => undefined),
   }
 }

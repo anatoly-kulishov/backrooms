@@ -22,11 +22,10 @@ test('level definitions expose a lazy module, save schema and asset manifest', a
     assert.equal(definition.saveSchema.safeParse(valid).success, true)
     assert.equal(definition.saveSchema.safeParse({ ...valid, elapsed: -1 }).success, false)
   }
-  const first = await levelDefinition('level1').load()
-  const second = await levelDefinition('level1').load()
+  const first = await levelDefinition('level0').load()
+  const second = await levelDefinition('level0').load()
   assert.equal(first, second, 'dynamic module is cached per level')
   assert.equal(typeof first.build, 'function')
-  assert.equal(typeof (await levelDefinition('level0').load()).build, 'function')
 })
 
 test('disposing a level releases scene meshes and clears the scene', () => {

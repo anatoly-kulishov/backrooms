@@ -19,7 +19,6 @@
 | [game/ui-plan.md](game/ui-plan.md) | План проверки интерфейса |
 | [game/ui-audit.md](game/ui-audit.md) | Аудит интерфейса |
 | [game/content-rating.md](game/content-rating.md) | Заметки для возрастных анкет |
-| [game/nav-pilot.md](game/nav-pilot.md) | Проверка навигации Recast |
 
 ## Релиз и площадки
 

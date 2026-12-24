@@ -350,7 +350,7 @@ try {
   await pauseFlow('en')
 
   if (process.argv.includes('--levels')) {
-    for (const level of ['level0', 'level1']) {
+    for (const level of ['level0']) {
       const levelContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU' })
       await withTrace(levelContext, `smoke-${level}`, async () => {
         const levelPage = await levelContext.newPage()
@@ -375,13 +375,6 @@ try {
         await levelPage.waitForTimeout(1800)
         const snapshot = await levelPage.evaluate(() => window.__dev.snapshot())
         check(entered === true && snapshot.playing === true && snapshot.levelId === level, `${level} starts and keeps rendering`)
-        if (level === 'level1') {
-          await levelPage.evaluate(() => window.__exploreGo(16.2, 10.7, Math.PI))
-          await levelPage.keyboard.down('KeyW')
-          await levelPage.waitForFunction(() => window.__dev.snapshot().over === true, undefined, { timeout: 5000 })
-          await levelPage.keyboard.up('KeyW')
-          check(await levelPage.locator('#result-kicker').isVisible(), 'level1 freight lift completes the run')
-        }
         check(levelErrors.length === 0, `${level} has no page errors: ${levelErrors.slice(0, 1).join(' | ')}`)
       })
       await levelContext.close()

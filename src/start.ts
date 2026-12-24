@@ -14,6 +14,7 @@ import { bindCredits } from './app/content/credits'
 import { bindControlsOnboarding, bindSafetyNotice, createTipRotator, deviceLoadingTips } from './app/ui/onboarding'
 import { mark } from './app/boot/ready'
 import { bindRunView, runTime } from './app/ui/run-view'
+import { bindMapView } from './app/ui/map-view'
 import { showDialog } from './app/ui/dialogs'
 import { launchKey, titleChoice } from './app/campaign/run-choice'
 import { bindPreferenceControls, bindProgressReset, bindSettingsTabs, bindShellVolume } from './app/ui/settings-ui'
@@ -152,6 +153,7 @@ bindCampaignView()
 bindCloudSettings()
 bindLeaderboardView()
 bindRunView()
+bindMapView()
 if (devModeEnabled(url.searchParams)) mountDevPanel()
 initCloud()
 void platform.init()
@@ -264,7 +266,7 @@ function renderSplash() {
     loadingCancel.focus({ preventScroll: true })
     applySources(pictures, compactLoading())
     syncMenuLoop()
-    if (preview === 'stage' || reducedMotion.matches || reducedFlashes()) {
+    if (reducedMotion.matches || reducedFlashes()) {
       loop.pause()
       return
     }

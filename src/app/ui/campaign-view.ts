@@ -1,5 +1,5 @@
 import type { CampaignLevel } from '../../shared/run-report'
-import { campaignLevels, newSeed, nextCampaignLevel, isLevelUnlocked, readCampaignProgress, travelToLevel } from '../campaign/campaign'
+import { campaignLevels, newSeed, readCampaignProgress, travelToLevel } from '../campaign/campaign'
 import { t, type CopyKey } from '../content/i18n'
 import { levelMeta } from '../campaign/level-registry'
 import { currentRunResult } from './run-view'
@@ -21,10 +21,5 @@ export function bindCampaignView() {
   document.getElementById('same-seed')!.addEventListener('click', () => {
     const result = currentRunResult()
     if (result) travelToLevel(result.levelId, result.seed)
-  })
-  document.getElementById('next-level')!.addEventListener('click', () => {
-    const result = currentRunResult()
-    const next = result && nextCampaignLevel(result.levelId)
-    if (next && isLevelUnlocked(next)) selectLevel(next)
   })
 }

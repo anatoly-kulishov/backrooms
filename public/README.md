@@ -12,7 +12,6 @@ public/
   artwork/level0/props/      извлечённые пропсы сцены
   artwork/level0/setpieces/  авторские сценки Level 0
   artwork/level0/licenses/   тексты атрибуции и лицензий
-  artwork/level1/models/     модели Freight Depot
   mobile/                    облегчённые варианты для телефонов, повторяют структуру artwork
   basis/                     транскодер Basis для KTX2
   icons/                     иконки PWA

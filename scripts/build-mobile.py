@@ -72,7 +72,6 @@ if __name__ == '__main__':
     texture(Path('loading/doorway.webp'), 1280, 82)
     for still in ['spawn', 'stockroom', 'armchair', 'depth']:
         texture(Path(f'loading/{still}.webp'), 1280, 72)
-    texture(Path('loading/freight.webp'), 720, 75)
     for loop_name in ['loop', 'halls-loop', 'menu-loop']:
         loop(loop_name)
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',

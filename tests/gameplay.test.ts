@@ -6,14 +6,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Scene, Vector3, Texture } from 'three'
 import { Level0Run, canExitLevel, runMode } from '../src/level0/game/run'
-import { currentRunResult, hasNextLevel, renderRunResult, stageTask } from '../src/app/ui/run-view'
+import { currentRunResult, renderRunResult } from '../src/app/ui/run-view'
 import { readCampaignProgress, rememberCampaignProgress } from '../src/app/campaign/campaign'
 import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from '../src/level0/game/interact'
 import { Level0Encounters, crtInteractId } from '../src/level0/game/encounters'
 import { standeeInCell } from '../src/level0/render/standee'
 import { storyCrtItem } from '../src/level0/world/procedural'
 import { configureWorld } from '../src/level0/world/world'
-import { createStagePlan, warehouseWalkway } from '../src/level0/world/stage-plan'
 import { buildEntity, buildWing, LISTEN_TIME } from '../src/level0/world/wing'
 import { BASE_BEING_HABIT, beingHabit } from '../src/level0/game/being-habits'
 import { Motion } from '../src/engine/physics/character'
@@ -21,8 +20,6 @@ import { addBoxCollider } from '../src/level0/render/models'
 import { level0Wing, level0World } from '../src/level0/world/layout'
 import { CELL, shiftWalls } from '../src/level0/world/plan'
 import { createLevel0Nav } from '../src/level0/game/nav'
-import { stageNpc } from '../src/level0/game/visitors'
-import { STAGE_RETURN, STAGE_RETURN_ID } from '../src/level0/world/stage-return'
 
 await RAPIER.init()
 
@@ -59,12 +56,10 @@ test('debug runs display results without overwriting a real checkpoint, records 
       renderRunResult(game.report(world, hud, outcome), persist)
       assert.equal(currentRunResult()?.outcome, outcome)
       assert.deepEqual(storage, before)
-      assert.equal(hasNextLevel(), false)
       assert.equal(readCampaignProgress('level0')?.seed, 701)
     }
   }
   renderRunResult(game.report(world, hud, 'escaped'), runMode(new URLSearchParams('seed=42')).persist)
-  assert.equal(hasNextLevel(), true)
   assert.equal(readCampaignProgress('level0'), undefined)
 })
 
@@ -225,15 +220,9 @@ test('almond water masking shortens the Being hearing radius', () => {
   assert.equal(listen(4, 0.45).state, 'roam')
 })
 
-test('Being habits follow warehouse machinery', () => {
+test('Being habits scale with survival pressure', () => {
   assert.deepEqual(beingHabit(), BASE_BEING_HABIT)
-  assert.equal(beingHabit({ stage: 'level0' }).id, 'default')
 
-  const quietFreight = beingHabit({ stage: 'level1', masking: false })
-  const busyFreight = beingHabit({ stage: 'level1', masking: true })
-  assert.equal(quietFreight.hearingScale, 1)
-  assert.ok(busyFreight.hearingScale < quietFreight.hearingScale)
-  assert.ok(busyFreight.searchTime > quietFreight.searchTime)
   const calmSurvival = beingHabit({ pressure: 0.5 })
   const hotSurvival = beingHabit({ pressure: 2 })
   assert.ok(calmSurvival.visionRange > BASE_BEING_HABIT.visionRange)
@@ -241,20 +230,6 @@ test('Being habits follow warehouse machinery', () => {
   assert.ok(hotSurvival.hearingScale > calmSurvival.hearingScale)
   assert.ok(hotSurvival.chaseSpeed > calmSurvival.chaseSpeed)
   assert.ok(hotSurvival.lungeSpeed > calmSurvival.lungeSpeed)
-})
-
-test('warehouse machinery masks walking footsteps for the Being', () => {
-  function listen(masking: boolean) {
-    const being = buildEntity(new Scene(), level0Wing)
-    being.body.position.set(0, 0, 0)
-    const eye = new Vector3(4, 1.02, 0)
-    return being.update(eye, new Vector3(1, 0, 0), 1 / 60, 0, {
-      environment: { stage: 'level1', masking },
-      player: { x: 4, z: 0, speed: 2.8 },
-    })
-  }
-  assert.equal(listen(false).state, 'investigate')
-  assert.equal(listen(true).state, 'roam')
 })
 
 test('Being catches a close runner crossing in front instead of missing them', () => {
@@ -347,68 +322,6 @@ test('dormant Being stays hidden and silent until it wakes at an ambush point', 
   assert.equal(being.body.visible, true)
   assert.equal(being.body.position.x, CELL)
   assert.equal(being.body.position.z, 0)
-})
-
-test('warehouse walkway leads to the freight exit without controls', () => {
-  const plan = createStagePlan('level1', 42)
-  assert.equal(stageTask('level1', { phase: 'explore' }), 'stageLevel1')
-  assert.deepEqual(warehouseWalkway.at(-1), [plan.exit.x, plan.exit.z])
-  for (let i = 1; i < warehouseWalkway.length; i++) {
-    const [ax, az] = warehouseWalkway[i - 1]
-    const [bx, bz] = warehouseWalkway[i]
-    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1)
-    for (let step = 0; step <= steps; step++) {
-      const x = ax + (bx - ax) * step / steps
-      const z = az + (bz - az) * step / steps
-      assert.ok(plan.solids.some(([sx, , sz, w, , d, kind]) =>
-        kind === 'floor' && Math.abs(x - sx) <= w / 2 && Math.abs(z - sz) <= d / 2))
-      assert.ok(!plan.solids.some(([sx, sy, sz, w, h, d, kind]) =>
-        (kind === 'wall' || kind === 'prop') && sy - h / 2 < 1.8 &&
-        Math.abs(x - sx) < w / 2 + 0.35 && Math.abs(z - sz) < d / 2 + 0.35),
-      `walking clearance at ${x.toFixed(2)},${z.toFixed(2)}`)
-    }
-  }
-})
-
-test('warehouse has a reachable survivor with dialogue', () => {
-  try {
-    const levelId = 'level1'
-    const visitor = stageNpc(levelId)
-    assert.ok(visitor)
-    assert.ok(visitor.lines.length >= 3)
-    const { stage } = configureWorld(levelId, 42)
-    assert.ok(stage)
-    const interact = buildLevel0Interactables(new Scene(), { stage })
-    const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
-    const sim = new Motion(stage)
-    sim.warp({ x: visitor.x + 1.2, y: 0, z: visitor.z })
-    sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
-    const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
-    const look = new Vector3(visitor.x, 1.35, visitor.z).sub(eye).normalize()
-    assert.equal(
-      interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })),
-      visitor.id,
-      levelId,
-    )
-    sim.world.free()
-  } finally { configureWorld('level0', 42) }
-})
-
-test('warehouse exposes the white return door on its west wall', () => {
-  try {
-    const levelId = 'level1'
-    const { stage } = configureWorld(levelId, 42)
-    assert.ok(stage)
-    const interact = buildLevel0Interactables(new Scene(), { stage })
-    const nav = createLevel0Nav(stage.wing.cells, stage.wing.links)
-    const sim = new Motion(stage)
-    sim.warp({ x: -1.4, y: 0, z: CELL })
-    sim.step({ forward: 0, right: 0, yaw: Math.PI, sprint: false, jump: false })
-    const eye = new Vector3(sim.position.x, sim.position.y + sim.eyeOffset, sim.position.z)
-    const look = new Vector3(STAGE_RETURN.x, STAGE_RETURN.y, STAGE_RETURN.z).sub(eye).normalize()
-    assert.equal(interact.target(eye, look, (x, z) => nav.hasSight(eye, { x, z })), STAGE_RETURN_ID, levelId)
-    sim.world.free()
-  } finally { configureWorld('level0', 42) }
 })
 
 test('walk from spawn around the STOP mesh, toggle its switch and return to both devices', async () => {
@@ -539,9 +452,4 @@ test('hidden furniture changes survive cleanup and are only noticed once on retu
   assert.deepEqual(loaded.changes(), [[13, 8, true]])
   loaded.reset(20)
   assert.deepEqual(loaded.changes(), [])
-})
-
-test('warehouse adds parking pillars', () => {
-  const warehouse = createStagePlan('level1', 42)
-  assert.ok(warehouse.props.filter(prop => prop.type === 'pillar').length >= 2)
 })

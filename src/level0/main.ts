@@ -25,6 +25,8 @@ import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app
 import { hasEscaped } from '../app/campaign/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign/campaign'
 import { renderRunHUD, renderRunResult, onExportReport, runTime } from '../app/ui/run-view'
+import { setMapRenderer, setMapStateProvider } from '../app/ui/map-view'
+import { buildLevelMapSvg } from './game/level-map'
 import { isSurvival, leaveSurvival, readSurvivalBest } from '../app/campaign/survival'
 import { survivalClearPoint, survivalDoorDestination, survivalHuntScale, survivalPressure, survivalRest, survivalSpawn } from './game/survival'
 import type { RunResult, RunLogEvent } from '../shared/run-report'
@@ -49,9 +51,7 @@ import { createLevel0Nav } from './game/nav'
 import { farAmbushCandidates, farTier, type FarTier } from './render/far'
 import { resolveWaypoint, waypointHiddenByRange, type Waypoint } from './game/waypoint'
 import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreByInteractId, loreInteractId, realExitProgress } from './render/lore'
-import { STAGE_RETURN, STAGE_RETURN_ID } from './world/stage-return'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/boot/dev-mode'
-import { stageNpc } from './game/visitors'
 import { createPrologue, preloadPrologueModels } from './render/prologue'
 import { HOUND_DUCT_CLEAR_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from './game/survival-hound'
 import type { PresenceCue } from './game/presences'
@@ -88,7 +88,6 @@ const photoSave = document.querySelector<HTMLButtonElement>('#photo-save')!
 const photoGrid = document.querySelector<HTMLButtonElement>('#photo-grid')!
 const photoExit = document.querySelector<HTMLButtonElement>('#photo-exit')!
 const photoMoveButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-photo-move]')]
-const DEPOT_EVENTS: readonly DistantSound[] = ['knock', 'door', 'scrape']
 const SURVIVAL_DISTANT: readonly DistantSound[] = ['knock', 'door', 'scrape', 'whisper']
 
 function lookDir(pitch: number, yaw: number) {
@@ -142,11 +141,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let pendingRestore = !survival && saved?.version === GENERATOR_VERSION &&
     (selection.seed === undefined || saved.seed === selection.seed) ? saved : undefined
   const world = configureWorld(survival ? 'level0' : selection.levelId, pendingRestore?.seed ?? selection.seed ?? (capture ? 42 : newSeed()))
-  const stage = world.stage
   const survivalStart = survival ? survivalSpawn(world.seed) : undefined
-  const spawn = stage?.start ?? survivalStart ?? level0Spawn
-  const exit = stage?.exit ?? noclip.trigger
-  const wing = stage?.wing ?? currentLayout().wing
+  const spawn = survivalStart ?? level0Spawn
+  const exit = noclip.trigger
+  const wing = currentLayout().wing
   const budget = !capture && qualityPreference() === 'auto' ? new FrameBudget() : undefined
   const deferChairs = telegram && quality !== 'high' && !capture
   setTextureAnisotropyLimit(profiles[quality].anisotropy)
@@ -171,21 +169,19 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     runtime?.onMode?.(mode)
   }
 
-  const furniturePromise = stage ? undefined : loadLevel0Furniture().catch(err => {
+  const furniturePromise = loadLevel0Furniture().catch(err => {
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
   })
   await initPhysics()
   mark('physics')
   runtime?.onLoadStage?.('physics')
-  const sim = new Motion(stage ?? currentLayout().motion, survival ? spawn : undefined)
-  if (!stage) sim.addLadder(LEVEL0_VENT_LADDER)
-  if (!stage) {
-    for (const solid of shiftWalls) sim.setSolid(solid, false)
-  }
+  const sim = new Motion(currentLayout().motion, survival ? spawn : undefined)
+  sim.addLadder(LEVEL0_VENT_LADDER)
+  for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
-  const baseExposure = stage ? 1.15 : 1.03
+  const baseExposure = 1.03
   const renderer = createRenderer(canvas, quality, { context: runtime?.context, exposure: baseExposure })
   configureKtx2(renderer)
   const antialias = renderer.getContext().getContextAttributes()?.antialias
@@ -217,12 +213,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     px: number, pz: number, lookX: number, lookZ: number, time?: number, noise?: number,
   ) => PresenceCue[] = 'updatePresences' in built ? built.updatePresences : () => []
   const resetPresences = 'resetPresences' in built ? built.resetPresences : () => {}
-  const stageFlicker = stage && 'triggerFlicker' in built ? built.triggerFlicker : undefined
   let devGod = false
   let devBeingOff = false
   let devEntityState = 'roam'
-  let warehouseAmbushPending = !!stage
-  const beingDormant = () => practiceMode() || devBeingOff || warehouseAmbushPending
+  const beingDormant = () => practiceMode() || devBeingOff
   let beingWasDormant = beingDormant()
   entity.setDormant(beingWasDormant)
   function survivalBeingPoint() {
@@ -249,7 +243,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     entity.place(spot.x, spot.z, Math.random() * Math.PI * 2)
   }
   placeSurvivalBeing()
-  const voice = stage ? undefined : standeeInCell(...world.greeter)
+  const voice = standeeInCell(...world.greeter)
   const screen = storyCrtItem()
   let inverted = false
   const ghost = new T.LineSegments(
@@ -257,11 +251,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     new T.LineBasicMaterial({ color: 0x80eaff, transparent: true, opacity: 0.68 }),
   )
   ghost.visible = false
-  if (!stage && !survival) scene.add(ghost)
+  if (!survival) scene.add(ghost)
 
   function setInverted(value: boolean) {
     inverted = value
-    if (!stage && scene.fog instanceof T.FogExp2) {
+    if (scene.fog instanceof T.FogExp2) {
       scene.fog.color.set(value ? 0x334581 : 0x16140e)
       scene.fog.density = value ? 0.105 : 0.038
     }
@@ -270,7 +264,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     setCrtPower,
     // Survival has no signals, so the campaign voice recorder is not offered.
     voice: survival ? undefined : voice,
-    stage,
     crtModel: furniture?.crt.full,
     addSolid: solid => sim.addSolid(solid),
     removeSolid: handle => sim.removeSolid(handle),
@@ -318,7 +311,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       generatedStations.delete(id)
     }
   }
-  const activateScreen = () => survival ? false : !stage && interact.activateFarCrt({ id: STORY_CRT, ...screen })
+  const activateScreen = () => survival ? false : interact.activateFarCrt({ id: STORY_CRT, ...screen })
   activateScreen()
   const ambience = new Level0Ambience(audio)
   const standeeVoice = new StandeeVoice({
@@ -334,7 +327,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     setShadowSize(configureShadowMap(renderer, profiles[quality].shadowSize))
   }
   configureShadows()
-  const envBase = stage ? 0.42 : 0.2
+  const envBase = 0.2
   const environment = quality !== 'low' ? applyEnvironment(renderer, scene, envBase) : undefined
   let blackoutDim = 0
   let sightingDim = 0
@@ -391,10 +384,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextShadow = 0,
     nextTelemetry = 0,
     nextRadioNoise = 0
-  let nextFarHint = 0, nextFarHunt = 0, nextDrip = 0, nextStageEvent = 0
+  let nextFarHint = 0, nextFarHunt = 0
   let nextSurvivalHaunt = 0, nextSurvivalTension = 0
   let lastFarTier: FarTier = 0
-  let calmUntil = 0, talkIndex = 0, lastCamcorderSecond = -1, hurtUntil = 0
+  let calmUntil = 0, lastCamcorderSecond = -1, hurtUntil = 0
   let prologueActive = false
   let prologue: ReturnType<typeof createPrologue> | undefined
   const root = document.documentElement
@@ -457,6 +450,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let exposureTarget = baseExposure
   let activeEncounter: EncounterEvent | undefined
   const run = new Level0Run(world.levelId, survival)
+  const mapExplored = new Set<string>(['0,0', ...(pendingRestore?.rooms ?? [])])
   let checkpoint = 'spawn'
   let report: RunResult | undefined
   let seenEvent: number | undefined
@@ -475,32 +469,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   })
   const sightNav = createLevel0Nav(wing.cells, wing.links)
 
-  /** Pick an unseen spot behind the player for the level 1 ambush. */
-  function hiddenSpawnPoint(): { x: number; z: number } {
-    const look = lookDir(pitch, viewYaw())
-    let best: { x: number; z: number } | undefined
-    let bestScore = Infinity
-    for (const [ix, iz] of stage?.wing.cells ?? []) {
-      const x = ix * CELL
-      const z = iz * CELL
-      const dx = x - curr.x
-      const dz = z - curr.z
-      const dist = Math.hypot(dx, dz)
-      if (dist < 2.6 || sightNav.hasSight(curr, { x, z }, sealed)) continue
-      const facing = (dx * look.x + dz * look.z) / dist
-      const score = dist + facing * 2
-      if (score < bestScore) {
-        bestScore = score
-        best = { x, z }
-      }
-    }
-    return best ?? { x: wing.entity.homeX, z: wing.entity.homeZ }
-  }
-
   function syncBeing(time: number) {
-    if (warehouseAmbushPending && (run.seconds >= 12 || Math.hypot(curr.x - spawn.x, curr.z - spawn.z) >= 8)) {
-      warehouseAmbushPending = false
-    }
     const dormant = beingDormant()
     if (dormant === beingWasDormant) return
     beingWasDormant = dormant
@@ -508,10 +477,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       entity.setDormant(true)
       return
     }
-    const hidden = hiddenSpawnPoint()
+    const hidden = { x: wing.entity.homeX, z: wing.entity.homeZ }
     entity.setDormant(false, hidden)
     if (run.phase !== 'rest') entity.investigate(curr.x, curr.z, time, sealed)
-    stageFlicker?.(time)
     audio.cue('shut', 0.55, 0.72, { x: curr.x, y: 1.45, z: curr.z })
     audio.cue('fold', 0.3, 0.62, { x: hidden.x, y: 1.4, z: hidden.z })
     haptic('heavy')
@@ -604,7 +572,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const { levelId, seed, version } = world
     rememberCampaignProgress({
       levelId, seed, version, ...run.saveStats(), checkpoint, sealed,
-      state: stage ? undefined : [interact.tuner.station],
+      state: [interact.tuner.station],
       changes: encounters.changes(), signals: [...run.signals], switches: interact.darkSwitches(),
       radio: interact.isOn('radio'), crt: interact.isOn('crt'),
     })
@@ -645,8 +613,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     clearIntroHint()
     survivalHud.hidden = true
     const [ix, iz] = checkpoint === 'screen' ? world.storyCrt : world.greeter
-    const spot = stage ? spawn :
-      checkpoint === 'stop' ? { x: 0, y: 0, z: northCell.z - 1.65, yaw: Math.PI } :
+    const spot = checkpoint === 'stop' ? { x: 0, y: 0, z: northCell.z - 1.65, yaw: Math.PI } :
       checkpoint === 'screen' || checkpoint === 'voice' ? { x: ix * CELL, y: 0, z: iz * CELL, yaw: 0 } : spawn
     // stream() installs the current chunk's floor and colliders synchronously.
     stream(spot.x, spot.z)
@@ -683,14 +650,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   function restoreProgress(progress: NonNullable<typeof saved>) {
     run.loadStats(progress)
+    for (const key of progress.rooms ?? []) mapExplored.add(key)
     checkpoint = progress.checkpoint
-    if (stage) {
-      run.updateStage(true)
-      respawn()
-      trace('resume')
-      tell(t('stageLevel1'), 4)
-      return
-    }
     if (progress.radio) interact.use('radio')
     if (progress.crt) interact.use('crt')
     for (const id of progress.lore ?? []) interact.use(loreInteractId(id))
@@ -734,7 +695,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function nextGuide(): RunLogEvent {
-    if (stage) return 'stageLevel1'
     if (run.signals.length >= 2) return run.exitReady ? 'guideReturn' : 'guidePower'
     if (run.signals.includes('voice')) return 'guideScreen'
     return 'guideVoice'
@@ -755,7 +715,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const radio = point(interact.position('radio'))
     const crt = point(interact.position('crt'))
     return resolveWaypoint({
-      stage: Boolean(stage),
       signals: run.signals,
       sealed,
       radioOn: interact.isOn('radio'),
@@ -1126,7 +1085,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   // Title screen: show depth and fluorescents, not the spawn wall corner.
-  if (!splashShot && !chairShot) poseAt(stage ? { ...titlePose, ...spawn } : titlePose)
+  if (!splashShot && !chairShot) poseAt(titlePose)
 
   function applyChairShot(t: number) {
     const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -1353,7 +1312,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   }
 
   function interactionHint(id: string) {
-    if (stage && id === stageNpc(stage.id)?.id) return withUseKey(t('talkSurvivor'))
     const action = t(interact.hint(id) ?? 'use')
     if (!interact.tuner.unlocked || !interact.isOn(id)) return withUseKey(action)
     const label = id === 'radio' ? stationLabel() : id === 'crt' ? interact.tuner.symbol : undefined
@@ -1394,11 +1352,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       return
     }
     trace('use-' + target)
-    if (stage && target === STAGE_RETURN_ID) {
-      tell(t('realityExit'), 2)
-      finishRun(true)
-      return
-    }
     const result = interact.use(target)
     haptic(result.cue === 'fault' ? 'warning' : 'light')
     if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
@@ -1428,16 +1381,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       } else {
         tell(t(survival ? 'loreAlreadyFree' : 'loreAlready'), 2.2)
       }
-      return
-    }
-    if (result.kind === 'npc') {
-      const staff = stage ? stageNpc(stage.id) : undefined
-      if (!staff) return
-      const line = staff.lines[talkIndex % staff.lines.length]
-      talkIndex += 1
-      trace('talk-stage-npc')
-      tell(t(line), 6)
-      haptic('light')
       return
     }
     if (result.kind === 'exit') {
@@ -1614,6 +1557,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     root.classList.remove('in-prologue')
     prologue?.reset()
     run.reset()
+    mapExplored.clear()
     gameEvents.length = 0
     if (sealed) setBlackout([[1, 1]], false, curr.x, curr.z)
     sealed = false
@@ -1636,7 +1580,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextSurvivalHaunt = 0
     nextSurvivalTension = 0
     calmUntil = 0
-    talkIndex = 0
     lastCamcorderSecond = -1
     hurtUntil = 0
     nextScreenCaption = nextVoiceCaption = 0
@@ -1658,12 +1601,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextShadow = 0
     nextTelemetry = 0
     nextRadioNoise = 0
-    if (!stage) {
-      for (const solid of shiftWalls) sim.setSolid(solid, false)
-      for (const mesh of shiftMeshes) mesh.visible = false
-    }
+    for (const solid of shiftWalls) sim.setSolid(solid, false)
+    for (const mesh of shiftMeshes) mesh.visible = false
     clearIntroHint()
-    introHintArmed = !stage
+    introHintArmed = true
     introHintElapsed = 0
     firstSighting = false
     sightingDim = 0
@@ -1674,7 +1615,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const endedEncounter = encounters.reset(time)
     cleanupEncounter(endedEncounter ?? activeEncounter)
     activeEncounter = undefined
-    warehouseAmbushPending = !!stage
     beingWasDormant = beingDormant()
     entity.setDormant(beingWasDormant)
     entity.reset()
@@ -1978,7 +1918,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     try { sessionStorage.setItem('backrooms.introDone', '1') } catch { /* Optional session storage. */ }
   }
   function shouldPlayPrologue() {
-    return !capture && !stage && world.levelId === 'level0' && !pendingRestore &&
+    return !capture && world.levelId === 'level0' && !pendingRestore &&
       !params.has('skipPrologue') && introEnabled() && !introDone() &&
       !root.classList.contains('played') && !over
   }
@@ -2020,7 +1960,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playerSpeed = playerVx = playerVz = 0
     playerJumped = playerSprinting = wasChasing = false
     encounters.reset(time)
-    if (!stage && !survival) {
+    if (!survival) {
       introHintArmed = true
       introHintElapsed = 0
     }
@@ -2048,7 +1988,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   let chairsRequested = false
   function requestDeferredChairs() {
-    if (!deferChairs || stage || chairsRequested) return
+    if (!deferChairs || chairsRequested) return
     chairsRequested = true
     void loadChairModels(scene).then(() => { nextShadow = 0 })
   }
@@ -2081,14 +2021,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (survival) {
           tell(t('survivalIntro'), 3.4)
         } else {
-          tell(t(stage ? 'level1Intro' : 'intro'), stage ? 4.2 : 3.2)
+          tell(t('intro'), 3.2)
         }
         if (pendingRestore) {
           restoreProgress(pendingRestore)
           pendingRestore = undefined
         } else {
           trace(survival ? 'survival-start' : 'start')
-          if (!stage && !survival) {
+          if (!survival) {
             introHintArmed = true
             introHintElapsed = 0
           }
@@ -2097,8 +2037,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     } else if (retry) {
       audio.cue('draw', 0.18)
       if (survival) tell(t('survivalIntro'), 2.4)
-      else if (!stage) tell(t('intro'), 2.4)
-      else tell(t('stageLevel1'), 2.4)
+      else tell(t('intro'), 2.4)
     }
     if (!prologueActive) {
       run.visit(curr.x, curr.z)
@@ -2239,6 +2178,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       pause()
       return
     }
+    if (e.code === 'Tab' && !e.repeat) {
+      e.preventDefault()
+      pause()
+      window.dispatchEvent(new CustomEvent('backrooms:open-map'))
+      return
+    }
     const action = keyActionForCode(e.code)
     if (action === 'use' && !e.repeat) {
       useNearby()
@@ -2295,8 +2240,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
       return false
     }
-    if (stage) return Math.hypot(curr.x - exit.x, curr.z - exit.z) < 1.4
-
     if (!seenLandmark && Math.hypot(curr.x - dampSpot.x, curr.z - dampSpot.z) < 1.35) {
       seenLandmark = true
       run.note('stainClue', 'start')
@@ -2349,7 +2292,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         interact.isOn('radio'),
         interact.isOn('crt'),
       )), 3.2)
-    } else if (!stage && (forward > 0.15 || touch.motion.forward > 0.15)) {
+    } else if (forward > 0.15 || touch.motion.forward > 0.15) {
       const dir = lookDir(pitch, yaw)
       // Deliberately push into the vibrating screen to revisit the same rooms in reverse.
       const throughScreen = ghost.visible && screenNoclipHit(curr, dir.z)
@@ -2497,9 +2440,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function updateEnvironment(frameDt = 1 / 60) {
     run.visit(curr.x, curr.z)
     const pressure = survival ? survivalPressure(run.seconds) : 0
-    const announced = survival ? false : stage
-      ? run.updateStage(true)
-      : run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))
+    const announced = survival ? false : run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))
     if (announced) {
       audio.cue('signal', 0.28, 0.46, {
         x: exit.x,
@@ -2510,14 +2451,15 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (run.phase !== 'rest') entity.investigate(exit.x, exit.z, time, sealed)
       haptic('heavy')
       if (!run.log.some(entry => entry.event === 'tuneMatched' && run.seconds - entry.at < 5)) {
-        tell(t(stage ? 'stageReady' : 'exitReady'), 4.2)
+        tell(t('exitReady'), 4.2)
       }
     }
     const cellX = Math.round(curr.x / CELL)
     const cellZ = Math.round(curr.z / CELL)
+    mapExplored.add(`${cellX},${cellZ}`)
     if (inverted && cellZ >= -2) setInverted(false)
-    const depth = stage ? 0 : inverted ? 1 : level0Depth(cellX, cellZ)
-    const tier = stage ? 0 : farTier(cellX, cellZ)
+    const depth = inverted ? 1 : level0Depth(cellX, cellZ)
+    const tier = farTier(cellX, cellZ)
     if (tier > lastFarTier) {
       if (tier > 0) {
         nextFarHint = 0
@@ -2577,7 +2519,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     eye.x += leanX
     eye.z += leanZ
     syncCamera(eye)
-    const encounterTick = encounters.update(time, curr, !!stage || wasChasing || run.protected, pressure)
+    const encounterTick = encounters.update(time, curr, wasChasing || run.protected, pressure)
     if (encounterTick.ended) completeEncounter(encounterTick.ended)
     let encounterStarted = false
     if (encounterTick.started) encounterStarted = startEncounter(encounterTick.started, eye)
@@ -2608,23 +2550,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const canSee = (ax: number, az: number, bx: number, bz: number) =>
       sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed)
     const { lamps, locallyLit } = lampEnvironment(eye.x, eye.z, canSee)
-    const wet = !stage && surfaceAt(curr.x, curr.z) === 'wet'
+    const wet = surfaceAt(curr.x, curr.z) === 'wet'
     if (foundFootageEnabled()) {
       const tape = camcorderState(run.seconds, wasChasing, time < hurtUntil, reducedFlashes())
       audio.loop('tape', 'breeze', tape.noise, 0.86, undefined, 0, false)
-    }
-    if (stage && time >= nextDrip) {
-      nextDrip = time + 3.2 + Math.random() * 4.8
-      audio.depotDrip(0.14 + Math.random() * 0.08, (Math.random() - 0.5) * 0.8)
-    }
-    if (stage) {
-      audio.loop('stage-bed', 'depot', 0.075, 0.9)
-      if (nextStageEvent === 0) nextStageEvent = time + 7 + Math.random() * 6
-      else if (time >= nextStageEvent) {
-        nextStageEvent = time + 12 + Math.random() * 15
-        const kind = DEPOT_EVENTS[Math.floor(Math.random() * DEPOT_EVENTS.length)]
-        audio.distant(kind, 0.28 + Math.random() * 0.24, (Math.random() - 0.5) * 1.4)
-      }
     }
     const exitPulse = run.exitReady && !reducedFlashes() ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
     const dim = lightDim()
@@ -2645,7 +2574,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         }, 0, occluded)
       }
     }
-    ghost.visible = !stage && !survival && !inverted && run.signals.includes('screen') &&
+    ghost.visible = !survival && !inverted && run.signals.includes('screen') &&
       Math.hypot(screen.x - curr.x, screen.z - curr.z) < 16
     if (ghost.visible) {
       const offset = reducedFlashes() ? 0.055 : 0.09 * Math.sin(time * 29)
@@ -2865,7 +2794,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           { x: curr.x, y: currFeetY, z: curr.z },
           sim.grounded,
           events,
-          stage ? 'carpet' : undefined,
+          undefined,
           sim.crouched ? 0.45 : 1,
         )
 
@@ -3005,10 +2934,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         nextRadioNoise = time + 1.4
       }
       syncBeing(time)
-      const environment = stage ? {
-        stage: stage.id,
-        masking: curr.x > 2.5 * CELL && curr.z > CELL,
-      } : survival ? { pressure: survivalPressure(run.seconds) } : undefined
+      const environment = survival ? { pressure: survivalPressure(run.seconds) } : undefined
       const entityState = entity.update(eye, look, simulated, time, {
         environment,
         player: {
@@ -3020,8 +2946,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           sprinting: playerSprinting,
           jumped: playerJumped,
           crouched: sim.crouched,
-          protected: run.protection === 'recovery' ||
-            (warehouseAmbushPending),
+          protected: run.protection === 'recovery',
           chaseRest: run.protection === 'escape',
           mask: time < calmUntil ? 0.45 : 1,
           sealed,
@@ -3161,7 +3086,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         const perf = metrics.snapshot()
         debug.textContent = [
           'WORLD   ' + world.levelId,
-          ...(stage ? [] : [`DEPTH   ${level0Depth(Math.round(curr.x / CELL), Math.round(curr.z / CELL)).toFixed(2)} phase ${depthStage(Math.round(curr.x / CELL), Math.round(curr.z / CELL))}${inverted ? ' (-0)' : ''}`]),
+          `DEPTH   ${level0Depth(Math.round(curr.x / CELL), Math.round(curr.z / CELL)).toFixed(2)} phase ${depthStage(Math.round(curr.x / CELL), Math.round(curr.z / CELL))}${inverted ? ' (-0)' : ''}`,
           `POS     ${curr.x.toFixed(2)}  ${curr.y.toFixed(2)}  ${curr.z.toFixed(2)}`,
           `LOOP    ${run.signals.join(',')} ${sealed ? 'sealed' : 'open'}`,
           `CLIP    cool ${noclipCool.toFixed(2)}  crouch ${sim.crouched ? 'on' : 'off'}`,
@@ -3260,19 +3185,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const spots: DevSpot[] = [
       { id: 'spawn', label: 'Спавн', x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: -0.05 },
     ]
-    if (stage) {
-      spots.push(devLookSpot('exit', 'Выход этапа', exit.x, exit.z))
-      spots.push(devLookSpot('return', 'Белая дверь', STAGE_RETURN.x, STAGE_RETURN.z))
-      const npc = stageNpc(stage.id)
-      if (npc) spots.push(devLookSpot('npc', 'NPC этапа', npc.x, npc.z))
-    } else {
-      spots.push(devLookSpot('exit', 'Дверь из скотча', noclip.trigger.x, noclip.trigger.z))
-      for (const item of LEVEL0_LORE) spots.push(devLookSpot('lore-' + item.id, t(item.label), item.x, item.z))
-      spots.push(devLookSpot('reality-exit', 'Белая дверь', REALITY_EXIT.x, REALITY_EXIT.z))
-      for (const [id, label] of [['radio', 'Радио'], ['crt', 'Телевизор'], [STOP, 'STOP']] as const) {
-        const point = interact.position(id)
-        if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z))
-      }
+    spots.push(devLookSpot('exit', 'Дверь из скотча', noclip.trigger.x, noclip.trigger.z))
+    for (const item of LEVEL0_LORE) spots.push(devLookSpot('lore-' + item.id, t(item.label), item.x, item.z))
+    spots.push(devLookSpot('reality-exit', 'Белая дверь', REALITY_EXIT.x, REALITY_EXIT.z))
+    for (const [id, label] of [['radio', 'Радио'], ['crt', 'Телевизор'], [STOP, 'STOP']] as const) {
+      const point = interact.position(id)
+      if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z))
     }
     const being = entity.body.position
     const near = devLookSpot('being', 'Существо', being.x, being.z)
@@ -3350,13 +3268,27 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         contextLost: perf.render.contextLost,
         glErrors: perf.render.glErrors,
       },
-      signals: stage ? undefined : [...run.signals],
-      sealed: stage ? undefined : sealed,
-      lore: stage ? undefined : [...run.lore],
+      signals: [...run.signals],
+      sealed,
+      lore: [...run.lore],
       god: devGod,
       beingOff: devBeingOff,
     }
   }
+
+  setMapRenderer(buildLevelMapSvg)
+  setMapStateProvider(() => {
+    const activePrologue = prologueActive ? prologue : undefined
+    return {
+      explored: mapExplored,
+      player: !activePrologue && (started || playing || over)
+        ? { x: curr.x, z: curr.z, yaw: viewYaw() }
+        : undefined,
+      prologue: activePrologue ? activePrologue.position() : undefined,
+      elapsed: run.seconds,
+      survival,
+    }
+  })
 
   if (devModeEnabled(params)) {
     const api: DevApi = {
@@ -3401,7 +3333,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     } catch (err) {
       console.warn('Prologue warm-up failed', err)
     }
-  } else if (!stage && !introDone()) void preloadPrologueModels()
+  } else if (!introDone()) void preloadPrologueModels()
   // Compile Level 0 materials before the player can leave the stockroom, so
   // the cut after the fall does not stall on a black canvas.
   try {

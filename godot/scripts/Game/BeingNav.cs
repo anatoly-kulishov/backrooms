@@ -13,7 +13,6 @@ public sealed class BeingNav
     private const int RegionMargin = 8;
     private static readonly Vector2I ShiftPortal = new(2, 1); // (1,0) to (1,1)
     private readonly Dictionary<Vector2I, Vector3> _portals = new();
-    private readonly HashSet<(int, int)> _stageCells;
     private readonly List<Vector3> _centers = new();
     private readonly AStarGrid2D _grid = new() { DiagonalMode = AStarGrid2D.DiagonalModeEnum.Never };
     private Rect2I _region;
@@ -38,13 +37,6 @@ public sealed class BeingNav
         InitRooms(Level0.Cells, Level0.WingCells, Level0.ExtraCells);
     }
 
-    public BeingNav(StagePlan stage)
-    {
-        _stageCells = new(stage.Cells);
-        foreach (var (ax, az, bx, bz) in stage.Links) AddPortal(ax, az, bx, bz);
-        InitRooms(stage.Cells);
-    }
-
     private void InitRooms(params (int X, int Z)[][] sets)
     {
         _region = new Rect2I(RoomId(sets[0][0].X, sets[0][0].Z), Vector2I.One);
@@ -56,7 +48,7 @@ public sealed class BeingNav
                 _region = _region.Merge(new Rect2I(RoomId(x, z), Vector2I.One));
             }
         }
-        if (_stageCells == null) _region = _region.Grow(RegionMargin * 2);
+        _region = _region.Grow(RegionMargin * 2);
     }
 
     private void AddPortal(int ax, int az, int bx, int bz, float offset = 0)
@@ -69,7 +61,7 @@ public sealed class BeingNav
     private bool EdgeOpen(int ax, int az, int bx, int bz)
     {
         if (_portals.ContainsKey(new Vector2I(ax + bx, az + bz))) return true;
-        return _stageCells == null && GeneratedWorld.EdgeOpen(ax, az, bx, bz);
+        return GeneratedWorld.EdgeOpen(ax, az, bx, bz);
     }
 
     public Vector3 NearestCenter(Vector3 position)
@@ -97,8 +89,6 @@ public sealed class BeingNav
     {
         var start = RoomId(from);
         var goal = RoomId(to);
-        if (_stageCells != null && (!_stageCells.Contains((start.X / 2, start.Y / 2)) ||
-            !_stageCells.Contains((goal.X / 2, goal.Y / 2)))) return [];
         if (start == goal) return [to];
 
         EnsureGrid(start, goal, sealedPassage);
@@ -130,7 +120,7 @@ public sealed class BeingNav
         if (!rebuild && _sealed == sealedPassage) return;
         _lastPath = null;
         _sealed = sealedPassage;
-        if (_stageCells == null) _grid.SetPointSolid(ShiftPortal, sealedPassage);
+        _grid.SetPointSolid(ShiftPortal, sealedPassage);
     }
 
     private void BuildGrid()
@@ -143,7 +133,6 @@ public sealed class BeingNav
         {
             for (int z = _region.Position.Y / 2; 2 * z < _region.End.Y; z++)
             {
-                if (_stageCells != null && !_stageCells.Contains((x, z))) continue;
                 _grid.SetPointSolid(RoomId(x, z), false);
                 if (2 * (x + 1) < _region.End.X && EdgeOpen(x, z, x + 1, z))
                     _grid.SetPointSolid(new Vector2I(x * 2 + 1, z * 2), false);

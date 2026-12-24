@@ -2,7 +2,7 @@
 
 ## Folder layout
 
-`public/artwork/level0/` is split by purpose: `surfaces/` for wallpaper, carpet and ceiling maps (WebP and KTX2), `models/` for standalone GLBs, `decals/` for posters, atlases, plate details and stain, `devices/`, `furniture/`, `props/` and `setpieces/` for their own groups, `licenses/` for attribution and license texts. `public/artwork/level1/models/` holds Freight Depot models. `public/mobile/artwork/level0/` mirrors the same folders for lighter mobile files.
+`public/artwork/level0/` is split by purpose: `surfaces/` for wallpaper, carpet and ceiling maps (WebP and KTX2), `models/` for standalone GLBs, `decals/` for posters, atlases, plate details and stain, `devices/`, `furniture/`, `props/` and `setpieces/` for their own groups, `licenses/` for attribution and license texts. `public/mobile/artwork/level0/` mirrors the same folders for lighter mobile files.
 
 Private inventory of third-party art used in The Backrooms. Keep URL, license, and local paths in sync when you swap packs.
 
@@ -12,7 +12,7 @@ The real-world prologue stockroom (`src/level0/render/prologue.ts`) uses a proce
 
 ## Layout
 
-`public/artwork/level0/` is split by purpose: `surfaces/` for wallpaper, carpet and ceiling maps (WebP and KTX2), `models/` for standalone GLBs, `decals/` for posters, atlases, plate details and stain, `devices/`, `furniture/`, `props/` and `setpieces/` for their own groups, `licenses/` for attribution and license texts. `public/artwork/level1/models/` holds Freight Depot models. `public/mobile/artwork/level0/` mirrors the same folders for lighter mobile files.
+`public/artwork/level0/` is split by purpose: `surfaces/` for wallpaper, carpet and ceiling maps (WebP and KTX2), `models/` for standalone GLBs, `decals/` for posters, atlases, plate details and stain, `devices/`, `furniture/`, `props/` and `setpieces/` for their own groups, `licenses/` for attribution and license texts. `public/mobile/artwork/level0/` mirrors the same folders for lighter mobile files.
 
 ## Authored pack props
 
@@ -88,22 +88,6 @@ The mobile copies in `public/mobile/artwork/level0/` use the same KTX2/Basis pat
 
 ## Campaign environments
 
-`src/level0/world/stage-plan.ts` defines the rooms and collision geometry. `src/level0/render/stages.ts` builds the following project assets in Three.js.
-
-- Level 1 uses concrete panels, steel racks, pallets and crates.
-
-The pole-room endless window, its passing silhouette and the film/VHS shader are generated at runtime from project code and canvas textures, with no extra external files. Both levels share the existing Being model. Keep its credit in `public/artwork/level0/licenses/ATTRIBUTION-sketchfab.txt`.
-
-Freight Depot props come from `blender/stage_props.py` (`blender/stages.sh`). The stage plan defines the colliders for the storage racks, pallet loads, barrel and pallet jack. The runtime fits the rack model to each collider and batches repeated props with instancing. Rebuild the rack, loaded pallet and lift with `npm run stages -- storage_rack pallet_stack freight_lift`.
-
-| Local file | Role | Notes |
-|---|---|---|
-| `public/artwork/level1/models/drain.glb` | Floor drain grates | Replaces the earlier decorative puddles |
-| `public/artwork/level1/models/leak_pipe.glb` | Overhead leak pipes | Placed above drains; ambient drip sound cues the leak |
-| `public/artwork/level1/models/pallet_stack.glb` | Strapped cartons on a wooden pallet | Kraft tape and stock labels |
-| `public/artwork/level1/models/storage_rack.glb` | Braced steel storage rack | Scales to each rack collider |
-| `public/artwork/level1/models/freight_lift.glb` | Freight lift portal | Ribbed doors, landing sill and call panel |
-
 ## Level 0 project props
 
 The project creates the meshes and textures for these props. The bottle rests on Oxygen3D's `boxes.glb`, listed under Authored pack props. The game keeps procedural geometry as a loading fallback.
@@ -162,7 +146,6 @@ GLBs contain the rendered lettering as pixels. The UI loads the Fontsource webfo
 | `public/loading/stockroom.webp` | Loading still / loop poster | First stockroom view down the aisle toward the service door |
 | `public/loading/armchair.webp` | Loading still | Movie armchair in the parlor cell, three-quarter front |
 | `public/loading/depth.webp` | Loading still | Fluorescent colonnade and CRT in the procedural wing |
-| `public/loading/freight.webp` | Level 1 menu poster and loading backdrop | Freight Depot interior, 1600×1000 |
 | `public/loading/loop.mp4` / `.webm` | Prologue loading loop (H.264 / VP9) | 5 s seamless shot on the stockroom first-room preset, 1920×1080, no audio |
 | `public/loading/halls-loop.mp4` / `.webm` | Survival halls loading loop | 5 s seamless Level 0 spawn shot, 1920×1080, no audio |
 | `public/loading/menu-loop.mp4` / `.webm` | Title menu loop | 5 s seamless doorway preset shot matching the menu poster |
@@ -202,7 +185,6 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 - Wall plate and decal textures: run `python3 scripts/build-prop-textures.py` to regenerate `outlet-detail.webp`, `switch-detail.webp` and `stain.webp`. Run `python3 scripts/build-level0-surfaces.py` to regenerate the wall, carpet and ceiling maps from `artwork-src/level0/surfaces/`.
 - Ceiling lamps: instanced louvered troffers with working, dim and dead tubes via `src/level0/render/lamps.ts`.
 - Generated spaces: low crawl corridors requiring crouch, pillar halls, partitioned rooms, office clusters, unlit cells, painted wall marks. Ambient watchers (`src/level0/game/presences.ts`: facelings, smilers, hounds, skin-stealers) are shaped procedural meshes batched by material.
-- Campaign stages: `src/level0/render/stages.ts` adds roughness-mapped concrete, steel plus merged wall vents, breaker boxes, conduits, gauges, fire extinguishers, notice boards, clocks and floor wear. Each stage survivor in `src/level0/game/visitors.ts` has a distinct role silhouette, gear, hair/headgear, clipboard or vest and a handheld work lantern with subtle idle motion.
 - Wing + silhouette: `src/level0/world/wing.ts` seed 42, east of noclip exit.
 - Guidance: `src/level0/render/standee.ts` greeter standee with multilingual captions and synthesized speaker lines; `Level0Ambience.distant` schedules synthesized far-off cues (`Mixer.distant`), biased toward nearby standees as chimes or whispers.
 - Greeter voices: `src/app/audio/greeter.ogg` (sprite) and `src/app/audio/greeter.json` (offsets), generated by `tools/voice-bank.mjs` (`npm run voices`) with Edge neural TTS, then band-limited and coloured as a cheap standee speaker. Text and language list stay in `src/level0/render/standee.ts`.
@@ -211,7 +193,7 @@ Prefer CC0 carpet; characteristic yellow wallpaper and drop ceiling can stay cus
 
 Run `python3 scripts/build-mobile.py` from the repository root. The verified toolchain is Python 3.14, Pillow 12.3 with WebP support, and FFmpeg 9.0.2 with libopus and libmp3lame. The script reads the original files and writes only to `public/mobile/`. The original licenses and attribution above still apply.
 
-- `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills plus a 720 × 450 `freight.webp` poster.
+- `loading/` contains 1280 × 720 `doorway.webp`, `armchair.webp` and `depth.webp` loading stills.
 - `artwork/level0/` contains the three chairs and the 24 extracted pack props with meshopt-compressed geometry and WebP textures capped at 512 px. Material bindings, alpha channels and author metadata are retained; desktop keeps 1024 px textures with PNG converted to near-lossless WebP and existing JPEGs untouched. Rebuild both desktop and mobile props from `artwork-src/level0/` with `python3 scripts/optimize-models.py` (`gltf-transform` via `npx`). The script also optimizes `artwork-src/level0/props/*.glb` after `scripts/build-backrooms-props.py` regenerates them. `scripts/build-mobile.py` calls the same pipeline for mobile models.
 - `artwork/level0/furniture/` contains compact copies of the streamed furniture models (boxes, cabinet, carton, chair, crt, dresser, sofa, table) with simplified geometry and quantized attributes. Rebuild them with `sh scripts/build-mobile-models.sh` after changing `public/artwork/level0/furniture/*.glb`. `src/app/assets/assets.ts` selects these copies on mobile; the same source attributions apply.
 - `artwork/level0/setpieces/` contains mobile copies of the five Level 0 set-piece GLBs with 256 px or 512 px WebP textures and meshopt geometry. Rebuild them with `python3 scripts/optimize-models.py --setpieces`. `src/app/assets/assets.ts` selects these copies on mobile; the same attributions and `public/artwork/level0/setpieces/ATTRIBUTION.txt` apply.

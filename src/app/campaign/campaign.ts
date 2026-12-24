@@ -7,7 +7,7 @@ const ORDER_VERSION = 2
 const STORAGE = 'backrooms.campaign.v1'
 const collectibleNotes = new Set<RunLogEvent>([
   'signalStop', 'signalVoice', 'signalScreen', 'stainClue', 'voiceReady', 'screenHum',
-  'roomChanged', 'stageReady', 'tuneMatched',
+  'roomChanged', 'tuneMatched',
   'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
 ])
 const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer', 'runner', 'returned']
@@ -81,10 +81,20 @@ function read(): CampaignData {
       unlocked: number; progress: CampaignData['progress']; records: CampaignData['records']
     }
     const unlocked = Math.min(data.unlocked, campaignLevels.length - 1)
+    const known = new Set<string>(campaignLevels)
+    const progress = Object.fromEntries(
+      Object.entries(data.progress ?? {}).filter(([level]) => known.has(level)),
+    ) as CampaignData['progress']
+    const records = Object.fromEntries(
+      Object.entries(data.records ?? {}).filter(([, record]) =>
+        known.has((record as RunResult | undefined)?.levelId ?? '')),
+    )
+    const collection = Object.fromEntries(
+      Object.entries(data.collection ?? {}).filter(([level]) => known.has(level)),
+    ) as CampaignData['collection']
     memory = {
       version: 1, schemaVersion: SAVE_SCHEMA_VERSION, unlocked, order: ORDER_VERSION,
-      progress: data.progress ?? {}, records: data.records ?? {},
-      collection: data.collection ?? {},
+      progress, records, collection,
       ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
     }
   } catch { /* The current session keeps its progress. */ }

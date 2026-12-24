@@ -220,21 +220,6 @@ try {
   await page.waitForTimeout(750)
   marks.beingEnd = elapsed()
 
-  // 26-31s: Freight Depot.
-  marks.gotoAt = elapsed()
-  await page.goto(`${base}?dev=1&skipPrologue=1&seed=42&level=level1`, { waitUntil: 'domcontentloaded' })
-  await waitPlaying(page, 'level1')
-  await hidingUi(page)
-  marks.freightStart = elapsed()
-  await page.evaluate(() => {
-    window.__dev.setBeingOff(true)
-    window.__dev.teleportTo(5.4, 5.4, -Math.PI / 2, -0.03)
-  })
-  await page.waitForTimeout(500)
-  await turn(page, -Math.PI / 2, -Math.PI / 2 + 0.36, -0.03, 2600)
-  await page.waitForTimeout(1300)
-  marks.freightEnd = elapsed()
-
   // Hold the final scene, then replace it with the title card.
   await page.waitForTimeout(1300)
   marks.titleStart = elapsed()
@@ -252,7 +237,6 @@ const captions = [
   { file: 'cap-1.png', text: 'There are levels above the halls.', start: marks.ventStart + 0.35, end: marks.ventEnd - 0.2 },
   { file: 'cap-2.png', text: 'Look away, and the passage disappears.', start: marks.shiftStart + 0.35, end: marks.shiftEnd - 0.2 },
   { file: 'cap-3.png', text: 'It hears your steps.', start: marks.beingStart + 0.55, end: marks.beingEnd - 0.2 },
-  { file: 'cap-4.png', text: 'No exit. Only time.', start: marks.freightStart + 0.45, end: marks.freightEnd - 0.2 },
 ]
 const overlayPage = await browser.newPage()
 const inputs = []
@@ -265,12 +249,6 @@ try {
   const title = `${WORK}/title.png`
   await titleCard(overlayPage, title)
   inputs.push({ file: title, start: marks.titleStart, end: marks.end + 2 })
-  // Clean cut to black while the second level loads.
-  await overlayPage.setViewportSize({ width: WIDTH, height: HEIGHT })
-  await overlayPage.setContent(`<!doctype html><html><body style="margin:0;background:#000;width:${WIDTH}px;height:${HEIGHT}px"></body></html>`)
-  const black = `${WORK}/black.png`
-  await overlayPage.screenshot({ path: black })
-  inputs.push({ file: black, start: marks.gotoAt + 0.05, end: marks.freightStart - 0.05 })
 } finally {
   await overlayPage.close()
 }
@@ -318,9 +296,6 @@ const cues = [
   { ss: 9.91, t: 0.32, vol: 0.8, delay: at(marks.beingStart, 2.25) },
   { ss: 10.29, t: 0.32, vol: 0.85, delay: at(marks.beingStart, 2.95) },
   { ss: 9.15, t: 0.32, vol: 0.85, delay: at(marks.beingStart, 3.65) },
-  { ss: 22.77, t: 0.55, vol: 0.5, delay: at(marks.freightStart, 0.2) },
-  { ss: 24.75, t: 2, vol: 0.45, delay: at(marks.freightStart, 0.9) },
-  { ss: 68.7, t: 9, vol: 0.3, delay: at(marks.freightStart, 0.1) },
 ]
 const audioArgs = ['-y', '-loglevel', 'error']
 for (const cue of cues) audioArgs.push('-ss', String(cue.ss), '-t', String(cue.t), '-i', bank)

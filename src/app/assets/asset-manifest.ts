@@ -98,17 +98,6 @@ const LEVEL0_PROPS = [
   '/artwork/level0/props/worm_dossier.glb',
 ] as const
 
-const LEVEL1_ASSETS = [
-  '/artwork/level1/models/barrel.glb',
-  '/artwork/level1/models/breaker_box.glb',
-  '/artwork/level1/models/drain.glb',
-  '/artwork/level1/models/freight_lift.glb',
-  '/artwork/level1/models/leak_pipe.glb',
-  '/artwork/level1/models/pallet_jack.glb',
-  '/artwork/level1/models/pallet_stack.glb',
-  '/artwork/level1/models/storage_rack.glb',
-] as const
-
 export type LevelAssetManifest = {
   textures: readonly string[]
   models: readonly string[]
@@ -124,10 +113,6 @@ export const LEVEL_ASSET_MANIFEST: Partial<Record<CampaignLevel, LevelAssetManif
     props: LEVEL0_PROPS,
     stills: ['/loading/spawn.webp', '/loading/doorway.webp', '/loading/stockroom.webp', '/loading/armchair.webp', '/loading/depth.webp'],
     audio: SHARED_AUDIO,
-  },
-  level1: {
-    textures: [], models: LEVEL1_ASSETS,
-    props: [], stills: ['/loading/freight.webp'], audio: SHARED_AUDIO,
   },
 }
 

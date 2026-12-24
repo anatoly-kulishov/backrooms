@@ -35,7 +35,6 @@ Raw commands:
 
 The following overrides select scenes for development and screenshots. The public menu never offers them.
 
-- `BACKROOMS_LEVEL=level1` or `npm run godot:level1` opens the freight depot.
 - `BACKROOMS_LEVEL=prologue` or `npm run godot:prologue` opens the stockroom. The fall leads into Level 0 Survival.
 - `BACKROOMS_SURVIVAL=0` opens the Level 0 campaign preview with signals and the journal. Press J to open the journal.
 
@@ -132,16 +131,11 @@ On a touchscreen, drag on the left to move and on the right to look around. Push
 - `scripts/World/GeneratedGlitches.cs`: deterministic structural glitches in generated cells by depth stage: risers, tilting walls, arches, fused furniture piles and mirrored STOP signs, plus ceiling holes, hanging tiles and bare tubes. Collision solids match the web rules in `glitches.ts`.
 - `scripts/World/GeneratedWorld.cs` builds glitches per streamed cell.
 
-## Milestone 11: prologue, Level 1 freight depot and settings
+## Milestone 11: prologue and settings
 
 - `scripts/World/PrologueWorld.cs`: playable prologue stockroom before Level 0. Concrete shell, service door that swings open as you approach, yellow room beyond, shelving with cartons, desk with CRT and lamp, wall clock, poster, breaker panel, blinds, torn wallpaper slit and lighting. Falling through the service door fades into Level 0 (`Main.cs` `ProcessPrologue`, `PlayerController.FallPose`).
 - `BACKROOMS_SKIP_MENU=1`, `BACKROOMS_VIEW` or `BACKROOMS_SHOT` starts Level 0 Survival directly unless you select a developer preview.
-- `scripts/World/StagePlan.cs`: port of `stage-plan.ts` with warehouse cells, enclosed links, open bays, pillars, racks, pallets, walkway waypoints and decor.
-- `scripts/World/StageBuilder.cs`: Level 1 freight depot. Procedural concrete finish maps, wall/floor/ceiling meshes, orange edge stripes, door frames, walkway paint and arrows, ceiling lamps and fans, pillars with bay labels, storage racks and pallet stacks, barrels, pallet jack, drains, leak pipes, freight lift and threshold, exit glow, return white door, wall signs and Eli the survivor with a lantern. Loads converted `level1/models/*.glb` assets.
-- `scripts/Game/BeingNav.cs`: stage mode with grid A* over stage links; `Being` hunts in the depot, and the catch ending is shared with Level 0.
-- In the Level 1 preview, press E near Eli to talk to her. The white door and the freight lift end the preview.
 - Settings: `GameMenus` settings panel (Graphics Low/Medium/High, mouse sensitivity, field of view, reduced flashes, volume) saved in `backrooms_save.cfg` and applied to viewport scaling, SSAO/glow, `PlayerController`, `AudioManager` and `PostFx`.
-- `tools/sync_assets.sh`: converts and copies `public/artwork/level1/models/*.glb` into `godot/assets/artwork/level1/models/`.
 - Localization stays EN/RU because `src/app/content/i18n.ts` in the web source defines only `en` and `ru`.
 
 ## Milestone 12: soft walls, generated extras and ambient encounters
@@ -161,11 +155,11 @@ On a touchscreen, drag on the left to move and on the right to look around. Push
 - Far hunts: outside the core, the Being relocates to a nearby unseen hall on a timer (22 s in tier 1, 14 s in tier 2) with a sound caption, matching the far-zone pressure idea from `far.ts` / `farHunt`.
 - The **Records** panel shows the best survival time and cloud configuration status. `backrooms_save.cfg` also retains times from the developer previews.
 - `scripts/Game/CloudSync.cs` posts survival results to `/functions/v1/submit-run` when all three environment variables are set. Supply `BACKROOMS_SUPABASE_URL`, `BACKROOMS_SUPABASE_ANON_KEY` and a signed-in user’s access token in `BACKROOMS_SUPABASE_ACCESS_TOKEN`. The edge function checks the user token before storing the result.
-- Level timers run for campaign Level 0 and Level 1 and feed the records.
+- Level timers run for Level 0 and feed the records.
 
 ## Milestone 14: standee voice, look preferences and key rebinding
 
-- `scripts/Audio/AudioManager.cs`: greeter standee voice routine from `standee.ts` / `StandeeVoice`. Within 7.2 m of the greeter in cell (2,-1) it plays a sequence of four greetings from the 14-language MP3 bank (`greeter.json`: en-US, es-ES, fr-FR, de-DE, ru-RU, pt-BR, it-IT, pl-PL, tr-TR, ja-JP, zh-CN, ko-KR, hi-IN, ar-SA), repeats after a 6 s gap and stops beyond 11 m. Captions show original and EN/RU translation when they differ. Disabled in prologue and Level 1.
+- `scripts/Audio/AudioManager.cs`: greeter standee voice routine from `standee.ts` / `StandeeVoice`. Within 7.2 m of the greeter in cell (2,-1) it plays a sequence of four greetings from the 14-language MP3 bank (`greeter.json`: en-US, es-ES, fr-FR, de-DE, ru-RU, pt-BR, it-IT, pl-PL, tr-TR, ja-JP, zh-CN, ko-KR, hi-IN, ar-SA), repeats after a 6 s gap and stops beyond 11 m. Captions show original and EN/RU translation when they differ. Disabled in prologue.
 - Look preferences: `SaveData.InvertY` toggles inverted mouse Y in `PlayerController`; settings panel has `Invert look Y`.
 - Key rebinding from `keybindings.ts`: `SaveData` stores Forward, Back, Left, Right, Sprint, Jump, Crouch and Use keys with conflict swap, defaults and reset. `PlayerController`, `CampaignController`, `Main` read the bindings at runtime. `GameMenus` has a Controls panel opened from Settings: click an action, press a key, Escape cancels; conflicts swap keys and are saved.
 - Key labels (`KeyW` -> `W`, `Space`, `Shift`, arrows) match the web labels.
@@ -184,8 +178,8 @@ Each generated room has at least two exits. One leads through a gateway or reduc
 
 ## Milestone 16: model parity with the web pipeline
 
-- `tools/sync_assets.sh` now converts every GLB under `public/artwork/level0/{models,devices,furniture,setpieces,props}` and `public/artwork/level1/models` through Blender: adds the 22 stockroom/office props, `almond`, `bacteria_lifeform`, `stockroom_cabinet`, `vhs` and `freight_lift`.
-- `scripts/World/ModelPipeline.cs`: post-import tuning for GLB models (roughness/metalness clamp, anisotropic texture filtering) and a Godot spatial shader that reproduces the web `level0-furniture-pbr` surface treatment: procedural wood grain, fabric weave, cardboard flute, CRT scanline emission and roughness noise. Applied to generated furniture; `Tune` applied to props, setpieces, devices and Level 1 models.
+- `tools/sync_assets.sh` now converts every GLB under `public/artwork/level0/{models,devices,furniture,setpieces,props}` through Blender: adds the 22 stockroom/office props, `almond`, `bacteria_lifeform`, `stockroom_cabinet` and `vhs`.
+- `scripts/World/ModelPipeline.cs`: post-import tuning for GLB models (roughness/metalness clamp, anisotropic texture filtering) and a Godot spatial shader that reproduces the web `level0-furniture-pbr` surface treatment: procedural wood grain, fabric weave, cardboard flute, CRT scanline emission and roughness noise. Applied to generated furniture; `Tune` applied to props, setpieces and devices.
 - `scripts/World/PrologueWorld.cs`: stockroom cabinet, CRT monitor, keyboard, mouse, tower, dossier, telephone, desk chair, trash can, water cooler, printer, filing cabinet, damaged cardboard pile and warning signs now use the converted GLB props at the web coordinates instead of primitive boxes.
 - `scripts/World/Props.cs`: almond bottle and VHS tape models placed on their crates in Level 0.
 - `scripts/Game/Being.cs`: loads `bacteria_lifeform.glb`, fits it to the web height and horizontal ratio, and falls back to the procedural silhouette if the model is missing.
@@ -194,7 +188,7 @@ Each generated room has at least two exits. One leads through a gateway or reduc
 ## Milestone 17: wall-mounted signage
 
 - `scripts/World/GraffitiLayer.cs` rewritten to the current `LEVEL0_GRAFFITI` set from `graffiti.ts`: 8 marks (`M.E.G. RULE / DO NOT RUN`, `ASYNC / THRESHOLD 04`, `DAY 9`, `IT HEARS / YOUR STEPS`, `STAY LOW`, `ROOMS / REPEAT`, `BLUE TAPE / IS A DOOR`, `WHITE DOOR / THREE TRUTHS`), each placed 12 mm off the interior wall face with the matching yaw and no autowrap or double-sided rendering.
-- `scripts/World/StageBuilder.cs`: Level 1 signs moved from loose coordinates onto closed wall faces like `stages.ts`: `FREIGHT ONLY` on the east wall of cell (0,0), `BAY 02` on the west wall of (2,0), `NO SMOKING` on the west wall of (0,2), `MAINTENANCE` on the west wall of (0,1) with facing into the room, and `STORAGE ↓` on the east wall of (3,0). Added `DoubleSided = false` to stage and prologue labels.
+- Prologue wall labels use `DoubleSided = false` so they do not show through walls from behind.
 - `scripts/World/PrologueWorld.cs`: wall labels are single-sided so they do not show through surfaces from behind.
 - Regenerated `assets/i18n/translations.csv` with the new sign strings.
 

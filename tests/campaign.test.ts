@@ -102,14 +102,14 @@ test('the title offers a checkpoint by default while preserving map links and ex
   assert.equal(returned.continuing, true)
   assert.equal(returned.selectedSeed, undefined)
   assert.equal(returned.progress?.seed, 281)
-  assert.equal(titleChoice({ levelId: 'level1', seed: undefined, resume: false }).continuing, false)
+  assert.equal(titleChoice({ levelId: 'level0', seed: undefined, resume: false }).continuing, true)
   rememberCampaignProgress({ ...checkpoint, version: GENERATOR_VERSION + 1 })
   assert.equal(titleChoice(selection('')).continuing, false)
 })
 
-test('pending starts detect a late checkpoint or level unlock and ignore changes on other levels', t => {
+test('pending starts detect a late checkpoint change', t => {
   campaignStorage(t)
-  const path = '?level=level1'
+  const path = '?level=level0&seed=281'
   const before = launchKey(selection(path))
   rememberCampaignProgress(checkpoint)
   const saved = launchKey(selection(path))
@@ -117,12 +117,7 @@ test('pending starts detect a late checkpoint or level unlock and ignore changes
   rememberCampaignProgress({ ...checkpoint, elapsed: checkpoint.elapsed + 10 })
   const newer = launchKey(selection(path))
   assert.notEqual(newer, saved)
-  mergeCampaignState({ unlocked: 1, progress: { level1: { ...checkpoint, levelId: 'level1', seed: 714 } } })
-  const unlocked = launchKey(selection(path))
-  assert.notEqual(unlocked, newer)
-  assert.equal(titleChoice(selection(path)).progress?.seed, 714)
-  rememberCampaignProgress({ ...checkpoint, seed: 999 })
-  assert.equal(launchKey(selection(path)), unlocked)
+  assert.equal(launchKey(selection(path)), newer)
 })
 
 test('resetting progress clears levels, checkpoints, records and collection', t => {
@@ -143,7 +138,7 @@ test('resetting progress clears levels, checkpoints, records and collection', t 
   assert.deepEqual(snapshot.progress, {})
   assert.deepEqual(snapshot.records, {})
   assert.deepEqual(snapshot.collection, {})
-  assert.equal(isLevelUnlocked('level1'), false)
+  assert.equal(isLevelUnlocked('level0'), true)
   assert.equal(readCampaignProgress('level0'), undefined)
   assert.equal(readCampaignCollection('level0').notes.length, 0)
 })
@@ -183,7 +178,7 @@ test('a newer remote reset wipes local progress before merging', t => {
   campaignStorage(t)
   rememberCampaignProgress(checkpoint)
   mergeCampaignState({ unlocked: 2 })
-  assert.equal(isLevelUnlocked('level1'), true)
+  assert.equal(readCampaignSnapshot().unlocked, 0)
   mergeCampaignState({ resetAt: 5000 })
   const snapshot = readCampaignSnapshot()
   assert.equal(snapshot.unlocked, 0)
@@ -191,30 +186,36 @@ test('a newer remote reset wipes local progress before merging', t => {
   assert.deepEqual(snapshot.progress, {})
 })
 
-test('legacy saves keep Freight Depot unlocked and retired links fall back to Level 0', t => {
+test('legacy saves drop retired levels and links fall back to Level 0', t => {
   const { values } = campaignStorage(t)
   values.set(STORAGE, JSON.stringify({
-    version: 1, unlocked: 5, progress: { level0: checkpoint }, records: {},
+    version: 1, unlocked: 5, progress: { level0: checkpoint, level1: { ...checkpoint, levelId: 'level1' } },
+    records: {}, collection: { level1: { notes: [], badges: [] } },
   }))
-  assert.equal(isLevelUnlocked('level1'), true)
+  assert.equal(readCampaignSnapshot().unlocked, 0)
+  assert.equal(isLevelUnlocked('level0'), true)
   assert.equal(readCampaignProgress('level0')?.seed, checkpoint.seed)
-  for (const level of ['level2', 'poolrooms', 'level3', 'level4'] as const) {
+  assert.deepEqual(Object.keys(readCampaignSnapshot().progress), ['level0'])
+  for (const level of ['level1', 'level2', 'poolrooms', 'level3', 'level4'] as const) {
     assert.equal(isLevelUnlocked(level), false)
     assert.equal(campaignSelection(new URL(`https://backrooms.example/?level=${level}`)).levelId, 'level0')
   }
 })
 
-test('an older depot checkpoint keeps the elapsed time and current journal events', t => {
+test('retired depot journal events are dropped and old depot checkpoints are ignored', t => {
   const { values } = campaignStorage(t)
   values.set(STORAGE, JSON.stringify({
     version: 1, unlocked: 5, records: {}, progress: {
-      level1: { ...checkpoint, levelId: 'level1', checkpoint: 'gate', log: [
+      level0: { ...checkpoint, log: [
         { at: 2, event: 'stageGate' },
         { at: 4, event: 'stageReady' },
+        { at: 6, event: 'signalStop' },
       ] },
+      level1: { ...checkpoint, levelId: 'level1', checkpoint: 'gate' },
     },
   }))
-  const progress = readCampaignProgress('level1')
+  const progress = readCampaignProgress('level0')
   assert.equal(progress?.elapsed, checkpoint.elapsed)
-  assert.deepEqual(progress?.log, [{ at: 4, event: 'stageReady' }])
+  assert.deepEqual(progress?.log, [{ at: 6, event: 'signalStop' }])
+  assert.deepEqual(Object.keys(readCampaignSnapshot().progress), ['level0'])
 })

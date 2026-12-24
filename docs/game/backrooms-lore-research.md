@@ -1,5 +1,7 @@
 # Deep research: The Backrooms и лор игры
 
+> Исторический срез от 2026-12-20. В 0.9.13 Freight Depot и остальные уровни, кроме Уровня 0, удалены из игры; упоминания Level 1, Poolrooms, Engine Room и Freight Depot ниже описывают прежние версии и внешний канон.
+
 Дата среза: 2026-12-20. Область: внешний лор The Backrooms по Wikipedia и Backrooms Wiki (Fandom), собственная история и правила игры в этом репозитории.
 
 ## Коротко

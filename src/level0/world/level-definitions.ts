@@ -7,15 +7,13 @@ import type { LevelAssetManifest } from '../../app/assets/asset-manifest'
 import type { FurnitureAssets } from '../render/furniture'
 import type { Level0Metrics } from '../game/metrics'
 import type { buildLevel0 } from '../render/scene'
-import type { buildStage } from '../render/stages'
 import { GENERATOR_VERSION } from '../../shared/run-report'
 import { LEVEL_REGISTRY, levelMeta } from '../../app/campaign/level-registry'
 import { levelAssetManifest } from '../../app/assets/asset-manifest'
 import { campaignProgressSchema } from '../../app/campaign/campaign-schema'
 
 export type Level0Built = Awaited<ReturnType<typeof buildLevel0>>
-export type StageBuilt = ReturnType<typeof buildStage>
-export type LevelBuilt = Level0Built | StageBuilt
+export type LevelBuilt = Level0Built
 
 export type LevelBuildContext = {
   scene: T.Scene
@@ -38,7 +36,7 @@ export type LevelModule = {
 export type LevelDefinition = {
   id: CampaignLevel
   title: CopyKey
-  kind: 'procedural' | 'stage'
+  kind: 'procedural'
   survival: boolean
   assets: LevelAssetManifest
   saveVersion: number
@@ -65,22 +63,17 @@ function makeDefinition(id: CampaignLevel): LevelDefinition {
   let loaded: Promise<LevelModule> | undefined
   const load = () => {
     if (loaded) return loaded
-    loaded = meta.kind === 'stage'
-      ? import('../render/stages').then(module => ({
-          build: async (context: LevelBuildContext) =>
-            module.buildStage(context.scene, context.sim, context.metrics),
-        }))
-      : import('../render/scene').then(module => ({
-          build: async (context: LevelBuildContext) =>
-            module.buildLevel0(
-              context.scene,
-              context.sim,
-              context.furniture,
-              context.metrics,
-              context.deferChairs,
-              context.ambientPresences,
-            ),
-        }))
+    loaded = import('../render/scene').then(module => ({
+      build: async (context: LevelBuildContext) =>
+        module.buildLevel0(
+          context.scene,
+          context.sim,
+          context.furniture,
+          context.metrics,
+          context.deferChairs,
+          context.ambientPresences,
+        ),
+    }))
     return loaded
   }
   return {
@@ -96,8 +89,7 @@ function makeDefinition(id: CampaignLevel): LevelDefinition {
       return (await load()).build(context)
     },
     update(built, time, viewer) {
-      if (meta.kind === 'stage') (built as StageBuilt).pulse(time)
-      else (built as Level0Built).pulse(time, viewer)
+      built.pulse(time, viewer)
     },
     dispose(scene) {
       disposeScene(scene)

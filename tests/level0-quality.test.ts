@@ -8,7 +8,6 @@ import { BEING_RADIUS, fitCreature } from '../src/level0/game/being'
 import { createFurnitureLayer, loadLevel0Furniture, type FurnitureAssets } from '../src/level0/render/furniture'
 import { buildLevel0Interactables } from '../src/level0/game/interact'
 import { buildPresenceMesh } from '../src/level0/game/presences'
-import { buildStageVisitor } from '../src/level0/game/visitors'
 import { crtInteractId } from '../src/level0/game/encounters'
 import { CELL, WALL, coreCell } from '../src/level0/world/plan'
 import { generatedExtrasInCell } from '../src/level0/render/generated-extras'
@@ -144,28 +143,6 @@ test('procedural watchers and stage survivors keep readable proportions and deta
       `${spec.kind} triangles ${triangles} outside budget`,
     )
   }
-  const level = 'level1'
-  const scene = new Scene()
-  const handle = buildStageVisitor(scene, level)
-  assert.ok(handle, `missing survivor for ${level}`)
-  handle.update(1.3)
-  handle.group.updateMatrixWorld(true)
-  const box = new Box3().setFromObject(handle.group)
-  let triangles = 0
-  let meshes = 0
-  handle.group.traverse(obj => {
-    if (!(obj instanceof Mesh)) return
-    meshes++
-    const geometry = obj.geometry
-    triangles += Math.floor(
-      (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
-    )
-  })
-  assert.ok(Math.abs(box.min.y) < 0.06, `${level} survivor floor contact ${box.min.y.toFixed(3)}`)
-  const height = box.max.y - box.min.y
-  assert.ok(height > 1.65 && height < 2.05, `${level} survivor height ${height.toFixed(2)}`)
-  assert.ok(meshes >= 6 && meshes <= 24, `${level} survivor draw batches ${meshes}`)
-  assert.ok(triangles > 2000 && triangles < 12_000, `${level} survivor triangles ${triangles}`)
 })
 
 test('Being GLB fits its height, floor contact and navigation radius', async () => {

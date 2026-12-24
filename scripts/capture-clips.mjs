@@ -1,6 +1,6 @@
 /**
  * Record three vertical 9:16 clips from real gameplay scenes.
- * Run: npm run build && npm run capture:clips [-- door|steps|depot]
+ * Run: npm run build && npm run capture:clips [-- door|steps]
  * Output: docs/media/clips/*.mp4
  */
 import { execFile } from 'node:child_process'
@@ -13,7 +13,7 @@ const run = promisify(execFile)
 const OUT = 'docs/media/clips'
 const WORK = 'test-results/clips-work'
 const args = new Set(process.argv.slice(2))
-const only = ['door', 'steps', 'depot'].find(name => args.has(name))
+const only = ['door', 'steps'].find(name => args.has(name))
 
 const progress = (overrides = {}) => ({
   levelId: 'level0', version: 1, seed: 42, checkpoint: 'spawn', elapsed: 120,
@@ -171,43 +171,6 @@ async function clipSteps(browser, base) {
   ])
 }
 
-async function clipDepot(browser, base) {
-  await recordClip(browser, base, 'depot', { sealed: true }, async page => {
-    await page.evaluate(() => window.__dev.setBeingOff(true))
-    // Blue tape door opens to the Freight Depot once both devices are on.
-    await page.evaluate(() => window.__dev.teleportTo(0.05, 0.55, 0, -0.03))
-    await page.waitForTimeout(1800)
-    await page.keyboard.down('w')
-    await page.waitForTimeout(2300)
-    await page.keyboard.up('w')
-    await page.waitForFunction(() => {
-      const menu = document.querySelector('main')
-      return menu && !menu.hidden && menu.dataset.mode === 'complete'
-    }, undefined, { timeout: 15000 }).catch(() => {})
-    await page.waitForTimeout(250)
-    const next = page.locator('#next-level')
-    if (await next.isVisible().catch(() => false)) {
-      await next.click()
-      await page.waitForSelector('html.menu-ready', { timeout: 60000 })
-      await page.waitForTimeout(200)
-      await page.locator('#play').click()
-      await page.waitForFunction(() => window.__dev?.snapshot().levelId === 'level1' &&
-        window.__dev.snapshot().playing === true, undefined, { timeout: 120000 })
-      await page.evaluate(() => {
-        window.__dev.setBeingOff(true)
-        document.querySelector('#dev-panel')?.remove()
-      })
-      const exit = await page.evaluate(() => window.__dev.spots().find(s => s.id === 'exit'))
-      await page.evaluate(s => window.__dev.teleportTo(s.x, s.z, s.yaw, s.pitch ?? -0.03), exit)
-      await page.waitForTimeout(3600)
-    }
-  }, '&resume=1', [
-    { text: 'Думал, это выход?', start: 0.2, end: 1.9, size: 62, y: 'h*0.14' },
-    { text: 'Два уровня. Попробуй выбраться.', start: 2.0, end: 5.4, size: 50, y: 'h*0.14' },
-    { text: 'THE BACKROOMS', start: 2.4, end: 5.4, size: 40, y: 'h*0.74' },
-  ], [[0, 1.95], [5.0, null]])
-}
-
 await mkdir(OUT, { recursive: true })
 await mkdir(WORK, { recursive: true })
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
@@ -216,7 +179,6 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   if (!only || only === 'door') await clipDoor(browser, base)
   if (!only || only === 'steps') await clipSteps(browser, base)
-  if (!only || only === 'depot') await clipDepot(browser, base)
 } finally {
   await browser.close()
   await server.close()

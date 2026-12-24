@@ -17,8 +17,6 @@ import {
 import { standeeInCell, standeeSolid } from '../src/level0/render/standee'
 import { level0Switches, wallPlatePoint } from '../src/level0/render/props'
 import { createFurnitureLayer, loadLevel0Furniture, triangleCount } from '../src/level0/render/furniture'
-import { warehouseWalkway } from '../src/level0/world/stage-plan'
-import { buildStage } from '../src/level0/render/stages'
 
 await RAPIER.init()
 
@@ -165,30 +163,6 @@ test('an opaque cabinet blocks sight but the STOP control remains reachable', ()
     return
   }
   assert.fail('missing cabinet fixture')
-})
-
-test('capsule follows the warehouse floor markings to the open exit', () => {
-  for (const seed of [0, 1, 2, 3]) {
-    const stage = configureWorld('level1', seed).stage!
-    const sim = new Motion(stage)
-    try {
-      const scene = new Scene()
-      buildStage(scene, sim)
-      assert.ok(scene.children.length > 10)
-      for (const [x, z] of warehouseWalkway) {
-        const { x: sx, z: sz } = sim.position
-        const steps = Math.ceil(Math.hypot(x - sx, z - sz) / CELL)
-        for (let i = 1; i <= steps; i++) {
-          walk(sim, [(sx + (x - sx) * i / steps) / CELL, (sz + (z - sz) * i / steps) / CELL])
-        }
-      }
-      assert.ok(Math.hypot(sim.position.x - stage.exit.x, sim.position.z - stage.exit.z) < 0.1)
-      assert.ok(!sim.crouched)
-    } finally {
-      sim.world.free()
-      configureWorld('level0', 42)
-    }
-  }
 })
 
 test('real GLB instances fit heavy retained windows and the worst cabinet cluster', async () => {

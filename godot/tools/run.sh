@@ -29,10 +29,6 @@ case "$cmd" in
         build --nologo -v q
         BACKROOMS_SURVIVAL=1 BACKROOMS_SKIP_MENU=1 "$GODOT" --path "$ROOT" "$@"
         ;;
-    level1)
-        build --nologo -v q
-        BACKROOMS_LEVEL=level1 BACKROOMS_SKIP_MENU=1 "$GODOT" --path "$ROOT" "$@"
-        ;;
     prologue)
         build --nologo -v q
         BACKROOMS_LEVEL=prologue BACKROOMS_SKIP_MENU=1 "$GODOT" --path "$ROOT" "$@"
@@ -48,7 +44,7 @@ case "$cmd" in
         fi
         ;;
     *)
-        echo "usage: run.sh [run|editor|import|survival|level1|prologue|shot <png> [x,y,z,yaw,pitch]|build]" >&2
+        echo "usage: run.sh [run|editor|import|survival|prologue|shot <png> [x,y,z,yaw,pitch]|build]" >&2
         exit 2
         ;;
 esac

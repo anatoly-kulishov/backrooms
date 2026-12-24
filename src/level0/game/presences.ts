@@ -1,4 +1,3 @@
-import type { CampaignLevel } from '../../shared/run-report'
 import { CELL, coreCell } from '../world/plan'
 import { farTier } from '../render/far'
 import { activeWorld } from '../world/world'
@@ -50,21 +49,6 @@ export function presenceInCell(ix: number, iz: number): PresenceSpot | undefined
     z: cz + sz * near,
     yaw: Math.atan2(-sx, -sz),
     key: `${ix},${iz},${kind}`,
-  }
-}
-
-/** The depot hound starts in a side bay away from the receiving room. */
-export function stagePresence(levelId: CampaignLevel): PresenceSpot | undefined {
-  if (levelId !== 'level1') return undefined
-  const entry = { kind: 'hound' as const, cell: [0, 2], corner: [1.7, -1.7] }
-  const x = entry.cell[0] * CELL + entry.corner[0]
-  const z = entry.cell[1] * CELL + entry.corner[1]
-  return {
-    kind: entry.kind,
-    x,
-    z,
-    yaw: Math.atan2(-entry.corner[0], -entry.corner[1]),
-    key: `stage:${levelId}:${entry.kind}`,
   }
 }
 

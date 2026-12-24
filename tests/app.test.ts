@@ -25,11 +25,9 @@ import { isBetterRun, parseRunRecord } from '../src/app/campaign/record'
 import { soundArrow } from '../src/app/audio/sound-captions'
 import { createSoundCaptionView } from '../src/app/ui/sound-caption-view'
 import { LEVEL_REGISTRY, levelMeta } from '../src/app/campaign/level-registry'
-import { runLogEvents } from '../src/shared/run-report'
 import { OPTIONAL_LOADING_LOOP, readCorePublic, readDeferredPublic } from './helpers/precache'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
-const sounds = JSON.parse(readFileSync('src/app/audio/sounds.json', 'utf8')) as Record<string, number[]>
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -259,7 +257,6 @@ test('loading preview matches the first scene after loading', () => {
   assert.equal(loadingPreview({ ...base, played: true }), 'halls')
   assert.equal(loadingPreview({ ...base, skipPrologue: true }), 'halls')
   assert.equal(loadingPreview({ ...base, resuming: true }), 'halls')
-  assert.equal(loadingPreview({ ...base, levelId: 'level1' }), 'stage')
 })
 
 test('look sensitivity clamps values and falls back for bad storage', () => {
@@ -284,11 +281,6 @@ test('field of view and vertical look settings clamp and parse safely', () => {
   assert.equal(parseInvertY('true'), true)
   assert.equal(parseInvertY('0'), false)
   assert.equal(parseInvertY(null), false)
-})
-
-test('warehouse ambience exists in the shared sound bank', () => {
-  const cue = sounds.depot
-  assert.ok(cue && cue[0] >= 0 && cue[1] >= 6)
 })
 
 test('comfort flags and best-run records reject malformed storage', () => {
@@ -377,7 +369,7 @@ test('safety notice is shown once per device and survives blocked storage', () =
 })
 
 test('level registry keeps campaign order and valid copy keys', () => {
-  assert.deepEqual(LEVEL_REGISTRY.map(level => level.id), ['level0', 'level1'])
+  assert.deepEqual(LEVEL_REGISTRY.map(level => level.id), ['level0'])
   const ids = LEVEL_REGISTRY.map(level => level.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(LEVEL_REGISTRY.filter(level => level.survival).length, 1)
@@ -386,7 +378,6 @@ test('level registry keeps campaign order and valid copy keys', () => {
     for (const key of [meta.name, meta.lead, meta.goal, meta.beingHint]) {
       assert.ok(Object.hasOwn(copy.en, key), `${meta.id}: ${key}`)
     }
-    if (meta.kind === 'stage') assert.ok(runLogEvents.includes(meta.goal as (typeof runLogEvents)[number]), meta.goal)
   }
   assert.throws(() => levelMeta('unknown' as never), RangeError)
 })

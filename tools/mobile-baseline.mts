@@ -2,7 +2,7 @@
  * Reproducible startup and frame baseline for The Backrooms.
  * Serves the production build from dist/, launches the game through the normal
  * Play button path, records raw frame intervals and resource timings, then
- * visits fixed scripted cameras for Level 0 or Freight Depot.
+ * visits fixed scripted cameras for Level 0.
  *
  * Run: npm run build && npm run perf:baseline -- --runs 5 --devices desktop
  */
@@ -15,7 +15,6 @@ import { configureWorld } from '../src/level0/world/world'
 import { depthStage } from '../src/level0/world/depth'
 import { storyCrtItem } from '../src/level0/world/procedural'
 import { CELL, level0Spawn } from '../src/level0/world/plan'
-import { createStagePlan, warehouseWalkway } from '../src/level0/world/stage-plan'
 
 type Point = { name: string; x: number; z: number; yaw: number; pitch: number }
 type CacheMode = 'clean' | 'warm' | 'sw'
@@ -126,19 +125,7 @@ function yawTo(dx: number, dz: number) {
   return Math.atan2(-dx, -dz)
 }
 
-function routeFor(level: 'level0' | 'level1', seed: number): Point[] {
-  if (level === 'level1') {
-    createStagePlan('level1', seed)
-    const turn = warehouseWalkway[1]
-    const racks = warehouseWalkway[2]
-    const lift = warehouseWalkway[3]
-    return [
-      { name: 'reception', x: 0, z: 0, yaw: Math.PI, pitch: -0.05 },
-      { name: 'first-turn', x: turn[0], z: turn[1], yaw: yawTo(1, 0), pitch: -0.05 },
-      { name: 'racks', x: racks[0], z: racks[1], yaw: yawTo(1, 0), pitch: -0.05 },
-      { name: 'lift', x: lift[0], z: lift[1] - 1.7, yaw: yawTo(0, 1), pitch: -0.05 },
-    ]
-  }
+function routeFor(seed: number): Point[] {
   const world = configureWorld('level0', seed)
   const route = world.route
   const stages = new Map<number, number>()
@@ -228,10 +215,10 @@ const server = createServer((request, response) => {
 await new Promise<void>(done => server.listen(0, '127.0.0.1', () => done()))
 const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`
 
-const levels = option('levels', 'level0,level1')
+const levels = option('levels', 'level0')
   .split(',')
   .map(name => name.trim())
-  .filter((name): name is 'level0' | 'level1' => name === 'level0' || name === 'level1')
+  .filter(name => name === 'level0')
 const devices = option('devices', 'desktop')
   .split(',')
   .map(name => name.trim())
@@ -331,7 +318,7 @@ async function openContext(preset: DevicePreset, allowServiceWorker: boolean) {
   return context
 }
 
-function gameUrl(level: 'level0' | 'level1') {
+function gameUrl(level: 'level0') {
   const params = new URLSearchParams({ dev: '1', seed: String(seed), skipPrologue: '1', level })
   if (quality) params.set('quality', quality)
   return `${origin}/?${params}`
@@ -343,7 +330,7 @@ async function newMeasuredPage(context: import('playwright-core').BrowserContext
   return page
 }
 
-async function launchGame(page: import('playwright-core').Page, level: 'level0' | 'level1', preset: DevicePreset) {
+async function launchGame(page: import('playwright-core').Page, level: 'level0', preset: DevicePreset) {
   const errors: string[] = []
   const pageErrors: string[] = []
   const failedRequests: Array<{ url: string; error: string }> = []
@@ -540,7 +527,7 @@ try {
             await install.close()
           }
           const measured = await launchGame(firstPage!, level, preset)
-          const points = routeFor(level, seed)
+          const points = routeFor(seed)
           const segments = await collectSegments(firstPage!, points)
           const pooled = segments.flatMap(segment => segment.frames as number[])
           const frame = summarizeFrames(pooled)

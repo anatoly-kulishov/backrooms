@@ -2,9 +2,9 @@ import { bindDialogs, showDialog } from './dialogs'
 import { titleChoice } from '../campaign/run-choice'
 import { t, tFormat } from '../content/i18n'
 import { campaignSelection } from '../campaign/campaign'
-import { levelLeads, levelName } from './campaign-view'
+import { levelLeads } from './campaign-view'
 import { levelMeta } from '../campaign/level-registry'
-import { currentRunResult, hasNextLevel, runTime } from './run-view'
+import { currentRunResult, runTime } from './run-view'
 import { isSurvival, readSurvivalBest } from '../campaign/survival'
 import { bindActionCode, keyLabel, loadKeyBindings } from './keybindings'
 
@@ -74,7 +74,6 @@ export function refreshMenuLabels() {
   const leave = menu().querySelector<HTMLButtonElement>('#leave')
   const summary = menu().querySelector<HTMLElement>('#run-summary')
   const recordNote = menu().querySelector<HTMLElement>('#record-note')
-  const nextLevel = menu().querySelector<HTMLButtonElement>('#next-level')!
   const selection = campaignSelection()
   const { levelId } = selection
   const survival = isSurvival(new URL(location.href).searchParams)
@@ -107,14 +106,12 @@ export function refreshMenuLabels() {
     title.textContent = t('found')
     playLabel.textContent = t(survival ? 'tryAgain' : 'newRun')
   } else if (mode === 'complete') {
-    title.textContent = t(realExit ? 'realityEndingTitle' : levelId === 'level0' ? 'endingTitle' : 'stageComplete')
+    title.textContent = t(realExit ? 'realityEndingTitle' : 'endingTitle')
     playLabel.textContent = t('newRun')
   } else {
-    if (levelId === 'level0') {
-      const prefix = document.createElement('span')
-      prefix.textContent = 'THE '
-      title.replaceChildren(prefix, 'BACKROOMS')
-    } else title.textContent = levelName(levelId)
+    const prefix = document.createElement('span')
+    prefix.textContent = 'THE '
+    title.replaceChildren(prefix, 'BACKROOMS')
     playLabel.textContent = t(survival ? 'survivalStart' : continuing ? 'continueRun' : 'enter')
   }
   if (kicker) {
@@ -123,7 +120,7 @@ export function refreshMenuLabels() {
       ? ` · ${t('statTime')} ${runTime(pauseSeconds)}`
       : ''
     kicker.textContent = mode === 'pause'
-      ? `${prologue ? t('prologueName') : survival ? t('survival') : levelName(levelId)}${pauseMeta}`
+      ? `${prologue ? t('prologueName') : survival ? t('survival') : t(levelMeta(levelId).name)}${pauseMeta}`
       : finished ? t(mode === 'complete' ? 'resultCompleteKicker' : 'resultOverKicker') : ''
   }
   const objective = [
@@ -138,7 +135,7 @@ export function refreshMenuLabels() {
       : mode === 'pause'
         ? (prologue ? t('prologueIntro') : objective || t(levelLeads[levelId]))
         : mode === 'complete'
-          ? t(realExit ? (levelId === 'level0' ? 'realityEndingLead' : 'level1ReturnLead') : levelId === 'level0' ? 'endingLead' : 'level1EndingLead')
+          ? t(realExit ? 'realityEndingLead' : 'endingLead')
           : mode === 'over' ? t('overLead')
             : t(levelLeads[levelId])
   }
@@ -151,6 +148,7 @@ export function refreshMenuLabels() {
   document.getElementById('show-controls')!.hidden = finished || mode === 'pause'
   document.getElementById('show-credits')!.hidden = finished || mode === 'pause'
   document.getElementById('show-journal')!.hidden = mode === 'title' || survival
+  document.getElementById('show-map')!.hidden = mode === 'title'
   document.getElementById('restart-level')!.hidden = mode !== 'pause'
   document.getElementById('photo-mode')!.hidden = mode !== 'pause' || prologue
   document.getElementById('skip-prologue')!.hidden = mode !== 'pause' || !root.classList.contains('in-prologue')
@@ -159,9 +157,7 @@ export function refreshMenuLabels() {
   document.getElementById('new-run')!.hidden = mode !== 'title' || survival || !continuing
   document.getElementById('same-seed')!.hidden = !finished || !result || survival
   document.getElementById('survival')!.hidden = survival || mode !== 'title' || !levelMeta(levelId).survival
-  const next = finished && hasNextLevel()
-  nextLevel.hidden = !next
-  menu().dataset.next = String(next)
+  menu().dataset.next = 'false'
   document.getElementById('export-report')!.hidden = !finished || !result || survival
   document.getElementById('share-result')!.hidden = !finished || !result || survival
   syncMoreActions(mode)
@@ -173,7 +169,7 @@ export function setMenuMode(mode: MenuMode) {
   refreshMenuLabels()
   if (!menu().hidden) {
     menu().scrollTop = 0
-    const primary = menu().querySelector<HTMLButtonElement>('#next-level:not([hidden])') ?? playButton()
+    const primary = playButton()
     primary.focus()
   }
 }

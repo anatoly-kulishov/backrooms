@@ -10,10 +10,10 @@ const placeSchema = z.enum(['start', 'north', 'service', 'wing'])
 const levelSchema = z.enum(campaignLevels as [string, ...string[]])
 
 const currentRunEvents: ReadonlySet<string> = new Set(runLogEvents)
-// Older depot checkpoints logged switches that the current route no longer has.
+// Older saves may still carry retired depot events; they are dropped on read.
 const savedRunLog = z.array(z.object({
   at: nonNegativeNumber,
-  event: z.enum([...runLogEvents, 'stageLight', 'stageGate', 'stageLift', 'stageCapacity', 'stageBlocked']),
+  event: z.enum([...runLogEvents, 'stageLevel1', 'stageReady', 'stageLight', 'stageGate', 'stageLift', 'stageCapacity', 'stageBlocked']),
   direction: directionSchema.optional(),
   place: placeSchema.optional(),
 })).transform(entries => entries.filter(

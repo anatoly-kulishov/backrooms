@@ -24,7 +24,6 @@ public static class SaveData
     private static int Unlocked;
     private static bool SeenPrologue;
     private static float BestLevel0 = -1f;
-    private static float BestLevel1 = -1f;
 
     private sealed class Binding(string inputAction, Key defaultKey, Key alternate = Key.None)
     {
@@ -68,7 +67,6 @@ public static class SaveData
             Volume = Mathf.Clamp(ReadFloat("volume", 1f), 0f, 1f);
             ReducedFlashes = (bool)cfg.GetValue(Section, "reduced_flashes", false);
             BestLevel0 = ReadFloat("best_level0", -1f);
-            BestLevel1 = ReadFloat("best_level1", -1f);
             InvertY = (bool)cfg.GetValue(Section, "invert_y", false);
             RestoreDefaultKeys();
             var used = new HashSet<Key>();
@@ -119,7 +117,6 @@ public static class SaveData
         cfg.SetValue(Section, "volume", Volume);
         cfg.SetValue(Section, "reduced_flashes", ReducedFlashes);
         cfg.SetValue(Section, "best_level0", BestLevel0);
-        cfg.SetValue(Section, "best_level1", BestLevel1);
         cfg.SetValue(Section, "invert_y", InvertY);
         foreach (var (action, binding) in Bindings)
             cfg.SetValue(Section, "key_" + action, (int)binding.Current);
@@ -226,7 +223,6 @@ public static class SaveData
     {
         if (!float.IsFinite(seconds) || seconds < 0f) return;
         if (level == "level0" && (BestLevel0 < 0f || seconds < BestLevel0)) BestLevel0 = seconds;
-        else if (level == "level1" && (BestLevel1 < 0f || seconds < BestLevel1)) BestLevel1 = seconds;
         else return;
         Store();
     }

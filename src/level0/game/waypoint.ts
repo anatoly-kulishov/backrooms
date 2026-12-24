@@ -11,7 +11,6 @@ export type Waypoint = WaypointPoint & {
 }
 
 export type WaypointState = {
-  stage: boolean
   signals: readonly RunSignal[]
   sealed: boolean
   radioOn: boolean
@@ -28,7 +27,6 @@ export type WaypointState = {
  * Danger or distance never rename the target.
  */
 export function resolveWaypoint(state: WaypointState): Waypoint | undefined {
-  if (state.stage) return undefined
   if (state.signals.length >= 2) {
     if (!state.sealed) return { id: 'exit', ...state.exit, label: 'objectiveSeal' }
     if (!state.radioOn && state.radio) return { id: 'radio', ...state.radio, label: 'waypointRadio' }

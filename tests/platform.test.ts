@@ -251,15 +251,15 @@ test('platform builds merge remote saves and mirror local campaign changes', asy
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.equal(readCampaignProgress('level0')?.seed, 55)
   rememberCampaignProgress({
-    levelId: 'level1', version: GENERATOR_VERSION, seed: 77, elapsed: 20, checkpoint: 'start',
+    levelId: 'level0', version: GENERATOR_VERSION, seed: 77, elapsed: 20, checkpoint: 'start',
   })
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.ok(saved.length >= 1, 'campaign change is mirrored to the platform')
-  assert.equal(readCampaignSnapshot().unlocked, 1)
+  assert.equal(readCampaignSnapshot().unlocked, 0)
   stop()
   const count = saved.length
   rememberCampaignProgress({
-    levelId: 'level1', version: GENERATOR_VERSION, seed: 88, elapsed: 21, checkpoint: 'start',
+    levelId: 'level0', version: GENERATOR_VERSION, seed: 88, elapsed: 21, checkpoint: 'start',
   })
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.equal(saved.length, count, 'stopped binding no longer saves')

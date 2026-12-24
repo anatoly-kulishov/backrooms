@@ -30,9 +30,6 @@ public partial class Main : Node3D
     private float _survivalTime;
     private int _survivalChases;
     private readonly HashSet<(int, int)> _survivalRooms = new();
-    private StageBuilder _stageBuilder;
-    private bool _stageEnded;
-    private int _stageTalkIndex;
     private PrologueWorld _prologueWorld;
     private bool _prologueFalling;
     private float _prologueFallTime;
@@ -50,9 +47,6 @@ public partial class Main : Node3D
         TelegramBridge.Ready();
         switch (OS.GetEnvironment("BACKROOMS_LEVEL"))
         {
-            case "level1":
-                BuildStageLevel();
-                break;
             case "prologue":
                 BuildPrologueLevel();
                 break;
@@ -124,18 +118,6 @@ public partial class Main : Node3D
         _encounters.OnMessage += _hud.ShowToast;
         _encounters.OnInvestigate += pos => _being.Investigate(pos);
         _encounters.OnBlackout += dim => _generated.SetBlackout(dim);
-    }
-
-    private void BuildStageLevel()
-    {
-        BuildEnvironment(stage: true);
-        _stageBuilder = new StageBuilder(this);
-        BuildPlayerAndUi(_stageBuilder.Plan.Start, _stageBuilder.Plan.StartYaw);
-        _hud.HideSignals();
-        RefreshObjective();
-        _hud.ShowToast(Loc.T("Freight depot. Find the lift past the racks.", "Грузовой склад. Найдите лифт за стеллажами."));
-        _being = new Being(new BeingNav(_stageBuilder.Plan), this, new Vector3(3 * Level0.Cell, 0, 0));
-        _being.OnCaught += HandleCaught;
     }
 
     private void BuildPrologueLevel()
@@ -358,85 +340,6 @@ public partial class Main : Node3D
         return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
-    private void ProcessStage(double delta)
-    {
-        if (Input.IsActionJustPressed("use")) StageUse();
-        if (_stageEnded) return;
-        _levelTime += (float)delta;
-        _stageBuilder.Update(delta);
-        _being.Update(delta, _player, null, false, _hud.ShowToast, 0f);
-        if (_caught) return;
-        UpdateAmbience(delta);
-
-        var feet = _player.GlobalPosition;
-        float returnDistance = FlatDistance(feet, StagePlan.ReturnDoor);
-        float npcDistance = FlatDistance(feet, _stageBuilder.NpcPosition);
-        if (returnDistance < 2.4f)
-        {
-            _hud.SetPrompt(Loc.T("Try the white door", "Попробовать белую дверь"));
-        }
-        else if (npcDistance < 2.4f)
-        {
-            _hud.SetPrompt(Loc.T("Talk to the survivor", "Поговорить с выжившей"));
-        }
-        else
-        {
-            _hud.SetPrompt("");
-        }
-
-        if (FlatDistance(feet, _stageBuilder.Plan.Exit) < 1.4f)
-        {
-            FinishStage(false);
-        }
-    }
-
-    private void StageUse()
-    {
-        var feet = _player.GlobalPosition;
-        if (FlatDistance(feet, StagePlan.ReturnDoor) < 2.4f)
-        {
-            FinishStage(true);
-            return;
-        }
-        if (FlatDistance(feet, _stageBuilder.NpcPosition) < 2.4f)
-        {
-            string[] lines =
-            {
-                Loc.T("Eli: The yellow line starts here. It turns at the pillars and ends at the freight lift.",
-                    "Эли: Жёлтая дорожка начинается здесь. Она поворачивает у колонн и ведёт к грузовому лифту."),
-                Loc.T("Eli: The lift is running. Stand near the motor if you need to hide the sound of your steps.",
-                    "Эли: Лифт работает. Встаньте рядом с мотором, чтобы заглушить шаги."),
-                Loc.T("Eli: Do not follow the tall shape into the aisles. It listens for boots, not breath.",
-                    "Эли: Не идите за высокой фигурой в стеллажи. Она слышит сапоги, а не дыхание."),
-            };
-            _hud.ShowToast(lines[_stageTalkIndex % lines.Length]);
-            _stageTalkIndex++;
-            _audio.PlayCue("click");
-            _stageBuilder.TriggerFlicker();
-        }
-    }
-
-    private void FinishStage(bool realExit)
-    {
-        if (_stageEnded) return;
-        _stageEnded = true;
-        UpdateInputState();
-        _audio.PlayCue(realExit ? "open" : "signal");
-        if (!realExit) SaveData.RecordLevel("level1", _levelTime);
-        if (realExit)
-        {
-            _hud.ShowEnding(Loc.T("THE WAY BACK", "ОБРАТНЫЙ ПУТЬ"),
-                Loc.T("You step through the white door into an empty stockroom. The clock has not moved. The hum stops, but your tape still shows rooms that are not there.",
-                    "Вы шагаете в белую дверь и оказываетесь в пустом складе. Часы не сдвинулись. Гул стихает, но кассета всё ещё показывает комнаты, которых нет."));
-        }
-        else
-        {
-            _hud.ShowEnding(Loc.T("LEVEL COMPLETE", "УРОВЕНЬ ПРОЙДЕН"),
-                Loc.T("The freight lift descends. The hum of the depot fades behind its doors.",
-                    "Грузовой лифт опускается. Гул склада стихает за его дверями."));
-        }
-    }
-
     private void ProcessPrologue(double delta)
     {
         _prologueWorld.Update(delta, _player.GlobalPosition.Z);
@@ -479,7 +382,7 @@ public partial class Main : Node3D
         _menus.RefreshTexts();
     }
 
-    private bool Ended => _caught || _campaign?.Ended == true || _stageEnded;
+    private bool Ended => _caught || _campaign?.Ended == true;
 
     private void UpdateInputState()
     {
@@ -528,7 +431,6 @@ public partial class Main : Node3D
     {
         if (_menuOpen || _paused || Ended) return;
         if (_prologueWorld != null) ProcessPrologue(delta);
-        else if (_stageBuilder != null) ProcessStage(delta);
         else ProcessLevel0(delta);
     }
 
@@ -573,11 +475,6 @@ public partial class Main : Node3D
     {
         bool sealedPassage = _campaign?.Sealed == true;
         float noclipDistance = 99f;
-        if (_stageBuilder != null)
-        {
-            noclipDistance = FlatDistance(_player.GlobalPosition, _stageBuilder.Plan.Exit);
-        }
-        else
         {
             int cx = Mathf.RoundToInt(_player.GlobalPosition.X / Level0.Cell);
             int cz = Mathf.RoundToInt(_player.GlobalPosition.Z / Level0.Cell);
@@ -604,11 +501,6 @@ public partial class Main : Node3D
         if (_prologueWorld != null)
         {
             _hud.SetObjective(PrologueGoal());
-        }
-        else if (_stageBuilder != null)
-        {
-            _hud.SetObjective(Loc.T("Reach the freight lift at the end of the yellow line.",
-                "Дойдите до грузового лифта в конце жёлтой дорожки."));
         }
         else if (_survival)
         {
@@ -661,24 +553,24 @@ public partial class Main : Node3D
         }
     }
 
-    private void BuildEnvironment(bool stage = false, bool prologue = false)
+    private void BuildEnvironment(bool prologue = false)
     {
-        var bg = prologue ? new Color("#0b0e12") : stage ? new Color("#1b2628") : new Color("#16140e");
+        var bg = prologue ? new Color("#0b0e12") : new Color("#16140e");
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
             BackgroundColor = bg,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = prologue ? new Color("#b9c6d6") : stage ? new Color("#c8ecff") : new Color("#fff2c8"),
-            AmbientLightEnergy = prologue ? 0.42f : stage ? 0.85f : 0.2f,
+            AmbientLightColor = prologue ? new Color("#b9c6d6") : new Color("#fff2c8"),
+            AmbientLightEnergy = prologue ? 0.42f : 0.2f,
             FogEnabled = true,
             FogMode = Godot.Environment.FogModeEnum.Exponential,
-            FogDensity = prologue ? 0.012f : stage ? 0.072f : 0.038f,
+            FogDensity = prologue ? 0.012f : 0.038f,
             FogLightColor = bg,
             FogLightEnergy = 1f,
             FogSunScatter = 0f,
             TonemapMode = Godot.Environment.ToneMapper.Aces,
-            TonemapExposure = prologue ? 1.08f : stage ? 1.15f : 1.03f,
+            TonemapExposure = prologue ? 1.08f : 1.03f,
             GlowEnabled = true,
             GlowIntensity = 0.55f,
             GlowStrength = 1.0f,
@@ -693,11 +585,11 @@ public partial class Main : Node3D
         // Soft neutral radiance for metal and wet PBR surfaces, like RoomEnvironment in the web build.
         var skyMat = new ProceduralSkyMaterial
         {
-            SkyTopColor = prologue ? new Color("#5b6a7c") : stage ? new Color("#7d8a8f") : new Color("#93886c"),
-            SkyHorizonColor = prologue ? new Color("#9fb0c4") : stage ? new Color("#c8d4d6") : new Color("#d8c9a0"),
-            GroundHorizonColor = prologue ? new Color("#59636b") : stage ? new Color("#6a7476") : new Color("#6e644c"),
-            GroundBottomColor = prologue ? new Color("#343b40") : stage ? new Color("#3c4445") : new Color("#3e3729"),
-            SkyEnergyMultiplier = prologue ? 0.6f : stage ? 0.85f : 0.5f,
+            SkyTopColor = prologue ? new Color("#5b6a7c") : new Color("#93886c"),
+            SkyHorizonColor = prologue ? new Color("#9fb0c4") : new Color("#d8c9a0"),
+            GroundHorizonColor = prologue ? new Color("#59636b") : new Color("#6e644c"),
+            GroundBottomColor = prologue ? new Color("#343b40") : new Color("#3e3729"),
+            SkyEnergyMultiplier = prologue ? 0.6f : 0.5f,
             GroundEnergyMultiplier = 0.45f,
             SunAngleMax = 30f,
         };

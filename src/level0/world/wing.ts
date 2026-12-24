@@ -108,17 +108,15 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   // Patrol stays in authored rooms and the wing. Noise, investigation and
   // chase unlock generated cells so the Being can actually reach the player.
   let anchorCell: NavCell = [Math.round(wing.entity.x / CELL), Math.round(wing.entity.z / CELL)]
-  const stage = activeWorld().stage
-  const quietPatrolAfter = stage ? 24 : 15 + hashInt(wing.seed ^ 0x1534e1b5) * 14
+  const quietPatrolAfter = 15 + hashInt(wing.seed ^ 0x1534e1b5) * 14
   let patrolDraw = 0
   let randomized = false
-  const patrolRoll = () => stage || randomized ? Math.random() : hashInt(wing.seed ^ Math.imul(++patrolDraw, 0x51e46c91))
-  const highCell = (x: number, z: number) => stage ? stage.wing.cells.some(([ix, iz]) => ix === x && iz === z) : !corridorLow(x, z)
+  const patrolRoll = () => randomized ? Math.random() : hashInt(wing.seed ^ Math.imul(++patrolDraw, 0x51e46c91))
+  const highCell = (x: number, z: number) => !corridorLow(x, z)
   let state: EntityState = 'roam'
   function allowedCell(x: number, z: number) {
     // The Being is taller than the low maintenance ducts and must never fold
     // into them. Players can break line of sight and noise by crouching there.
-    if (stage) return highCell(x, z)
     if (corridorLow(x, z)) return false
     if (coreCell(x, z)) return true
     if (state !== 'roam') return true
@@ -579,7 +577,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
     // Out of sight, the Being may stop to listen or hurry along its existing
     // route. A sound never gives it the player's location or a free attack.
-    if (!stage && !protectedNow && state === 'roam' && !heard && !sees) {
+    if (!protectedNow && state === 'roam' && !heard && !sees) {
       nextPaceChange -= dt
       if (nextPaceChange <= 0 && !los && flat > 4 && flat < 20) {
         nextPaceChange = 13 + patrolRoll() * 15
@@ -986,7 +984,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const [x, z] = nav.cellAt(body.position.x, body.position.z)
     let route = investigation
     let index = route?.path.findIndex(([cx, cz]) => cx === x && cz === z) ?? -1
-    if (stage || !route || route.sealed !== sealed || index < 0) {
+    if (!route || route.sealed !== sealed || index < 0) {
       const path = routeTo(target.x, target.z, sealed)
       if (!path) return undefined
       route = investigation = { path, sealed }

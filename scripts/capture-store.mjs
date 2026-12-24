@@ -165,13 +165,6 @@ try {
       ['04-endless-window.png', 0.2, 6.5, -1.88, -0.02],
     ],
   })
-  await captureExplore(browser, grader, base, {
-    level: 'level1',
-    startReady: 1500,
-    shots: [
-      ['05-freight-depot.png', 5.4, 5.4, -Math.PI / 2, -0.03],
-    ],
-  })
   await captureCovers(browser)
   const shrink = spawnSync('python3', ['scripts/shrink-store-png.py', OUT], { stdio: 'inherit' })
   if (shrink.status !== 0) throw new Error('shrink-store-png failed')

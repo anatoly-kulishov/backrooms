@@ -1,6 +1,6 @@
 # Platform builds and moderation rules
 
-`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets. The campaign contains Level 0 and Level 1 on every platform.
+`VITE_PLATFORM` selects the target: `standalone` (default), `yandex`, `vk` or `crazygames`. `VITE_TELEGRAM=1` stays a separate flag for the dedicated Telegram Mini App build and is ignored on other platform targets. The campaign contains Level 0 on every platform.
 
 ## Commands
 
@@ -52,6 +52,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 - `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. `AdScheduler` in `src/app/boot/ads.ts` shows at most one results-screen interstitial per two minutes on Yandex and VK builds, stores the last timestamp in `sessionStorage` under `backrooms.ad.lastShown`, and never requests ads on standalone, CrazyGames Basic Launch, Telegram or developer previews. CrazyGames ads stay off in `platformSupportsAds()` until a Full Launch build is prepared.
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
+
+## Размеры сборок 0.9.13
+
+Замер 24.12.2026 на macOS после `npm run build`: standalone `dist/` содержит 216 файлов и весит 39,7 МиБ; удаление Freight Depot уменьшило сборку на 12 файлов. ZIP для itch.io (`VITE_PLATFORM=standalone VITE_BASE=./`) содержит 216 файлов и весит 34 МиБ, `release/backrooms-0.9.13-web.zip` лежит в корне архива с `index.html`. Проверены `npm run build`, `npm test` (272 из 272), `npm run smoke` и `npm run smoke:levels`.
 
 ## Размеры сборок 0.9.12
 

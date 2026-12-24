@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.13',
+    highlights: {
+      ru: [
+        'Кампания теперь состоит только из Уровня 0: грузовой склад Freight Depot убран из игры, Godot-порта, ассетов и трейлера. Синяя дверь из скотча завершает забег, а сохранения и рекорды Уровня 0 остаются на месте',
+        'В паузе и на экранах завершения появилась карта Уровня 0: авторские комнаты, пройденные залы, офисы, метки старта, игрока, синего скотча и белой двери. Карту можно двигать мышью или пальцем, приближать колесом, щипком и кнопками, а клавиша Tab открывает её из игры',
+        'Слева от карты показан склад из пролога: стеллажи, стол с CRT, служебная дверь и жёлтая комната за ней. Пока идёт пролог, на плане склада видно положение и направление игрока',
+      ],
+      en: [
+        'The campaign now contains only Level 0: the Freight Depot is removed from the game, the Godot port, assets and the trailer. The blue tape door ends the run, while Level 0 saves and records stay intact',
+        'Pause and end screens gained a Level 0 map: authored rooms, explored halls, offices, and start, player, blue tape and white door markers. Drag to pan, zoom with the wheel, pinch or buttons, or press Tab during a run to open it',
+        'The prologue stockroom sits left of the map: shelving, a CRT desk, the service door and the yellow room beyond. During the prologue the map shows your position and view direction in the stockroom',
+      ],
+    },
+  },
+  {
     version: '0.9.12',
     highlights: {
       ru: [

@@ -4,7 +4,6 @@ import { copy } from '../src/app/content/i18n'
 import { resolveWaypoint, waypointHiddenByRange, type WaypointState } from '../src/level0/game/waypoint'
 
 const base: WaypointState = {
-  stage: false,
   signals: [],
   sealed: false,
   radioOn: false,
@@ -39,10 +38,6 @@ test('sealed loop points at the radio, then the TV, then the exit', () => {
   assert.deepEqual(resolveWaypoint({ ...sealed, radioOn: true, crtOn: true }), {
     id: 'exit', x: 9, z: 10, label: 'objectiveExit',
   })
-})
-
-test('stage and survival targets stay outside Level 0 progress', () => {
-  assert.equal(resolveWaypoint({ ...base, stage: true }), undefined)
 })
 
 test('label and distance hide together at the same range threshold', () => {

@@ -1,7 +1,7 @@
 export type RunSignal = 'stop' | 'voice' | 'screen'
 export type RunPhase = 'intro' | 'explore' | 'hunt' | 'return' | 'rest'
 export type RunBadge = 'unseen' | 'explorer' | 'observer' | 'runner' | 'returned'
-export type CampaignLevel = 'level0' | 'level1'
+export type CampaignLevel = 'level0'
 export const GENERATOR_VERSION = 1
 
 export const runLogEvents = [
@@ -9,7 +9,6 @@ export const runLogEvents = [
   'guideStop', 'guideVoice', 'guideScreen', 'guideReturn', 'guidePower',
   'stainClue', 'voiceReady', 'screenHum', 'chaseLost', 'firstCaught',
   'soundAlert', 'soundAttack', 'loopSeal', 'exitReady', 'roomChanged',
-  'stageLevel1', 'stageReady',
   'tuneMatched', 'tuneHint',
   'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
 ] as const
