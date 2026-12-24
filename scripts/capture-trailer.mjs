@@ -22,7 +22,7 @@ const GRAIN = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 
 const progress = () => ({
   levelId: 'level0', version: 1, seed: 42, checkpoint: 'spawn', elapsed: 120,
-  signals: ['stop', 'voice'], sealed: false, radio: true, crt: true,
+  signals: [], sealed: false, radio: true, crt: true,
 })
 
 const seedScript = (data) => {
@@ -46,16 +46,16 @@ async function hidingUi(page) {
 }
 
 async function turn(page, from, to, pitch, ms = 700) {
-  const steps = Math.max(2, Math.round(ms / 40))
-  for (let i = 0; i <= steps; i++) {
-    const k = i / steps
-    const ease = k * k * (3 - 2 * k)
-    await page.evaluate(({ yaw, pitch }) => window.__dev.setView(yaw, pitch), {
-      yaw: from + (to - from) * ease,
-      pitch,
-    })
-    await page.waitForTimeout(ms / steps)
-  }
+  await page.evaluate(({ from, to, pitch, ms }) => new Promise(resolve => {
+    const start = performance.now()
+    function frame(now) {
+      const k = Math.min(1, Math.max(0, (now - start) / ms))
+      window.__dev.setView(from + (to - from) * k * k * (3 - 2 * k), pitch)
+      if (k < 1) requestAnimationFrame(frame)
+      else resolve()
+    }
+    requestAnimationFrame(frame)
+  }), { from, to, pitch, ms })
 }
 
 async function waitPlaying(page, level) {
@@ -71,8 +71,6 @@ async function waitPlaying(page, level) {
   await hidingUi(page)
 }
 
-const lookYaw = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z))
-
 async function captionCard(page, file, text) {
   await page.setViewportSize({ width: WIDTH, height: HEIGHT })
   await page.setContent(`<!doctype html><html><head><style>
@@ -82,6 +80,7 @@ async function captionCard(page, file, text) {
     body{width:${WIDTH}px;height:${HEIGHT}px;background:transparent;font-family:'Barlow Condensed',sans-serif}
     .cap{position:absolute;left:0;right:0;bottom:150px;text-align:center;padding:0 140px}
     .rule{width:54px;height:2px;background:#ffd65a;margin:0 auto 18px;box-shadow:0 0 12px rgba(255,214,90,.55)}
+    .text small{display:block;color:#ffd65a;font-size:36px;letter-spacing:.16em;margin-top:10px}
     .text{font-size:68px;line-height:.98;font-weight:700;letter-spacing:.025em;color:#f8efd0;text-transform:uppercase;text-shadow:0 4px 26px rgba(0,0,0,.96),0 0 2px #000}
   </style></head><body><div class="cap"><div class="rule"></div><div class="text">${text}</div></div></body></html>`)
   await page.evaluate(() => document.fonts.ready)
@@ -103,6 +102,7 @@ async function titleCard(page, file) {
     .the{display:flex;align-items:center;gap:16px;color:#ffd65a;font-size:44px;font-weight:700;letter-spacing:.26em;margin-bottom:10px}
     .the:before,.the:after{content:'';width:96px;height:2px;background:#ffd65a;box-shadow:0 0 12px rgba(255,214,90,.55)}
     .name{font-size:168px;font-weight:700;line-height:.82;letter-spacing:.025em;color:#fbf1d1;text-transform:uppercase;text-shadow:0 6px 40px rgba(0,0,0,.9)}
+    .subtitle{margin-top:24px;color:#ffd65a;font-size:52px;letter-spacing:.18em}
     .tag{margin-top:30px;font-family:'IBM Plex Mono',monospace;font-size:24px;letter-spacing:.05em;color:#e8dfbf}
     .kicker{margin-top:16px;font-family:'IBM Plex Mono',monospace;font-size:19px;letter-spacing:.2em;color:#ffd65a;text-transform:uppercase}
     .url{margin-top:34px;font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:.12em;color:#b9ae86;text-transform:uppercase}
@@ -115,6 +115,7 @@ async function titleCard(page, file) {
     <div class="wrap">
       <div class="the">THE</div>
       <div class="name">BACKROOMS</div>
+      <div class="subtitle">ENDLESS SURVIVAL</div>
       <div class="tag">Look away, and the passage disappears.</div>
       <div class="kicker">Play free in your browser</div>
       <div class="url">backrooms-rose.vercel.app</div>
@@ -138,6 +139,8 @@ const context = await browser.newContext({
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', error => errors.push(String(error)))
+const pendingModels = new Set(['dinner_suit.glb', 'dinner_knit.glb', 'dinner_dress.glb', 'dinner_head.glb'])
+page.on('requestfinished', request => pendingModels.delete(new URL(request.url()).pathname.split('/').pop()))
 const createdAt = Date.now()
 let trimStart = 0
 const marks = {}
@@ -145,104 +148,71 @@ try {
   await page.addInitScript(seedScript, progress())
   await page.goto(`${base}?dev=1&skipPrologue=1&seed=42&level=level0&resume=1`, { waitUntil: 'domcontentloaded' })
   await waitPlaying(page, 'level0')
-  await hidingUi(page)
+  await page.evaluate(() => window.__dev.setBeingOff(true))
+  await page.waitForTimeout(1200)
+  if (pendingModels.size) throw new Error('Missing Rocketbox models: ' + [...pendingModels].join(', '))
   trimStart = Math.max(0, (Date.now() - createdAt) / 1000)
   const elapsed = () => Math.max(0, (Date.now() - createdAt) / 1000 - trimStart)
 
-  // 0-4s: blue tape door in the entry room.
-  marks.doorStart = elapsed()
-  await page.evaluate(() => window.__dev.teleportTo(-1.5, -0.45, -0.56, -0.03))
-  await page.waitForTimeout(450)
-  await turn(page, -0.56, -0.16, -0.03, 2800)
-  await page.waitForTimeout(550)
-  marks.doorEnd = elapsed()
-
-  // 4-8s: the pole room and the endless window.
-  marks.polesStart = elapsed()
-  await page.evaluate(() => window.__dev.teleportTo(0.2, 6.5, -1.88, -0.02))
-  await page.waitForTimeout(350)
-  await turn(page, -1.88, -1.52, -0.02, 2600)
-  await page.waitForTimeout(1150)
-  marks.polesEnd = elapsed()
-
-  // 8-12s: the furniture pile and CRT.
-  marks.pileStart = elapsed()
-  await page.evaluate(() => window.__dev.teleportTo(0, -1.55, Math.PI, -0.035))
-  await page.waitForTimeout(350)
-  await turn(page, Math.PI, Math.PI - 0.2, -0.035, 2400)
-  await page.waitForTimeout(700)
-  marks.pileEnd = elapsed()
-
-  // 12-17s: the climbable ventilation shaft and its low duct.
-  marks.ventStart = elapsed()
-  {
-    const x = 22.45, z = 11.15
-    const y0 = lookYaw(x, z, 19.72, 9.35)
-    await page.evaluate(([x, z, yaw]) => window.__dev.teleportTo(x, z, yaw, -0.12), [x, z, y0])
-    await page.waitForTimeout(350)
-    await turn(page, y0, y0 - 0.2, -0.12, 2000)
-    await page.waitForTimeout(250)
-    const x2 = 21.2, z2 = 10.75
-    const y2 = lookYaw(x2, z2, 20.3, 8.7)
-    await page.evaluate(([x, z, yaw]) => window.__dev.teleportTo(x, z, yaw, -0.06), [x2, z2, y2])
-    await page.waitForTimeout(300)
-    await turn(page, y2, y2 + 0.17, -0.06, 1400)
-    await page.waitForTimeout(500)
+  // Seed 42 keeps the dinner room at (27, 10.8) and the shaft at (21.6, 10.8).
+  async function shot(name, x, z, from, to, pitch, ms) {
+    marks[name] = elapsed()
+    await page.evaluate(pose => window.__dev.teleportTo(...pose), [x, z, from, pitch])
+    await turn(page, from, to, pitch, ms)
   }
-  marks.ventEnd = elapsed()
 
-  // 17-21s: look away, and the passage disappears.
-  marks.shiftStart = elapsed()
-  await page.evaluate(() => {
-    window.__dev.setBeingOff(true)
-    window.__dev.teleportTo(5.4, 1.45, Math.PI, -0.02)
-    window.__dev.setSealed(false)
-  })
-  await page.waitForTimeout(800)
-  await turn(page, Math.PI, 0, -0.02, 650)
-  await page.waitForTimeout(250)
+  await shot('doorStart', -1.5, -0.45, -0.78, -0.47, -0.16, 3800)
+  await shot('cameraStart', 5.8, 6, 1.74, 2.12, -0.36, 3700)
+  await shot('dinnerStart', 26.4, 10.2, -2.57, -2.25, -0.28, 2500)
+  await shot('tableStart', 29.22, 11.9, 1.45, 1.7, -0.39, 2700)
+  await shot('fridgeStart', 25.32, 9.55, 0.19, 0.52, -0.78, 3100)
+  await shot('ventStart', 22.4, 9.4, 1.42, 1.12, -0.24, 2700)
+  await shot('ductStart', 19.72, 12.55, 0.14, 0, -0.11, 650)
+  await page.keyboard.down('c')
+  await page.waitForTimeout(350)
+  await page.keyboard.down('w')
+  await page.waitForTimeout(1450)
+  await page.keyboard.up('w')
+  await page.keyboard.up('c')
+
+  await shot('shiftStart', 5.4, 0.35, Math.PI, Math.PI, -0.05, 1400)
+  await turn(page, Math.PI, 0, -0.05, 800)
   marks.sealAt = elapsed()
   await page.evaluate(() => window.__dev.setSealed(true))
-  await page.waitForTimeout(700)
-  await turn(page, 0, Math.PI, -0.02, 700)
-  await page.waitForTimeout(1400)
-  marks.shiftEnd = elapsed()
+  await page.waitForTimeout(550)
+  await turn(page, 0, Math.PI, -0.05, 800)
+  await page.waitForTimeout(1450)
 
-  // 21-26s: the Being hears your steps.
+  // Wait on the Being's patrol line, looking through the doorway.
   marks.beingStart = elapsed()
   await page.evaluate(() => {
+    window.__dev.teleportTo(21.65, 5.4, -Math.PI / 2, 0.07)
     window.__dev.setBeingOff(false)
-    const spot = window.__dev.spots().find(item => item.id === 'being')
-    if (spot) window.__dev.teleportTo(spot.x, spot.z, spot.yaw, spot.pitch ?? -0.03)
   })
-  await page.waitForTimeout(2300)
-  await turn(page, Math.PI, Math.PI - 0.35, -0.03, 900)
-  await page.waitForTimeout(750)
-  marks.beingEnd = elapsed()
-
-  // Hold the final scene, then replace it with the title card.
-  await page.waitForTimeout(1300)
+  await page.waitForTimeout(3150)
   marks.titleStart = elapsed()
-  await page.waitForTimeout(3600)
+  await page.waitForTimeout(4500)
   marks.end = elapsed()
   if (errors.length) throw new Error(errors.join('\n'))
 } finally {
   await context.close()
 }
 const video = await page.video().path()
-if (errors.length) console.warn('page errors:', errors.join('; '))
+if (errors.length) throw new Error(errors.join('\n'))
 
 const captions = [
-  { file: 'cap-0.png', text: 'The room repeats.', start: marks.polesStart + 0.25, end: marks.polesEnd - 0.25 },
-  { file: 'cap-1.png', text: 'There are levels above the halls.', start: marks.ventStart + 0.35, end: marks.ventEnd - 0.2 },
-  { file: 'cap-2.png', text: 'Look away, and the passage disappears.', start: marks.shiftStart + 0.35, end: marks.shiftEnd - 0.2 },
-  { file: 'cap-3.png', text: 'It hears your steps.', start: marks.beingStart + 0.55, end: marks.beingEnd - 0.2 },
+  { text: 'THE BACKROOMS<small>ENDLESS SURVIVAL</small>', start: 0.9, end: marks.cameraStart - 0.25 },
+  { text: 'ASYNC is watching.', start: marks.cameraStart + 0.35, end: marks.dinnerStart - 0.25 },
+  { text: 'They saved you a seat.', start: marks.dinnerStart + 0.4, end: marks.tableStart + 0.7 },
+  { text: 'Stay low.', start: marks.ventStart + 0.5, end: marks.ductStart + 0.6 },
+  { text: 'Look away, and the passage disappears.', start: marks.shiftStart + 0.3, end: marks.beingStart - 0.3 },
+  { text: 'It hears your steps.', start: marks.beingStart + 0.2, end: marks.beingStart + 2 },
 ]
 const overlayPage = await browser.newPage()
 const inputs = []
 try {
   for (const cap of captions) {
-    const file = `${WORK}/${cap.file}`
+    const file = `${WORK}/cap-${inputs.length}.png`
     await captionCard(overlayPage, file, cap.text)
     inputs.push({ file, start: cap.start, end: cap.end })
   }
@@ -253,19 +223,19 @@ try {
   await overlayPage.close()
 }
 
-const duration = marks.end + 0.25
+const duration = marks.end
 const tail = [
   `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase`,
   `crop=${WIDTH}:${HEIGHT}`,
   'fps=30',
   'format=yuv420p',
   'eq=contrast=1.06:saturation=0.88:gamma=0.96',
+  `eq=gamma=1.65:enable='gte(t,${marks.beingStart})'`,
   'vignette=PI/4.7',
   'noise=alls=5:allf=t+u',
   'drawbox=x=0:y=0:w=iw:h=84:color=black:t=fill',
   'drawbox=x=0:y=ih-84:w=iw:h=84:color=black:t=fill',
   `fade=t=in:st=0:d=1.0`,
-  `fade=t=out:st=${Math.max(0, duration - 1.0).toFixed(2)}:d=1.0`,
 ].join(',')
 const chain = [
   ...inputs.map((item, i) => `[${i === 0 ? 'base' : `v${i}`}][${i + 1}:v]overlay=0:0:enable='between(t,${item.start.toFixed(2)},${item.end.toFixed(2)})'[v${i + 1}]`),
@@ -275,36 +245,38 @@ const outLabel = `v${inputs.length}`
 await run('ffmpeg', [
   '-y', '-loglevel', 'error', '-ss', String(trimStart), '-i', video,
   ...inputs.flatMap(item => ['-i', item.file]),
-  '-filter_complex', `${tail}[base];${chain}`,
-  '-map', `[${outLabel}]`, '-an', '-t', duration.toFixed(2),
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-pix_fmt', 'yuv420p',
+  '-filter_complex', `${tail}[base];${chain};[${outLabel}]fade=t=out:st=${duration - 0.85}:d=0.85[final]`,
+  '-map', '[final]', '-an', '-t', duration.toFixed(2),
+  '-c:v', 'libx264', '-preset', 'fast', '-crf', '22', '-pix_fmt', 'yuv420p',
   '-movflags', '+faststart', silent,
 ])
 
-// Sound bed: title music, lamp hum, tape hiss and game cues aligned to the scenes.
+// Use only the game soundtrack and cues from its audio sprite.
 const bank = 'public/mobile/audio/sounds.ogg'
 const titleAudio = 'public/mobile/audio/title.ogg'
-const at = (seconds, offset = 0) => Math.max(0, Math.round((seconds + offset) * 1000))
+const sounds = JSON.parse(await readFile('src/app/audio/sounds.json', 'utf8'))
+function cue(name, start, vol) {
+  const [ss, t] = sounds[name]
+  return { ss, t, vol, delay: Math.round(start * 1000) }
+}
 const cues = [
-  { ss: 40.99, t: 12, vol: 0.2, delay: 0 },
-  { ss: 40.99, t: 10, vol: 0.16, delay: at(marks.ventStart) },
-  { ss: 20.63, t: 0.52, vol: 0.9, delay: at(marks.sealAt, -0.15) },
-  { ss: 21.21, t: 0.49, vol: 0.8, delay: at(marks.sealAt, 0.45) },
-  { ss: 22.46, t: 0.25, vol: 0.85, delay: at(marks.beingStart, 0.2) },
-  { ss: 9.15, t: 0.32, vol: 0.75, delay: at(marks.beingStart, 0.85) },
-  { ss: 9.53, t: 0.32, vol: 0.75, delay: at(marks.beingStart, 1.55) },
-  { ss: 9.91, t: 0.32, vol: 0.8, delay: at(marks.beingStart, 2.25) },
-  { ss: 10.29, t: 0.32, vol: 0.85, delay: at(marks.beingStart, 2.95) },
-  { ss: 9.15, t: 0.32, vol: 0.85, delay: at(marks.beingStart, 3.65) },
+  cue('interior', 0, 0.3),
+  cue('click', marks.cameraStart, 0.65),
+  cue('scan', marks.cameraStart, 0.18),
+  cue('cup', marks.tableStart, 0.35),
+  cue('hinge', marks.fridgeStart, 0.65),
+  cue('breeze', marks.ventStart, 0.25),
+  cue('alloy0', marks.ductStart + 1, 0.5),
+  cue('alloy1', marks.ductStart + 1.65, 0.5),
+  cue('seal', marks.sealAt, 0.9),
+  cue('shut', marks.sealAt + 0.5, 0.8),
+  cue('deny', marks.beingStart, 0.85),
+  ...[0, 1, 2, 3, 0].map((n, i) => cue('stone' + n, marks.beingStart + 0.42 + i * 0.58, 0.6 + 0.08 * i)),
 ]
 const audioArgs = ['-y', '-loglevel', 'error']
 for (const cue of cues) audioArgs.push('-ss', String(cue.ss), '-t', String(cue.t), '-i', bank)
 const titleIndex = cues.length
 audioArgs.push('-stream_loop', '-1', '-i', titleAudio)
-const humIndex = titleIndex + 1
-audioArgs.push('-f', 'lavfi', '-t', duration.toFixed(2), '-i', `aevalsrc=0.045*sin(2*PI*55*t)+0.022*sin(2*PI*110*t)*(0.65+0.35*sin(2*PI*0.17*t)):s=44100:d=${duration.toFixed(2)}`)
-const noiseIndex = humIndex + 1
-audioArgs.push('-f', 'lavfi', '-t', duration.toFixed(2), '-i', `anoisesrc=color=pink:amplitude=0.06:duration=${duration.toFixed(2)}:sample_rate=44100`)
 const cueFilters = cues.map((cue, i) =>
   `[${i}:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${cue.vol},adelay=${cue.delay}:all=1[c${i}]`,
 )
@@ -312,9 +284,7 @@ const mixLabels = cues.map((_, i) => `[c${i}]`).join('')
 const audioFilter = [
   ...cueFilters,
   `[${titleIndex}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${duration.toFixed(2)},asetpts=PTS-STARTPTS,volume=0.24,afade=t=in:st=0:d=1.4,afade=t=out:st=${Math.max(0, duration - 2).toFixed(2)}:d=2.0[music]`,
-  `[${humIndex}:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.8[hum]`,
-  `[${noiseIndex}:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.35[noise]`,
-  `${mixLabels}[music][hum][noise]amix=inputs=${cues.length + 3}:duration=longest:normalize=0,alimiter=limit=0.9,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0, duration - 1.1).toFixed(2)}:d=1.1[out]`,
+  `${mixLabels}[music]amix=inputs=${cues.length + 1}:duration=longest:normalize=0,alimiter=limit=0.9,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0, duration - 1.1).toFixed(2)}:d=1.1[out]`,
 ].join(';')
 const audio = `${WORK}/audio.wav`
 await run('ffmpeg', [
