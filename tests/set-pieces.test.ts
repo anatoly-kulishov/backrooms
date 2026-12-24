@@ -5,7 +5,7 @@ import { Box3, Mesh, Scene, Texture, Vector3 } from 'three'
 import { createGltfLoader } from '../src/engine/render/gltf'
 import { level0Wing } from '../src/level0/world/layout'
 import { createLevel0Nav } from '../src/level0/game/nav'
-import { CELL, CEILING, WALL, ladderTunnel, level0Spawn, noclip } from '../src/level0/world/plan'
+import { CELL, CEILING, WALL, level0Spawn, noclip } from '../src/level0/world/plan'
 import { corridorLow } from '../src/level0/world/procedural'
 import {
   buildLevel0SetPieces,
@@ -89,21 +89,17 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.equal(LEVEL0_VENT_LADDER.topSpot?.y, VENT_SHAFT.topY)
   assert.equal(LEVEL0_VENT_LADDER.topSpot?.crouch, true)
 
-  const tunnel = boxOf(scene.getObjectByName('set-tunnel-interior'))
-  assert.ok(Math.abs(tunnel.min.z - (ladderTunnel.faceZ - WALL - ladderTunnel.depth)) < 0.02)
-  assert.ok(Math.abs(tunnel.max.z - (ladderTunnel.faceZ - WALL)) < 0.02)
-  assert.ok(Math.abs(tunnel.min.x - (ladderTunnel.x - ladderTunnel.width / 2)) < 0.02)
-  assert.ok(Math.abs(tunnel.max.x - (ladderTunnel.x + ladderTunnel.width / 2)) < 0.02)
-  assert.ok(Math.abs(tunnel.min.y - ladderTunnel.bottom) < 0.02)
-  assert.ok(Math.abs(tunnel.max.y - (ladderTunnel.bottom + ladderTunnel.height)) < 0.02)
-  const interior = scene.getObjectByName('set-tunnel-interior')
-  assert.ok(interior instanceof Mesh)
-  assert.ok(interior.material instanceof Object && 'vertexColors' in interior.material)
-  assert.ok(scene.getObjectByName('set-tunnel-shell'))
-  const shaft = boxOf(scene.getObjectByName('set-tunnel-shell'))
-  assert.ok(shaft.max.y < CEILING && shaft.min.y > -0.05)
-  assert.ok(shaft.min.x <= VENT_SHAFT.x0 && shaft.max.x >= VENT_SHAFT.x1)
-  assert.ok(shaft.min.z <= ladderTunnel.faceZ - WALL - ladderTunnel.depth)
+  assert.equal(scene.getObjectByName('set-tunnel-interior'), undefined)
+  const shaftMesh = scene.getObjectByName('set-tunnel-shell')
+  assert.ok(shaftMesh instanceof Mesh)
+  const shaftMat = Array.isArray(shaftMesh.material) ? shaftMesh.material[0] : shaftMesh.material
+  assert.ok(shaftMat instanceof Object && 'vertexColors' in shaftMat && shaftMat.vertexColors === true)
+  const shaft = boxOf(shaftMesh)
+  assert.ok(Math.abs(shaft.max.y - CEILING) < 0.02, `shaft meets the ceiling at ${shaft.max.y}`)
+  assert.ok(shaft.min.y > -0.05)
+  assert.ok(shaft.min.x <= VENT_SHAFT.x0 - VENT_SHAFT.wall + 0.01)
+  assert.ok(shaft.max.x >= VENT_SHAFT.x1 + VENT_SHAFT.wall - 0.01)
+  assert.ok(Math.abs(shaft.min.z - VENT_SHAFT.z0) < 0.02)
   assert.ok(shaft.max.z >= VENT_ROOF_END_Z - 0.02)
   assert.ok(scene.getObjectByName('set-ladder-tunnel'))
 
@@ -303,17 +299,15 @@ test('set piece colliders cover the vent shaft, ladder and whole pile', async ()
   )
 })
 
-test('wing wall is open behind the ladder tunnel but solid at the sill', () => {
+test('wing wall stays solid behind the vent landing', () => {
   const inWall = (x: number, y: number, z: number) =>
     level0Wing.solids.some(([wx, wy, wz, w, h, d, finish]) =>
       finish === 'wall' &&
       Math.abs(x - wx) < w / 2 && Math.abs(y - wy) < h / 2 && Math.abs(z - wz) < d / 2)
-  const wallZ = ladderTunnel.faceZ - WALL / 2
-  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom + ladderTunnel.height / 2, wallZ), false)
-  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom - 0.1, wallZ), true)
-  assert.equal(inWall(ladderTunnel.x, ladderTunnel.bottom + ladderTunnel.height + 0.1, wallZ), true)
-  assert.equal(inWall(ladderTunnel.x - ladderTunnel.width / 2 - 0.1, ladderTunnel.bottom + 0.2, wallZ), true)
-  assert.equal(inWall(ladderTunnel.x + ladderTunnel.width / 2 + 0.1, ladderTunnel.bottom + 0.2, wallZ), true)
+  const wallZ = VENT_SHAFT.z0 - WALL / 2
+  const cx = (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2
+  assert.equal(inWall(cx, VENT_SHAFT.topY + 0.6, wallZ), true)
+  assert.equal(inWall(cx, 0.4, wallZ), true)
 })
 
 test('set piece model loader resolves all runtime assets from disk', async () => {

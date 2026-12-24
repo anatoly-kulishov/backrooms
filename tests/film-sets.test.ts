@@ -85,7 +85,7 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
   assert.ok(box.max.x - box.min.x > 0.9 && box.max.y - box.min.y > 0.8)
 })
 
-test('generated glitches cover piled furniture, tilted walls, arches, risers, stop signs and ceiling damage', () => {
+test('generated glitches cover piled furniture, tilted walls, arches, stop signs and ceiling damage', () => {
   configureWorld('level0', 42)
   const kinds = new Set<string>()
   const geometryKeys = new Set<string>()
@@ -119,7 +119,7 @@ test('generated glitches cover piled furniture, tilted walls, arches, risers, st
     }
   }
   assert.equal(cellsWithFurniture, 0, 'glitches must not share a cell with props or partitions')
-  for (const kind of ['fused-pile', 'tilt-wall', 'arch', 'riser', 'stop-sign', 'ceiling-hole', 'hanging-tile', 'bare-tube']) {
+  for (const kind of ['fused-pile', 'tilt-wall', 'arch', 'stop-sign', 'ceiling-hole', 'hanging-tile', 'bare-tube']) {
     assert.ok(kinds.has(kind), `missing ${kind}`)
   }
   assert.ok(geometryKeys.has('glitch-pile'))

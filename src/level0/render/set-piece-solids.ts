@@ -1,6 +1,5 @@
 import type { Solid } from '../../shared/types'
 import type { Ladder } from '../../engine/physics/character'
-import { ladderTunnel } from '../world/plan'
 
 /** Central furniture mound in the entry room, TV screen facing the spawn. */
 export const PILE_X = 0
@@ -109,19 +108,6 @@ export function ventShaftSolids(): Solid[] {
     0.42, 1.78, s.ladderWidth, 'prop',
   ])
 
-  // The wall recess behind the landing is a real dark crawl niche.
-  const t = ladderTunnel
-  const backing = t.faceZ - t.depth
-  const recessDepth = backing - (t.faceZ - 0.16)
-  const recessZ = (t.faceZ - 0.16 + backing) / 2
-  solids.push([t.x, t.bottom - 0.05, recessZ, t.width, 0.1, Math.abs(recessDepth), 'prop'])
-  solids.push([t.x, t.bottom + t.height / 2, backing - 0.03, t.width, t.height, 0.06, 'prop'])
-  for (const side of [-1, 1]) {
-    solids.push([
-      t.x + side * (t.width / 2 + 0.03), t.bottom + t.height / 2, recessZ,
-      0.06, t.height, Math.abs(recessDepth), 'prop',
-    ])
-  }
   return solids
 }
 

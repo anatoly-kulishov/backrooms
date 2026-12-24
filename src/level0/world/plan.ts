@@ -52,18 +52,6 @@ export const wingCells: readonly [number, number][] = [
   [5, 2],
 ]
 
-/** Dark low duct recess behind the climbable ventilation shaft in (4,2). */
-export const ladderTunnel = {
-  /** West wall segment beside the hub doorway in room (4,2). */
-  x: 4 * CELL - (CELL + DOOR) / 4,
-  /** Room-side face of the south wall in (4,2). */
-  faceZ: 2 * CELL - CELL / 2,
-  width: 0.98,
-  height: 1.32,
-  bottom: 1.15,
-  depth: 0.85,
-}
-
 /** Wide openings from authored core rooms into the infinite generated halls. */
 export const level0Gateways: readonly [number, number, number, number][] = [
   [1, 0, 1, -1],
@@ -202,41 +190,6 @@ function wallSeg(
   return [x, y, z, w, h, d, finish]
 }
 
-/** Split an axis-aligned wall solid around a rectangular opening. */
-function wallWithOpening(
-  solid: Solid,
-  along: 'x' | 'z',
-  from: number,
-  to: number,
-  bottom: number,
-  top: number,
-): Solid[] {
-  const [x, y, z, w, h, d, finish] = solid
-  const low = y - h / 2
-  const high = y + h / 2
-  const result: Solid[] = []
-  if (along === 'x') {
-    const start = x - w / 2
-    const end = x + w / 2
-    if (from > start + 1e-6) result.push([(start + from) / 2, y, z, from - start, h, d, finish])
-    if (end > to + 1e-6) result.push([(to + end) / 2, y, z, end - to, h, d, finish])
-    const mid = (from + to) / 2
-    const width = to - from
-    if (bottom > low + 1e-6) result.push([mid, (low + bottom) / 2, z, width, bottom - low, d, finish])
-    if (high > top + 1e-6) result.push([mid, (top + high) / 2, z, width, high - top, d, finish])
-  } else {
-    const start = z - d / 2
-    const end = z + d / 2
-    if (from > start + 1e-6) result.push([x, y, (start + from) / 2, w, h, from - start, finish])
-    if (end > to + 1e-6) result.push([x, y, (to + end) / 2, w, h, end - to, finish])
-    const mid = (from + to) / 2
-    const depth = to - from
-    if (bottom > low + 1e-6) result.push([x, (low + bottom) / 2, mid, w, bottom - low, depth, finish])
-    if (high > top + 1e-6) result.push([x, (top + high) / 2, mid, w, high - top, depth, finish])
-  }
-  return result
-}
-
 /** The lower-coordinate room owns each shared wall, including the wing entrance. */
 export function roomSolids(
   rooms: readonly [number, number][],
@@ -272,17 +225,7 @@ export function roomSolids(
         solids.push([cx + dx * (half - WALL / 2), WALL_H / 2, cz + dz * (half - WALL / 2),
           dx ? WALL : CELL, WALL_H, dz ? WALL : CELL, 'wall'])
       } else if (door.width < CELL) {
-        const parts = wideOpeningSolids(ix, iz, dx, dz, door.width, door.offset)
-        if (ix === 4 && iz === 1 && dx === 0 && dz === 1) {
-          const t = ladderTunnel
-          solids.push(
-            ...wallWithOpening(parts[0], 'x', t.x - t.width / 2, t.x + t.width / 2, t.bottom, t.bottom + t.height),
-            parts[1],
-            parts[2],
-          )
-        } else {
-          solids.push(...parts)
-        }
+        solids.push(...wideOpeningSolids(ix, iz, dx, dz, door.width, door.offset))
       }
     }
   }

@@ -65,23 +65,6 @@ function applyPose(geo: T.BufferGeometry, x: number, y: number, z: number, rx: n
   return geo
 }
 
-function riser(feature: Extract<StructuralGlitch, { kind: 'riser' }>, region: string): GlitchMesh[] {
-  const parts: T.BufferGeometry[] = []
-  const cx = feature.x
-  const cz = feature.z
-  const low = wallBox(1.44, 0.16, 1.44)
-  low.translate(cx + feature.sx * 1.9, 0.08, cz + feature.sz * 1.9)
-  const high = wallBox(0.74, 0.16, 0.74)
-  high.translate(cx + feature.sx * 2.25, 0.24, cz + feature.sz * 2.25)
-  for (const part of [low, high]) {
-    uvWorld(part, FLOOR_TILE, FLOOR_TILE)
-    parts.push(part)
-  }
-  const merged = mergeGeometries(parts, false)
-  parts.forEach(part => part.dispose())
-  return merged ? [{ key: `floor:${region}`, geometry: merged }] : []
-}
-
 function tiltWall(feature: Extract<StructuralGlitch, { kind: 'tilt-wall' }>, region: string): GlitchMesh[] {
   const geo = wallBox(feature.w, feature.h, 0.14)
   geo.translate(0, feature.h / 2, 0)
@@ -185,7 +168,6 @@ function stopSign(feature: Extract<StructuralGlitch, { kind: 'stop-sign' }>): Gl
 }
 
 export function structuralGlitchMeshes(feature: StructuralGlitch, region: string): GlitchMesh[] {
-  if (feature.kind === 'riser') return riser(feature, region)
   if (feature.kind === 'tilt-wall') return tiltWall(feature, region)
   if (feature.kind === 'arch') return arch(feature, region)
   if (feature.kind === 'fused-pile') return fusedPile(feature)

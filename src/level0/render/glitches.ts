@@ -11,7 +11,6 @@ function roll(ix: number, iz: number, salt: number) {
 }
 
 export type StructuralGlitch =
-  | { kind: 'riser'; x: number; z: number; sx: number; sz: number }
   | { kind: 'tilt-wall'; x: number; z: number; yaw: number; tilt: number; w: number; h: number }
   | { kind: 'arch'; x: number; z: number; yaw: number; tilt: number }
   | { kind: 'fused-pile'; x: number; z: number; height: number; variant: number }
@@ -68,9 +67,6 @@ export function structuralGlitches(ix: number, iz: number): StructuralGlitch[] {
       h,
     }]
   }
-  if (stage >= 1 && pick < 0.42) {
-    return [{ kind: 'riser', x: cx, z: cz, sx, sz }]
-  }
   if (roll(ix, iz, 612) > 0.93) {
     const angle = Math.floor(roll(ix, iz, 613) * 4) % 4
     const yaw = angle * Math.PI / 2 + (roll(ix, iz, 614) - 0.5) * 0.5
@@ -123,12 +119,6 @@ export function ceilingGlitches(ix: number, iz: number): CeilingGlitch[] {
 
 /** Collision boxes matching the structural glitch shapes. */
 export function glitchSolids(feature: StructuralGlitch): Solid[] {
-  if (feature.kind === 'riser') {
-    return [
-      [feature.x + feature.sx * 1.9, 0.08, feature.z + feature.sz * 1.9, 1.44, 0.16, 1.44, 'glitch-prop'],
-      [feature.x + feature.sx * 2.25, 0.24, feature.z + feature.sz * 2.25, 0.74, 0.16, 0.74, 'glitch-prop'],
-    ]
-  }
   if (feature.kind === 'tilt-wall') {
     const c = Math.abs(Math.cos(feature.yaw))
     const s = Math.abs(Math.sin(feature.yaw))

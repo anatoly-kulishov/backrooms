@@ -258,6 +258,7 @@ body:has(main:not([hidden])) .hud {
   font-variant-numeric: tabular-nums;
 }
 #survival-hud[hidden] { display: none; }
+html.practice-mode #survival-hud { display: none; }
 #survival-time {
   color: var(--accent);
   font-size: 1.25em;
