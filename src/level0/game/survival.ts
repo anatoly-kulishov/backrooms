@@ -61,7 +61,7 @@ export function survivalClearPoint(ix: number, iz: number, options: { roomsOnly?
   return undefined
 }
 
-/** Start in the authored Level 0 entry cell facing the STOP sign. */
+/** Start in the authored Level 0 entry cell. */
 export function survivalSpawn(_seed: number): SurvivalSpawn {
   return { ...level0Spawn }
 }

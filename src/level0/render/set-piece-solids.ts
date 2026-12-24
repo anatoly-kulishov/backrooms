@@ -1,22 +1,33 @@
 import type { Solid } from '../../shared/types'
 import type { Ladder } from '../../engine/physics/character'
+import { CELL } from '../world/plan'
+import { activeWorld } from '../world/world'
 
 /** Central furniture mound in the entry room, TV screen facing the spawn. */
 export const PILE_X = 0
 export const PILE_Z = 0.55
 export const PILE_SCALE = 1.1
 
-/**
- * Climbable ventilation shaft in the south-west corner of (4,2).
- * The ladder reaches a raised landing that opens into a low duct running
- * down five steps to the room floor. The landing sits under a 1.32 m duct
- * ceiling, so the player crawls on the upper level and walks upright beside it.
- */
-export const VENT_SHAFT = {
-  x0: 4 * 5.4 - 2.54, // 19.06, inner face of the room west wall
-  x1: 4 * 5.4 - 1.22, // 20.38, clear of the south doorway jamb
-  z0: 8.1, // flush with the south wall face
-  landingZ: 9.0,
+export type VentShaft = {
+  x0: number
+  x1: number
+  z0: number
+  landingZ: number
+  steps: number
+  stepRun: number
+  rise: number
+  topY: number
+  crawl: number
+  roofThickness: number
+  wall: number
+  ladderZ: number
+  ladderX: number
+  ladderWidth: number
+}
+
+const VENT_LOCAL = {
+  x0: -2.54,
+  x1: -1.22,
   steps: 8,
   stepRun: 0.21,
   rise: 1.15 / 9,
@@ -24,38 +35,76 @@ export const VENT_SHAFT = {
   crawl: 1.66,
   roofThickness: 1.15 / 9 + 0.02,
   wall: 0.06,
-  ladderZ: 8.55,
-  ladderX: 20.38 + 0.06 + 0.74,
-  ladderWidth: 0.72,
 } as const
 
-export const VENT_MOUTH_Z = VENT_SHAFT.landingZ + VENT_SHAFT.steps * VENT_SHAFT.stepRun
-export const VENT_ROOF_END_Z = VENT_MOUTH_Z + 0.25
-
-/** Motion ladder for the shaft: climb to the low landing, dismount crouched. */
-export const LEVEL0_VENT_LADDER: Ladder = {
-  x: VENT_SHAFT.ladderX,
-  z: VENT_SHAFT.ladderZ,
-  nx: 1,
-  nz: 0,
-  width: VENT_SHAFT.ladderWidth,
-  bottomY: 0.915,
-  topY: VENT_SHAFT.topY + 0.915,
-  topSpot: {
-    x: (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2,
-    y: VENT_SHAFT.topY,
-    z: VENT_SHAFT.ladderZ,
-    crouch: true,
-  },
+/** Climbable ventilation shaft placed relative to a room cell center. */
+export function ventShaftForCell(ix: number, iz: number): VentShaft {
+  const cx = ix * CELL
+  const cz = iz * CELL
+  const x1 = cx + VENT_LOCAL.x1
+  return {
+    ...VENT_LOCAL,
+    x0: cx + VENT_LOCAL.x0,
+    x1,
+    z0: cz - CELL / 2,
+    landingZ: cz - CELL / 2 + 0.9,
+    ladderZ: cz - CELL / 2 + 0.45,
+    ladderX: x1 + VENT_LOCAL.wall + 0.74,
+    ladderWidth: 0.72,
+  }
 }
 
-function stepTop(index: number) {
-  return VENT_SHAFT.topY - (index + 1) * VENT_SHAFT.rise
+/** Canonical seed-42 shaft in the south-west authored wing corner. */
+export const VENT_SHAFT: VentShaft = ventShaftForCell(4, 2)
+
+export function currentVentShaft() {
+  const [ix, iz] = activeWorld().locations.site('vent').cell
+  return ventShaftForCell(ix, iz)
+}
+
+export function ventMouthZ(shaft: VentShaft) {
+  return shaft.landingZ + shaft.steps * shaft.stepRun
+}
+
+export function ventRoofEndZ(shaft: VentShaft) {
+  return ventMouthZ(shaft) + 0.25
+}
+
+export const VENT_MOUTH_Z = ventMouthZ(VENT_SHAFT)
+export const VENT_ROOF_END_Z = ventRoofEndZ(VENT_SHAFT)
+
+/** Motion ladder for the shaft: climb to the low landing, dismount crouched. */
+export function ventLadder(shaft: VentShaft): Ladder {
+  return {
+    x: shaft.ladderX,
+    z: shaft.ladderZ,
+    nx: 1,
+    nz: 0,
+    width: shaft.ladderWidth,
+    bottomY: 0.915,
+    topY: shaft.topY + 0.915,
+    topSpot: {
+      x: (shaft.x0 + shaft.x1) / 2,
+      y: shaft.topY,
+      z: shaft.ladderZ,
+      crouch: true,
+    },
+  }
+}
+
+export const LEVEL0_VENT_LADDER: Ladder = ventLadder(VENT_SHAFT)
+
+export function currentVentLadder() {
+  return ventLadder(currentVentShaft())
+}
+
+function stepTop(shaft: VentShaft, index: number) {
+  return shaft.topY - (index + 1) * shaft.rise
 }
 
 /** Walkable shaft solids: landing base, stairs, low roof, side walls and duct recess. */
-export function ventShaftSolids(): Solid[] {
-  const s = VENT_SHAFT
+export function ventShaftSolids(shaft: VentShaft = currentVentShaft()): Solid[] {
+  const s = shaft
   const width = s.x1 - s.x0
   const cx = (s.x0 + s.x1) / 2
   const solids: Solid[] = []
@@ -71,7 +120,7 @@ export function ventShaftSolids(): Solid[] {
 
   // Five descending steps, each a solid column down to the floor.
   for (let i = 0; i < s.steps; i++) {
-    const top = stepTop(i)
+    const top = stepTop(s, i)
     const z = s.landingZ + s.stepRun * (i + 0.5)
     solids.push([cx, top / 2, z, width, top, s.stepRun, 'prop'])
     const roofBottom = top + s.crawl
@@ -82,9 +131,11 @@ export function ventShaftSolids(): Solid[] {
   }
 
   // Low roof framing the floor-level mouth of the duct.
-  const mouthDepth = VENT_ROOF_END_Z - VENT_MOUTH_Z
+  const mouthZ = ventMouthZ(s)
+  const roofEndZ = ventRoofEndZ(s)
+  const mouthDepth = roofEndZ - mouthZ
   solids.push([
-    cx, s.crawl + s.roofThickness / 2, VENT_MOUTH_Z + mouthDepth / 2,
+    cx, s.crawl + s.roofThickness / 2, mouthZ + mouthDepth / 2,
     width + s.wall * 2, s.roofThickness, mouthDepth, 'prop',
   ])
 
@@ -95,7 +146,7 @@ export function ventShaftSolids(): Solid[] {
     s.wall, landingRoofBottom + s.roofThickness, landingDepth, 'prop',
   ])
   for (let i = 0; i < s.steps; i++) {
-    const top = stepTop(i)
+    const top = stepTop(s, i)
     const z = s.landingZ + s.stepRun * (i + 0.5)
     const roofTop = top + s.crawl + s.roofThickness
     solids.push([westX, roofTop / 2, z, s.wall, roofTop, s.stepRun, 'prop'])

@@ -3,8 +3,8 @@ import type { DistantSound, Mixer } from '../app/audio/audio'
 import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/character'
 import { spatial } from '../shared/audio'
 import { travelToSurvival } from '../app/campaign/survival'
-import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, northCell, shiftGate, shiftWalls } from './world/plan'
-import { LEVEL0_VENT_LADDER } from './render/set-piece-solids'
+import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, shiftGate, shiftWalls } from './world/plan'
+import { currentVentLadder } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
 import { applyEnvironment, setTextureAnisotropyLimit } from '../engine/render/materials'
 import { createPostFX } from '../engine/render/post'
@@ -34,7 +34,7 @@ import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world/world'
 import { depthStage, level0Depth } from './world/depth'
 import { corridorLow, storyCrtItem } from './world/procedural'
-import { level0Switches } from './render/props'
+import { currentLevel0Switches } from './render/props'
 import { soundArrow } from '../app/audio/sound-captions'
 import { createSoundCaptionView } from '../app/ui/sound-caption-view'
 import { haptic } from '../app/boot/telegram'
@@ -51,7 +51,7 @@ import { surfaceAt } from './render/surface'
 import { createLevel0Nav } from './game/nav'
 import { farAmbushCandidates, farTier, type FarTier } from './render/far'
 import { resolveWaypoint, waypointHiddenByRange, type Waypoint } from './game/waypoint'
-import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreByInteractId, loreInteractId, realExitProgress } from './render/lore'
+import { REALITY_EXIT_ID, TRUTH_LORE_IDS, currentLevel0Lore, currentRealityExit, loreByInteractId, loreInteractId, realExitProgress } from './render/lore'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/boot/dev-mode'
 import { createPrologue, preloadPrologueModels } from './render/prologue'
 import { HOUND_DUCT_CLEAR_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from './game/survival-hound'
@@ -178,7 +178,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   mark('physics')
   runtime?.onLoadStage?.('physics')
   const sim = new Motion(currentLayout().motion, survival ? spawn : undefined)
-  sim.addLadder(LEVEL0_VENT_LADDER)
+  sim.addLadder(currentVentLadder())
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
@@ -614,7 +614,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     clearIntroHint()
     survivalHud.hidden = true
     const [ix, iz] = checkpoint === 'screen' ? world.storyCrt : world.greeter
-    const spot = checkpoint === 'stop' ? { x: 0, y: 0, z: northCell.z - 1.65, yaw: Math.PI } :
+    const stopSite = world.locations.site('stop')
+    const spot = checkpoint === 'stop' ? { x: stopSite.x, y: 0, z: stopSite.z - 1.65, yaw: Math.PI } :
       checkpoint === 'screen' || checkpoint === 'voice' ? { x: ix * CELL, y: 0, z: iz * CELL, yaw: 0 } : spawn
     // stream() installs the current chunk's floor and colliders synchronously.
     stream(spot.x, spot.z)
@@ -661,7 +662,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (run.signals.length === 3) interact.tuner.unlock(world.seed, progress.state?.[0])
     encounters.restoreChanges(progress.changes ?? [])
     for (const [ix, iz] of encounters.changes()) alterCell(ix, iz, curr.x, curr.z)
-    for (const item of level0Switches) {
+    for (const item of currentLevel0Switches()) {
       if (!item.faulty && progress.switches?.includes(item.id) && interact.isOn(item.id)) {
         interact.use(item.id)
         setBlackout([item.cell], true, curr.x, curr.z)
@@ -3191,8 +3192,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       { id: 'spawn', label: 'Спавн', x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: -0.05 },
     ]
     spots.push(devLookSpot('exit', 'Дверь из скотча', noclip.trigger.x, noclip.trigger.z))
-    for (const item of LEVEL0_LORE) spots.push(devLookSpot('lore-' + item.id, t(item.label), item.x, item.z))
-    spots.push(devLookSpot('reality-exit', 'Белая дверь', REALITY_EXIT.x, REALITY_EXIT.z))
+    for (const item of currentLevel0Lore()) spots.push(devLookSpot('lore-' + item.id, t(item.label), item.x, item.z))
+    const realityExit = currentRealityExit()
+    spots.push(devLookSpot('reality-exit', 'Белая дверь', realityExit.x, realityExit.z))
     for (const [id, label] of [['radio', 'Радио'], ['crt', 'Телевизор'], [STOP, 'STOP']] as const) {
       const point = interact.position(id)
       if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z))

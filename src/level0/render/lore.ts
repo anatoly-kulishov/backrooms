@@ -3,6 +3,8 @@ import { getLang, t, type CopyKey, type Lang } from '../../app/content/i18n'
 import { level0Asset } from '../../app/assets/assets'
 import type { LoreEntryId, RunLogEvent } from '../../shared/run-report'
 import { CELL, DOOR, NOCLIP_WIDTH, WALL } from '../world/plan'
+import { createLocationPlan, type LocationPlan } from '../world/locations'
+import { activeWorld } from '../world/world'
 import { tuneTexture } from '../../engine/render/materials'
 import { placeProp, swapProp } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
@@ -33,13 +35,19 @@ const HALF = CELL / 2
 // Room-side faces of the authored core and wing walls.
 const SOUTH_WALL_Z = -HALF + WALL
 const MEG_X = -(HALF + NOCLIP_WIDTH / 2) / 2
-const WING_NORTH_WALL_Z = CELL / 2 - WALL / 2 - WALL / 2
-// South return wall of wing cell (5,2), next to the doorway to (5,1).
-const EXIT_X = 5 * CELL + (CELL + DOOR) / 4
-const EXIT_Z = 2 * CELL - CELL / 2 + 0.005
+const WING_NORTH_WALL_Z = HALF - WALL
+const DIARY_LOCAL = { x: 1.5, z: -1.5 } as const
+const ASYNC_LOCAL = { x: -1.74, z: WING_NORTH_WALL_Z } as const
+const ASYNC_LOG_LOCAL = { x: -1.74, z: WING_NORTH_WALL_Z - 0.16 } as const
+const TRIPOD_LOCAL = { x: -1.48, z: 1.46 } as const
+// Return wall next to the doorway toward the north wing room.
+const EXIT_LOCAL = { x: (CELL + DOOR) / 4, z: -CELL / 2 + 0.005 } as const
 
 /** World records placed by hand in the core rooms and the far wing. */
-export const LEVEL0_LORE: readonly LoreSpot[] = [
+function loreFor(plan: LocationPlan): readonly LoreSpot[] {
+  const armchair = plan.site('armchair')
+  const chute = plan.site('chute')
+  return [
   {
     id: 'meg-notice',
     kind: 'note',
@@ -74,9 +82,9 @@ export const LEVEL0_LORE: readonly LoreSpot[] = [
     body: 'loreDiaryBody',
     event: 'loreDiary',
     place: 'service',
-    x: CELL + 1.5,
+    x: armchair.x + DIARY_LOCAL.x,
     y: 0.78,
-    z: CELL - 1.5,
+    z: armchair.z + DIARY_LOCAL.z,
     radius: 2.3,
   },
   {
@@ -100,18 +108,32 @@ export const LEVEL0_LORE: readonly LoreSpot[] = [
     body: 'loreAsyncBody',
     event: 'loreAsync',
     place: 'wing',
-    x: 4 * CELL - 1.74,
+    x: chute.x + ASYNC_LOG_LOCAL.x,
     y: 1.18,
-    z: WING_NORTH_WALL_Z - 0.16,
+    z: chute.z + ASYNC_LOG_LOCAL.z,
     radius: 2.4,
   },
-]
+  ]
+}
 
-export const REALITY_EXIT = {
-  x: EXIT_X,
-  y: 1.2,
-  z: EXIT_Z + 0.72,
-  radius: 2.4,
+export const LEVEL0_LORE: readonly LoreSpot[] = loreFor(createLocationPlan(42))
+export function currentLevel0Lore() {
+  return loreFor(activeWorld().locations)
+}
+
+export function realityExitFor(plan: LocationPlan) {
+  const dinner = plan.site('dinner')
+  return {
+    x: dinner.x + EXIT_LOCAL.x,
+    y: 1.2,
+    z: dinner.z + EXIT_LOCAL.z + 0.72,
+    radius: 2.4,
+  }
+}
+
+export const REALITY_EXIT = realityExitFor(createLocationPlan(42))
+export function currentRealityExit() {
+  return realityExitFor(activeWorld().locations)
 }
 
 export function loreInteractId(id: LoreEntryId) {
@@ -120,11 +142,11 @@ export function loreInteractId(id: LoreEntryId) {
 
 export function loreByInteractId(id: string) {
   if (!id.startsWith(LORE_PREFIX)) return undefined
-  return LEVEL0_LORE.find(item => item.id === id.slice(LORE_PREFIX.length))
+  return currentLevel0Lore().find(item => item.id === id.slice(LORE_PREFIX.length))
 }
 
 export function loreById(id: LoreEntryId) {
-  return LEVEL0_LORE.find(item => item.id === id)
+  return currentLevel0Lore().find(item => item.id === id)
 }
 
 export function realExitProgress(collected: readonly LoreEntryId[]) {
@@ -345,6 +367,10 @@ function box(
 
 /** Visual props and interactable anchors for notes, almond water and the reality door. */
 export function buildLevel0Lore(scene: T.Scene) {
+  const plan = activeWorld().locations
+  const armchair = plan.site('armchair')
+  const chute = plan.site('chute')
+  const dinner = plan.site('dinner')
   const modelLoads: Promise<unknown>[] = []
   const wood = new T.MeshStandardMaterial({ color: '#5f4a32', roughness: 0.86, metalness: 0.02 })
   const woodDark = new T.MeshStandardMaterial({ color: '#3b2d20', roughness: 0.9, metalness: 0.02 })
@@ -392,7 +418,7 @@ export function buildLevel0Lore(scene: T.Scene) {
 
   // Diary on a small crate in the armchair room.
   const diary = new T.Group()
-  diary.position.set(CELL + 1.5, 0, CELL - 1.5)
+  diary.position.set(armchair.x + DIARY_LOCAL.x, 0, armchair.z + DIARY_LOCAL.z)
   crate(diary, 0.54, 0.5875, 0.49, [
     box(diary, 0.5, 0.55, 0.45, wood, 0, 0.275, 0),
     box(diary, 0.54, 0.045, 0.49, woodDark, 0, 0.565, 0),
@@ -438,9 +464,9 @@ export function buildLevel0Lore(scene: T.Scene) {
     x: 0.01, y: 0.006, z: 0, ry: 0.04,
   }, [tapeBox, tapeLabel]).then(shadeProp))
 
-  // ASYNC field station: a wall shelf with a log, a camera and a small sign in wing cell (4,0).
+  // ASYNC field station: a wall shelf with a log, a camera and a small sign.
   const station = new T.Group()
-  station.position.set(4 * CELL - 1.74, 0, WING_NORTH_WALL_Z)
+  station.position.set(chute.x + ASYNC_LOCAL.x, 0, chute.z + ASYNC_LOCAL.z)
   box(station, 0.92, 0.045, 0.24, steel, 0, 1.0, -0.12)
   box(station, 0.03, 0.34, 0.03, steel, -0.4, 0.84, -0.21)
   box(station, 0.03, 0.34, 0.03, steel, 0.4, 0.84, -0.21)
@@ -478,8 +504,8 @@ export function buildLevel0Lore(scene: T.Scene) {
 
   // ASYNC observation camera in the armchair room.
   const tripod = new T.Group()
-  tripod.position.set(3.92, 0, 6.86)
-  tripod.rotation.y = Math.atan2(5.4 - 3.92, 5.4 - 6.86)
+  tripod.position.set(armchair.x + TRIPOD_LOCAL.x, 0, armchair.z + TRIPOD_LOCAL.z)
+  tripod.rotation.y = Math.atan2(-TRIPOD_LOCAL.x, -TRIPOD_LOCAL.z)
   for (const angle of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
     const leg = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.28, 6), dark)
     leg.position.set(Math.cos(angle) * 0.24, 0.6, Math.sin(angle) * 0.24)
@@ -507,9 +533,9 @@ export function buildLevel0Lore(scene: T.Scene) {
   }))
   scene.add(shadow(tripod))
 
-  // The white door back to reality on the south return of wing cell (5,2).
+  // The white door back to reality on the dining room wall return.
   const reality = new T.Group()
-  reality.position.set(EXIT_X, 0, EXIT_Z)
+  reality.position.set(dinner.x + EXIT_LOCAL.x, 0, dinner.z + EXIT_LOCAL.z)
   box(reality, 1.08, 2.22, 0.09, exitFrame, 0, 1.11, 0)
   box(reality, 0.96, 2.12, 0.08, doorWhite, 0, 1.06, 0.04)
   box(reality, 0.06, 0.2, 0.05, steel, 0.36, 1.06, 0.12)

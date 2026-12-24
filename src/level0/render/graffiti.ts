@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { level0Asset } from '../../app/assets/assets'
 import { CELL, DOOR, GATE_WIDTH, NOCLIP_WIDTH, WALL } from '../world/plan'
+import { activeWorld } from '../world/world'
 import { MODEL_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
 
 type Random = () => number
@@ -543,6 +544,13 @@ export const LEVEL0_GRAFFITI: readonly GraffitiMark[] = [
   },
 ]
 
+export function currentLevel0Graffiti(): readonly GraffitiMark[] {
+  const chute = activeWorld().locations.site('chute')
+  return LEVEL0_GRAFFITI.map(mark => mark.id === 'async-threshold'
+    ? { ...mark, x: chute.x + 1.65, z: chute.z + HALF - WALL - EPS }
+    : mark)
+}
+
 /** Eight stencils in a 2 x 4 atlas, in the order used by blender/wall_marks.py.
  * Keep independent bounds so offscreen walls still cull individually. */
 export function buildLevel0Graffiti(scene: T.Scene) {
@@ -563,7 +571,8 @@ export function buildLevel0Graffiti(scene: T.Scene) {
     fallback.dispose()
   }, undefined, () => console.warn('Wall stencils unavailable, retaining hand-painted markings'))
 
-  LEVEL0_GRAFFITI.forEach((mark, i) => {
+  const marks = currentLevel0Graffiti()
+  marks.forEach((mark, i) => {
     const geometry = new T.PlaneGeometry(mark.w, mark.h)
     const uv = geometry.getAttribute('uv')
     for (let j = 0; j < uv.count; j++) {

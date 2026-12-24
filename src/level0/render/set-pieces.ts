@@ -5,20 +5,32 @@ import type { Level0Nav, NavCell, NavPoint } from '../game/nav'
 import { loadPropModel } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
 import { CELL, CEILING } from '../world/plan'
-import { level0SetPieceSolids, PILE_SCALE, PILE_X, PILE_Z, VENT_MOUTH_Z, VENT_ROOF_END_Z, VENT_SHAFT, LEVEL0_VENT_LADDER } from './set-piece-solids'
+import { activeWorld } from '../world/world'
+import { createLocationPlan, type LocationPlan } from '../world/locations'
+import {
+  level0SetPieceSolids,
+  LEVEL0_VENT_LADDER,
+  PILE_SCALE,
+  PILE_X,
+  PILE_Z,
+  ventMouthZ,
+  ventRoofEndZ,
+  ventShaftForCell,
+  type VentShaft,
+} from './set-piece-solids'
 
 const PILE_YAW = 0
-/** Two hazmat walkers crossing the wing hub cell (4,1) on parallel lanes. */
-const HAZMAT_A = { x: 4 * CELL - 1.05, z: CELL - 1.05 }
-const HAZMAT_B = { x: 4 * CELL + 1.05, z: CELL + 1.05 }
+/** Two hazmat walkers crossing the hub cell on parallel lanes, relative to its center. */
+const HAZMAT_A_LOCAL = { x: -1.05, z: -1.05 } as const
+const HAZMAT_B_LOCAL = { x: 1.05, z: 1.05 } as const
 const HAZMAT_SPEED = 0.95
 const HAZMAT_GAP = 1.35
 const HAZMAT_ROUTE_BUFFER = 1.5
 const HAZMAT_REACT_NEAR = 4.0
 const HAZMAT_REACT_FAR = 5.4
 const HAZMAT_ALERT_RATE = 6.0
-/** Footprints in the armchair room, leading from the south doorway past the chair. */
-const FOOTPRINT_START = { x: CELL + 0.42, z: CELL - 2.1 }
+/** Footprints in the armchair room, relative to its center. */
+const FOOTPRINT_LOCAL = { x: 0.42, z: -2.1 } as const
 
 /** Ladder leans from the room floor up to the bottom lip of the wall tunnel. */
 const LADDER_LEAN = 0.175
@@ -73,11 +85,25 @@ export type SetPieceAssets = {
   hazmatCase: T.Group
 }
 
-export const setPieceSpots = {
-  ventShaft: { x: (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2, z: (VENT_SHAFT.z0 + VENT_ROOF_END_Z) / 2 },
-  furniturePile: { x: PILE_X, z: PILE_Z },
-  hazmat: { a: HAZMAT_A, b: HAZMAT_B },
-} as const
+export function setPieceSpotsFor(plan: LocationPlan) {
+  const vent = plan.site('vent')
+  const shaft = ventShaftForCell(vent.cell[0], vent.cell[1])
+  const hub = plan.site('hub')
+  return {
+    ventShaft: { x: (shaft.x0 + shaft.x1) / 2, z: (shaft.z0 + ventRoofEndZ(shaft)) / 2 },
+    furniturePile: { x: PILE_X, z: PILE_Z },
+    hazmat: {
+      a: { x: hub.x + HAZMAT_A_LOCAL.x, z: hub.z + HAZMAT_A_LOCAL.z },
+      b: { x: hub.x + HAZMAT_B_LOCAL.x, z: hub.z + HAZMAT_B_LOCAL.z },
+    },
+  }
+}
+
+export function currentSetPieceSpots() {
+  return setPieceSpotsFor(activeWorld().locations)
+}
+
+export const setPieceSpots = setPieceSpotsFor(createLocationPlan(42))
 
 export { level0SetPieceSolids, LEVEL0_VENT_LADDER }
 
@@ -121,7 +147,7 @@ function prepareStatic<O extends T.Object3D>(root: O, lift = 0.12): O {
   return root
 }
 
-function buildFootprints() {
+function buildFootprints(start: { x: number; z: number }) {
   const material = new T.MeshBasicMaterial({
     color: '#4a412b',
     transparent: true,
@@ -136,8 +162,8 @@ function buildFootprints() {
   for (let i = 0; i < 12; i++) {
     const t = i / 11
     const side = i % 2 === 0 ? -1 : 1
-    const x = FOOTPRINT_START.x + Math.sin(t * 2.4) * 0.55 + side * 0.11
-    const z = FOOTPRINT_START.z + t * 1.9
+    const x = start.x + Math.sin(t * 2.4) * 0.55 + side * 0.11
+    const z = start.z + t * 1.9
     const print = new T.CircleGeometry(0.085, 12)
     print.rotateX(-Math.PI / 2)
     print.scale(0.85, 1, 1.55)
@@ -153,8 +179,9 @@ function buildFootprints() {
 }
 
 /** Wallpapered ventilation shaft: a clean floor-to-ceiling chase with a raised landing, stairs and low mouth. */
-function buildTunnelShell(wallMat?: T.MeshStandardMaterial) {
-  const s = VENT_SHAFT
+function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentShaft) {
+  const roofEndZ = ventRoofEndZ(s)
+  const mouthZ = ventMouthZ(s)
   const width = s.x1 - s.x0
   const cx = (s.x0 + s.x1) / 2
   const landingDepth = s.landingZ - s.z0
@@ -162,14 +189,14 @@ function buildTunnelShell(wallMat?: T.MeshStandardMaterial) {
   const wallW = s.wall
   const outerX0 = s.x0 - wallW
   const outerX1 = s.x1 + wallW
-  const outerZ1 = VENT_ROOF_END_Z + wallW
+  const outerZ1 = roofEndZ + wallW
   const outerWidth = outerX1 - outerX0
   const outerDepth = outerZ1 - s.z0
   const outerCz = (s.z0 + outerZ1) / 2
   const outerTop = CEILING
   const landingRoofBottom = s.topY + s.crawl
   const landingRoofTop = landingRoofBottom + s.roofThickness
-  const mouthDepth = VENT_ROOF_END_Z - VENT_MOUTH_Z
+  const mouthDepth = roofEndZ - mouthZ
 
   const parts: T.BufferGeometry[] = []
   const shadeOuter = new T.Color('#ffffff')
@@ -203,7 +230,7 @@ function buildTunnelShell(wallMat?: T.MeshStandardMaterial) {
     (outerTop + landingRoofBottom) / 2, landingZ, shadeOuter)
   // Front fascia frames the low mouth and runs up to the ceiling.
   box(outerWidth, outerTop - s.crawl, wallW, cx, (outerTop + s.crawl) / 2,
-    VENT_ROOF_END_Z + wallW / 2, shadeOuter)
+    roofEndZ + wallW / 2, shadeOuter)
 
   // Interior landing, descending steps and stepped low roof, all wallpapered.
   box(width, s.topY, landingDepth, cx, s.topY / 2, landingZ, shadeInner)
@@ -218,7 +245,7 @@ function buildTunnelShell(wallMat?: T.MeshStandardMaterial) {
       roofBottom + s.roofThickness / 2, z, shadeInner)
   }
   box(width, s.roofThickness, mouthDepth, cx,
-    s.crawl + s.roofThickness / 2, VENT_MOUTH_Z + mouthDepth / 2, shadeInner)
+    s.crawl + s.roofThickness / 2, mouthZ + mouthDepth / 2, shadeInner)
 
   const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
   parts.forEach(part => part.dispose())
@@ -371,7 +398,15 @@ export function buildLevel0SetPieces(
   assets?: SetPieceAssets,
   wallMat?: T.MeshStandardMaterial,
 ): Level0SetPieces {
-  const footprints = buildFootprints()
+  const plan = activeWorld().locations
+  const armchair = plan.site('armchair')
+  const hub = plan.site('hub')
+  const hazmatA = { x: hub.x + HAZMAT_A_LOCAL.x, z: hub.z + HAZMAT_A_LOCAL.z }
+  const hazmatB = { x: hub.x + HAZMAT_B_LOCAL.x, z: hub.z + HAZMAT_B_LOCAL.z }
+  const footprints = buildFootprints({
+    x: armchair.x + FOOTPRINT_LOCAL.x,
+    z: armchair.z + FOOTPRINT_LOCAL.z,
+  })
   scene.add(footprints)
 
   let alert = 0
@@ -385,11 +420,13 @@ export function buildLevel0SetPieces(
 
   const ladderTunnelGroup = new T.Group()
   ladderTunnelGroup.name = 'set-ladder-tunnel'
+  const vent = plan.site('vent')
+  const shaft = ventShaftForCell(vent.cell[0], vent.cell[1])
   const ladderMount = new T.Group()
   ladderMount.name = 'set-ladder-mount'
-  ladderMount.position.set(VENT_SHAFT.x1 + VENT_SHAFT.wall, 0, VENT_SHAFT.ladderZ)
+  ladderMount.position.set(shaft.x1 + shaft.wall, 0, shaft.ladderZ)
   ladderMount.rotation.y = Math.PI / 2
-  ladderTunnelGroup.add(buildTunnelShell(wallMat), ladderMount)
+  ladderTunnelGroup.add(buildTunnelShell(wallMat, shaft), ladderMount)
   scene.add(ladderTunnelGroup)
 
   // Shared polyline: the leader walks at leaderDistance, the follower trails
@@ -459,26 +496,26 @@ export function buildLevel0SetPieces(
   }
 
   function startRoaming() {
-    const hub = navigation.depenetrate({
-      x: (HAZMAT_A.x + HAZMAT_B.x) / 2,
-      z: (HAZMAT_A.z + HAZMAT_B.z) / 2,
+    const hubPoint = navigation.depenetrate({
+      x: (hazmatA.x + hazmatB.x) / 2,
+      z: (hazmatA.z + hazmatB.z) / 2,
     }, false)
-    let path = chooseRoute(hub)
+    let path = chooseRoute(hubPoint)
     if (!path) {
       // Deterministic short fallback inside the open hub room.
-      path = [{ x: hub.x, z: hub.z + 2.6 }, { x: hub.x + 1.6, z: hub.z + 2.6 }]
+      path = [{ x: hubPoint.x, z: hubPoint.z + 2.6 }, { x: hubPoint.x + 1.6, z: hubPoint.z + 2.6 }]
     }
-    const first = path.find(point => Math.hypot(point.x - hub.x, point.z - hub.z) > 0.01) ?? path[0]
-    const dx = first.x - hub.x
-    const dz = first.z - hub.z
+    const first = path.find(point => Math.hypot(point.x - hubPoint.x, point.z - hubPoint.z) > 0.01) ?? path[0]
+    const dx = first.x - hubPoint.x
+    const dz = first.z - hubPoint.z
     const length = Math.max(1e-5, Math.hypot(dx, dz))
     const back = {
-      x: hub.x - (dx / length) * HAZMAT_GAP,
-      z: hub.z - (dz / length) * HAZMAT_GAP,
+      x: hubPoint.x - (dx / length) * HAZMAT_GAP,
+      z: hubPoint.z - (dz / length) * HAZMAT_GAP,
     }
     route = [
       { x: back.x, z: back.z, d: 0 },
-      { x: hub.x, z: hub.z, d: HAZMAT_GAP },
+      { x: hubPoint.x, z: hubPoint.z, d: HAZMAT_GAP },
     ]
     appendRoute(route[1], path)
     leaderDistance = HAZMAT_GAP

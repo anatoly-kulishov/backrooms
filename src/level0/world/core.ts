@@ -1,25 +1,15 @@
-import { CELL, DOOR, WALL, WALL_H, type CorePlan } from './plan'
+import { CELL, DOOR, WALL, WALL_H, isLevel0Gateway, type CorePlan } from './plan'
 import type { Solid } from '../../shared/types'
+import { edgeKey, hashInt } from './seed'
+import { constrainedLocationEdges, createLocationPlan, type LocationPlan } from './locations'
 
-export function edgeKey(ax: number, az: number, bx: number, bz: number) {
-  return ax < bx || (ax === bx && az < bz)
-    ? `${ax},${az}-${bx},${bz}`
-    : `${bx},${bz}-${ax},${az}`
-}
-
-export function hashInt(n: number) {
-  let x = n | 0
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
-  x ^= x >>> 16
-  return (x >>> 0) / 4294967296
-}
+export { edgeKey, hashInt }
 
 type Link = readonly [number, number, number, number]
 const standardDoor = { width: DOOR, offset: 0 }
 
 /** Shared by the room meshes, collision boxes, sight lines and navigation. */
-export function createCorePlan(seed: number): CorePlan {
+export function createCorePlan(seed: number, locations: LocationPlan = createLocationPlan(seed)): CorePlan {
   const doors = new Map<string, typeof standardDoor>()
   const interiors = new Map<string, Solid[]>()
   const roll = (id: number) => hashInt(seed ^ Math.imul(id, 0x9e3779b1))
@@ -60,9 +50,22 @@ export function createCorePlan(seed: number): CorePlan {
       doors.set(key, { width, offset })
     }
 
+    // Keep doorways that carry wall-mounted set pieces narrow and centered.
+    for (const edge of constrainedLocationEdges(locations)) {
+      if (isLevel0Gateway(...edge)) continue
+      const key = edgeKey(...edge)
+      const current = doors.get(key)
+      if (!current || current.width <= 0) continue
+      if (current.width > DOOR || Math.abs(current.offset) > 0.01) {
+        doors.set(key, { width: DOOR, offset: 0 })
+      }
+    }
+
     // Leave both centre lines clear for capsule movement. Keep posts outside
     // the ceiling lights and out of furnished rooms and checkpoint cells.
+    const reserved = new Set(locations.list.map(entry => `${entry.cell[0]},${entry.cell[1]}`))
     for (const [ix, iz] of [[0, 1], [1, 2], [2, 1], [3, 1], [4, 1], [5, 0], [5, 1], [4, 2]]) {
+      if (reserved.has(`${ix},${iz}`)) continue
       const style = roll(60 + ix * 3 + iz)
       if (style < 0.34) continue
       const blocks: Solid[] = []

@@ -60,6 +60,18 @@ test('film wing sets keep doorway lanes open and add the chute, dinner room and 
   assert.ok(scene.getObjectByName('film-sloped-corridor'))
   assert.ok(scene.getObjectByName('film-dinner-room'))
   assert.ok(scene.getObjectByName('film-dinner-fridge'))
+  assert.ok(scene.getObjectByName('film-dinner-fridge-door'))
+  assert.ok(scene.getObjectByName('film-dinner-table'))
+  for (const index of [1, 2, 3]) {
+    const figure = scene.getObjectByName(`film-dinner-simulacrum-${index}`)
+    assert.ok(figure, `missing dinner simulacrum ${index}`)
+    let parts = 0
+    figure.traverse(part => { if (part instanceof Mesh) parts++ })
+    assert.ok(parts >= 8, `simulacrum ${index} should be built from detailed materials`)
+  }
+  let chairFallbacks = 0
+  group.traverse(part => { if (part.name === 'film-dinner-chair-fallback') chairFallbacks++ })
+  assert.equal(chairFallbacks, 4, 'four ladderback chair slots wait for the authored GLB')
   assert.equal(scene.getObjectByName('film-mural'), undefined)
   assert.ok(scene.getObjectByName('film-showroom-fragment'))
   assert.ok(scene.getObjectByName('film-endless-window'))

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { CELL, WALL } from '../world/plan'
+import { activeWorld } from '../world/world'
 
 export const endlessWindowSpot = {
   x: CELL / 2 - WALL - 0.02,
@@ -250,9 +251,14 @@ export function updateEndlessWindow(group: T.Object3D, time: number) {
 }
 
 export function buildEndlessWindow(scene: T.Scene) {
+  const site = activeWorld().locations.site('poles')
   const group = new T.Group()
   group.name = 'film-endless-window'
-  group.position.set(endlessWindowSpot.x, 0, endlessWindowSpot.z)
+  group.position.set(
+    site.x + CELL / 2 - WALL - 0.02,
+    0,
+    site.z + (endlessWindowSpot.z - CELL),
+  )
   group.rotation.y = endlessWindowSpot.yaw
 
   const map = endlessWindowTexture()

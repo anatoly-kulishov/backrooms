@@ -19,7 +19,26 @@ import { activeWorld, edgeKey } from '../world/world'
 
 import type { Solid } from '../../shared/types'
 
-const CORE_PROPS = [...level0PropSolids(), ...poleRoomSolids(), ...filmSetSolids(), ...level0SetPieceSolids()]
+let corePropsWorld = activeWorld()
+let corePropsCache = [
+  ...level0PropSolids(),
+  ...poleRoomSolids(),
+  ...filmSetSolids(),
+  ...level0SetPieceSolids(),
+]
+
+function coreProps() {
+  if (corePropsWorld !== activeWorld()) {
+    corePropsWorld = activeWorld()
+    corePropsCache = [
+      ...level0PropSolids(),
+      ...poleRoomSolids(),
+      ...filmSetSolids(),
+      ...level0SetPieceSolids(),
+    ]
+  }
+  return corePropsCache
+}
 const FURNITURE_MARGIN = 0.22
 const AGENT_RADIUS = 0.22
 /** Divides CELL exactly, so corridor centerlines and cell interiors stay on grid. */
@@ -225,7 +244,7 @@ export function createLevel0Nav(
     } else {
       const cx = ix * CELL
       const cz = iz * CELL
-      list = CORE_PROPS.filter(
+      list = coreProps().filter(
         solid => Math.abs(solid[0] - cx) <= CELL / 2 + 0.4 && Math.abs(solid[2] - cz) <= CELL / 2 + 0.4,
       )
     }

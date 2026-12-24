@@ -145,7 +145,7 @@ export const level0Spawn = { x: 0, y: 0, z: -1.55, yaw: Math.PI }
 /** Carpet stain landmark in the start room. */
 export const dampSpot = { x: -1.75, z: 1.2, radius: 0.55 }
 
-/** Northern room containing the mirrored STOP signal. */
+/** Canonical northern room containing the mirrored STOP signal at seed 42. */
 export const northCell = worldCenter(0, 2)
 
 /**

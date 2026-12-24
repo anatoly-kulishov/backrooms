@@ -2,7 +2,8 @@ import { level0Asset } from '../../app/assets/assets'
 import * as T from 'three'
 import { createGltfLoader } from '../../engine/render/gltf'
 import { CELL, WALL } from '../world/plan'
-import { officeChair, parlorChair, placeSunkChair } from './props'
+import { currentParlorChair, officeChair, placeSunkChair } from './props'
+import { activeWorld } from '../world/world'
 import { applyRoomDarkness } from './room-dark'
 import { prepareModel } from '../../engine/render/materials'
 import type { Motion } from '../../engine/physics/character'
@@ -67,7 +68,8 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   // Model faces +Z, rotate to face the doorway (toward -Z).
   repairMirroredStop(stop.scene)
   darkenModel(prepareModel(stop.scene))
-  stop.scene.position.set(0.25, 0, CELL * 2 - 0.18)
+  const stopSite = activeWorld().locations.site('stop')
+  stop.scene.position.set(stopSite.x + 0.25, 0, stopSite.z - 0.18)
   stop.scene.rotation.y = Math.PI
   scene.add(stop.scene)
   addBoxCollider(sim, stop.scene)
@@ -90,8 +92,9 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
 
 /** Physics uses authored solids, so all three visual replacements can wait. */
 export async function loadChairModels(scene: T.Scene) {
+  const chair = currentParlorChair()
   await Promise.all([
-    swapChair(scene, '/artwork/level0/models/armchair.glb', 'parlor-fallback', parlorChair.x, parlorChair.z, parlorChair.yaw),
+    swapChair(scene, '/artwork/level0/models/armchair.glb', 'parlor-fallback', chair.x, chair.z, chair.yaw),
     swapChair(scene, '/artwork/level0/models/ladderback_chair.glb', 'office-fallback', officeChair.x, officeChair.z, officeChair.yaw),
     swapSunkChair(scene),
   ])

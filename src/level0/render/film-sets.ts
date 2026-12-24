@@ -3,27 +3,50 @@ import { t } from '../../app/content/i18n'
 import type { Solid } from '../../shared/types'
 import { applyRoomDarkness } from './room-dark'
 import { CELL, WALL } from '../world/plan'
+import { createLocationPlan, type LocationPlan } from '../world/locations'
+import { activeWorld } from '../world/world'
+import { placeProp } from './prop-models'
+import { buildDinnerChairFallback, buildDinnerTable } from './dinner-table'
+import { buildDinnerFridge } from './dinner-fridge'
+import { buildDinnerSimulacrum } from './dinner-figures'
 
-/** Authored film set pieces placed in the east wing cells that stay free of core pillars. */
-const CHUTE_CELL = { x: 4 * CELL, z: 0 }
-const DINNER_CELL = { x: 5 * CELL, z: 2 * CELL }
+/** Authored film set pieces, placed relative to their seed-assigned cells. */
+const CHUTE_LOCAL = { x: 2.15, z: -1.75 } as const
+const SLOPED_LOCAL = { x: 2.15, z: -CELL / 2 + WALL } as const
+const DINNER_LOCAL = { x: 1.1, z: 1.1 } as const
+const FRIDGE_LOCAL = { x: -2.05, z: -2.08 } as const
+const SHOWROOM_SHELF_LOCAL = { x: -(CELL / 2 - 0.65), z: -CELL / 2 + WALL + 0.08 } as const
 
-export const filmSetSpots = {
-  chute: { x: CHUTE_CELL.x + 2.15, z: CHUTE_CELL.z - 1.75 },
-  slopedCorridor: { x: CHUTE_CELL.x + 2.15, z: -CELL / 2 + WALL },
-  dinner: { x: DINNER_CELL.x + 1.1, z: DINNER_CELL.z + 1.1 },
-  showroom: { x: 5 * CELL - (CELL / 2 - 0.65), z: -CELL / 2 + WALL + 0.08 },
-} as const
+export function filmSetSpotsFor(plan: LocationPlan) {
+  const chute = plan.site('chute')
+  const dinner = plan.site('dinner')
+  const showroom = plan.site('showroom')
+  return {
+    chute: { x: chute.x + CHUTE_LOCAL.x, z: chute.z + CHUTE_LOCAL.z },
+    slopedCorridor: { x: chute.x + SLOPED_LOCAL.x, z: chute.z + SLOPED_LOCAL.z },
+    dinner: { x: dinner.x + DINNER_LOCAL.x, z: dinner.z + DINNER_LOCAL.z },
+    showroom: { x: showroom.x + SHOWROOM_SHELF_LOCAL.x, z: showroom.z + SHOWROOM_SHELF_LOCAL.z },
+  }
+}
+
+export function currentFilmSetSpots() {
+  return filmSetSpotsFor(activeWorld().locations)
+}
+
+export const filmSetSpots = filmSetSpotsFor(createLocationPlan(42))
 
 /** Collision boxes for the laundry chute and dinner room. */
 export function filmSetSolids(): Solid[] {
-  const tableX = DINNER_CELL.x + 1.1
-  const tableZ = DINNER_CELL.z + 1.1
-  const fridgeX = DINNER_CELL.x + 1.95
-  const fridgeZ = DINNER_CELL.z + 1.95
+  const plan = activeWorld().locations
+  const chute = plan.site('chute')
+  const dinner = plan.site('dinner')
+  const tableX = dinner.x + DINNER_LOCAL.x
+  const tableZ = dinner.z + DINNER_LOCAL.z
+  const fridgeX = dinner.x + FRIDGE_LOCAL.x
+  const fridgeZ = dinner.z + FRIDGE_LOCAL.z
   return [
-    // Raised lip around the laundry chute hatch in the north-west corner of (4,0).
-    [CHUTE_CELL.x + 2.15, 0.3, CHUTE_CELL.z - 1.75, 0.95, 0.6, 1.05, 'prop'],
+    // Raised lip around the laundry chute hatch.
+    [chute.x + CHUTE_LOCAL.x, 0.3, chute.z + CHUTE_LOCAL.z, 0.95, 0.6, 1.05, 'prop'],
     // Dinner table and the refrigerator with the pale occupant.
     [tableX, 0.55, tableZ, 1.32, 1.1, 1.0, 'prop'],
     [fridgeX, 0.82, fridgeZ, 0.72, 1.64, 0.72, 'prop'],
@@ -129,14 +152,15 @@ export function buildFilmSets(scene: T.Scene) {
     applyRoomDarkness(new T.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0.02, ...extra }))
   const wood = mat('#6c5434', { roughness: 0.8 })
   const woodDark = mat('#3c2e1d', { roughness: 0.75 })
-  const pale = mat('#d8d1bd', { roughness: 0.96 })
-  const paleShade = mat('#c2baa4', { roughness: 0.96 })
   const steel = mat('#6e746f', { roughness: 0.5, metalness: 0.42 })
   const dark = mat('#0d0c0a', { roughness: 1 })
   const voidMat = mat('#15130f', { roughness: 1 })
   const wallYellow = mat('#d2bf7d', { roughness: 0.94 })
-  const cabinetMat = mat('#b9b6a2', { roughness: 0.72, metalness: 0.08 })
   const dim = mat('#97937f', { roughness: 0.84 })
+  const plan = activeWorld().locations
+  const chuteSite = plan.site('chute')
+  const dinnerSite = plan.site('dinner')
+  const showroomSite = plan.site('showroom')
 
   const addBox = (
     w: number, h: number, d: number, material: T.Material,
@@ -150,23 +174,10 @@ export function buildFilmSets(scene: T.Scene) {
     parent.add(mesh)
     return mesh
   }
-  const addCylinder = (
-    rt: number, rb: number, h: number, material: T.Material,
-    x: number, y: number, z: number,
-    parent: T.Object3D = group,
-  ) => {
-    const mesh = new T.Mesh(new T.CylinderGeometry(rt, rb, h, 12), material)
-    mesh.position.set(x, y, z)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    parent.add(mesh)
-    return mesh
-  }
-
-  // --- Laundry chute and skewed corridor portal in the north-west corner of (4,0).
+  // --- Laundry chute and skewed corridor portal.
   const chute = new T.Group()
   chute.name = 'film-laundry-chute'
-  chute.position.set(CHUTE_CELL.x + 2.15, 0, CHUTE_CELL.z - 1.75)
+  chute.position.set(chuteSite.x + CHUTE_LOCAL.x, 0, chuteSite.z + CHUTE_LOCAL.z)
   group.add(chute)
   // Floor hatch: dark mouth, sloped steel trough and raised lip rails.
   addBox(0.9, 0.04, 0.94, steel, 0, 0.02, 0, chute)
@@ -182,7 +193,7 @@ export function buildFilmSets(scene: T.Scene) {
   // The wall portal above: skewed jambs and lintel over a dark sloped corridor.
   const portal = new T.Group()
   portal.name = 'film-sloped-corridor'
-  portal.position.set(CHUTE_CELL.x + 2.15, 0, -CELL / 2 + WALL)
+  portal.position.set(chuteSite.x + SLOPED_LOCAL.x, 0, chuteSite.z + SLOPED_LOCAL.z)
   portal.rotation.y = Math.PI
   group.add(portal)
   const corridorDark = addBox(0.86, 1.86, 0.03, voidMat, 0, 1.05, -0.08, portal)
@@ -199,7 +210,7 @@ export function buildFilmSets(scene: T.Scene) {
   addBox(0.06, 1.15, 0.05, steel, -0.42, 1.05, 0.06, portal)
   addBox(0.05, 1.5, 0.06, steel, -0.33, 0.76, -0.12, portal).rotation.x = -0.36
 
-  // A regular stop sign on the north wall return of (4,0).
+  // A regular stop sign on the wall return near the chute.
   const stopMap = stopTexture()
   const stopMat = applyRoomDarkness(new T.MeshStandardMaterial({
     ...(stopMap ? { map: stopMap } : {}),
@@ -218,105 +229,66 @@ export function buildFilmSets(scene: T.Scene) {
     parent.add(sign)
     return sign
   }
-  // Reversed one on the showroom east wall return near (5,0).
-  addStop(5 * CELL + CELL / 2 - WALL - 0.012, 1.78, -CELL / 2 + 0.68, -Math.PI / 2, true)
+  // Reversed one on the showroom east wall return.
+  addStop(showroomSite.x + CELL / 2 - WALL - 0.012, 1.78, showroomSite.z - CELL / 2 + 0.68, -Math.PI / 2, true)
   // A third sign past the dining room doorway.
-  addStop(DINNER_CELL.x - (CELL / 2 - 0.65), 1.76, DINNER_CELL.z + CELL / 2 - WALL - 0.012, Math.PI, true)
+  addStop(dinnerSite.x - (CELL / 2 - 0.65), 1.76, dinnerSite.z + CELL / 2 - WALL - 0.012, Math.PI, true)
 
-  // --- Dinner room in (5,2): table, chairs, three pale simulacra and a refrigerator.
+  // --- Dinner room: wooden table, ladderback chairs, three pale simulacra and an open refrigerator.
   const dinner = new T.Group()
   dinner.name = 'film-dinner-room'
-  const dx = DINNER_CELL.x + 1.1
-  const dz = DINNER_CELL.z + 1.1
+  const dx = dinnerSite.x + DINNER_LOCAL.x
+  const dz = dinnerSite.z + DINNER_LOCAL.z
   dinner.position.set(dx, 0, dz)
   group.add(dinner)
-  // Table.
-  addBox(1.1, 0.07, 0.68, wood, 0, 0.74, 0, dinner)
-  addBox(1.02, 0.1, 0.6, woodDark, 0, 0.64, 0, dinner)
-  for (const [lx, lz] of [[-0.46, -0.26], [0.46, -0.26], [-0.46, 0.26], [0.46, 0.26]] as const) {
-    addBox(0.07, 0.62, 0.07, wood, lx, 0.31, lz, dinner)
-  }
-  // Three plates and a few dark, unidentifiable lumps of food.
-  for (const [lx, lz] of [[-0.3, 0], [0.05, -0.18], [0.3, 0.16]] as const) {
-    const plate = addCylinder(0.11, 0.11, 0.014, pale, lx, 0.786, lz, dinner)
-    plate.castShadow = false
-    addBox(0.11, 0.035, 0.08, mat('#6b5a45'), lx, 0.805, lz, dinner)
-  }
-  const addSimulacrum = (
-    seatX: number, seatZ: number, yaw: number, tilt: number, seed: number,
-  ) => {
-    const figure = new T.Group()
-    figure.position.set(seatX, 0, seatZ)
-    figure.rotation.y = yaw
+  dinner.add(buildDinnerTable())
+  const seats = [
+    { x: -0.9, z: 0.0, chairYaw: Math.PI, figureYaw: Math.PI / 2 + 0.05, style: 'suit' as const },
+    { x: 0.02, z: -0.69, chairYaw: Math.PI / 2, figureYaw: 0.06, style: 'cardigan' as const },
+    { x: 0.18, z: 0.69, chairYaw: -Math.PI / 2, figureYaw: Math.PI - 0.08, style: 'dress' as const },
+    { x: 0.93, z: 0.0, chairYaw: 0, figureYaw: 0, style: undefined },
+  ]
+  seats.forEach((seat, index) => {
+    const fallback = buildDinnerChairFallback()
+    fallback.position.set(seat.x, 0, seat.z)
+    fallback.rotation.y = seat.chairYaw
+    dinner.add(fallback)
+    void placeProp(dinner, '/artwork/level0/models/ladderback_chair.glb', {
+      x: seat.x,
+      y: 0,
+      z: seat.z,
+      ry: seat.chairYaw,
+      castShadow: true,
+      receiveShadow: true,
+    }).then(model => {
+      if (!model) return
+      model.traverse(part => {
+        if (!(part instanceof T.Mesh)) return
+        const materials = Array.isArray(part.material) ? part.material : [part.material]
+        for (const material of materials) {
+          if (material instanceof T.MeshStandardMaterial) applyRoomDarkness(material)
+        }
+      })
+      fallback.removeFromParent()
+    })
+    if (!seat.style) return
+    const figure = buildDinnerSimulacrum(seat.style, index)
+    figure.position.set(seat.x, 0, seat.z)
+    figure.rotation.y = seat.figureYaw
     dinner.add(figure)
-    // A plain chair behind the figure.
-    addBox(0.4, 0.06, 0.4, woodDark, 0, 0.45, -0.04, figure)
-    addBox(0.4, 0.52, 0.06, woodDark, 0, 0.73, -0.24, figure)
-    for (const [lx, lz] of [[-0.17, -0.18], [0.17, -0.18], [-0.17, 0.14], [0.17, 0.14]] as const) {
-      addBox(0.05, 0.44, 0.05, woodDark, lx, 0.22, lz, figure)
-    }
-    // Seated pale body: hips, torso, arms, legs, neck and head tilted wrong.
-    addBox(0.34, 0.22, 0.3, pale, 0, 0.56, 0.02, figure)
-    const torso = addCylinder(0.16, 0.19, 0.52, paleShade, 0, 0.9, 0.04, figure)
-    torso.rotation.x = 0.08
-    for (const side of [-1, 1]) {
-      const arm = addCylinder(0.05, 0.06, 0.46, pale, side * 0.23, 0.88, 0.12, figure)
-      arm.rotation.x = 0.72
-      arm.rotation.z = side * -0.18
-      const leg = addCylinder(0.065, 0.07, 0.44, paleShade, side * 0.1, 0.28, 0.2, figure)
-      leg.rotation.x = 1.15
-    }
-    addCylinder(0.055, 0.06, 0.1, paleShade, 0, 1.18, 0.04, figure)
-    const head = new T.Mesh(new T.SphereGeometry(0.14, 12, 9), pale)
-    head.position.set(0.01 * seed, 1.33, 0.05)
-    head.scale.set(0.9, 1.12, 0.92)
-    head.rotation.z = tilt
-    head.castShadow = true
-    head.receiveShadow = true
-    figure.add(head)
-    // Two dark hollows where eyes should be.
-    for (const side of [-1, 1]) {
-      const eye = new T.Mesh(new T.SphereGeometry(0.024, 6, 5), voidMat)
-      eye.position.set(side * 0.05, 1.345, 0.165)
-      figure.add(eye)
-    }
-    return figure
-  }
-  addSimulacrum(-0.68, 0.02, Math.PI / 2, 0.16, 1)
-  addSimulacrum(0.04, -0.51, Math.PI, -0.24, 2)
-  addSimulacrum(0.42, 0.36, -Math.PI * 0.72, 0.3, 3)
+  })
   // Refrigerator with its door left ajar and a pale severed head on the shelf.
-  const fridge = new T.Group()
-  fridge.name = 'film-dinner-fridge'
-  fridge.position.set(dx + 0.85, 0, dz + 0.85)
-  fridge.rotation.y = -2.2
+  const fridge = buildDinnerFridge()
+  fridge.position.set(dinnerSite.x + FRIDGE_LOCAL.x, 0, dinnerSite.z + FRIDGE_LOCAL.z)
+  fridge.rotation.y = 0.78
   group.add(fridge)
-  addBox(0.62, 1.56, 0.6, cabinetMat, 0, 0.78, 0, fridge)
-  addBox(0.54, 0.72, 0.04, mat('#e1decd'), 0, 1.16, 0.31, fridge)
-  addBox(0.54, 0.68, 0.04, mat('#e1decd'), 0, 0.4, 0.31, fridge)
-  addBox(0.04, 0.28, 0.05, steel, 0.24, 1.1, 0.35, fridge)
-  addBox(0.04, 0.28, 0.05, steel, 0.24, 0.42, 0.35, fridge)
-  // Open upper compartment: dark cavity and the pale head.
-  addBox(0.54, 0.7, 0.02, voidMat, 0.02, 1.16, 0.305, fridge)
-  const door = new T.Group()
-  door.position.set(0.3, 0, 0.3)
-  door.rotation.y = 1.05
-  fridge.add(door)
-  addBox(0.58, 0.68, 0.045, mat('#d4d1bf'), 0.29, 1.16, 0.02, door)
-  addBox(0.45, 0.05, 0.07, steel, 0.29, 0.95, 0.06, door)
-  const head = new T.Mesh(new T.SphereGeometry(0.13, 12, 9), pale)
-  head.position.set(0.02, 1.1, 0.34)
-  head.scale.set(0.95, 1.1, 0.95)
-  head.castShadow = true
-  fridge.add(head)
-  addCylinder(0.045, 0.05, 0.16, paleShade, 0.02, 0.99, 0.34, fridge)
 
-  // --- Showroom fragment in (5,0): shelves, price tags and the store sign on wall returns.
+  // --- Showroom fragment: shelves, price tags and the store sign on wall returns.
   const showroom = new T.Group()
   showroom.name = 'film-showroom-fragment'
   group.add(showroom)
-  const shelfX = 5 * CELL - (CELL / 2 - 0.65)
-  const shelfZ = -CELL / 2 + WALL + 0.08
+  const shelfX = showroomSite.x + SHOWROOM_SHELF_LOCAL.x
+  const shelfZ = showroomSite.z + SHOWROOM_SHELF_LOCAL.z
   // South wall return left of the gateway.
   addBox(0.98, 2.22, 0.22, woodDark, shelfX, 1.11, shelfZ, showroom)
   for (const y of [0.55, 1.12, 1.7, 2.14]) addBox(0.92, 0.04, 0.32, wood, shelfX, y, shelfZ + 0.06, showroom)
@@ -335,7 +307,7 @@ export function buildFilmSets(scene: T.Scene) {
     emissive: signMap ? '#8b7a4a' : '#000000',
     emissiveIntensity: signMap ? 0.16 : 0,
   }))
-  const wallFaceZ = -CELL / 2 + WALL
+  const wallFaceZ = showroomSite.z - CELL / 2 + WALL
   const sign = new T.Mesh(new T.PlaneGeometry(1.04, 0.216), signMat)
   // Mount the sign flush on the wall above the shelf instead of letting it float.
   sign.position.set(shelfX, 2.42, wallFaceZ + 0.012)
@@ -352,17 +324,17 @@ export function buildFilmSets(scene: T.Scene) {
     showroom.add(tag)
   }
   // Overturned display table and a crooked price placard on the east return.
-  const eastX = 5 * CELL + CELL / 2 - WALL - 0.1
-  const eastZ = CELL / 2 - 0.72
+  const eastX = showroomSite.x + CELL / 2 - WALL - 0.1
+  const eastZ = showroomSite.z + CELL / 2 - 0.72
   addBox(0.92, 0.06, 0.56, wood, eastX - 0.12, 0.58, eastZ, showroom).rotation.z = -0.42
   addBox(0.05, 0.52, 0.5, woodDark, eastX - 0.12, 0.28, eastZ, showroom)
   addBox(0.3, 0.22, 0.3, cardboardDark, eastX - 0.28, 0.78, eastZ, showroom).rotation.z = 0.24
   const sign2 = new T.Mesh(new T.PlaneGeometry(0.66, 0.15), signMat)
-  sign2.position.set(5 * CELL + CELL / 2 - WALL - 0.012, 1.86, eastZ)
+  sign2.position.set(showroomSite.x + CELL / 2 - WALL - 0.012, 1.86, eastZ)
   sign2.rotation.y = -Math.PI / 2
   showroom.add(sign2)
   // A few toy furniture floor decals: price tags stuck to the carpet.
-  for (const [lx, lz, yaw] of [[4 * CELL + 0.4, -1.4, 0.4], [5 * CELL + 0.8, 1.2, -0.6]] as const) {
+  for (const [lx, lz, yaw] of [[showroomSite.x - 0.4, showroomSite.z - 1.4, 0.4], [showroomSite.x + 0.8, showroomSite.z + 1.2, -0.6]] as const) {
     const tag = new T.Mesh(new T.PlaneGeometry(0.2, 0.12), tagMat)
     tag.position.set(lx, 0.012, lz)
     tag.rotation.x = -Math.PI / 2

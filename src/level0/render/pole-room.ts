@@ -3,21 +3,20 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { level0Asset } from '../../app/assets/assets'
 import { getLang, type Lang } from '../../app/content/i18n'
 import type { Solid } from '../../shared/types'
-import { CELL } from '../world/plan'
 import { tuneTexture } from '../../engine/render/materials'
+import { activeWorld } from '../world/world'
 
-/** Leaning utility poles with missing-person flyers in the room after the entry pile. */
+/** Leaning utility poles with missing-person flyers, positioned relative to the poles cell center. */
 const POLES = [
-  { x: -1.45, z: 3.85, height: 2.95, radius: 0.16, tiltX: -0.02, tiltZ: 0.06, roll: 0.4 },
-  { x: 1.45, z: 4.35, height: 3.05, radius: 0.15, tiltX: 0.03, tiltZ: -0.10, roll: -0.6 },
-  { x: 1.55, z: 6.75, height: 3.10, radius: 0.17, tiltX: 0.05, tiltZ: -0.24, roll: 1.1, crossarm: true },
-  { x: -1.55, z: 6.65, height: 3.00, radius: 0.15, tiltX: -0.04, tiltZ: 0.12, roll: -0.2 },
+  { x: -1.45, z: -1.55, height: 2.95, radius: 0.16, tiltX: -0.02, tiltZ: 0.06, roll: 0.4 },
+  { x: 1.45, z: -1.05, height: 3.05, radius: 0.15, tiltX: 0.03, tiltZ: -0.10, roll: -0.6 },
+  { x: 1.55, z: 1.35, height: 3.10, radius: 0.17, tiltX: 0.05, tiltZ: -0.24, roll: 1.1, crossarm: true },
+  { x: -1.55, z: 1.25, height: 3.00, radius: 0.15, tiltX: -0.04, tiltZ: 0.12, roll: -0.2 },
 ] as const
 
-const ROOM_Z = CELL
-
 export function poleRoomSolids(): Solid[] {
-  return POLES.map(pole => [pole.x, 1.5, pole.z, 0.46, 3.0, 0.46, 'prop'])
+  const site = activeWorld().locations.site('poles')
+  return POLES.map(pole => [site.x + pole.x, 1.5, site.z + pole.z, 0.46, 3.0, 0.46, 'prop'])
 }
 
 function woodTexture() {
@@ -233,7 +232,8 @@ export function buildPoleRoom(scene: T.Scene) {
   add(woodParts, wood, 'pole-room-wood')
   add(posterParts, posterMat, 'pole-room-flyers')
   add(metalParts, metal, 'pole-room-metal')
-  group.position.z = ROOM_Z - CELL
+  const site = activeWorld().locations.site('poles')
+  group.position.set(site.x, 0, site.z)
   scene.add(group)
   return group
 }

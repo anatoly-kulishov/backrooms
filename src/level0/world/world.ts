@@ -1,5 +1,7 @@
 import { GENERATOR_VERSION, type CampaignLevel } from '../../shared/run-report'
-import { createCorePlan, edgeKey, hashInt } from './core'
+import { createCorePlan } from './core'
+import { edgeKey, hashInt } from './seed'
+import { createLocationPlan } from './locations'
 
 export type WorldCell = readonly [number, number]
 export { GENERATOR_VERSION, edgeKey, hashInt }
@@ -35,9 +37,11 @@ export function createWorld(levelId: CampaignLevel, seed: number, version = GENE
     storyCells.set(`${x + dx},${z + dz}`, route.length)
     route.push([x + dx, z + dz])
   }
+  const locations = createLocationPlan(normalized)
   return {
     levelId, seed: normalized, version, salt,
-    core: createCorePlan(normalized),
+    locations,
+    core: createCorePlan(normalized, locations),
     alteredCells: new Set<string>(),
     greeter: GREETER, storyCrt: route[route.length - 1], route,
     storyIndex(x: number, z: number) {

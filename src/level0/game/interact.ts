@@ -4,11 +4,11 @@ import { applyRoomDarkness } from '../render/room-dark'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { CopyKey } from '../../app/content/i18n'
 import { reducedFlashes } from '../../app/ui/comfort'
-import { crtCrate, level0Switches, radioCrate, wallPlatePoint } from '../render/props'
+import { crtCrate, currentLevel0Switches, radioCrate, wallPlatePoint } from '../render/props'
 import { dialDisplay, Tuner } from '../world/tuning'
 import { CELL } from '../world/plan'
 import { MODEL_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
-import { LEVEL0_LORE, REALITY_EXIT, REALITY_EXIT_ID, TRUTH_LORE_IDS, loreInteractId } from '../render/lore'
+import { REALITY_EXIT_ID, TRUTH_LORE_IDS, currentLevel0Lore, currentRealityExit, loreInteractId } from '../render/lore'
 import { createModelBuilder } from '../render/model-builder'
 import { placeProp } from '../render/prop-models'
 
@@ -161,6 +161,9 @@ async function loadDevice(
 
 /** Two inspectable props in the start room: a portable radio and a CRT. */
 export function buildLevel0Interactables(scene: T.Scene, options: InteractOptions = {}) {
+  const switches = currentLevel0Switches()
+  const loreEntries = currentLevel0Lore()
+  const realityExit = currentRealityExit()
   const wood = new T.MeshStandardMaterial({ color: '#7b6240', roughness: 0.86, metalness: 0.02 })
   const woodDark = new T.MeshStandardMaterial({ color: '#5f4a30', roughness: 0.9, metalness: 0.02 })
   const plastic = new T.MeshStandardMaterial({ color: '#302e27', roughness: 0.72, metalness: 0.06 })
@@ -391,7 +394,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       z: crtCrate.z,
       radius: 2.4,
     },
-    ...level0Switches.map((item): Spot => {
+    ...switches.map((item): Spot => {
       const point = wallPlatePoint(item.x, item.y, item.z, item.axis)
       return {
         id: item.id,
@@ -405,7 +408,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
         faulty: item.faulty,
       }
     }),
-    ...LEVEL0_LORE.map((item): Spot => ({
+    ...loreEntries.map((item): Spot => ({
       id: loreInteractId(item.id),
       kind: 'lore',
       label: item.label,
@@ -418,10 +421,10 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       id: REALITY_EXIT_ID,
       kind: 'exit',
       label: 'useRealityExit',
-      x: REALITY_EXIT.x,
-      y: REALITY_EXIT.y,
-      z: REALITY_EXIT.z,
-      radius: REALITY_EXIT.radius,
+      x: realityExit.x,
+      y: realityExit.y,
+      z: realityExit.z,
+      radius: realityExit.radius,
     },
   ]
   if (options.voice) spots.push({

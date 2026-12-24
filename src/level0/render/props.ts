@@ -3,10 +3,22 @@ import { applyRoomDarkness } from './room-dark'
 import * as T from 'three'
 import type { Solid } from '../../shared/types'
 import { CELL, CEILING, GATE_WIDTH, WALL } from '../world/plan'
+import { createLocationPlan, type LocationPlan } from '../world/locations'
+import { activeWorld } from '../world/world'
 import { tuneTexture } from '../../engine/render/materials'
 
-/** Movie armchair in cell (1,1), clear of the north doorway and the Being's route around it. */
-export const parlorChair = { x: 5.2, z: 5.45, yaw: 0.42 }
+/** Movie armchair local offset, clear of the north doorway and the Being's route around it. */
+const ARMCHAIR_LOCAL = { x: -0.2, z: 0.05, yaw: 0.42 } as const
+export const parlorChair = { x: CELL + ARMCHAIR_LOCAL.x, z: CELL + ARMCHAIR_LOCAL.z, yaw: ARMCHAIR_LOCAL.yaw }
+
+export function parlorChairFor(plan: LocationPlan) {
+  const site = plan.site('armchair')
+  return { x: site.x + ARMCHAIR_LOCAL.x, z: site.z + ARMCHAIR_LOCAL.z, yaw: ARMCHAIR_LOCAL.yaw }
+}
+
+export function currentParlorChair() {
+  return parlorChairFor(activeWorld().locations)
+}
 /** Ladderback chair left in the south half of cell (1,0). */
 export const officeChair = { x: CELL * 0.72, z: -CELL * 0.28, yaw: 0.55 }
 /** Clear wall between the south opening and the east wall of cell (1,0). */
@@ -57,14 +69,38 @@ export type Level0Switch = {
   faulty?: boolean
 }
 
-/** Wall toggles mounted beside core doorways. */
-export const level0Switches: readonly Level0Switch[] = [
+const STOP_SWITCH_LOCAL = {
+  x: (CELL + GATE_WIDTH) / 4,
+  z: CELL / 2 - WALL / 2 - 0.02,
+} as const
+
+const START_SWITCHES: readonly Level0Switch[] = [
   { id: 'switch-start-south', x: CELL * 0.42, y: 1.22, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0, cell: [0, 0] },
   { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.4, axis: 1, cell: [0, 0] },
   { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.4, axis: 1, cell: [0, 1] },
   { id: 'switch-start-west-faulty', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.18, z: CELL * 0.32, axis: 1, cell: [0, 0], faulty: true },
-  { id: 'switch-stop', x: (CELL + GATE_WIDTH) / 4, y: 1.22, z: CELL * 2.5 - WALL / 2 - 0.02, axis: 0, cell: [0, 2] },
 ]
+
+function switchesFor(plan: LocationPlan): readonly Level0Switch[] {
+  const stop = plan.site('stop')
+  return [
+    ...START_SWITCHES,
+    {
+      id: 'switch-stop',
+      x: stop.x + STOP_SWITCH_LOCAL.x,
+      y: 1.22,
+      z: stop.z + STOP_SWITCH_LOCAL.z,
+      axis: 0,
+      cell: [stop.cell[0], stop.cell[1]],
+    },
+  ]
+}
+
+/** Wall toggles mounted beside core doorways. */
+export const level0Switches = switchesFor(createLocationPlan(42))
+export function currentLevel0Switches() {
+  return switchesFor(activeWorld().locations)
+}
 
 /** Final room-side position of a wall plate after moving it off the wall face. */
 export function wallPlatePoint(
@@ -90,8 +126,9 @@ function yawAabb(width: number, depth: number, yaw: number) {
 export function level0PropSolids(): Solid[] {
   const solids: Solid[] = []
   // Solid furniture volumes so the capsule bumps instead of clipping through.
-  const parlor = yawAabb(ARMCHAIR.w, ARMCHAIR.d, parlorChair.yaw)
-  solids.push([parlorChair.x, ARMCHAIR.h / 2, parlorChair.z, parlor.w, ARMCHAIR.h, parlor.d, 'prop'])
+  const chair = currentParlorChair()
+  const parlor = yawAabb(ARMCHAIR.w, ARMCHAIR.d, chair.yaw)
+  solids.push([chair.x, ARMCHAIR.h / 2, chair.z, parlor.w, ARMCHAIR.h, parlor.d, 'prop'])
   // Cardboard box in the far east cell corner.
   solids.push([tapeCrateX, 0.22, CELL * 0.35, 0.55, 0.44, 0.42, 'prop'])
   // Low crate near the north loop room.
@@ -108,6 +145,8 @@ export function level0PropSolids(): Solid[] {
 }
 
 export function buildLevel0Props(scene: T.Scene) {
+  const chair = currentParlorChair()
+  const switches = currentLevel0Switches()
   const plastic = new T.MeshStandardMaterial({ color: '#6a6558', roughness: 0.92, metalness: 0.05 })
   const cardboard = new T.MeshStandardMaterial({ color: '#8a7348', roughness: 0.95, metalness: 0 })
   const voidMat = new T.MeshStandardMaterial({ color: '#1a1814', roughness: 0.9, metalness: 0 })
@@ -118,7 +157,7 @@ export function buildLevel0Props(scene: T.Scene) {
     const [x, y, z, w, h, d] = solid
     // Chairs and interactive crates are built as groups elsewhere - skip their solids here.
     if (
-      Math.abs(x - parlorChair.x) < 0.05 ||
+      Math.abs(x - chair.x) < 0.05 ||
       Math.abs(x - officeChair.x) < 0.05 ||
       x === rightReturnX ||
       x === tapeCrateX ||
@@ -130,13 +169,13 @@ export function buildLevel0Props(scene: T.Scene) {
     scene.add(mesh)
   }
 
-  buildParlorChair(scene, parlorChair.x, parlorChair.z, wood, velvet)
+  buildParlorChair(scene, chair.x, chair.z, chair.yaw, wood, velvet)
   buildOfficeChair(scene, officeChair.x, officeChair.z, plastic, voidMat)
   void wallPlates(scene, 'outlet', [
     { x: radioCrate.x - 0.48, y: 0.42, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0 },
     { x: crtCrate.x + 0.48, y: 0.42, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0 },
   ])
-  void wallPlates(scene, 'switch', level0Switches)
+  void wallPlates(scene, 'switch', switches)
   scene.add(buildSunkChairFallback(plastic))
 }
 
@@ -145,13 +184,14 @@ function buildParlorChair(
   scene: T.Scene,
   x: number,
   z: number,
+  yaw: number,
   wood: T.MeshStandardMaterial,
   velvet: T.MeshStandardMaterial,
 ) {
   const g = new T.Group()
   g.name = 'parlor-fallback'
   g.position.set(x, 0, z)
-  g.rotation.y = parlorChair.yaw
+  g.rotation.y = yaw
   const seat = new T.Mesh(new T.BoxGeometry(0.5, 0.1, 0.5), velvet)
   seat.position.y = 0.42
   const back = new T.Mesh(new T.BoxGeometry(0.5, 0.95, 0.08), velvet)

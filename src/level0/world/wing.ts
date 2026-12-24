@@ -5,6 +5,7 @@ import { BEING_RADIUS, fitCreature } from '../game/being'
 import { BASE_BEING_HABIT, beingHabit, type BeingEnvironment, type BeingHabit } from '../game/being-habits'
 import { CELL, coreCell, level0Spawn, roomSolids, wingCells, wingEntrance } from './plan'
 import { createCorePlan, hashInt } from './core'
+import { createLocationPlan } from './locations'
 import { createLevel0Nav, type NavCell, type NavPoint } from '../game/nav'
 import type { Level0Metrics } from '../game/metrics'
 import { activeWorld } from './world'
@@ -199,6 +200,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       useGlb = true
     }).catch(err => console.warn('Being mesh unavailable, keeping placeholder', err))
 
+  const hubSite = wing.seed === activeWorld().seed
+    ? activeWorld().locations.site('hub')
+    : createLocationPlan(wing.seed).site('hub')
   // Flat stain-shadow on wallpaper (Escape the Backrooms promo beat).
   const wallShadow = new T.Mesh(
     new T.PlaneGeometry(0.55, 2.2),
@@ -210,7 +214,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       side: T.DoubleSide,
     }),
   )
-  wallShadow.position.set(4 * CELL + 0.09, 1.2, CELL)
+  wallShadow.position.set(hubSite.x + 0.09, 1.2, hubSite.z)
   wallShadow.rotation.y = Math.PI / 2
   scene.add(wallShadow)
 
@@ -931,9 +935,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     if (nextShadow <= 0 && flat < 14) {
       const side = Math.random() > 0.5 ? 1 : -1
       wallShadow.position.set(
-        4 * CELL + 0.09,
+        hubSite.x + 0.09,
         1.15 + Math.random() * 0.2,
-        CELL + side * (0.4 + Math.random() * 1.2),
+        hubSite.z + side * (0.4 + Math.random() * 1.2),
       )
       ;(wallShadow.material as T.MeshBasicMaterial).opacity = 0.55
       shadowUntil = time + 1.1 + Math.random() * 0.8

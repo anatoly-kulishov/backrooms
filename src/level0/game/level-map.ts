@@ -2,6 +2,7 @@ import type { LevelMapSnapshot as MapSnapshot } from '../../app/ui/map-view'
 import { t, tFormat, type CopyKey } from '../../app/content/i18n'
 import { CELL, GATE_WIDTH, cells, coreCell, isLevel0Gateway, level0Links, level0Spawn, wingCells } from '../world/plan'
 import { activeWorld } from '../world/world'
+import type { SiteId } from '../world/locations'
 import { buildWing } from '../world/wing'
 import {
   corridorAxis,
@@ -58,16 +59,28 @@ const REGION_COLORS: Record<string, string> = {
   rose: '#e8c7ae',
 }
 
-const LANDMARKS: ReadonlyArray<{ cell: string; key: CopyKey; dx?: number; dy?: number }> = [
-  { cell: '0,0', key: 'mapLabelEntry', dy: 19 },
-  { cell: '0,1', key: 'mapLabelPoles' },
-  { cell: '0,2', key: 'mapLabelStop' },
-  { cell: '1,1', key: 'mapLabelArmchair' },
-  { cell: '4,0', key: 'mapLabelChute' },
-  { cell: '4,1', key: 'mapLabelHub' },
-  { cell: '4,2', key: 'mapLabelVent' },
-  { cell: '5,0', key: 'mapLabelShowroom' },
-  { cell: '5,2', key: 'mapLabelDinner' },
+const SITE_COLORS: Record<SiteId, string> = {
+  entry: '#f2c36d',
+  poles: '#ebd18c',
+  stop: '#e8cf8e',
+  armchair: '#e7b6a2',
+  chute: '#e7c89a',
+  hub: '#d6d89f',
+  vent: '#e9d39a',
+  showroom: '#e8d8a8',
+  dinner: '#e5b3a5',
+}
+
+const LANDMARKS: ReadonlyArray<{ site: SiteId; key: CopyKey; dx?: number; dy?: number }> = [
+  { site: 'entry', key: 'mapLabelEntry', dy: 19 },
+  { site: 'poles', key: 'mapLabelPoles' },
+  { site: 'stop', key: 'mapLabelStop' },
+  { site: 'armchair', key: 'mapLabelArmchair' },
+  { site: 'chute', key: 'mapLabelChute' },
+  { site: 'hub', key: 'mapLabelHub' },
+  { site: 'vent', key: 'mapLabelVent' },
+  { site: 'showroom', key: 'mapLabelShowroom' },
+  { site: 'dinner', key: 'mapLabelDinner' },
 ]
 
 function parseCell(key: string): [number, number] | undefined {
@@ -137,7 +150,10 @@ function connection(ax: number, az: number, bx: number, bz: number, links: Set<s
 
 function cellColor(ix: number, iz: number, authored: boolean) {
   const key = `${ix},${iz}`
-  if (authored) return AUTH_COLORS[key] ?? '#ecd18b'
+  if (authored) {
+    const site = activeWorld().locations.at(ix, iz)
+    return site ? SITE_COLORS[site.id] : AUTH_COLORS[key] ?? '#ecd18b'
+  }
   if (generatedOfficeCell(ix, iz)) return '#b9c7d2'
   if (generatedDarkCell(ix, iz)) return '#b9b08f'
   const region = generatedRegion(ix, iz).id
@@ -438,10 +454,11 @@ export function buildLevelMapSvg(snapshot: MapSnapshot = {}) {
       `<circle r="2.2" fill="#f5e6b4"/></g>`,
     )
   }
-  const exit = map.get('5,2')
+  const exitSite = world.locations.site('dinner')
+  const exit = map.get(`${exitSite.cell[0]},${exitSite.cell[1]}`)
   if (exit) {
     markers.push(
-      `<rect x="${(px(5) + 15).toFixed(1)}" y="${(py(2) + GRID / 2 - INSET - 3).toFixed(1)}" ` +
+      `<rect x="${(px(exitSite.cell[0]) + 15).toFixed(1)}" y="${(py(exitSite.cell[1]) + GRID / 2 - INSET - 3).toFixed(1)}" ` +
       `width="11" height="5" rx="0.8" fill="#fff6dc" stroke="#8d846b" stroke-width="0.7"/>`,
     )
   }
@@ -449,7 +466,9 @@ export function buildLevelMapSvg(snapshot: MapSnapshot = {}) {
   const labelMarkup: string[] = []
   const seenLabels = new Set<string>()
   for (const item of LANDMARKS) {
-    const cell = map.get(item.cell)
+    const site = world.locations.site(item.site)
+    const cellKey = `${site.cell[0]},${site.cell[1]}`
+    const cell = map.get(cellKey)
     if (!cell) continue
     const text = t(item.key)
     if (!text) continue
@@ -458,7 +477,7 @@ export function buildLevelMapSvg(snapshot: MapSnapshot = {}) {
     const cy = py(cell.iz) + (item.dy ?? 0)
     const anchorY = cy - (lines.length - 1) * 5.5
     lines.forEach((line, index) => {
-      const signature = `${item.cell}:${index}`
+      const signature = `${cellKey}:${index}`
       if (seenLabels.has(signature)) return
       seenLabels.add(signature)
       labelMarkup.push(
