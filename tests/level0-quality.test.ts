@@ -265,11 +265,11 @@ test('baked furniture geometry and its LOD keep the GLB bounds', async () => {
   }
 })
 
-test('generated plain rooms repeat the armchair, radio and CRT deterministically', () => {
+test('generated plain rooms repeat the armchair, radio, CRT and almond water deterministically', () => {
   const previous = activeWorld()
   try {
     configureWorld('level0', 42, previous.version)
-    const counts = { armchair: 0, radio: 0, crt: 0 }
+    const counts = { armchair: 0, radio: 0, crt: 0, almond: 0 }
     for (let ix = -8; ix <= 8; ix++) {
       for (let iz = -8; iz <= 8; iz++) {
         const extras = generatedExtrasInCell(ix, iz)
@@ -290,6 +290,7 @@ test('generated plain rooms repeat the armchair, radio and CRT deterministically
     assert.ok(counts.armchair > 5, `too few armchairs: ${counts.armchair}`)
     assert.ok(counts.radio > 3, `too few radios: ${counts.radio}`)
     assert.ok(counts.crt > 3, `too few CRTs: ${counts.crt}`)
+    assert.ok(counts.almond > 3, `too few almond bottles: ${counts.almond}`)
   } finally {
     configureWorld(previous.levelId, previous.seed, previous.version)
   }

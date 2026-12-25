@@ -10,7 +10,7 @@ const CORS = {
 
 const LEVELS = new Set(['level0', 'level1'])
 const OUTCOMES = new Set(['escaped', 'caught', 'abandoned', 'paused'])
-const BADGES = new Set(['unseen', 'explorer', 'observer', 'runner'])
+const BADGES = new Set(['unseen', 'explorer', 'observer', 'runner', 'returned', 'survivor', 'veteran', 'wanderer'])
 const SIGNALS = new Set(['stop', 'voice', 'screen'])
 const EVENTS = new Set([
   'signalStop', 'signalVoice', 'signalScreen',
@@ -19,6 +19,8 @@ const EVENTS = new Set([
   'soundAlert', 'soundAttack', 'loopSeal', 'exitReady', 'roomChanged',
   'stageLevel1', 'stageReady',
   'tuneMatched', 'tuneHint',
+  'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
+  'loreVoiceLog', 'loreAsyncMemo', 'loreMegDirective',
 ])
 
 function reply(body: unknown, status = 200) {

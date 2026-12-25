@@ -1,26 +1,117 @@
+import type { RunBadge } from '../../shared/run-report'
 import { CELL, coreCell, level0Spawn } from '../world/plan'
 import { generatedCellKind, generatedCellSolids, generatedFurniture, generatedLampPattern } from '../world/procedural'
 
 /** Pressure grows linearly with time: 1.0 after 90 seconds and keeps climbing. */
 export const SURVIVAL_PRESSURE_SECONDS = 90
+/** Late-run floors: the halls get harsher, but never remove the player's window to recover. */
+export const SURVIVAL_REST_FLOOR_SECONDS = 4
+export const SURVIVAL_GAP_FLOOR = 0.35
+export const SURVIVAL_HUNT_FLOOR = 0.25
+
+/** Bottles carried at once in Survival. */
+export const SURVIVAL_ALMOND_CAP = 3
+export const SURVIVAL_DECOY_SECONDS = 22
+
+/** Breath hold: a silent crouch that runs out into a noise the Being can hear. */
+export const SURVIVAL_BREATH_HOLD_SECONDS = 7
+export const SURVIVAL_BREATH_RECOVER_SECONDS = 5
+export const SURVIVAL_BREATH_GASP_SECONDS = 4
+export const SURVIVAL_BREATH_NEAR_SCALE = 0.4
+
+/** Time milestones that thicken the fog and dim the halls. */
+export const SURVIVAL_DECAY_SECONDS: readonly number[] = [60, 180, 360, 600]
+export const SURVIVAL_BADGE_SECONDS: readonly number[] = [120, 300]
+export const SURVIVAL_BADGE_ROOMS = 15
 
 export function survivalPressure(seconds: number) {
   return Math.max(0, seconds) / SURVIVAL_PRESSURE_SECONDS
 }
 
-/** Regroup window after breaking a chase, decaying continuously toward 1.5 seconds. */
+export function addAlmondWater(count: number) {
+  return Math.min(SURVIVAL_ALMOND_CAP, Math.max(0, Math.trunc(count)) + 1)
+}
+
+export function spendAlmondWater(count: number) {
+  return Math.max(0, Math.trunc(count) - 1)
+}
+
+export type SurvivalBreathState = { charge: number; recover: number; holding: boolean }
+
+export function initialSurvivalBreath(): SurvivalBreathState {
+  return { charge: 1, recover: 0, holding: false }
+}
+
+/** Advance breath hold. Returns `gasp` when the held air runs out and makes noise. */
+export function stepSurvivalBreath(state: SurvivalBreathState, seconds: number, canHold: boolean) {
+  const delta = Math.max(0, seconds)
+  if (state.recover > 0) {
+    return {
+      state: {
+        charge: Math.min(1, state.charge + delta / SURVIVAL_BREATH_RECOVER_SECONDS),
+        recover: Math.max(0, state.recover - delta),
+        holding: false,
+      },
+      gasp: false,
+    }
+  }
+  if (canHold && state.charge > 0) {
+    const charge = state.charge - delta / SURVIVAL_BREATH_HOLD_SECONDS
+    if (charge <= 0) {
+      return {
+        state: { charge: 0, recover: SURVIVAL_BREATH_GASP_SECONDS, holding: false },
+        gasp: true,
+      }
+    }
+    return { state: { charge, recover: 0, holding: true }, gasp: false }
+  }
+  return {
+    state: {
+      charge: Math.min(1, state.charge + delta / SURVIVAL_BREATH_RECOVER_SECONDS),
+      recover: 0,
+      holding: false,
+    },
+    gasp: false,
+  }
+}
+
+export function survivalDecayStage(seconds: number) {
+  let stage = 0
+  for (const at of SURVIVAL_DECAY_SECONDS) if (seconds >= at) stage++
+  return stage
+}
+
+export function survivalDecayFog(stage: number) {
+  return Math.min(SURVIVAL_DECAY_SECONDS.length, Math.max(0, Math.trunc(stage))) * 0.007
+}
+
+export function survivalDecayDim(stage: number) {
+  return Math.min(SURVIVAL_DECAY_SECONDS.length, Math.max(0, Math.trunc(stage))) * 0.055
+}
+
+export function survivalBadges(elapsed: number, rooms: number, escapes: number, anomalies: number): RunBadge[] {
+  const badges: RunBadge[] = []
+  if (elapsed >= SURVIVAL_BADGE_SECONDS[0]) badges.push('survivor')
+  if (elapsed >= SURVIVAL_BADGE_SECONDS[1]) badges.push('veteran')
+  if (rooms >= SURVIVAL_BADGE_ROOMS) badges.push('wanderer')
+  if (escapes > 0) badges.push('runner')
+  if (anomalies > 0) badges.push('observer')
+  return badges
+}
+
+/** Regroup window after breaking a chase, decaying continuously to a 4 second floor. */
 export function survivalRest(pressure: number) {
-  return 1.5 + 16.5 * Math.exp(-2 * Math.max(0, pressure))
+  return SURVIVAL_REST_FLOOR_SECONDS + (18 - SURVIVAL_REST_FLOOR_SECONDS) * Math.exp(-2 * Math.max(0, pressure))
 }
 
-/** Event gap multiplier: keeps shrinking as pressure grows, without a hard floor. */
+/** Event gap multiplier: shrinks with pressure up to a floor so events stay readable. */
 export function survivalGapScale(pressure: number) {
-  return 1 / (1 + 1.6 * Math.max(0, pressure))
+  return Math.max(SURVIVAL_GAP_FLOOR, 1 / (1 + 1.6 * Math.max(0, pressure)))
 }
 
-/** Far-hunt delay multiplier: keeps shrinking as pressure grows, without a hard floor. */
+/** Far-hunt delay multiplier: shrinks with pressure up to a floor so ambushes stay dodgeable. */
 export function survivalHuntScale(pressure: number) {
-  return 1 / (1 + 2 * Math.max(0, pressure))
+  return Math.max(SURVIVAL_HUNT_FLOOR, 1 / (1 + 2 * Math.max(0, pressure)))
 }
 
 export type SurvivalSpawn = { x: number; y: number; z: number; yaw: number }

@@ -650,6 +650,18 @@ const GENERATED_WARNINGS: readonly (readonly [string, string])[] = [
 
 export const GENERATED_WARNING_COUNT = GENERATED_WARNINGS.length
 
+/** Chalk tally marks left by earlier wanderers. */
+export function paintGeneratedTally(c: CanvasRenderingContext2D, w: number, h: number, variant: number) {
+  const rand = makeRandom(0x7a11 + Math.abs(variant) * 97)
+  const count = 4 + (Math.abs(variant) * 3) % 9
+  drawTally(c, count, { x: w * 0.14, y: h * 0.2, w: w * 0.72, h: h * 0.46 }, rand, 0.78)
+  inkStroke(c, [
+    [w * 0.18, h * 0.82],
+    [w * 0.8, h * 0.8],
+  ], w * 0.035, 0.55, rand)
+  weather(c, w, h, rand)
+}
+
 /** Survivor warnings for generated halls, matching the M.E.G. notice and Mara's rules. */
 export function paintGeneratedWarning(c: CanvasRenderingContext2D, w: number, h: number, variant: number) {
   const rand = makeRandom(0x7a11 + Math.abs(variant) * 97)

@@ -13,7 +13,7 @@ namespace Backrooms.Game;
 /// </summary>
 public sealed class InteractionSystem
 {
-    public enum Kind { Switch, Faulty, Radio, Crt, StoryCrt, Voice, Lore, Exit }
+    public enum Kind { Switch, Faulty, Radio, Crt, StoryCrt, Voice, Lore, Almond, Exit }
 
     public sealed class Spot
     {
@@ -38,6 +38,12 @@ public sealed class InteractionSystem
     private readonly List<string> _signals = new();
     private readonly List<string> _records = new();
 
+    private Node3D _devicesRoot;
+    private readonly Dictionary<string, (Spot Spot, Node3D Node)> _dynamicSpots = new();
+    private readonly Dictionary<(int, int), string> _generatedAlmonds = new();
+    private readonly HashSet<string> _consumedAlmonds = new();
+    private readonly HashSet<(int, int)> _alteredCells = new();
+    private int _encounterCrtCount;
     private bool _radioOn, _crtOn, _storyOn;
     private Label3D _radioLabel;
     private Label3D _crtLabel;
@@ -51,6 +57,10 @@ public sealed class InteractionSystem
     public event Action OnChanged;
     public event Action<string, string> OnEnding;
     public event Action<string> OnCue;
+    public event Action<string, Vector3> OnDeviceOn;
+    public event Action<float> OnSteady;
+    public event Action<string, Vector3> OnLoreOutcome;
+    public event Func<bool> OnAlmondWater;
 
     public InteractionSystem(CoreLamps.Controller lamps, int seed = 42)
     {
@@ -117,40 +127,63 @@ public sealed class InteractionSystem
             });
         }
 
-        var lore = new (string Id, float X, float Y, float Z, float Radius, string Title, string Body, string TitleRu, string BodyRu)[]
+        var lore = new (string Id, float X, float Y, float Z, float Radius, string Label, string LabelRu, string Title, string Body, string TitleRu, string BodyRu)[]
         {
             ("meg-notice", -(Level0.Cell / 2f + Level0.NoclipWidth / 2f) / 2f, 1.45f, -Level0.Cell / 2f + Level0.Wall + 0.36f, 2.2f,
+                "Read the M.E.G. paper", "Прочитать бумагу M.E.G.",
                 "M.E.G. Notice",
                 "Keep calm. Do not run unless it has already seen you. Almond water dulls panic and softens your steps for a short while. Stay still in a crouch when it listens. The white door in the east wing opens only for those who carry the truth.",
                 "Объявление M.E.G.",
                 "Сохраняйте спокойствие. Не бегите, если оно ещё не заметило вас. Миндальная вода притупляет панику и на время делает шаги тише. Замрите в приседе, когда оно прислушивается. Белая дверь в восточном крыле открывается только тем, кто несёт правду."),
             ("almond-water", Level0.Cell * 1.27f, 0.68f, Level0.Cell * 0.34f, 2.2f,
+                "Take the almond water", "Взять миндальную воду",
                 "Almond Water",
                 "A sealed bottle, still cold. The label is hand written: Drink when your hands shake. It does not make you invisible, only quieter. It smells faintly of almonds.",
                 "Миндальная вода",
                 "Запечатанная бутылка, ещё холодная. Этикетка подписана от руки: «Пей, когда дрожат руки. Это не сделает тебя невидимым, только тише». Слабо пахнет миндалём."),
             ("diary", Level0.Cell + 1.5f, 0.78f, Level0.Cell - 1.5f, 2.3f,
+                "Read the wanderer's diary", "Прочитать дневник странника",
                 "Wanderer's Diary",
                 "Day nine. I stopped counting rooms. The tall one does not see well when I freeze and keep low. It follows sound, so I walk on carpet and hold my breath near the air ducts. I left a tape on the crate south of here.",
                 "Дневник странника",
                 "День девятый. Я перестал считать комнаты. Высокий плохо видит, когда я замираю и держусь низко. Он идёт на звук, поэтому я хожу по ковру и задерживаю дыхание у воздуховодов. Кассету я оставил на ящике южнее."),
             ("vhs-tape", Level0.Cell * 2.35f, 0.62f, Level0.Cell * 0.35f, 2.2f,
+                "Take the VHS tape", "Взять кассету VHS",
                 "Tape from the camcorder",
                 "Camcorder recovery. A researcher counts backward from ten, then a second voice whispers the same numbers one beat late. The picture rolls. Behind the shelves, something tall practices standing still.",
                 "Кассета из камкордера",
                 "Запись с камкордера. Исследователь считает от десяти, затем второй голос шепчет те же числа на такт позже. Картинка плывёт. За стеллажами что-то высокое учится стоять неподвижно."),
             ("async-log", 4 * Level0.Cell - 1.74f, 1.18f, Level0.Cell / 2f - Level0.Wall - 0.16f, 2.4f,
+                "Read the ASYNC field log", "Прочитать полевой журнал ASYNC",
                 "ASYNC Field Log 04",
                 "Threshold test 12. The rooms repeat beyond the service level. The subject heard the hum before we opened the door. Do not follow voices that know your name. If the tape survives, bring it to the white door in the east wing.",
                 "Полевой журнал ASYNC 04",
                 "Испытание порога 12. Комнаты повторяются за служебным этажом. Испытуемый услышал гул раньше, чем мы открыли дверь. Не идите на голоса, которые знают ваше имя. Если кассета уцелеет, отнесите её к белой двери в восточном крыле."),
+            ("voice-log", Level0.Cell - 1.5f, 0.28f, Level0.Cell - 1.5f, 2.0f,
+                "Play the voice recorder", "Проиграть диктофон",
+                "Voice recorder · ASYNC survey 03",
+                "Playback: 'Hello. Welcome.' Then the same voice repeats it one beat late. A researcher whispers: 'It learns the greeting from anyone who answers. Do not answer it. Team Two answered. We hear them every night, welcoming us back.'",
+                "Диктофон · отчёт ASYNC 03",
+                "Воспроизведение: «Здравствуйте. Добро пожаловать». Затем тот же голос повторяет фразу на такт позже. Исследователь шепчет: «Оно перенимает приветствие у каждого, кто ответит. Не отвечайте ему. Вторая группа ответила. Мы слышим их каждую ночь, как они приветствуют нас»."),
+            ("async-memo", 5 * Level0.Cell + 1.36f, 0.88f, 2 * Level0.Cell + 0.95f, 2.2f,
+                "Read the ASYNC memo", "Прочитать служебную записку ASYNC",
+                "ASYNC internal memo · threshold control",
+                "To all survey teams: the room changes are not random. The complex answers a voice it recognises. Carry the memo face down. Reading it aloud marks your position for the tall subject.",
+                "Служебная записка ASYNC · контроль порога",
+                "Всем полевым группам: изменения комнат не случайны. Комплекс отвечает на знакомый ему голос. Несите записку текстом вниз. Прочитанная вслух, она выдаёт ваше положение высокому объекту."),
+            ("meg-directive", -Level0.Cell * 0.28f + 0.14f, 0.43f, Level0.Cell * 2.15f + 0.02f, 2.1f,
+                "Read the M.E.G. directive", "Прочитать директиву M.E.G.",
+                "M.E.G. field directive 12",
+                "If your hands shake, stop and read this twice. Count the lamps. Keep your breath slow. Fear is loud in these rooms; a steady walker leaves no trail for it to follow. Almond water helps, but calm helps first.",
+                "Полевая директива M.E.G. 12",
+                "Если дрожат руки, остановитесь и прочитайте это дважды. Посчитайте лампы. Дышите медленнее. Страх здесь звучит громко; спокойный путник не оставляет ему следа. Миндальная вода помогает, но спокойствие помогает раньше."),
         };
         foreach (var item in lore)
         {
             _spots.Add(new Spot
             {
                 Id = "lore-" + item.Id, Kind = Kind.Lore,
-                Label = "Read record", LabelRu = "Прочитать запись",
+                Label = item.Label, LabelRu = item.LabelRu,
                 Position = new Vector3(item.X, item.Y, item.Z),
                 Radius = item.Radius, Title = item.Title, Body = item.Body,
                 TitleRu = item.TitleRu, BodyRu = item.BodyRu,
@@ -190,6 +223,7 @@ public sealed class InteractionSystem
     {
         var root = new Node3D { Name = "Interactables" };
         parent.AddChild(root);
+        _devicesRoot = root;
 
         // Portable radio on the south-west crate.
         var radioYaw = YawFor(Props.RadioCrate.X, Props.RadioCrate.Z);
@@ -254,6 +288,7 @@ public sealed class InteractionSystem
         // Record markers.
         foreach (var spot in _spots.Where(s => s.Kind == Kind.Lore))
         {
+            if (spot.Id is "lore-voice-log" or "lore-async-memo" or "lore-meg-directive") continue;
             var kindColor = spot.Id.Contains("almond") ? "#d8d4c4"
                 : spot.Id.Contains("vhs") ? "#17161a"
                 : "#ddd6c0";
@@ -275,6 +310,102 @@ public sealed class InteractionSystem
                     new StandardMaterial3D { AlbedoColor = new Color(kindColor), Roughness = 0.9f }, spot.Id);
             }
         }
+    }
+
+    private static string AlmondCalmText() =>
+        Loc.T("The almond water steadies you. Your steps are quieter for a while.",
+            "Миндальная вода успокаивает. Некоторое время ваши шаги тише.");
+
+    private Node3D CreateAlmondNode(Vector3 position, float yaw)
+    {
+        var holder = new Node3D { Position = position, Rotation = new Vector3(0, yaw, 0) };
+        _devicesRoot.AddChild(holder);
+        Props.Box(holder, new Vector3(0.42f, 0.42f, 0.36f), new Vector3(0, 0.21f, 0),
+            new StandardMaterial3D { AlbedoColor = new Color("#7b6240"), Roughness = 0.86f }, "generated-almond-crate");
+        Props.PlaceModel(holder, "almond", new Vector3(0, 0.42f, 0), Vector3.Zero, folder: "models");
+        return holder;
+    }
+
+    /// <summary>Stream generated almond water bottles in loaded cells and remove unloaded ones.</summary>
+    public void SyncGeneratedAlmonds(IEnumerable<(int, int)> cells)
+    {
+        if (_devicesRoot == null) return;
+        var loaded = new HashSet<(int, int)>(cells);
+        foreach (var pair in new List<KeyValuePair<(int, int), string>>(_generatedAlmonds))
+        {
+            if (loaded.Contains(pair.Key) && _dynamicSpots.ContainsKey(pair.Value)) continue;
+            RemoveDynamicSpot(pair.Value);
+            _generatedAlmonds.Remove(pair.Key);
+        }
+        foreach (var (ix, iz) in loaded)
+        {
+            if (_generatedAlmonds.ContainsKey((ix, iz))) continue;
+            if (GeneratedWorld.IsAuthored(ix, iz) || _alteredCells.Contains((ix, iz))) continue;
+            if (!FurnitureLayer.AlmondAt(ix, iz, out var position, out var yaw)) continue;
+            string id = $"generated-almond-{ix},{iz}";
+            if (_consumedAlmonds.Contains(id)) continue;
+            var node = CreateAlmondNode(position, yaw);
+            var spot = new Spot
+            {
+                Id = id, Kind = Kind.Almond,
+                Label = "Take the almond water", LabelRu = "Взять миндальную воду",
+                Position = position + new Vector3(0, 0.58f, 0), Radius = 2f,
+                CellIx = ix, CellIz = iz,
+            };
+            _spots.Add(spot);
+            _dynamicSpots[id] = (spot, node);
+            _generatedAlmonds[(ix, iz)] = id;
+        }
+    }
+
+    /// <summary>Spawn an interactive CRT for a generated-hall encounter.</summary>
+    public void AddEncounterCrt(Vector3 position, float yaw)
+    {
+        if (_devicesRoot == null) return;
+        string id = $"encounter-crt-{++_encounterCrtCount}";
+        var holder = new Node3D { Position = position, Rotation = new Vector3(0, yaw, 0) };
+        _devicesRoot.AddChild(holder);
+        Props.Box(holder, new Vector3(0.8f, 0.48f, 0.58f), new Vector3(0, 0.24f, 0),
+            new StandardMaterial3D { AlbedoColor = new Color("#6a6558"), Roughness = 0.92f }, "encounter-crt-crate");
+        Props.PlaceModel(holder, "crt", new Vector3(0, 0.48f, 0), Vector3.Zero, folder: "devices");
+        holder.AddChild(new OmniLight3D
+        {
+            Position = new Vector3(0, 0.95f, 0.25f),
+            LightColor = new Color("#9fc8ad"),
+            LightEnergy = 0.45f,
+            OmniRange = 3.6f,
+            OmniAttenuation = 1.8f,
+        });
+        var spot = new Spot
+        {
+            Id = id, Kind = Kind.Crt,
+            Label = "Turn off the CRT", LabelRu = "Выключить телевизор",
+            Position = position + new Vector3(0, 1.26f, 0), Radius = 2.4f,
+            CellIx = Mathf.RoundToInt(position.X / Level0.Cell),
+            CellIz = Mathf.RoundToInt(position.Z / Level0.Cell),
+        };
+        _spots.Add(spot);
+        _dynamicSpots[id] = (spot, holder);
+    }
+
+    /// <summary>Remove generated pickups and encounter CRTs from a changed room.</summary>
+    public void RemoveGeneratedInCell(int ix, int iz)
+    {
+        _alteredCells.Add((ix, iz));
+        foreach (var pair in new List<KeyValuePair<string, (Spot Spot, Node3D Node)>>(_dynamicSpots))
+        {
+            if (pair.Value.Spot.CellIx != ix || pair.Value.Spot.CellIz != iz) continue;
+            if (pair.Value.Spot.Kind == Kind.Almond) _consumedAlmonds.Add(pair.Key);
+            RemoveDynamicSpot(pair.Key);
+        }
+        _generatedAlmonds.Remove((ix, iz));
+    }
+
+    private void RemoveDynamicSpot(string id)
+    {
+        if (!_dynamicSpots.Remove(id, out var item)) return;
+        _spots.Remove(item.Spot);
+        if (GodotObject.IsInstanceValid(item.Node)) item.Node.QueueFree();
     }
 
     private static Label3D MakeLabel(Node parent, Vector3 position)
@@ -376,7 +507,14 @@ public sealed class InteractionSystem
                 PressRadio();
                 break;
             case Kind.Crt:
-                ToggleCrt();
+                if (spot.Id.StartsWith("encounter-crt-"))
+                {
+                    RemoveDynamicSpot(spot.Id);
+                    Emit(Loc.T("The interference clears. The screen goes dark.", "Помехи стихают. Экран гаснет."));
+                    OnChanged?.Invoke();
+                    OnCue?.Invoke("click");
+                }
+                else ToggleCrt();
                 break;
             case Kind.StoryCrt:
                 if (!_storyOn)
@@ -410,13 +548,55 @@ public sealed class InteractionSystem
                 }
                 else
                 {
+                    if (spot.Id == "lore-almond-water" && Survival && OnAlmondWater != null && !OnAlmondWater())
+                    {
+                        Emit(Loc.T("You cannot carry another bottle.", "Ещё одну бутылку не унести."));
+                        OnCue?.Invoke("deny");
+                        break;
+                    }
                     _records.Add(spot.Id);
-                    string prefix = Survival ? Loc.T("Found: ", "Найдено: ")
-                        : Loc.T("Added to the journal: ", "В журнале появилась запись: ");
-                    Emit(prefix + (Loc.Ru ? spot.TitleRu : spot.Title) + ".");
+                    if (spot.Id == "lore-almond-water")
+                    {
+                        Emit(AlmondCalmText());
+                        OnSteady?.Invoke(30f);
+                    }
+                    else
+                    {
+                        string outcome = spot.Id switch
+                        {
+                            "lore-voice-log" => "recording",
+                            "lore-async-memo" => "anomaly",
+                            "lore-meg-directive" => "calm",
+                            _ => "",
+                        };
+                        if (outcome.Length > 0)
+                        {
+                            OnLoreOutcome?.Invoke(outcome, spot.Position);
+                        }
+                        else
+                        {
+                            string prefix = Survival ? Loc.T("Found: ", "Найдено: ")
+                                : Loc.T("Added to the journal: ", "В журнале появилась запись: ");
+                            Emit(prefix + (Loc.Ru ? spot.TitleRu : spot.Title) + ".");
+                        }
+                    }
                     OnChanged?.Invoke();
                     OnCue?.Invoke("signal");
                 }
+                break;
+            case Kind.Almond:
+                if (Survival && OnAlmondWater != null && !OnAlmondWater())
+                {
+                    Emit(Loc.T("You cannot carry another bottle.", "Ещё одну бутылку не унести."));
+                    OnCue?.Invoke("deny");
+                    break;
+                }
+                _consumedAlmonds.Add(spot.Id);
+                RemoveDynamicSpot(spot.Id);
+                Emit(AlmondCalmText());
+                OnSteady?.Invoke(30f);
+                OnChanged?.Invoke();
+                OnCue?.Invoke("signal");
                 break;
             case Kind.Exit:
                 if (Survival)
@@ -460,6 +640,7 @@ public sealed class InteractionSystem
         _radioOn = next;
         if (next)
         {
+            OnDeviceOn?.Invoke("radio", new Vector3(Props.RadioCrate.X, 0, Props.RadioCrate.Z));
             var dial = Tuner.Dial;
             Emit(dial.HasValue
                 ? Loc.T($"The radio catches a station through the static. {dial.Value.Frequency:0.0} {dial.Value.Symbol}", $"Радио ловит станцию сквозь помехи. {dial.Value.Frequency:0.0} {dial.Value.Symbol}")
@@ -476,6 +657,7 @@ public sealed class InteractionSystem
     private void ToggleCrt()
     {
         _crtOn = !_crtOn;
+        if (_crtOn) OnDeviceOn?.Invoke("crt", new Vector3(Props.CrtCrate.X, 0, Props.CrtCrate.Z));
         Emit(_crtOn ? Loc.T("The CRT wakes with a dull hum.", "Телевизор оживает с глухим гулом.") : Loc.T("The CRT clicks off.", "Телевизор щёлкает и гаснет."));
         OnCue?.Invoke(_crtOn ? "signal" : "click");
         OnChanged?.Invoke();
@@ -551,5 +733,24 @@ public sealed class InteractionSystem
             lines.Add(Loc.Ru ? spot.BodyRu : spot.Body);
         }
         return string.Join("\n", lines);
+    }
+
+    /// <summary>Apply a saved checkpoint without retriggering lore outcomes or device lures.</summary>
+    public void RestoreCampaign(IEnumerable<string> signals, IEnumerable<string> lore, bool radio, bool crt, int station)
+    {
+        foreach (var signal in signals)
+        {
+            if (signal is "stop" or "voice" or "screen" && !_signals.Contains(signal)) _signals.Add(signal);
+        }
+        if (_signals.Contains("screen")) _storyOn = true;
+        if (_signals.Count == 3) Tuner.Unlock(_seed, station);
+        foreach (var id in lore)
+        {
+            string record = id.StartsWith("lore-", StringComparison.Ordinal) ? id : "lore-" + id;
+            if (FindSpot(record) != null && !_records.Contains(record)) _records.Add(record);
+        }
+        _radioOn = radio;
+        _crtOn = crt;
+        UpdateLabels();
     }
 }

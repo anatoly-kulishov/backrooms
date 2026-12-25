@@ -10,6 +10,7 @@ import { createLevel0Nav, type NavCell, type NavPoint } from '../game/nav'
 import type { Level0Metrics } from '../game/metrics'
 import { activeWorld } from './world'
 import { corridorLow, generatedCellKind } from './procedural'
+import { SURVIVAL_BREATH_NEAR_SCALE } from '../game/survival'
 import { prepareModel } from '../../engine/render/materials'
 
 /** Start beyond sight range, sometimes on the opposite side of the main rooms. */
@@ -93,6 +94,12 @@ export type EntityInput = {
     noiseScale?: number
     /** Almond water or other calm: scales the noise the Being can hear. */
     mask?: number
+    /** Standing in a room with its lights switched off or blacked out: sight range drops. */
+    dark?: boolean
+    /** Crouched and still in Survival: breath and faint steps no longer give the player away. */
+    holdingBreath?: boolean
+    /** On the vent landing or ladder: the Being can hear/see the sound but cannot reach it. */
+    unreachable?: boolean
     sealed?: boolean
   }
 }
@@ -534,6 +541,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const player = input?.player
     const px = player?.x ?? eye.x
     const pz = player?.z ?? eye.z
+    const unreachable = player?.unreachable === true
     const sealed = player?.sealed ?? false
     const vx = player?.vx ?? 0
     const vz = player?.vz ?? 0
@@ -544,12 +552,17 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingX = Math.sin(yaw)
     const facingZ = Math.cos(yaw)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
-    const los = nav.hasSight(body.position, { x: px, z: pz }, sealed)
+    const los = !unreachable && nav.hasSight(body.position, { x: px, z: pz }, sealed)
     const brokeRest = player?.chaseRest === true && !player.protected && los && flat < habit.nearSense
     const protectedNow = player?.protected === true || (player?.chaseRest === true && !brokeRest)
     const jumped = player?.jumped === true
-    const sees = !protectedNow && los && flat <= habit.visionRange &&
-      (facingPlayer >= habit.visionDot || flat <= habit.nearSense)
+    const holdingBreath = player?.holdingBreath === true
+    // A held breath hides the player from the Being's near sense until it almost touches them.
+    const nearSense = habit.nearSense * (holdingBreath ? SURVIVAL_BREATH_NEAR_SCALE : 1)
+    // A dark room hides the player at range; close proximity still gives them away.
+    const sightRange = habit.visionRange * (player?.dark ? 0.55 : 1)
+    const sees = !protectedNow && los && flat <= sightRange &&
+      (facingPlayer >= habit.visionDot || flat <= nearSense)
 
     const toBeing = new T.Vector3(body.position.x - eye.x, 1.55 - eye.y, body.position.z - eye.z)
     if (toBeing.lengthSq() > 1e-6) toBeing.normalize()
@@ -567,8 +580,10 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         : speed > 0.45
           ? player?.crouched ? 2.5 : WALK_NOISE
           : 0
-    const noiseRadius = protectedNow ? 0 : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1) * habit.hearingScale
-    const inNoiseRange = noiseRadius > 0 && flat <= noiseRadius
+    const noiseRadius = protectedNow
+      ? 0
+      : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1) * (holdingBreath ? 0.15 : 1) * habit.hearingScale
+    const inNoiseRange = !unreachable && noiseRadius > 0 && flat <= noiseRadius
     const navStart = metrics && inNoiseRange ? performance.now() : 0
     const noisePath = inNoiseRange
       ? nav.routeLength(body.position, { x: px, z: pz }, sealed, false)
@@ -694,6 +709,12 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         listenUntil = time + habit.listenTime
         target = listenAt
         cue = cue ?? 'blink'
+      } else if (unreachable) {
+        windup = 0
+        lungeTime = 0
+        reachTime = 0
+        desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+        turnRate = 14
       } else if (windup > 0) {
         // Short tell before the first step: gives the player a chance to sprint.
         windup = Math.max(0, windup - dt)
@@ -1072,7 +1093,19 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   /** Send the Being toward a reachable procedural noise without teleporting it. */
   function investigate(x: number, z: number, time: number, sealed = false) {
-    if (dormant || state === 'chase' || caught) return false
+    return startInvestigation(x, z, time, sealed, false)
+  }
+
+  /**
+   * A powered radio or TV can pull the Being off a chase and pin it to the device.
+   * Only a device the player reached and switched on calls this.
+   */
+  function lure(x: number, z: number, time: number, sealed = false) {
+    return startInvestigation(x, z, time, sealed, true)
+  }
+
+  function startInvestigation(x: number, z: number, time: number, sealed: boolean, force: boolean) {
+    if (dormant || caught || (!force && state === 'chase')) return false
     const path = routeTo(x, z, sealed)
     if (!path) return false
     investigation = { path, sealed }
@@ -1083,9 +1116,18 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     stateUntil = time + Math.max(12, path.length * CELL / BASE_BEING_HABIT.searchSpeed + 8)
     nextNoiseAt = time
     blockedTime = 0
+    if (force) {
+      windup = 0
+      lungeTime = 0
+      reachTime = 0
+      lostSight = 0
+      lastKnown = undefined
+      spotTime = 0
+      stareHold = 0
+    }
     resetStall()
     return true
   }
 
-  return { body, update, reset, setDormant, place, canReach, investigate, ambush, dressedReady }
+  return { body, update, reset, setDormant, place, canReach, investigate, lure, ambush, dressedReady }
 }

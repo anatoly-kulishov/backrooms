@@ -14,6 +14,7 @@ const OUT = 'docs/media/clips'
 const WORK = 'test-results/clips-work'
 const args = new Set(process.argv.slice(2))
 const only = ['door', 'steps'].find(name => args.has(name))
+const english = args.has('en')
 
 const progress = (overrides = {}) => ({
   levelId: 'level0', version: 1, seed: 42, checkpoint: 'spawn', elapsed: 120,
@@ -42,7 +43,7 @@ async function recordClip(browser, base, name, progressOverrides, fn, urlSuffix,
   const context = await browser.newContext({
     viewport: { width: 720, height: 1280 },
     recordVideo: { dir, size: { width: 720, height: 1280 } },
-    locale: 'ru-RU',
+    locale: english ? 'en-US' : 'ru-RU',
   })
   const createdAt = Date.now()
   const page = await context.newPage()
@@ -120,7 +121,8 @@ async function turn(page, from, to, pitch, ms = 500) {
 }
 
 async function clipDoor(browser, base) {
-  await recordClip(browser, base, 'door', { sealed: false, radio: false, crt: false }, async page => {
+  const suffix = english ? '-en' : ''
+  await recordClip(browser, base, `door${suffix}`, { sealed: false, radio: false, crt: false }, async page => {
     await page.evaluate(() => window.__dev.setBeingOff(true))
     // Gate between cells (1,0) and (1,1): face it, look away, look back.
     await page.evaluate(() => {
@@ -132,7 +134,11 @@ async function clipDoor(browser, base) {
     await page.waitForTimeout(1800)
     await turn(page, 0, Math.PI, -0.02, 520)
     await page.waitForTimeout(2200)
-  }, '&resume=1', [
+  }, '&resume=1', english ? [
+    { text: 'Look away for a second', start: 0.2, end: 2.5, size: 64, y: 'h*0.14' },
+    { text: 'The passage is gone', start: 4.6, end: 7.2, size: 64, y: 'h*0.14' },
+    { text: 'THE BACKROOMS', start: 5.2, end: 7.2, size: 40, y: 'h*0.74' },
+  ] : [
     { text: 'Отвернись на секунду', start: 0.2, end: 2.5, size: 64, y: 'h*0.14' },
     { text: 'Проход исчез', start: 4.6, end: 7.2, size: 64, y: 'h*0.14' },
     { text: 'THE BACKROOMS', start: 5.2, end: 7.2, size: 40, y: 'h*0.74' },
@@ -140,7 +146,8 @@ async function clipDoor(browser, base) {
 }
 
 async function clipSteps(browser, base) {
-  await recordClip(browser, base, 'steps', null, async page => {
+  const suffix = english ? '-en' : ''
+  await recordClip(browser, base, `steps${suffix}`, null, async page => {
     const view = await page.evaluate(() => {
       const snap = window.__dev.snapshot()
       const being = snap.being
@@ -163,7 +170,12 @@ async function clipSteps(browser, base) {
     await page.waitForTimeout(5000)
     await page.keyboard.up('KeyC')
     await page.waitForTimeout(2500)
-  }, '', [
+  }, '', english ? [
+    { text: 'You heard it.', start: 0.2, end: 3.2, size: 62, y: 'h*0.14' },
+    { text: 'It heard you.', start: 0.2, end: 3.2, size: 62, y: 'h*0.19' },
+    { text: 'Crouch and stay quiet', start: 3.8, end: 7.0, size: 56, y: 'h*0.14' },
+    { text: 'THE BACKROOMS', start: 6.2, end: 8.4, size: 40, y: 'h*0.74' },
+  ] : [
     { text: 'Ты услышал его.', start: 0.2, end: 3.2, size: 62, y: 'h*0.14' },
     { text: 'Оно услышало тебя.', start: 0.2, end: 3.2, size: 62, y: 'h*0.19' },
     { text: 'Присядь и не шуми', start: 3.8, end: 7.0, size: 56, y: 'h*0.14' },

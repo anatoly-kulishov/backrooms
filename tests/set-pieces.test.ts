@@ -269,10 +269,15 @@ test('set piece colliders cover the vent shaft, ladder and whole pile', async ()
     Math.abs(w - 0.42) < 0.02 && Math.abs(h - 1.78) < 0.02)
   assert.ok(rails, 'ladder rails block the foot without reaching the mount point')
   assert.ok(rails[0] + rails[3] / 2 <= LEVEL0_VENT_LADDER.x - 0.31, 'mount point stays clear of the rails')
-  const mouthRoof = shaft.find(([x, y, z, w, h, d]) =>
+  const roof = shaft.find(([x, y, z, w, h, d]) =>
     Math.abs(x - cx) < 0.01 && Math.abs(w - (width + VENT_SHAFT.wall * 2)) < 0.02 &&
-    Math.abs(z - (VENT_ROOF_END_Z + VENT_SHAFT.landingZ + VENT_SHAFT.steps * VENT_SHAFT.stepRun) / 2) < 0.02)
-  assert.ok(mouthRoof, 'low roof frames the floor-level duct mouth')
+    Math.abs(y - (VENT_SHAFT.topY + VENT_SHAFT.crawl + VENT_SHAFT.roofThickness / 2)) < 0.01 &&
+    Math.abs(z - (VENT_ROOF_END_Z + VENT_SHAFT.z0) / 2) < 0.02)
+  assert.ok(roof, 'flat low roof spans the raised passage')
+  const stepTops = shaft.filter(([, y, , w, h]) =>
+    Math.abs(w - width) < 0.01 && Math.abs(y + h / 2) > 0.01 &&
+    Math.abs(y + h / 2 - VENT_SHAFT.topY) > 0.01)
+  assert.deepEqual(stepTops, [], 'raised passage has no side steps')
 
   const pile = solids[solids.length - 1]
   assert.ok(pile[0] - pile[3] / 2 <= -1.1 && pile[0] + pile[3] / 2 >= 1.1)

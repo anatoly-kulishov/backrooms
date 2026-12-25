@@ -13,7 +13,6 @@ import {
   PILE_SCALE,
   PILE_X,
   PILE_Z,
-  ventMouthZ,
   ventRoofEndZ,
   ventShaftForCell,
   type VentShaft,
@@ -178,10 +177,11 @@ function buildFootprints(start: { x: number; z: number }) {
   return mesh
 }
 
-/** Wallpapered ventilation shaft: a clean floor-to-ceiling chase with a raised landing, stairs and low mouth. */
+/** Wallpapered ventilation shaft: a raised low passage high on the wall with a ladder landing. */
 function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentShaft) {
   const roofEndZ = ventRoofEndZ(s)
-  const mouthZ = ventMouthZ(s)
+  const depth = roofEndZ - s.z0
+  const centerZ = (s.z0 + roofEndZ) / 2
   const width = s.x1 - s.x0
   const cx = (s.x0 + s.x1) / 2
   const landingDepth = s.landingZ - s.z0
@@ -194,9 +194,7 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
   const outerDepth = outerZ1 - s.z0
   const outerCz = (s.z0 + outerZ1) / 2
   const outerTop = CEILING
-  const landingRoofBottom = s.topY + s.crawl
-  const landingRoofTop = landingRoofBottom + s.roofThickness
-  const mouthDepth = roofEndZ - mouthZ
+  const roofBottom = s.topY + s.crawl
 
   const parts: T.BufferGeometry[] = []
   const shadeOuter = new T.Color('#ffffff')
@@ -224,28 +222,16 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
   box(wallW, outerTop, outerDepth, s.x0 - wallW / 2, outerTop / 2, outerCz, shadeOuter)
   box(wallW, outerTop, outerZ1 - s.landingZ, s.x1 + wallW / 2, outerTop / 2,
     (s.landingZ + outerZ1) / 2, shadeOuter)
-  // East face below the landing is solid; above it is the ladder opening.
+  // East face below the low passage and above it; the landing is the only opening.
   box(wallW, s.topY, landingDepth, s.x1 + wallW / 2, s.topY / 2, landingZ, shadeOuter)
-  box(wallW, outerTop - landingRoofBottom, landingDepth, s.x1 + wallW / 2,
-    (outerTop + landingRoofBottom) / 2, landingZ, shadeOuter)
-  // Front fascia frames the low mouth and runs up to the ceiling.
-  box(outerWidth, outerTop - s.crawl, wallW, cx, (outerTop + s.crawl) / 2,
-    roofEndZ + wallW / 2, shadeOuter)
+  box(wallW, outerTop - roofBottom, landingDepth, s.x1 + wallW / 2,
+    (outerTop + roofBottom) / 2, landingZ, shadeOuter)
+  // Front fascia closes the raised tunnel up to the ceiling.
+  box(outerWidth, outerTop, wallW, cx, outerTop / 2, roofEndZ + wallW / 2, shadeOuter)
 
-  // Interior landing, descending steps and stepped low roof, all wallpapered.
-  box(width, s.topY, landingDepth, cx, s.topY / 2, landingZ, shadeInner)
-  box(width, s.roofThickness, landingDepth, cx,
-    landingRoofBottom + s.roofThickness / 2, landingZ, shadeInner)
-  for (let i = 0; i < s.steps; i++) {
-    const top = s.topY - (i + 1) * s.rise
-    const z = s.landingZ + s.stepRun * (i + 0.5)
-    box(width, top, s.stepRun, cx, top / 2, z, shadeInner)
-    const roofBottom = top + s.crawl
-    box(width, s.roofThickness, s.stepRun, cx,
-      roofBottom + s.roofThickness / 2, z, shadeInner)
-  }
-  box(width, s.roofThickness, mouthDepth, cx,
-    s.crawl + s.roofThickness / 2, mouthZ + mouthDepth / 2, shadeInner)
+  // Interior raised floor and flat low roof, all wallpapered.
+  box(width, s.topY, depth, cx, s.topY / 2, centerZ, shadeInner)
+  box(width, s.roofThickness, depth, cx, roofBottom + s.roofThickness / 2, centerZ, shadeInner)
 
   const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
   parts.forEach(part => part.dispose())

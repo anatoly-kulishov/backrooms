@@ -666,9 +666,10 @@ test('authored graffiti sits on one flat wall face and never crosses corners', (
   }
 })
 
-test('generated landmarks include arrows and stay still warnings', () => {
+test('generated landmarks include arrows, stay still warnings and survivor tallies', () => {
   let arrows = 0
   let messages = 0
+  let tallies = 0
   for (let x = -20; x <= 20; x++) {
     for (let z = -20; z <= 20; z++) {
       const mark = generatedLandmark(x, z)
@@ -685,10 +686,11 @@ test('generated landmarks include arrows and stay still warnings', () => {
         assert.ok(Math.abs(Math.abs(lz) - expected) < 1e-6, `${mark.kind} at ${x},${z} floats off z wall`)
       }
       if (mark.kind === 'arrow') arrows++
+      else if (mark.kind === 'tally') tallies++
       else messages++
     }
   }
-  assert.ok(arrows > 0 && messages > 0, `arrows=${arrows} messages=${messages}`)
+  assert.ok(arrows > 0 && messages > 0 && tallies > 0, `arrows=${arrows} messages=${messages} tallies=${tallies}`)
 })
 
 

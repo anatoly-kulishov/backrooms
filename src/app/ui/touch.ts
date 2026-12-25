@@ -3,6 +3,7 @@ import { haptic } from '../boot/telegram'
 type Actions = {
   look: (dx: number, dy: number) => void
   use: () => void
+  drop: () => void
   jump: () => void
   crouch: () => void
   sound: () => void

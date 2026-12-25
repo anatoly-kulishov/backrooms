@@ -11,13 +11,17 @@ import { preview } from 'vite'
 
 const run = promisify(execFile)
 const OUT = 'docs/media/clips'
+const yandex = process.argv.includes('--yandex')
+const russian = process.argv.includes('--ru')
+const time = (ms) => yandex ? Math.round(ms * 0.78) : ms
 const WORK = 'test-results/trailer-work'
 const WIDTH = 1920
 const HEIGHT = 1080
 const FONT_BARLOW = await readFile('node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2')
 const FONT_MONO = await readFile('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2')
-const fontFace = (family, data, weight) =>
-  `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${data.toString('base64')}) format('woff2');}`
+const FONT_MONO_CYR = await readFile('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-cyrillic-500-normal.woff2')
+const fontFace = (family, data, weight, range = '') =>
+  `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${data.toString('base64')}) format('woff2');${range ? `unicode-range:${range};` : ''}}`
 const GRAIN = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.72'/%3E%3C/svg%3E"
 
 const progress = () => ({
@@ -76,8 +80,9 @@ async function captionCard(page, file, text) {
   await page.setContent(`<!doctype html><html><head><style>
     ${fontFace('Barlow Condensed', FONT_BARLOW, 700)}
     ${fontFace('IBM Plex Mono', FONT_MONO, 500)}
+    ${fontFace('IBM Plex Mono', FONT_MONO_CYR, 500, 'U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116')}
     *{box-sizing:border-box;margin:0}
-    body{width:${WIDTH}px;height:${HEIGHT}px;background:transparent;font-family:'Barlow Condensed',sans-serif}
+    body{width:${WIDTH}px;height:${HEIGHT}px;background:transparent;font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif}
     .cap{position:absolute;left:0;right:0;bottom:150px;text-align:center;padding:0 140px}
     .rule{width:54px;height:2px;background:#ffd65a;margin:0 auto 18px;box-shadow:0 0 12px rgba(255,214,90,.55)}
     .text small{display:block;color:#ffd65a;font-size:36px;letter-spacing:.16em;margin-top:10px}
@@ -87,11 +92,12 @@ async function captionCard(page, file, text) {
   await page.screenshot({ path: file, omitBackground: true })
 }
 
-async function titleCard(page, file) {
+async function titleCard(page, file, includeUrl = true) {
   await page.setViewportSize({ width: WIDTH, height: HEIGHT })
   await page.setContent(`<!doctype html><html><head><style>
     ${fontFace('Barlow Condensed', FONT_BARLOW, 700)}
     ${fontFace('IBM Plex Mono', FONT_MONO, 500)}
+    ${fontFace('IBM Plex Mono', FONT_MONO_CYR, 500, 'U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116')}
     *{box-sizing:border-box;margin:0}
     html,body{width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden;background:#070603;font-family:'Barlow Condensed',sans-serif}
     .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(166,148,60,.28),transparent 56%),radial-gradient(ellipse at 50% 50%,transparent 38%,rgba(0,0,0,.72) 100%)}
@@ -116,9 +122,9 @@ async function titleCard(page, file) {
       <div class="the">THE</div>
       <div class="name">BACKROOMS</div>
       <div class="subtitle">ENDLESS SURVIVAL</div>
-      <div class="tag">Look away, and the passage disappears.</div>
-      <div class="kicker">Play free in your browser</div>
-      <div class="url">backrooms-rose.vercel.app</div>
+      <div class="tag">${russian ? 'Отвернись, и проход исчезнет.' : 'Look away, and the passage disappears.'}</div>
+      <div class="kicker">${russian ? 'Играйте бесплатно в браузере' : 'Play free in your browser'}</div>
+      ${includeUrl ? '<div class="url">backrooms-rose.vercel.app</div>' : ''}
     </div>
   </body></html>`)
   await page.evaluate(() => document.fonts.ready)
@@ -158,7 +164,7 @@ try {
   async function shot(name, x, z, from, to, pitch, ms) {
     marks[name] = elapsed()
     await page.evaluate(pose => window.__dev.teleportTo(...pose), [x, z, from, pitch])
-    await turn(page, from, to, pitch, ms)
+    await turn(page, from, to, pitch, time(ms))
   }
 
   await shot('doorStart', -1.5, -0.45, -0.78, -0.47, -0.16, 3800)
@@ -176,12 +182,12 @@ try {
   await page.keyboard.up('c')
 
   await shot('shiftStart', 5.4, 0.35, Math.PI, Math.PI, -0.05, 1400)
-  await turn(page, Math.PI, 0, -0.05, 800)
+  await turn(page, Math.PI, 0, -0.05, time(800))
   marks.sealAt = elapsed()
   await page.evaluate(() => window.__dev.setSealed(true))
-  await page.waitForTimeout(550)
-  await turn(page, 0, Math.PI, -0.05, 800)
-  await page.waitForTimeout(1450)
+  await page.waitForTimeout(time(550))
+  await turn(page, 0, Math.PI, -0.05, time(800))
+  await page.waitForTimeout(time(1450))
 
   // Wait on the Being's patrol line, looking through the doorway.
   marks.beingStart = elapsed()
@@ -189,9 +195,9 @@ try {
     window.__dev.teleportTo(21.65, 5.4, -Math.PI / 2, 0.07)
     window.__dev.setBeingOff(false)
   })
-  await page.waitForTimeout(3150)
+  await page.waitForTimeout(time(3150))
   marks.titleStart = elapsed()
-  await page.waitForTimeout(4500)
+  await page.waitForTimeout(time(4500))
   marks.end = elapsed()
   if (errors.length) throw new Error(errors.join('\n'))
 } finally {
@@ -200,13 +206,16 @@ try {
 const video = await page.video().path()
 if (errors.length) throw new Error(errors.join('\n'))
 
+const captionText = russian
+  ? ['THE BACKROOMS<small>ENDLESS SURVIVAL</small>', 'ASYNC следит.', 'Вам оставили место.', 'Держись ниже.', 'Отвернись, и проход исчезнет.', 'Оно слышит твои шаги.']
+  : ['THE BACKROOMS<small>ENDLESS SURVIVAL</small>', 'ASYNC is watching.', 'They saved you a seat.', 'Stay low.', 'Look away, and the passage disappears.', 'It hears your steps.']
 const captions = [
-  { text: 'THE BACKROOMS<small>ENDLESS SURVIVAL</small>', start: 0.9, end: marks.cameraStart - 0.25 },
-  { text: 'ASYNC is watching.', start: marks.cameraStart + 0.35, end: marks.dinnerStart - 0.25 },
-  { text: 'They saved you a seat.', start: marks.dinnerStart + 0.4, end: marks.tableStart + 0.7 },
-  { text: 'Stay low.', start: marks.ventStart + 0.5, end: marks.ductStart + 0.6 },
-  { text: 'Look away, and the passage disappears.', start: marks.shiftStart + 0.3, end: marks.beingStart - 0.3 },
-  { text: 'It hears your steps.', start: marks.beingStart + 0.2, end: marks.beingStart + 2 },
+  { text: captionText[0], start: 0.9, end: marks.cameraStart - 0.25 },
+  { text: captionText[1], start: marks.cameraStart + 0.35, end: marks.dinnerStart - 0.25 },
+  { text: captionText[2], start: marks.dinnerStart + 0.4, end: marks.tableStart + 0.7 },
+  { text: captionText[3], start: marks.ventStart + 0.5, end: marks.ductStart + 0.6 },
+  { text: captionText[4], start: marks.shiftStart + 0.3, end: marks.beingStart - 0.3 },
+  { text: captionText[5], start: marks.beingStart + 0.2, end: marks.beingStart + 2 },
 ]
 const overlayPage = await browser.newPage()
 const inputs = []
@@ -217,7 +226,7 @@ try {
     inputs.push({ file, start: cap.start, end: cap.end })
   }
   const title = `${WORK}/title.png`
-  await titleCard(overlayPage, title)
+  await titleCard(overlayPage, title, !yandex)
   inputs.push({ file: title, start: marks.titleStart, end: marks.end + 2 })
 } finally {
   await overlayPage.close()
@@ -291,7 +300,7 @@ await run('ffmpeg', [
   ...audioArgs, '-filter_complex', audioFilter, '-map', '[out]',
   '-c:a', 'pcm_s16le', '-t', duration.toFixed(2), audio,
 ])
-const out = `${OUT}/trailer-16x9.mp4`
+const out = `${OUT}/${yandex ? `trailer-yandex-16x9${russian ? '-ru' : ''}.mp4` : russian ? 'trailer-16x9-ru.mp4' : 'trailer-16x9.mp4'}`
 await run('ffmpeg', [
   '-y', '-loglevel', 'error', '-i', silent, '-i', audio,
   '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k',

@@ -9,6 +9,7 @@ import { readSurvivalBest, saveSurvivalBest } from '../campaign/survival'
 const signalNames: Record<RunSignal, CopyKey> = { stop: 'signalStop', voice: 'signalVoice', screen: 'signalScreen' }
 const badgeNames: Record<RunBadge, CopyKey> = {
   unseen: 'badgeUnseen', explorer: 'badgeExplorer', observer: 'badgeObserver', runner: 'badgeRunner', returned: 'badgeReturned',
+  survivor: 'badgeSurvivor', veteran: 'badgeVeteran', wanderer: 'badgeWanderer',
 }
 export function badgeLabel(badge: RunBadge) { return t(badgeNames[badge]) }
 const placeNames = { start: 'placeStart', north: 'placeNorth', service: 'placeService', wing: 'placeWing' } as const
@@ -18,6 +19,9 @@ const loreCopy: Record<LoreEntryId, { title: CopyKey; body: CopyKey }> = {
   diary: { title: 'loreDiaryTitle', body: 'loreDiaryBody' },
   'vhs-tape': { title: 'loreTapeTitle', body: 'loreTapeBody' },
   'almond-water': { title: 'loreAlmondTitle', body: 'loreAlmondBody' },
+  'voice-log': { title: 'loreVoiceLogTitle', body: 'loreVoiceLogBody' },
+  'async-memo': { title: 'loreAsyncMemoTitle', body: 'loreAsyncMemoBody' },
+  'meg-directive': { title: 'loreMegDirectiveTitle', body: 'loreMegDirectiveBody' },
 }
 import { levelMeta } from '../campaign/level-registry'
 let state: RunHUD | undefined
@@ -75,12 +79,6 @@ function displayResult() {
   show('stat-anomalies', number.format(result.anomalies))
   show('stat-best', bestElapsed !== undefined ? runTime(bestElapsed, true) : t('resultNone'))
   const survival = Boolean(result.survival)
-  const statRows = typeof document.querySelectorAll === 'function'
-    ? document.querySelectorAll<HTMLElement>('#run-stats [data-stat]')
-    : []
-  for (const row of statRows) {
-    row.hidden = survival && row.dataset.stat !== 'rooms' && row.dataset.stat !== 'chases'
-  }
   const signals = result.signals.map(signal => t(signalNames[signal])).join(' → ')
   show('run-signals', `${t('resultSignals')} · ${signals || t('resultNone')}`)
   document.getElementById('run-signals')!.hidden = result.levelId !== 'level0' || survival
@@ -88,12 +86,12 @@ function displayResult() {
   document.getElementById('classic-record')!.hidden = !classic
   if (classic) show('classic-record', tFormat('classicRecord', { time: runTime(classic.elapsed) }))
   show('record-note', record ? t('newRecord') : '')
-  list.hidden = survival
-  list.replaceChildren(...(survival ? [] : result.badges.map(badge => {
+  list.hidden = result.badges.length === 0
+  list.replaceChildren(...result.badges.map(badge => {
     const element = document.createElement('li')
     element.textContent = badgeLabel(badge)
     return element
-  })))
+  }))
 }
 
 export function renderRunResult(value: RunResult, persist = true) {

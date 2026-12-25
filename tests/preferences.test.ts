@@ -110,6 +110,7 @@ test('key bindings validate storage and swap conflicts without duplicates', (t) 
   assert.equal(keyActionForCode('KeyQ'), 'leanLeft')
   assert.equal(keyActionForCode('KeyE'), 'leanRight')
   assert.equal(keyActionForCode('KeyF'), 'use')
+  assert.equal(keyActionForCode('KeyG'), 'drop')
   assert.equal(keyActionForCode('KeyR'), undefined)
 
   const parsed = parseKeyBindings(JSON.stringify({
@@ -150,6 +151,11 @@ test('key bindings ignore malformed data and reserved keys', (t) => {
   assert.equal(keyBindings().jump, 'KeyJ')
   assert.equal(keyLabel('KeyJ'), 'J')
   assert.deepEqual(parseKeyBindings(JSON.stringify({ use: 'KeyE', lookBack: 'KeyX', leanLeft: 'KeyQ', leanRight: 'KeyR' })), DEFAULT_KEY_BINDINGS)
+  const migrated = parseKeyBindings(JSON.stringify({ use: 'KeyG', sprint: 'KeyV' }))
+  assert.equal(migrated.use, 'KeyG')
+  assert.equal(migrated.sprint, 'KeyV')
+  assert.notEqual(migrated.drop, 'KeyG')
+  assert.equal(new Set(Object.values(migrated)).size, Object.keys(migrated).length)
 })
 
 test('subtitle size parses, persists and resets with comfort defaults', (t) => {

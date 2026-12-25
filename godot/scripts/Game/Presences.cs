@@ -39,6 +39,7 @@ public sealed class Presences
         0f, 0.35f, -0.35f, 0.7f, -0.7f, 1.05f, -1.05f, 1.4f, -1.4f, 1.85f, -1.85f, 2.4f, -2.4f,
     };
     private readonly List<Presence> _items = new();
+    public event Action<Vector3> OnLunge;
 
     public Presences(BeingNav nav = null)
     {
@@ -91,7 +92,8 @@ public sealed class Presences
         }
         foreach (var cell in next)
         {
-            if (_cells.Contains(cell) || GeneratedWorld.IsAuthored(cell.Item1, cell.Item2)) continue;
+            if (_cells.Contains(cell) || GeneratedWorld.IsAuthored(cell.Item1, cell.Item2)
+                || GeneratedWorld.LowDuct(cell.Item1, cell.Item2)) continue;
             _cells.Add(cell);
             double roll = GeneratedWorld.EdgeHash(cell.Item1, cell.Item2, cell.Item1, cell.Item2, 213);
             if (roll > 0.10) continue;
@@ -175,7 +177,7 @@ public sealed class Presences
         }
     }
 
-    private static void BuildHound(Node root)
+    public static void BuildHound(Node root)
     {
         var hide = Mat("#1c1814", 0.92f);
         hide.Metallic = 0.02f;
@@ -397,6 +399,7 @@ public sealed class Presences
                             item.Hidden = true;
                             item.Cooldown = 20;
                             item.Root.Visible = false;
+                            OnLunge?.Invoke(new Vector3(pos.X, 0, pos.Z));
                             emit(Loc.T("The voice stops.", "Голос стихает."));
                         }
                         else if (dist < 11f && item.MimicCooldown <= 0)
@@ -490,6 +493,7 @@ public sealed class Presences
             {
                 item.Cooldown = 7;
                 item.Retreat = 4;
+                OnLunge?.Invoke(new Vector3(pos.X, 0, pos.Z));
                 emit(Loc.T("The hound lunges. You stumble back.", "Гончая делает выпад. Вы отшатываетесь."));
             }
         }

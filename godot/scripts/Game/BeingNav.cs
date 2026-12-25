@@ -133,10 +133,11 @@ public sealed class BeingNav
         {
             for (int z = _region.Position.Y / 2; 2 * z < _region.End.Y; z++)
             {
+                if (GeneratedWorld.LowDuct(x, z)) continue;
                 _grid.SetPointSolid(RoomId(x, z), false);
-                if (2 * (x + 1) < _region.End.X && EdgeOpen(x, z, x + 1, z))
+                if (2 * (x + 1) < _region.End.X && !GeneratedWorld.LowDuct(x + 1, z) && EdgeOpen(x, z, x + 1, z))
                     _grid.SetPointSolid(new Vector2I(x * 2 + 1, z * 2), false);
-                if (2 * (z + 1) < _region.End.Y && EdgeOpen(x, z, x, z + 1))
+                if (2 * (z + 1) < _region.End.Y && !GeneratedWorld.LowDuct(x, z + 1) && EdgeOpen(x, z, x, z + 1))
                     _grid.SetPointSolid(new Vector2I(x * 2, z * 2 + 1), false);
             }
         }

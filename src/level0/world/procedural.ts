@@ -341,7 +341,7 @@ export function generatedOfficeCell(ix: number, iz: number) {
   return zoneHash(ix, iz, 241) < 0.24
 }
 
-export type GeneratedLandmarkKind = 'arrow' | 'message'
+export type GeneratedLandmarkKind = 'arrow' | 'message' | 'tally'
 export const GENERATED_MESSAGE_VARIANTS = GENERATED_WARNING_COUNT
 export type GeneratedLandmark = {
   kind: GeneratedLandmarkKind
@@ -396,20 +396,23 @@ export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | u
   const h = cellRandom(ix, iz, 271)
   if (h >= (feature ? 0.14 : 0.08)) return undefined
   const message = feature === 'dark' ? h >= 0.03 : h >= 0.064
+  const tally = message && cellRandom(ix, iz, 279) < 0.25
   const wall = landmarkWall(ix, iz, cellRandom(ix, iz, 276))
   if (!wall) return undefined
   const along = (cellRandom(ix, iz, 277) - 0.5) * (message ? 1.1 : 1.7)
   return {
-    kind: message ? 'message' : 'arrow',
-    variant: message
-      ? Math.floor(cellRandom(ix, iz, 278) * GENERATED_MESSAGE_VARIANTS) % GENERATED_MESSAGE_VARIANTS
-      : 0,
+    kind: tally ? 'tally' : message ? 'message' : 'arrow',
+    variant: tally
+      ? Math.floor(cellRandom(ix, iz, 280) * 3) % 3
+      : message
+        ? Math.floor(cellRandom(ix, iz, 278) * GENERATED_MESSAGE_VARIANTS) % GENERATED_MESSAGE_VARIANTS
+        : 0,
     x: wall.x + (wall.dx !== 0 ? 0 : along),
-    y: message ? 1.62 : 1.42,
+    y: tally ? 1.5 : message ? 1.62 : 1.42,
     z: wall.z + (wall.dx !== 0 ? along : 0),
     yaw: wall.yaw,
-    w: message ? 1.55 : 0.78,
-    h: message ? 0.54 : 0.46,
+    w: tally ? 0.86 : message ? 1.55 : 0.78,
+    h: tally ? 0.86 : message ? 0.54 : 0.46,
   }
 }
 

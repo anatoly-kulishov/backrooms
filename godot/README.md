@@ -154,7 +154,7 @@ On a touchscreen, drag on the left to move and on the right to look around. Push
 - `scripts/World/GraffitiLayer.cs`: painted wall marks in the authored core from `LEVEL0_GRAFFITI` (M.E.G. rules, day nine tally, blue tape, rooms repeat, stay low, voice copies, white door, no-clip, almond water, M.E.G. says stay calm), single-sided so text does not mirror through walls.
 - Far hunts: outside the core, the Being relocates to a nearby unseen hall on a timer (22 s in tier 1, 14 s in tier 2) with a sound caption, matching the far-zone pressure idea from `far.ts` / `farHunt`.
 - The **Records** panel shows the best survival time and cloud configuration status. `backrooms_save.cfg` also retains times from the developer previews.
-- `scripts/Game/CloudSync.cs` posts survival results to `/functions/v1/submit-run` when all three environment variables are set. Supply `BACKROOMS_SUPABASE_URL`, `BACKROOMS_SUPABASE_ANON_KEY` and a signed-in user’s access token in `BACKROOMS_SUPABASE_ACCESS_TOKEN`. The edge function checks the user token before storing the result.
+- `scripts/Game/CloudSync.cs` stores results and syncs cloud state; see Milestone 24 for the current anonymous session flow. `BACKROOMS_SUPABASE_ACCESS_TOKEN` remains an optional override for a pre-issued token.
 - Level timers run for Level 0 and feed the records.
 
 ## Milestone 14: standee voice, look preferences and key rebinding
@@ -213,8 +213,63 @@ Each generated room has at least two exits. One leads through a gateway or reduc
 
 - Generated glitch STOP signs now use the same octagon texture as the web build (`decals/stop-sign.png`): red fill, cream border and text, alpha cutout and double-sided material, instead of a white box with a red Label3D.
 
-## Next milestones
+## Milestone 21: survival tactics parity with the web build
 
-1. Full encounter behaviour: interactive encounter CRT, changed-room geometry, survival low-duct hound and survival noclip door loop.
-2. Full run-report/campaign cloud sync and leaderboard UI.
-3. Web/Telegram export verification with installed 4.8 templates.
+- `scripts/Game/Being.cs`: a dark room (switch circuit off or active encounter blackout) scales sight range to 55%; almond-water calm scales hearing by 0.45. New `Lure` method pulls the Being off a chase to a powered radio or CRT, and `RestBroken` reports when close contact interrupts the post-chase rest window.
+- `scripts/Main.cs`: tracks the post-chase rest timer with the web curve `4 + 14 * exp(-2 * pressure)` seconds, skips sight, hearing, device lures and far hunts while resting, and passes dark, calm and rest state into `Being.Update`. A newly powered radio or CRT in Survival lures the Being and shows the escape toast.
+- `scripts/Game/InteractionSystem.cs`: the almond water record now grants 30 seconds of quiet steps through `OnSteady`; `OnDeviceOn` fires when the radio or CRT is switched on.
+- `scripts/Game/EncounterSystem.cs`: a changed-room anomaly grants 20 seconds of quiet steps, and the event gap uses the same 0.35 late-run floor as the web `survivalGapScale`.
+- `scripts/Game/Presences.cs`: `OnLunge` reports hound lunges and skin-stealer vanish spots; in Survival a lunge sends the Being to investigate that spot when the player is not resting.
+- Verification: `dotnet build godot/Backrooms.csproj` 0 warnings, 0 errors; headless Survival and campaign previews ran 180 frames without script errors; survival screenshot capture passed.
+
+## Milestone 22: encounter behaviour, low ducts, generated pickups and leaderboard
+
+- `scripts/World/GeneratedWorld.cs`: deterministic low maintenance cells (`LowDuct`, 9% of generated cells) with a 1.32 m crouch ceiling, low opening headers, no lamps, glitches, noclip decals, furniture or presences. `AlterCell` darkens and empties a room after a changed-room encounter and keeps it altered across streaming reloads.
+- `scripts/Game/BeingNav.cs`: low ducts are solid grid points and edges into them stay closed, so the Being never routes through a crouch passage.
+- `scripts/Game/SurvivalHound.cs`: duct hound ported from `survival-hound.ts` with 4 s warning, 7 s spawn while loitering, 1.5 s summon when the Being is chasing, 2.5 s clear and 1.5 m catch radius. `Main.cs` tracks the timers, dismisses the hound when the player leaves the duct zone and ends the Survival run with the hound ending.
+- `scripts/Game/EncounterSystem.cs`: changed rooms fire `OnChangeCell` with a generated target cell; CRT encounters spawn an interactive CRT via `OnCrt` instead of only drawing the Being.
+- `scripts/Game/InteractionSystem.cs`: `SyncGeneratedAlmonds` streams takeaway almond water bottles into loaded generated cells using `FurnitureLayer.AlmondAt` (same corner allocation hashes as web `generated-extras.ts`), each grants 30 seconds of quiet steps and stays consumed for the run. `AddEncounterCrt` and `RemoveGeneratedInCell` manage dynamic encounter spots.
+- `scripts/Game/CampaignController.cs`: the Survival blue tape door now loops to a deterministic generated room away from the core and the door just used; generated soft walls also run in Survival.
+- `scripts/Game/CloudSync.cs` and `scripts/UI/GameMenus.cs`: Records loads the top 10 verified Level 0 runs from `backrooms_leaderboard_entries` with the anon key and shows them in the panel.
+- Verification: `dotnet build godot/Backrooms.csproj` 0 warnings, 0 errors; headless Survival and campaign previews ran 1500 frames at fixed 60 fps with exit code 0 and no script errors.
+
+## Milestone 23: survival tactics, milestones and atmosphere parity
+
+- `scripts/Game/SurvivalRules.cs`: web parity helpers for the almond cap (3), decoy lifetime (22 s), breath hold (7 s hold, 4 s gasp, 5 s recovery, 0.4 near-sense scale), decay milestones (60/180/360/600 s) and survival badges (Survivor 2 min, Veteran 5 min, Wanderer 15 rooms, Runner, Observer).
+- `scripts/Game/InteractionSystem.cs`, `scripts/Main.cs`: picked-up almond water (generated bottles and the authored bottle) adds to the Survival inventory. `Drop` (G) places a bottle decoy on the floor, lures the Being off a chase and expires after 22 s. The objective line shows the bottle count and next optional goal.
+- `scripts/Game/Being.cs`: a held breath scales near sense and noise radius; `Main.cs` tracks the breath meter, makes a loud gasp that draws the Being, and shows the Survival status pill (Chased, Holding breath, Hidden, searching, Calmed).
+- `scripts/Main.cs`: time milestones thicken fog, lower exposure and dim ambient light with a toast and cue; chase escapes and anomalies feed the badge list shown on the ending screen.
+- `scripts/Game/Save.cs`, `scripts/UI/GameMenus.cs`, `scripts/UI/GameHud.cs`: Drop key binding and control row; first-run Survival tips (breath, water, duct) saved per device; Survival status label.
+- Atmosphere: `Main.cs` adds slow CPU dust motes around the player and rare distant silhouettes in generated halls; `scripts/World/GeneratedWorld.cs` adds deterministic chalk tally traces on generated walls alongside warnings.
+- Verification: `dotnet build Backrooms.csproj` 0 warnings, 0 errors; headless Survival and campaign previews ran 1500 frames at fixed 60 fps with exit code 0 and no script errors; screenshot capture passed.
+
+## Milestone 24: campaign progress and run-history cloud sync
+
+- `scripts/Game/CloudSync.cs`: creates and refreshes an anonymous Supabase session on the first sync, persists tokens and the queued runs in `user://backrooms_cloud.cfg`, and keeps `BACKROOMS_SUPABASE_ACCESS_TOKEN` as an optional override. Only `BACKROOMS_SUPABASE_URL` and `BACKROOMS_SUPABASE_ANON_KEY` are required.
+- Pull reads `backrooms_campaign_state`, `backrooms_progress`, escaped `backrooms_runs` and the player display name, merging newest progress by `updatedAt`, best elapsed records, collection unions and `reset_at` cutoffs. Push upserts the player, campaign state, progress rows and deletes stale levels. Missing `reset_at` deployments fall back gracefully.
+- Finished Survival and campaign runs are queued and flushed through `/functions/v1/submit-run`; queue entries survive offline restarts. Campaign progress saves on state changes and every half second while playing, and escaped or caught runs update local records and collection.
+- `scripts/Game/CampaignStore.cs`: local-first envelope for progress, records, collection and reset timestamp with the same merge rules as `src/app/campaign/campaign.ts`. `SaveData` stores the envelope and player name.
+- `scripts/UI/GameMenus.cs`: Records shows live cloud status and a Sync now button; opening Records also triggers sync and leaderboard refresh.
+- `supabase/functions/submit-run/index.ts`: accepts the full badge set including returned, survivor, veteran and wanderer, and keeps lore log events.
+- Verification: `dotnet build Backrooms.csproj` 0 warnings, 0 errors; headless runs against a local Supabase mock verified anonymous signup, pull, push, progress upsert, cleanup, queued run submission and campaign progress saves; Survival and campaign previews ran 1500 frames at fixed 60 fps with exit code 0.
+
+## Milestone 25: voice recordings and documents with outcomes
+
+- `src/shared/run-report.ts`, `src/app/campaign/campaign.ts`, `supabase/functions/submit-run/index.ts`: three new lore entries and log events: `voice-log` (`loreVoiceLog`), `async-memo` (`loreAsyncMemo`) and `meg-directive` (`loreMegDirective`). The existing three truth records for the white door do not change.
+- `src/level0/render/lore.ts`: the recorder in the armchair room, the ASYNC memo on the dinner table and the M.E.G. directive on the north crate, each with its own outcome tag. The ASYNC station recorder model and the two paper props match the interaction spots.
+- `src/level0/main.ts`: playing the recorder lures the Being to the device in Survival or sends it to investigate in the campaign; reading the ASYNC memo records an anomaly, makes it investigate the player and plays a fault cue; reading the M.E.G. directive grants 20 seconds of quiet steps. Exact transcriptions appear in the journal.
+- `godot/scripts/Game/InteractionSystem.cs`, `scripts/Main.cs`, `scripts/Audio/AudioManager.cs`: the same three spots and outcomes in the Godot port; `OnLoreOutcome` carries the outcome to `Main`, the recorder plays a pitched-down greeting caption, and journal text includes the full record bodies.
+- `godot/scripts/World/Props.cs`, `scripts/World/SetPieces.cs`: recorder model on the armchair-room floor and paper props on the north crate and dinner table.
+- Verification: web `npm test`, `npx tsc --noEmit`, `npm run build`; Godot `dotnet build Backrooms.csproj` 0 warnings, 0 errors; headless Survival and campaign previews exit 0.
+
+## Milestone 26: parity closure and cloud retries
+
+- `scripts/Main.cs`, `scripts/Game/InteractionSystem.cs`: restoring a checkpoint rebuilds lore, signals, radio, CRT, the run timer and the sealed passage without firing outcomes again. Lore labels match the web build, new notes show markers and the journal keeps the lore diagram.
+- `scripts/Game/InteractionSystem.cs`, `scripts/World/Furniture.cs`: generated almond bottles spawn only in plain room and hall cells, avoid furniture and standees, and match the web count of 93 cells in the ±24 square on seed 42. Corridors do not count as visited rooms.
+- `scripts/Main.cs`, `scripts/Game/SurvivalRules.cs`, `scripts/Game/SurvivalHound.cs`: several decoys live for 22 seconds, full inventory leaves the bottle in place, a blocked drop lands at the player's feet, and Drop cannot stay bound to an occupied G key. The raised shaft cell (4,2) reports unreachable for the Being and opens the hound zone. Touch Drop stays hidden until a bottle is carried.
+- `scripts/World/GeneratedWorld.cs`, `scripts/Game/Presences.cs`, `scripts/Audio/AudioManager.cs`: chalk tally traces, dissolve audio, new note markers and lore diagram visuals match the web. `scripts/Game/CloudSync.cs` retries sync on two automatic backoffs before waiting for the network or Sync now.
+- Verification: `dotnet build godot/Backrooms.csproj` 0 warnings, 0 errors; seed 42 generated bottle count, corridor room filter, shaft hound zone, decoy lifetime, Drop rebinding and cloud retry paths are covered by the headless checks and the web test suite.
+
+## Blocked milestones
+
+- Web and Telegram export cannot be built from the Godot 4 C#/.NET project: the editor rejects the Web preset with "Экспорт в Web пока не доступен в Godot 4 при использовании C#/.NET". The browser and Telegram targets stay on the Three.js build in `src/`; the Godot port needs a GDScript rewrite or Godot 3 to export to Web.

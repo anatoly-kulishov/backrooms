@@ -20,6 +20,11 @@ public sealed class EncounterSystem
     public event Action<string> OnMessage;
     public event Action<Vector3> OnInvestigate;
     public event Action<bool> OnBlackout;
+    public event Action<float> OnSteady;
+    public event Action OnAnomaly;
+    public event Action<int, int> OnChangeCell;
+    public event Action<Vector3, float> OnCrt;
+    public bool BlackoutActive => _blackoutLeft > 0f;
 
     private float NextFloat()
     {
@@ -76,19 +81,45 @@ public sealed class EncounterSystem
                 OnMessage?.Invoke(Loc.T("The lights dip behind the walls.", "Свет мигает за стенами."));
                 break;
             case Kind.Changed:
-                OnMessage?.Invoke(Loc.T("A room has shifted out of place.", "Комната сдвинулась с места."));
+            {
+                int dx = 2 + (int)(NextFloat() * 4f);
+                int dz = 2 + (int)(NextFloat() * 4f);
+                if (NextFloat() < 0.5f) dx = -dx;
+                if (NextFloat() < 0.5f) dz = -dz;
+                int tx = ix + dx, tz = iz + dz;
+                if (GeneratedWorld.IsAuthored(tx, tz) || GeneratedWorld.LowDuct(tx, tz))
+                {
+                    tx = ix + 2;
+                    tz = iz + 2;
+                }
+                if (!GeneratedWorld.IsAuthored(tx, tz) && !GeneratedWorld.LowDuct(tx, tz))
+                {
+                    OnChangeCell?.Invoke(tx, tz);
+                    OnSteady?.Invoke(20f);
+                    OnAnomaly?.Invoke();
+                    OnMessage?.Invoke(Loc.T("The room has shifted out of place. Your steps are quieter for a while.",
+                        "Комната сдвинулась с места. Некоторое время ваши шаги тише."));
+                }
                 break;
+            }
             case Kind.Crt:
             {
-                int dx = (int)(NextFloat() * 7f) - 3;
-                int dz = (int)(NextFloat() * 7f) - 3;
+                int dx = (int)(NextFloat() * 5f) - 2;
+                int dz = (int)(NextFloat() * 5f) - 2;
                 if (dx == 0 && dz == 0) dz = 2;
-                OnInvestigate?.Invoke(new Vector3((ix + dx) * Level0.Cell, 0, (iz + dz) * Level0.Cell));
+                int tx = Mathf.Clamp(ix + dx, ix - 2, ix + 2);
+                int tz = Mathf.Clamp(iz + dz, iz - 2, iz + 2);
+                if (GeneratedWorld.IsAuthored(tx, tz) || GeneratedWorld.LowDuct(tx, tz)) { tx = ix; tz = iz + 2; }
+                if (GeneratedWorld.IsAuthored(tx, tz) || GeneratedWorld.LowDuct(tx, tz)) break;
+                var point = new Vector3(tx * Level0.Cell, 0, tz * Level0.Cell);
+                float yaw = Mathf.Atan2(-(tx * Level0.Cell), -(tz * Level0.Cell));
+                OnCrt?.Invoke(point, yaw);
                 OnMessage?.Invoke(Loc.T("A television laughs in the dark.", "Телевизор смеётся в темноте."));
                 break;
             }
         }
         float gap = 20f + NextFloat() * 22f;
-        _nextAt = Mathf.Max(5f, gap / (1f + 1.6f * Mathf.Max(0f, pressure)));
+        // Same 0.35 late-run floor as survivalGapScale in the web build.
+        _nextAt = Mathf.Max(7f, gap * Mathf.Max(0.35f, 1f / (1f + 1.6f * Mathf.Max(0f, pressure))));
     }
 }

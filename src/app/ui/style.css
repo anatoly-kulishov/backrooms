@@ -300,6 +300,12 @@ pre {
   padding: 2px 5px;
   font-size: 9px;
 }
+@media (min-width: 860px) {
+  .touch #fps-meter { top: calc(var(--top) + 52px); }
+}
+@media (min-width: 1200px) {
+  .touch #fps-meter { top: calc(var(--top) + 22px); }
+}
 
 h1, h2, p, dl, dd, ul, ol { margin: 0; }
 ul, ol { list-style: none; padding: 0; }

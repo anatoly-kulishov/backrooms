@@ -70,7 +70,7 @@ def main():
                 pairs.setdefault(en_text, ru_text)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
+        writer = csv.writer(handle, quoting=csv.QUOTE_ALL, lineterminator="\n")
         writer.writerow(["keys", "en", "ru"])
         for en, ru in sorted(pairs.items()):
             writer.writerow([en, en, ru])

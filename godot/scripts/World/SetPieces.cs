@@ -208,6 +208,8 @@ public static class SetPieces
         group.AddChild(dinner);
         AddBox(new Vector3(1.1f, 0.07f, 0.68f), wood, new Vector3(0, 0.74f, 0), dinner);
         AddBox(new Vector3(1.02f, 0.1f, 0.6f), woodDark, new Vector3(0, 0.64f, 0), dinner);
+        AddBox(new Vector3(0.24f, 0.01f, 0.32f), Mat("#d7d8ce", 0.94f), new Vector3(0.26f, 0.786f, -0.15f),
+            dinner, new Vector3(0, -0.38f, 0));
         foreach (var (lx, lz) in new[] { (-0.46f, -0.26f), (0.46f, -0.26f), (-0.46f, 0.26f), (0.46f, 0.26f) })
         {
             AddBox(new Vector3(0.07f, 0.62f, 0.07f), wood, new Vector3(lx, 0.31f, lz), dinner);
@@ -218,6 +220,8 @@ public static class SetPieces
             AddCylinder(0.11f, 0.11f, 0.014f, pale, new Vector3(lx, 0.786f, lz), dinner);
             AddBox(new Vector3(0.11f, 0.035f, 0.08f), food, new Vector3(lx, 0.805f, lz), dinner);
         }
+        AddBox(new Vector3(0.24f, 0.01f, 0.32f), Mat("#d7d8ce", 0.94f), new Vector3(0.26f, 0.788f, -0.15f),
+            dinner, new Vector3(0, -0.38f, 0));
         void AddSeated(float sx, float sz, float yaw, float tilt)
         {
             var figure = new Node3D { Position = new Vector3(sx, 0, sz), Rotation = new Vector3(0, yaw, 0) };

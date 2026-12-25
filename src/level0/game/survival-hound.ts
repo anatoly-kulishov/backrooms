@@ -4,7 +4,8 @@ import { corridorLow, generatedCellKind } from '../world/procedural'
 import { cellCenter, presenceRoute, type PresenceCell } from './presence-ai'
 import { buildPresenceMesh } from './presences'
 import { currentLayout } from '../world/layout'
-import { createLevel0Nav, type NavPoint } from './nav'
+import { createLevel0Nav, type Level0Nav, type NavPoint } from './nav'
+import { currentVentShaft, ventRoofEndZ } from '../render/set-piece-solids'
 
 /** Warning delay before the hound enters a low passage. */
 export const HOUND_WARN_SECONDS = 4
@@ -37,12 +38,26 @@ export function survivalDuctZone(cell: PresenceCell) {
   return false
 }
 
+/** The raised ventilation shaft and its ladder are also too tight for the Being. */
+export function survivalVentSafe(x: number, z: number, y: number) {
+  const shaft = currentVentShaft()
+  if (
+    x >= shaft.x0 - shaft.wall && x <= shaft.x1 + shaft.wall &&
+    z >= shaft.z0 - shaft.wall && z <= ventRoofEndZ(shaft) + shaft.wall
+  ) return true
+  if (y < 0.28) return false
+  const half = shaft.ladderWidth / 2 + 0.1
+  return x >= shaft.x1 && x <= shaft.ladderX + half &&
+    z >= shaft.ladderZ - half && z <= shaft.ladderZ + half
+}
+
 function cellAt(x: number, z: number): PresenceCell {
   return [Math.round(x / CELL), Math.round(z / CELL)]
 }
 
-function pickSpawnCell(target: PresenceCell): PresenceCell | undefined {
+function pickSpawnCell(target: PresenceCell, nav: Level0Nav): PresenceCell | undefined {
   const [tx, tz] = target
+  const authoredTarget = nav.cells.some(([x, z]) => x === tx && z === tz)
   for (const radius of [3, 4, 5, 2, 1]) {
     const options: Array<{ cell: PresenceCell; length: number }> = []
     for (let dx = -radius; dx <= radius; dx++) {
@@ -51,6 +66,11 @@ function pickSpawnCell(target: PresenceCell): PresenceCell | undefined {
         const cell: PresenceCell = [tx + dx, tz + dz]
         if (coreCell(cell[0], cell[1])) continue
         if (generatedCellKind(cell[0], cell[1]) === 'corridor' && corridorLow(cell[0], cell[1])) continue
+        if (authoredTarget) {
+          if (nav.routeExists(cell, target) !== true) continue
+          options.push({ cell, length: Math.abs(dx) + Math.abs(dz) })
+          continue
+        }
         const route = presenceRoute(cell, target)
         if (route) options.push({ cell, length: route.length })
       }
@@ -201,7 +221,8 @@ export class SurvivalHound {
   spawn(scene: T.Scene, px: number, pz: number, time: number) {
     if (this.active) return true
     const target = cellAt(px, pz)
-    const cell = pickSpawnCell(target)
+    this.nav ??= createLevel0Nav(currentLayout().wing.cells, currentLayout().wing.links)
+    const cell = pickSpawnCell(target, this.nav)
     if (!cell) return false
     const center = cellCenter(cell)
     const group = buildPresenceMesh({
@@ -246,7 +267,11 @@ export class SurvivalHound {
     if (key !== this.targetKey || time - this.pathAt > 0.45) {
       this.nav ??= createLevel0Nav(currentLayout().wing.cells, currentLayout().wing.links)
       const route = this.nav.waypoints({ x: group.position.x, z: group.position.z }, { x: px, z: pz }, false)
-      this.points = route ?? []
+      const last = route?.[route.length - 1]
+      const sameCell = last &&
+        Math.round(last.x / CELL) === Math.round(px / CELL) &&
+        Math.round(last.z / CELL) === Math.round(pz / CELL)
+      this.points = route && sameCell ? [...route, { x: px, z: pz }] : route ?? []
       this.pointIndex = 0
       this.pathAt = time
       this.targetKey = key

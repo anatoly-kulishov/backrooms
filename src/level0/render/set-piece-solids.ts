@@ -1,6 +1,6 @@
 import type { Solid } from '../../shared/types'
 import type { Ladder } from '../../engine/physics/character'
-import { CELL } from '../world/plan'
+import { CEILING, CELL } from '../world/plan'
 import { activeWorld } from '../world/world'
 
 /** Central furniture mound in the entry room, TV screen facing the spawn. */
@@ -13,9 +13,7 @@ export type VentShaft = {
   x1: number
   z0: number
   landingZ: number
-  steps: number
-  stepRun: number
-  rise: number
+  tunnelDepth: number
   topY: number
   crawl: number
   roofThickness: number
@@ -28,9 +26,7 @@ export type VentShaft = {
 const VENT_LOCAL = {
   x0: -2.54,
   x1: -1.22,
-  steps: 8,
-  stepRun: 0.21,
-  rise: 1.15 / 9,
+  tunnelDepth: 1.93,
   topY: 1.15,
   crawl: 1.66,
   roofThickness: 1.15 / 9 + 0.02,
@@ -62,15 +58,10 @@ export function currentVentShaft() {
   return ventShaftForCell(ix, iz)
 }
 
-export function ventMouthZ(shaft: VentShaft) {
-  return shaft.landingZ + shaft.steps * shaft.stepRun
-}
-
 export function ventRoofEndZ(shaft: VentShaft) {
-  return ventMouthZ(shaft) + 0.25
+  return shaft.landingZ + shaft.tunnelDepth
 }
 
-export const VENT_MOUTH_Z = ventMouthZ(VENT_SHAFT)
 export const VENT_ROOF_END_Z = ventRoofEndZ(VENT_SHAFT)
 
 /** Motion ladder for the shaft: climb to the low landing, dismount crouched. */
@@ -98,60 +89,41 @@ export function currentVentLadder() {
   return ventLadder(currentVentShaft())
 }
 
-function stepTop(shaft: VentShaft, index: number) {
-  return shaft.topY - (index + 1) * shaft.rise
-}
-
-/** Walkable shaft solids: landing base, stairs, low roof, side walls and duct recess. */
+/** Raised low passage: floor, flat roof, closed walls and the ladder landing opening. */
 export function ventShaftSolids(shaft: VentShaft = currentVentShaft()): Solid[] {
   const s = shaft
   const width = s.x1 - s.x0
   const cx = (s.x0 + s.x1) / 2
+  const roofEndZ = ventRoofEndZ(s)
+  const depth = roofEndZ - s.z0
+  const centerZ = (s.z0 + roofEndZ) / 2
+  const roofBottom = s.topY + s.crawl
+  const openingDepth = s.landingZ - s.z0
+  const openingZ = s.z0 + openingDepth / 2
   const solids: Solid[] = []
 
-  // Raised landing under the low roof.
-  const landingDepth = s.landingZ - s.z0
-  solids.push([cx, s.topY / 2, s.z0 + landingDepth / 2, width, s.topY, landingDepth, 'prop'])
-  const landingRoofBottom = s.topY + s.crawl
+  solids.push([cx, s.topY / 2, centerZ, width, s.topY, depth, 'prop'])
   solids.push([
-    cx, landingRoofBottom + s.roofThickness / 2, s.z0 + landingDepth / 2,
-    width + s.wall * 2, s.roofThickness, landingDepth, 'prop',
+    cx, roofBottom + s.roofThickness / 2, centerZ,
+    width + s.wall * 2, s.roofThickness, depth, 'prop',
   ])
 
-  // Five descending steps, each a solid column down to the floor.
-  for (let i = 0; i < s.steps; i++) {
-    const top = stepTop(s, i)
-    const z = s.landingZ + s.stepRun * (i + 0.5)
-    solids.push([cx, top / 2, z, width, top, s.stepRun, 'prop'])
-    const roofBottom = top + s.crawl
-    solids.push([
-      cx, roofBottom + s.roofThickness / 2, z,
-      width + s.wall * 2, s.roofThickness, s.stepRun, 'prop',
-    ])
-  }
-
-  // Low roof framing the floor-level mouth of the duct.
-  const mouthZ = ventMouthZ(s)
-  const roofEndZ = ventRoofEndZ(s)
-  const mouthDepth = roofEndZ - mouthZ
-  solids.push([
-    cx, s.crawl + s.roofThickness / 2, mouthZ + mouthDepth / 2,
-    width + s.wall * 2, s.roofThickness, mouthDepth, 'prop',
-  ])
-
-  // West side is closed for the full height; east side opens at the landing for the ladder.
   const westX = s.x0 - s.wall / 2
+  solids.push([westX, CEILING / 2, centerZ, s.wall, CEILING, depth, 'prop'])
+  const eastX = s.x1 + s.wall / 2
+  // East face opens only at the ladder landing, between the floor and the low roof.
+  solids.push([eastX, s.topY / 2, openingZ, s.wall, s.topY, openingDepth, 'prop'])
+  const above = CEILING - roofBottom
+  solids.push([eastX, roofBottom + above / 2, openingZ, s.wall, above, openingDepth, 'prop'])
+  const southDepth = roofEndZ - s.landingZ
   solids.push([
-    westX, (landingRoofBottom + s.roofThickness) / 2, s.z0 + landingDepth / 2,
-    s.wall, landingRoofBottom + s.roofThickness, landingDepth, 'prop',
+    eastX, CEILING / 2, s.landingZ + southDepth / 2,
+    s.wall, CEILING, southDepth, 'prop',
   ])
-  for (let i = 0; i < s.steps; i++) {
-    const top = stepTop(s, i)
-    const z = s.landingZ + s.stepRun * (i + 0.5)
-    const roofTop = top + s.crawl + s.roofThickness
-    solids.push([westX, roofTop / 2, z, s.wall, roofTop, s.stepRun, 'prop'])
-    solids.push([s.x1 + s.wall / 2, roofTop / 2, z, s.wall, roofTop, s.stepRun, 'prop'])
-  }
+  solids.push([
+    cx, CEILING / 2, roofEndZ + s.wall / 2,
+    width + s.wall * 2, CEILING, s.wall, 'prop',
+  ])
 
   // Ladder rails stand in front of the east face; the mount point stays clear.
   solids.push([

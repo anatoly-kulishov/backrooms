@@ -10,7 +10,8 @@ import { tuneTexture } from '../../engine/render/materials'
 import { placeProp, swapProp } from './prop-models'
 import { applyRoomDarkness } from './room-dark'
 
-export type LoreKind = 'note' | 'tape' | 'almond'
+export type LoreKind = 'note' | 'tape' | 'almond' | 'recorder'
+export type LoreOutcome = 'recording' | 'anomaly' | 'calm'
 
 export type LoreSpot = {
   id: LoreEntryId
@@ -19,6 +20,7 @@ export type LoreSpot = {
   title: CopyKey
   body: CopyKey
   event: RunLogEvent
+  outcome?: LoreOutcome
   place: 'start' | 'north' | 'service' | 'wing'
   /** Interaction point in world space. */
   x: number
@@ -48,6 +50,7 @@ const EXIT_LOCAL = { x: (CELL + DOOR) / 4, z: -CELL / 2 + 0.005 } as const
 function loreFor(plan: LocationPlan): readonly LoreSpot[] {
   const armchair = plan.site('armchair')
   const chute = plan.site('chute')
+  const dinner = plan.site('dinner')
   return [
   {
     id: 'meg-notice',
@@ -113,6 +116,48 @@ function loreFor(plan: LocationPlan): readonly LoreSpot[] {
     y: 1.18,
     z: chute.z + ASYNC_LOG_LOCAL.z,
     radius: 2.4,
+  },
+  {
+    id: 'voice-log',
+    kind: 'recorder',
+    outcome: 'recording',
+    label: 'playRecorder',
+    title: 'loreVoiceLogTitle',
+    body: 'loreVoiceLogBody',
+    event: 'loreVoiceLog',
+    place: 'service',
+    x: armchair.x - 1.5,
+    y: 0.28,
+    z: armchair.z - 1.5,
+    radius: 2.0,
+  },
+  {
+    id: 'async-memo',
+    kind: 'note',
+    outcome: 'anomaly',
+    label: 'readAsyncMemo',
+    title: 'loreAsyncMemoTitle',
+    body: 'loreAsyncMemoBody',
+    event: 'loreAsyncMemo',
+    place: 'wing',
+    x: dinner.x + 1.1 + 0.26,
+    y: 0.88,
+    z: dinner.z + 1.1 - 0.15,
+    radius: 2.2,
+  },
+  {
+    id: 'meg-directive',
+    kind: 'note',
+    outcome: 'calm',
+    label: 'readMegDirective',
+    title: 'loreMegDirectiveTitle',
+    body: 'loreMegDirectiveBody',
+    event: 'loreMegDirective',
+    place: 'north',
+    x: -CELL * 0.28 + 0.14,
+    y: 0.43,
+    z: CELL * 2.15 + 0.02,
+    radius: 2.1,
   },
   ]
 }
@@ -429,6 +474,30 @@ export function buildLevel0Lore(scene: T.Scene) {
   const diaryPage = print.sheet('diary', 0.21, 0.28, 0.012, 0.625, 0, Math.PI + 0.18, -Math.PI / 2)
   diary.add(diaryPage)
   scene.add(shadow(diary))
+
+  // Voice recorder in the armchair room, opposite the diary.
+  const voice = new T.Group()
+  voice.position.set(armchair.x - 1.5, 0, armchair.z - 1.5)
+  const recorderBody = box(voice, 0.2, 0.05, 0.27, dark, 0, 0.035, 0)
+  const recorderButton = box(voice, 0.08, 0.014, 0.05, steel, 0.03, 0.068, -0.07)
+  scene.add(shadow(voice))
+  modelLoads.push(swapProp(voice, '/artwork/level0/props/recorder.glb', {
+    y: 0.005, ry: 0.5, scale: 0.95,
+  }, [recorderBody, recorderButton]).then(shadeProp))
+
+  // M.E.G. directive on the north crate.
+  const directive = new T.Group()
+  directive.position.set(-CELL * 0.28 + 0.14, 0, CELL * 2.15 + 0.02)
+  const directivePaper = box(directive, 0.24, 0.012, 0.32, paperMaterial('M.E.G.', '#e3dcc7'), 0, 0.372, 0)
+  directivePaper.rotation.y = 0.22
+  scene.add(shadow(directive))
+
+  // ASYNC memo on the dinner table.
+  const memo = new T.Group()
+  memo.position.set(dinner.x + 1.1 + 0.26, 0, dinner.z + 1.1 - 0.15)
+  const memoPaper = box(memo, 0.24, 0.01, 0.32, paperMaterial('ASYNC', '#d7d8ce'), 0, 0.788, 0)
+  memoPaper.rotation.y = -0.38
+  scene.add(shadow(memo))
 
   // Almond water bottle on a low crate in cell (1,0).
   const almond = new T.Group()

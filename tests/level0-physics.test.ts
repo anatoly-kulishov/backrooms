@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS, dt } from '../src/engine/physics/character'
 import { level0World } from '../src/level0/world/layout'
-import { LEVEL0_VENT_LADDER, VENT_SHAFT, VENT_MOUTH_Z } from '../src/level0/render/set-piece-solids'
+import { LEVEL0_VENT_LADDER, VENT_ROOF_END_Z, VENT_SHAFT } from '../src/level0/render/set-piece-solids'
 import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/render/props'
 import { createLampLayer, lampFixtureBox } from '../src/level0/render/lamps'
 import { standeeInCell, standeeSolid } from '../src/level0/render/standee'
@@ -356,29 +356,28 @@ test('ventilation shaft ladder descends back from the low landing to the floor',
   sim.world.free()
 })
 
-test('low sloped duct descends to the floor and lets the player stand again', () => {
+test('raised low passage stays level with no steps down to the floor', () => {
   const sim = level0()
   sim.warp({ x: VENT_LANDING_X, y: VENT_SHAFT.topY, z: VENT_SHAFT.ladderZ })
   sim.step({ right: 0, forward: 0, yaw: 1, sprint: false, jump: false, crouch: true })
   assert.equal(sim.crouched, true)
-  for (let i = 0; i < 360; i++) {
+  for (let i = 0; i < 180; i++) {
     sim.step({ right: 0, forward: -1, yaw: 0, sprint: false, jump: false })
-    if (i > 120 && !sim.crouched && sim.feetY < 0.05 && sim.position.z > VENT_MOUTH_Z + 0.2) break
   }
-  assert.ok(sim.position.z > VENT_MOUTH_Z + 0.2, `left the duct mouth at z=${sim.position.z}`)
-  assert.ok(Math.abs(sim.feetY) < 0.05, `returned to the floor at ${sim.feetY}`)
-  assert.equal(sim.crouched, false)
+  assert.ok(Math.abs(sim.feetY - VENT_SHAFT.topY) < 0.05, `stayed on the raised floor at ${sim.feetY}`)
+  assert.ok(sim.position.z > VENT_SHAFT.landingZ, 'crawled into the raised passage')
+  assert.ok(sim.position.z <= VENT_ROOF_END_Z + 0.01, 'stopped at the closed end of the passage')
+  assert.equal(sim.crouched, true)
   sim.world.free()
 })
 
-test('crouched player climbs the stepped duct from the room floor', () => {
+test('closed front wall keeps the raised passage unreachable from the room floor', () => {
   const sim = level0()
-  sim.warp({ x: VENT_LANDING_X, y: 0, z: VENT_MOUTH_Z + 0.5 })
-  for (let i = 0; i < 420; i++) {
+  sim.warp({ x: VENT_LANDING_X, y: 0, z: VENT_ROOF_END_Z + 0.6 })
+  for (let i = 0; i < 240; i++) {
     sim.step({ right: 0, forward: 1, yaw: 0, sprint: false, jump: false, crouch: true })
   }
-  assert.equal(sim.crouched, true)
-  assert.ok(sim.feetY > VENT_SHAFT.topY - 0.05, `reached the landing at ${sim.feetY}`)
-  assert.ok(sim.position.z < VENT_SHAFT.landingZ)
+  assert.ok(Math.abs(sim.feetY) < 0.05, `stayed on the floor at ${sim.feetY}`)
+  assert.ok(sim.position.z > VENT_ROOF_END_Z + 0.1, `blocked by the front wall at z=${sim.position.z}`)
   sim.world.free()
 })

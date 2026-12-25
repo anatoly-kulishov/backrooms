@@ -33,7 +33,7 @@ import { buildEndlessWindow, updateEndlessWindow } from './endless-window'
 import { buildFilmSets } from './film-sets'
 import { buildLevel0SetPieces, loadLevel0SetPieceAssets, type SetPieceViewer } from './set-pieces'
 import { loadChairModels, loadLevel0Models } from './models'
-import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedWarning } from './graffiti'
+import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedTally, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
 import { buildPresenceMesh, presenceInCell, type PresenceCue, type PresenceSpot } from '../game/presences'
 import { presenceRoute } from '../game/presence-ai'
@@ -147,6 +147,7 @@ function stopSignTexture() {
 type LandmarkMaterials = {
   arrow: T.MeshStandardMaterial
   messages: T.MeshStandardMaterial[]
+  tallies: T.MeshStandardMaterial[]
 }
 let landmarkMats: LandmarkMaterials | undefined
 
@@ -167,6 +168,9 @@ function landmarkMaterials(): LandmarkMaterials {
   const messages = Array.from({ length: GENERATED_MESSAGE_VARIANTS }, (_, variant) =>
     paintedTexture((c, w, h) => paintGeneratedWarning(c, w, h, variant), 1024, 357),
   )
+  const tallies = Array.from({ length: 3 }, (_, variant) =>
+    paintedTexture((c, w, h) => paintGeneratedTally(c, w, h, variant), 512, 512),
+  )
   const painted = (map: T.Texture) => new T.MeshStandardMaterial({
     map,
     transparent: true,
@@ -181,6 +185,7 @@ function landmarkMaterials(): LandmarkMaterials {
   landmarkMats = {
     arrow: painted(arrow),
     messages: messages.map(painted),
+    tallies: tallies.map(painted),
   }
   return landmarkMats
 }
@@ -189,7 +194,9 @@ function addLandmark(group: T.Group, mark: GeneratedLandmark) {
   const mats = landmarkMaterials()
   const material = mark.kind === 'arrow'
     ? mats.arrow
-    : mats.messages[((mark.variant ?? 0) % mats.messages.length + mats.messages.length) % mats.messages.length]
+    : mark.kind === 'tally'
+      ? mats.tallies[((mark.variant ?? 0) % mats.tallies.length + mats.tallies.length) % mats.tallies.length]
+      : mats.messages[((mark.variant ?? 0) % mats.messages.length + mats.messages.length) % mats.messages.length]
   const mesh = new T.Mesh(new T.PlaneGeometry(mark.w, mark.h), material)
   mesh.position.set(mark.x, mark.y, mark.z)
   mesh.rotation.y = mark.yaw

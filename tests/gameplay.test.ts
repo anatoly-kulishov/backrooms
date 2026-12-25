@@ -11,6 +11,7 @@ import { readCampaignProgress, rememberCampaignProgress } from '../src/app/campa
 import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from '../src/level0/game/interact'
 import { Level0Encounters, crtInteractId } from '../src/level0/game/encounters'
 import { standeeInCell } from '../src/level0/render/standee'
+import { generatedExtrasInCell } from '../src/level0/render/generated-extras'
 import { storyCrtItem } from '../src/level0/world/procedural'
 import { configureWorld } from '../src/level0/world/world'
 import { buildEntity, buildWing, LISTEN_TIME } from '../src/level0/world/wing'
@@ -230,6 +231,116 @@ test('Being habits scale with survival pressure', () => {
   assert.ok(hotSurvival.hearingScale > calmSurvival.hearingScale)
   assert.ok(hotSurvival.chaseSpeed > calmSurvival.chaseSpeed)
   assert.ok(hotSurvival.lungeSpeed > calmSurvival.lungeSpeed)
+})
+
+test('a dark room shortens the Being sight range while close proximity still reveals the player', () => {
+  function approach(distance: number, dark: boolean) {
+    const being = buildEntity(new Scene(), level0Wing)
+    being.body.position.set(0, 0, 0)
+    const eye = new Vector3(distance, 1.02, 0)
+    let result = being.update(eye, new Vector3(-1, 0, 0), 1 / 60, 0, {
+      player: { x: distance, z: 0, speed: 0, crouched: true, dark },
+    })
+    for (let i = 1; i < 30; i++) {
+      result = being.update(eye, new Vector3(-1, 0, 0), 1 / 60, i / 60, {
+        player: { x: distance, z: 0, speed: 0, crouched: true, dark },
+      })
+    }
+    return result
+  }
+  assert.equal(approach(10, false).chasing, true)
+  assert.equal(approach(10, true).chasing, false)
+  const close = buildEntity(new Scene(), level0Wing)
+  close.body.position.set(0, 0, -1)
+  const closeEye = new Vector3(-2.4, 1.65, -1)
+  let near = close.update(closeEye, new Vector3(1, 0, 0), 1 / 60, 0, {
+    player: { x: -2.4, z: -1, speed: 0, dark: true },
+  })
+  for (let i = 1; i < 5; i++) {
+    near = close.update(closeEye, new Vector3(1, 0, 0), 1 / 60, i / 60, {
+      player: { x: -2.4, z: -1, speed: 0, dark: true },
+    })
+  }
+  assert.equal(near.chasing, true, 'close proximity still gives the player away in the dark')
+})
+
+test('holding breath shrinks the Being near sense until it almost touches the player', () => {
+  function approach(distance: number, holdingBreath: boolean) {
+    const being = buildEntity(new Scene(), level0Wing)
+    being.body.position.set(0, 0, -1)
+    const eye = new Vector3(distance, 1.02, -1)
+    let result = being.update(eye, new Vector3(1, 0, 0), 1 / 60, 0, {
+      player: { x: distance, z: -1, speed: 0, crouched: true, dark: true, holdingBreath },
+    })
+    for (let i = 1; i < 6; i++) {
+      result = being.update(eye, new Vector3(1, 0, 0), 1 / 60, i / 60, {
+        player: { x: distance, z: -1, speed: 0, crouched: true, dark: true, holdingBreath },
+      })
+    }
+    return result
+  }
+  assert.equal(approach(2.4, false).chasing, true)
+  assert.equal(approach(2.4, true).chasing, false)
+  assert.equal(approach(1.2, true).chasing, true, 'close contact still gives the player away')
+})
+
+test('a powered device can pull the Being off a chase', () => {
+  const world = configureWorld('level0', 42)
+  const being = buildEntity(new Scene(), buildWing(world.seed))
+  being.body.position.set(0, 0, 0)
+  const look = new Vector3(1, 0, 0)
+  const closeEye = new Vector3(1.2, 1.65, 0)
+  let result = being.update(closeEye, look, 1 / 60, 0, {
+    player: { x: 1.2, z: 0, speed: 0 },
+  })
+  for (let i = 1; i < 4; i++) {
+    result = being.update(closeEye, look, 1 / 60, i / 60, {
+      player: { x: 1.2, z: 0, speed: 0 },
+    })
+  }
+  assert.equal(result.chasing, true)
+  assert.equal(being.investigate(CELL, 0, 1), false, 'noise alone cannot interrupt a chase')
+  assert.equal(being.lure(CELL, 0, 1), true)
+  const farEye = new Vector3(-12, 1.02, 0)
+  const after = being.update(farEye, look, 1 / 60, 1.1, {
+    player: { x: -12, z: 0, speed: 0, crouched: true },
+  })
+  assert.equal(after.chasing, false)
+  assert.equal(after.state, 'investigate')
+})
+
+test('generated almond water is a one-shot pickup that leaves the scene', () => {
+  configureWorld('level0', 42)
+  let spot: { x: number; z: number; yaw: number } | undefined
+  for (let ix = -8; ix <= 8 && !spot; ix++) {
+    for (let iz = -8; iz <= 8 && !spot; iz++) {
+      const extra = generatedExtrasInCell(ix, iz).find(item => item.kind === 'almond')
+      if (extra) spot = extra
+    }
+  }
+  assert.ok(spot)
+  const interact = buildLevel0Interactables(new Scene())
+  const id = 'generated-almond-test'
+  assert.equal(interact.activateGeneratedAlmond({ id, x: spot.x, y: 0, z: spot.z, yaw: spot.yaw }), true)
+  assert.equal(interact.hint(id), 'takeAlmond')
+  const result = interact.use(id)
+  assert.equal(result.kind, 'almond')
+  assert.equal(result.message, 'almondCalm')
+  assert.ok(interact.position(id))
+  interact.deactivateGeneratedAlmond(id)
+  assert.equal(interact.position(id), undefined)
+})
+
+test('a wall switch turns its cell dark and back', () => {
+  configureWorld('level0', 42)
+  const interact = buildLevel0Interactables(new Scene())
+  assert.equal(interact.isDark(0, 0), false)
+  const off = interact.use('switch-start-south')
+  assert.equal(off.on, false)
+  assert.equal(interact.isDark(0, 0), true)
+  const on = interact.use('switch-start-south')
+  assert.equal(on.on, true)
+  assert.equal(interact.isDark(0, 0), false)
 })
 
 test('Being catches a close runner crossing in front instead of missing them', () => {

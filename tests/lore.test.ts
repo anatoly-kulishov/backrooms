@@ -35,6 +35,25 @@ test('lore records cover the core and wing and build human-readable props', () =
   assert.equal(canUseRealityExit([...TRUTH_LORE_IDS]), true)
 })
 
+test('voice recording and new documents expose distinct outcomes', () => {
+  const byId = new Map(LEVEL0_LORE.map(item => [item.id, item]))
+  assert.equal(byId.get('voice-log')?.kind, 'recorder')
+  assert.equal(byId.get('voice-log')?.outcome, 'recording')
+  assert.equal(byId.get('async-memo')?.outcome, 'anomaly')
+  assert.equal(byId.get('meg-directive')?.outcome, 'calm')
+  const interact = buildLevel0Interactables(new Scene())
+  for (const id of ['voice-log', 'async-memo', 'meg-directive']) {
+    assert.ok(interact.position(loreInteractId(id as never)), id)
+    assert.equal(interact.use(loreInteractId(id as never)).kind, 'lore')
+  }
+  const game = new Level0Run()
+  assert.equal(game.collectLore('voice-log'), true)
+  assert.equal(game.collectLore('async-memo'), true)
+  assert.equal(game.collectLore('meg-directive'), true)
+  assert.deepEqual(game.lore, ['voice-log', 'async-memo', 'meg-directive'])
+  assert.deepEqual(game.log.map(entry => entry.event), ['loreVoiceLog', 'loreAsyncMemo', 'loreMegDirective'])
+})
+
 test('reading records fills the journal once and survives save/load', () => {
   const world = configureWorld('level0', 42)
   const interact = buildLevel0Interactables(new Scene())

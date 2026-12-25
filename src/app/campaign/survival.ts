@@ -3,6 +3,50 @@ import { newSeed } from './campaign'
 export const SURVIVAL_PARAM = 'survival'
 export const SURVIVAL_BEST_KEY = 'backrooms.survivalBest'
 export const SURVIVAL_AUTO_KEY = 'backrooms.survivalAuto'
+export const SURVIVAL_TIPS_KEY = 'backrooms.survivalTips'
+
+export type SurvivalTip = 'breath' | 'water' | 'duct'
+const SURVIVAL_TIPS: readonly SurvivalTip[] = ['breath', 'water', 'duct']
+
+export function parseSurvivalTips(raw: string | null | undefined): SurvivalTip[] {
+  if (!raw) return []
+  try {
+    const value = JSON.parse(raw) as unknown
+    if (!Array.isArray(value)) return []
+    const seen = new Set(value.filter(
+      (item): item is SurvivalTip => typeof item === 'string' && (SURVIVAL_TIPS as readonly string[]).includes(item),
+    ))
+    return SURVIVAL_TIPS.filter(tip => seen.has(tip))
+  } catch {
+    return []
+  }
+}
+
+export function survivalTipSeen(tip: SurvivalTip) {
+  try {
+    return parseSurvivalTips(localStorage.getItem(SURVIVAL_TIPS_KEY)).includes(tip)
+  } catch {
+    return false
+  }
+}
+
+export function markSurvivalTip(tip: SurvivalTip) {
+  try {
+    const seen = parseSurvivalTips(localStorage.getItem(SURVIVAL_TIPS_KEY))
+    if (seen.includes(tip)) return
+    localStorage.setItem(SURVIVAL_TIPS_KEY, JSON.stringify([...seen, tip]))
+  } catch {
+    /* Optional storage. */
+  }
+}
+
+export function clearSurvivalTips() {
+  try {
+    localStorage.removeItem(SURVIVAL_TIPS_KEY)
+  } catch {
+    /* Optional storage. */
+  }
+}
 
 export type SurvivalBest = {
   elapsed: number

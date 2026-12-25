@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Backrooms.World;
@@ -10,8 +12,10 @@ namespace Backrooms.World;
 public sealed class GeneratedWorld
 {
     public const int Radius = 4;
+    public const float LowDuctClear = 1.32f;
     private const float Cell = Level0.Cell;
     internal const float CeilingFace = Level0.Ceiling - 0.06f;
+    private readonly HashSet<(int, int)> _altered = new();
     private static readonly (int X, int Z)[] Directions = { (1, 0), (-1, 0), (0, 1), (0, -1) };
     private static readonly (int X, int Z)[] OwnedEdges = { (1, 0), (0, 1) };
     private (int X, int Z)? _center;
@@ -73,6 +77,147 @@ public sealed class GeneratedWorld
 
     public static bool CellRandom(int ix, int iz, int salt, double limit) =>
         EdgeHash(ix, iz, ix, iz, salt) < limit;
+
+    public static double CellHash(int ix, int iz, int salt) => EdgeHash(ix, iz, ix, iz, salt);
+
+    private static int FloorDiv(int value, int size)
+    {
+        int q = value / size;
+        int r = value % size;
+        if (r != 0 && value < 0) q--;
+        return q;
+    }
+
+    private static int Mod(int value, int size) => ((value % size) + size) % size;
+
+    private static double ZoneHash(int ix, int iz, int salt, int size = 5)
+    {
+        int dx = FloorDiv(ix, size), dz = FloorDiv(iz, size);
+        int h = WorldMath.Mul32(dx, 73856093) ^ WorldMath.Mul32(dz, 19349663) ^ WorldMath.Mul32(salt, 83492791);
+        return WorldMath.HashInt(h);
+    }
+
+    /// <summary>Seed 42 story cells: greeter (2,-1) through the CRT at (2,-12).</summary>
+    public static int StoryIndex(int ix, int iz)
+    {
+        if (ix != 2 || iz > -1 || iz < -12) return -1;
+        return 3 + (-1 - iz);
+    }
+
+    public static string CellKind(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz) || StoryIndex(ix, iz) >= 0) return "room";
+        bool nearCore = ix >= -4 && ix <= 8 && iz >= -4 && iz <= 6;
+        if (!nearCore)
+        {
+            double zone = ZoneHash(ix, iz, 301);
+            if (zone < 0.16) return "room";
+            if (zone < 0.28) return "hall";
+            if (CorridorDistrictAxis(ix, iz) != 0) return "corridor";
+        }
+        double h = CellHash(ix, iz, 17);
+        if (h < 0.24) return "corridor";
+        if (h < 0.47) return "hall";
+        return "room";
+    }
+
+    public static string CellStyle(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz) || StoryIndex(ix, iz) >= 0) return "plain";
+        string kind = CellKind(ix, iz);
+        if (kind == "corridor") return "plain";
+        double h = CellHash(ix, iz, 29);
+        if (kind == "hall")
+        {
+            if (h < 0.38) return "pillars";
+            if (h < 0.57) return "frames";
+            return "plain";
+        }
+        if (h < 0.31) return "partition";
+        if (h < 0.43) return "frames";
+        return "plain";
+    }
+
+    private static int CorridorDistrictAxis(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz)) return 0;
+        if (ix >= -4 && ix <= 8 && iz >= -4 && iz <= 6) return 0;
+        double zone = ZoneHash(ix, iz, 301);
+        if (zone < 0.28 || zone >= 0.46) return 0;
+        bool horizontal = ZoneHash(ix, iz, 303) < 0.5;
+        int row = Mod(horizontal ? iz : ix, 5);
+        if (row != 2) return 0;
+        return horizontal ? 1 : 2;
+    }
+
+    public static bool CorridorLow(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz) || CellKind(ix, iz) != "corridor") return false;
+        int axis = CorridorAxis(ix, iz);
+        bool straight = axis == 1
+            ? !EdgeOpen(ix, iz, ix, iz + 1) && !EdgeOpen(ix, iz, ix, iz - 1)
+            : axis == 2 && !EdgeOpen(ix, iz, ix + 1, iz) && !EdgeOpen(ix, iz, ix - 1, iz);
+        if (!straight) return false;
+        foreach (var (dx, dz) in Directions)
+        {
+            if (Level0.CoreCell(ix + dx, iz + dz)) return false;
+        }
+        return CellHash(ix, iz, 45) < 0.52;
+    }
+
+    private static int CorridorAxis(int ix, int iz)
+    {
+        if (CellKind(ix, iz) != "corridor") return 0;
+        int district = CorridorDistrictAxis(ix, iz);
+        if (district != 0) return district;
+        double h = CellHash(ix, iz, 33);
+        if (h < 0.18) return 3;
+        return h < 0.59 ? 1 : 2;
+    }
+
+    public static bool ExtrasEligible(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz) || StoryIndex(ix, iz) >= 0 || CorridorLow(ix, iz)) return false;
+        string kind = CellKind(ix, iz);
+        return (kind == "room" || kind == "hall") && CellStyle(ix, iz) == "plain";
+    }
+
+    public static bool DarkCell(int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz)) return false;
+        int region = (int)(ZoneHash(ix, iz, 211, 6) * 4) % 4;
+        double chance = region == 2 ? 0.24 : 0.06;
+        return CellHash(ix, iz, 231) < chance;
+    }
+
+    public static bool FullyOpenEdge(int ax, int az, int bx, int bz)
+    {
+        if (Level0.CoreCell(ax, az) || Level0.CoreCell(bx, bz)) return false;
+        return CellKind(ax, az) == "hall" && CellKind(bx, bz) == "hall";
+    }
+
+    /// <summary>Deterministic low maintenance cells: crouch-only and closed to the Being.</summary>
+    public static bool LowDuct(int ix, int iz)
+    {
+        if (IsAuthored(ix, iz)) return false;
+        foreach (var (dx, dz) in Directions)
+        {
+            if (IsAuthored(ix + dx, iz + dz)) return false;
+        }
+        return CellRandom(ix, iz, 45, 0.09);
+    }
+
+    public bool IsAltered(int ix, int iz) => _altered.Contains((ix, iz));
+
+    /// <summary>Darken and empty a room after a changed-room encounter.</summary>
+    public void AlterCell(int ix, int iz)
+    {
+        if (IsAuthored(ix, iz) || LowDuct(ix, iz)) return;
+        if (!_altered.Add((ix, iz))) return;
+        _furniture?.RemoveCell(ix, iz);
+        if (_lights.Remove((ix, iz), out var lamp)) lamp.Light.LightEnergy = 0f;
+        _lightFade.Remove((ix, iz));
+    }
 
     private static bool RawOpen(int ax, int az, int bx, int bz)
     {
@@ -190,7 +335,8 @@ public sealed class GeneratedWorld
                 if (IsAuthored(ix, iz)) continue;
                 if (_loaded.ContainsKey((ix, iz))) continue;
                 _loaded[(ix, iz)] = BuildCell(ix, iz);
-                _furniture?.FurnishGeneratedCell(ix, iz);
+                if (!_altered.Contains((ix, iz)) && !LowDuct(ix, iz))
+                    _furniture?.FurnishGeneratedCell(ix, iz);
             }
         }
         _streamReady = true;
@@ -264,6 +410,59 @@ public sealed class GeneratedWorld
         root.AddChild(label);
     }
 
+    private static readonly string[] TallyLines =
+    {
+        "||||  ||||\n  |||",
+        "||||  |||\n ||||",
+        "||||  ||||\n ||||",
+    };
+
+    private void AddTallyIfAny(Node3D root, int ix, int iz)
+    {
+        if (Level0.CoreCell(ix, iz) || StoryIndex(ix, iz) >= 0) return;
+        if (CellKind(ix, iz) == "corridor") return;
+        string feature = null;
+        foreach (var (dx, dz) in Directions)
+        {
+            int nx = ix + dx, nz = iz + dz;
+            if (Level0.CoreCell(nx, nz)) continue;
+            if (CellKind(nx, nz) == "hall") feature ??= "hall";
+            if (DarkCell(nx, nz)) feature = "dark";
+        }
+        double h = CellHash(ix, iz, 271);
+        if (h >= (feature != null ? 0.14 : 0.08)) return;
+        bool message = feature == "dark" ? h >= 0.03 : h >= 0.064;
+        if (!message || CellHash(ix, iz, 279) >= 0.25) return;
+        var closed = new List<(int Dx, int Dz)>();
+        foreach (var (dx, dz) in new[] { (0, 1), (0, -1), (1, 0), (-1, 0) })
+        {
+            int nx = ix + dx, nz = iz + dz;
+            if (Level0.CoreCell(nx, nz) || FullyOpenEdge(ix, iz, nx, nz)) continue;
+            if (!EdgeOpen(ix, iz, nx, nz)) closed.Add((dx, dz));
+        }
+        if (closed.Count == 0) return;
+        var wall = closed[(int)(CellHash(ix, iz, 276) * closed.Count) % closed.Count];
+        float along = ((float)CellHash(ix, iz, 277) - 0.5f) * 1.1f;
+        float inset = WallFace(ix, iz, wall.Dx, wall.Dz) - 0.014f;
+        float px = ix * Cell + (wall.Dx != 0 ? wall.Dx * inset : along);
+        float pz = iz * Cell + (wall.Dz != 0 ? wall.Dz * inset : along);
+        int variant = (int)(CellHash(ix, iz, 280) * TallyLines.Length) % TallyLines.Length;
+        float yaw = Mathf.Atan2(-wall.Dx, -wall.Dz);
+        var label = new Label3D
+        {
+            Text = TallyLines[variant],
+            FontSize = 64,
+            PixelSize = 0.0022f,
+            Position = new Vector3(px, 1.5f, pz),
+            Rotation = new Vector3(0, yaw, 0),
+            Modulate = new Color("#3b3528"),
+            OutlineSize = 0,
+            Shaded = true,
+            DoubleSided = false,
+        };
+        root.AddChild(label);
+    }
+
     private Node3D BuildCell(int ix, int iz)
     {
         var root = new Node3D { Name = $"Hall_{ix}_{iz}" };
@@ -271,11 +470,18 @@ public sealed class GeneratedWorld
         var body = new StaticBody3D();
         root.AddChild(body);
 
+        bool low = LowDuct(ix, iz);
+        bool altered = _altered.Contains((ix, iz));
         var solids = new List<Solid>
         {
             new(ix * Cell, -0.08f, iz * Cell, Cell, 0.16f, Cell, "floor"),
             new(ix * Cell, Level0.Ceiling - 0.02f, iz * Cell, Cell, 0.08f, Cell, "ceiling"),
         };
+        if (low)
+        {
+            solids.Add(new Solid(ix * Cell, (LowDuctClear + Level0.Ceiling) / 2f, iz * Cell,
+                Cell, Level0.Ceiling - LowDuctClear, Cell, "low-ceiling"));
+        }
         float half = Cell / 2f;
         foreach (var (dx, dz) in OwnedEdges)
         {
@@ -283,7 +489,8 @@ public sealed class GeneratedWorld
             if (IsAuthored(nx, nz)) continue;
             if (EdgeOpen(ix, iz, nx, nz))
             {
-                solids.AddRange(Level0.WideOpeningSolids(ix, iz, dx, dz, 2.3f));
+                float? clear = low || LowDuct(nx, nz) ? LowDuctClear : null;
+                solids.AddRange(Level0.WideOpeningSolids(ix, iz, dx, dz, 2.3f, 0f, clear));
             }
             else
             {
@@ -317,8 +524,8 @@ public sealed class GeneratedWorld
         if (wallMesh != null) wallMesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         LevelBuilder.AddMesh(root, "Floors", floorSurface, _floor);
         LevelBuilder.AddMesh(root, "Ceilings", ceilSurface, _ceil);
-        _glitches.Build(root, body, ix, iz);
-        var noclip = GeneratedNoclip.InCell(ix, iz);
+        if (!low && !altered) _glitches.Build(root, body, ix, iz);
+        var noclip = !low && !altered ? GeneratedNoclip.InCell(ix, iz) : null;
         if (noclip != null)
         {
             var decal = new MeshInstance3D
@@ -332,10 +539,11 @@ public sealed class GeneratedWorld
             root.AddChild(decal);
         }
 
-        AddWarningIfAny(root, ix, iz);
+        if (!low && !altered) AddWarningIfAny(root, ix, iz);
+        if (!low && !altered) AddTallyIfAny(root, ix, iz);
 
-        // One practical lamp per cell unless the deterministic dark roll hits.
-        if (!CellRandom(ix, iz, 231, 0.09))
+        // One practical lamp per cell unless the cell is a low duct, altered or the dark roll hits.
+        if (!low && !altered && !CellRandom(ix, iz, 231, 0.09))
         {
             double ox = (EdgeHash(ix, iz, ix, iz, 61) - 0.5) * 2.2;
             double oz = (EdgeHash(ix, iz, ix, iz, 67) - 0.5) * 1.6;
@@ -375,5 +583,171 @@ public sealed class GeneratedWorld
             }
         }
         return root;
+    }
+
+    private static readonly Dictionary<(int, int), List<(float X, float Z)>> FurnitureCache = new();
+    private static readonly Dictionary<(int, int), List<(float X, float Z)>[]> ChunkCache = new();
+    private static readonly (int Sx, int Sz)[] Corners = { (-1, -1), (1, -1), (-1, 1), (1, 1) };
+    private static readonly int[] StoryDepthZ = { 2, 3, 5, 7, 8, 10 };
+
+    /// <summary>Web furniture layout occupancy, including the 6x6 chunk item budget.</summary>
+    public static List<(float X, float Z)> FurnitureLayout(int ix, int iz)
+    {
+        if (FurnitureCache.TryGetValue((ix, iz), out var cached)) return cached;
+        int cx = FloorDiv(ix, 2), cz = FloorDiv(iz, 2);
+        if (!ChunkCache.TryGetValue((cx, cz), out var chunk))
+        {
+            int x = cx * 2, z = cz * 2;
+            chunk = new[] { FurnishLayout(x, z), FurnishLayout(x, z + 1), FurnishLayout(x + 1, z), FurnishLayout(x + 1, z + 1) };
+            int remaining = Mod(cx + cz, 3) == 0 ? 1 : 2;
+            const int storyCrtX = 2, storyCrtZ = -12;
+            bool containsStory = FloorDiv(storyCrtX, 2) == cx && FloorDiv(storyCrtZ, 2) == cz;
+            if (cz >= -5 && cz <= -1)
+            {
+                int offset = Math.Abs(cx - FloorDiv(2, 2));
+                if (offset > 0 && offset <= 3) remaining = 1;
+                if (offset == 0)
+                {
+                    for (int i = 0; i < chunk.Length; i++)
+                    {
+                        if (StoryIndex(x + (i >> 1), z + (i % 2)) < 0) chunk[i] = new List<(float, float)>();
+                    }
+                    remaining = 4;
+                }
+            }
+            int first = containsStory ? (storyCrtX - x) * 2 + storyCrtZ - z : (int)(CellHash(cx, cz, 462) * 4);
+            for (int i = 0; i < 4; i++)
+            {
+                var items = chunk[Mod(first + i, 4)];
+                if (items.Count > remaining) items.RemoveRange(remaining, items.Count - remaining);
+                remaining -= items.Count;
+            }
+            if (ChunkCache.Count >= 256) ChunkCache.Remove(ChunkCache.Keys.First());
+            ChunkCache[(cx, cz)] = chunk;
+        }
+        var layout = chunk[Mod(ix, 2) * 2 + Mod(iz, 2)];
+        FurnitureCache[(ix, iz)] = layout;
+        return layout;
+    }
+
+    private static List<(float X, float Z)> FurnishLayout(int ix, int iz)
+    {
+        var items = new List<(float X, float Z)>();
+        if (Level0.CoreCell(ix, iz)) return items;
+        int story = StoryIndex(ix, iz);
+        int stage = DepthStage(ix, iz);
+        if (story >= 0)
+        {
+            if (story == 14)
+            {
+                items.Add((ix * Cell + 1.35f, iz * Cell - 1.45f));
+                return items;
+            }
+            int prevZ = story <= 3 ? 0 : -1 - (story - 4);
+            if (iz != -StoryDepthZ[Math.Clamp(stage, 0, StoryDepthZ.Length - 1)] || prevZ == iz) return items;
+            items.Add((ix * Cell + 1.94f, iz * Cell - 1.45f));
+            items.Add((ix * Cell + 1.18f, iz * Cell - 1.45f));
+            return items;
+        }
+        string kind = CellKind(ix, iz);
+        if (kind == "corridor") return items;
+        string style = CellStyle(ix, iz);
+        if (style == "frames") return items;
+        double density = CellHash(ix, iz, 32);
+        int rawCount;
+        if (kind == "hall") rawCount = density < 0.62 ? 0 : density < 0.86 ? 1 : density < 0.97 ? 2 : 3;
+        else if (density < 0.65) rawCount = 0;
+        else if (density < 0.88) rawCount = 1;
+        else if (density < 0.97) rawCount = 2;
+        else rawCount = 1;
+        int blockedSx = 0, blockedSz = 0;
+        bool blocked = false;
+        if (style == "partition")
+        {
+            var corner = Corners[(int)(CellHash(ix, iz, 201) * 4) % 4];
+            blockedSx = corner.Sx;
+            blockedSz = corner.Sz;
+            blocked = true;
+        }
+        var free = new List<(int Sx, int Sz)>();
+        foreach (var corner in Corners)
+        {
+            if (blocked && corner.Sx == blockedSx && corner.Sz == blockedSz) continue;
+            free.Add(corner);
+        }
+        int count = Math.Min(rawCount, free.Count);
+        int start = free.Count == 0 ? 0 : (int)(CellHash(ix, iz, 40) * free.Count);
+        float cx = ix * Cell, cz = iz * Cell;
+        for (int i = 0; i < count; i++)
+        {
+            var (sx, sz) = free[(start + i) % free.Count];
+            float x, z;
+            if (style == "pillars")
+            {
+                x = cx + sx * 1.46f;
+                z = cz + sz * 1.46f;
+            }
+            else
+            {
+                x = cx + sx * (1.46f + (float)CellHash(ix, iz, 41 + i) * 0.08f);
+                z = cz + sz * (1.46f + (float)CellHash(ix, iz, 51 + i) * 0.08f);
+            }
+            items.Add((x, z));
+        }
+        return items;
+    }
+
+    public static bool StandeeInCell(int ix, int iz)
+    {
+        if (!StandeeCandidate(ix, iz, out _, out _)) return false;
+        if (ix == 2 && iz == -1) return true;
+        for (int dx = -3; dx < 4; dx++)
+        {
+            for (int dz = -3; dz < 4; dz++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                if (!StandeeCandidate(ix + dx, iz + dz, out _, out _)) continue;
+                if (!StandeeBeats(ix, iz, ix + dx, iz + dz)) return false;
+            }
+        }
+        return true;
+    }
+
+    public static bool StandeeCorner(int ix, int iz, out int sx, out int sz) =>
+        StandeeCandidate(ix, iz, out sx, out sz) && StandeeInCell(ix, iz);
+
+    private static bool StandeeCandidate(int ix, int iz, out int sx, out int sz)
+    {
+        sx = sz = 0;
+        if (Level0.CoreCell(ix, iz) || CellKind(ix, iz) == "corridor" || CellStyle(ix, iz) != "plain") return false;
+        bool fixedGreeter = ix == 2 && iz == -1;
+        if (!fixedGreeter && StoryIndex(ix, iz) >= 0) return false;
+        if (!fixedGreeter && CellHash(ix, iz, 97) >= 0.085) return false;
+        float cx = ix * Cell, cz = iz * Cell;
+        var furniture = FurnitureLayout(ix, iz);
+        var free = new List<(int Sx, int Sz)>();
+        foreach (var corner in Corners)
+        {
+            bool taken = false;
+            foreach (var item in furniture)
+            {
+                if (Math.Sign(item.X - cx) == corner.Sx && Math.Sign(item.Z - cz) == corner.Sz) taken = true;
+            }
+            if (!taken) free.Add(corner);
+        }
+        if (free.Count == 0) return false;
+        var pick = fixedGreeter ? Corners[3] : free[(int)(CellHash(ix, iz, 101) * free.Count) % free.Count];
+        sx = pick.Sx;
+        sz = pick.Sz;
+        return true;
+    }
+
+    private static bool StandeeBeats(int ax, int az, int bx, int bz)
+    {
+        bool aFixed = ax == 2 && az == -1, bFixed = bx == 2 && bz == -1;
+        if (aFixed != bFixed) return aFixed;
+        double ah = CellHash(ax, az, 113), bh = CellHash(bx, bz, 113);
+        if (ah != bh) return ah < bh;
+        return ax < bx || (ax == bx && az < bz);
     }
 }

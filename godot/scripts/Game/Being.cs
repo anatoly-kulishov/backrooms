@@ -60,6 +60,8 @@ public sealed class Being
     public event Action OnChaseStart;
     public State CurrentState => _state;
     public bool Caught => _caught;
+    /// <summary>True on the frame a close player broke a post-chase rest window.</summary>
+    public bool RestBroken { get; private set; }
     public Vector3 Position => _root.Position;
     public Node3D Root => _root;
 
@@ -184,11 +186,12 @@ public sealed class Being
 
     private Vector3 Forward => new(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
 
-    private bool SeesPlayer(PlayerController player, Vector3 feet, float planar, float visionRange)
+    private bool SeesPlayer(PlayerController player, Vector3 feet, float planar, float visionRange,
+        float nearSense = NearSense)
     {
         if (planar > visionRange) return false;
         // Nearby motion bypasses the view cone, but walls still block sight.
-        if (planar > NearSense && (feet - Position).Dot(Forward) < planar * VisionDot) return false;
+        if (planar > nearSense && (feet - Position).Dot(Forward) < planar * VisionDot) return false;
         var eye = Position + Vector3.Up * 1.9f;
         using var query = PhysicsRayQueryParameters3D.Create(eye, player.EyePosition);
         var exclude = new Godot.Collections.Array<Rid> { player.GetRid() };
@@ -316,16 +319,34 @@ public sealed class Being
         ComputePath(position);
     }
 
-    public void Update(double delta, PlayerController player, InteractionSystem interact, bool sealedPassage, Action<string> emit, float pressure = 0f)
+    /// <summary>Pull the Being off a chase toward a powered device the player switched on.</summary>
+    public bool CanReach(Vector3 position) => _nav.FindPath(Position, position, _sealedPassage).Count > 0;
+
+    public bool Lure(Vector3 position)
+    {
+        if (_caught) return false;
+        bool interrupted = _state == State.Chase;
+        _lastKnown = position;
+        _alert = 0f;
+        _lose = 0f;
+        SetState(State.Investigate);
+        ComputePath(position);
+        return interrupted;
+    }
+
+    public void Update(double delta, PlayerController player, InteractionSystem interact, bool sealedPassage, Action<string> emit,
+        float pressure = 0f, bool dark = false, float noiseMask = 1f, bool resting = false,
+        bool holdingBreath = false, bool unreachable = false)
     {
         if (_caught) return;
+        RestBroken = false;
         if (_sealedPassage != sealedPassage)
         {
             _sealedPassage = sealedPassage;
             if (_pathIndex < _path.Count) ComputePath(_target);
         }
         float rise = pressure / (1f + pressure);
-        float visionRange = VisionRange + 8f * rise;
+        float visionRange = (VisionRange + 8f * rise) * (dark ? 0.55f : 1f);
         float hearingScale = 1f + 0.6f * rise;
         float chaseSpeed = ChaseSpeed + 1f * rise;
         float dt = (float)delta;
@@ -338,16 +359,23 @@ public sealed class Being
         var feet = player.GlobalPosition;
         feet.Y = 0;
         float planar = feet.DistanceTo(Position);
-        bool sees = SeesPlayer(player, feet, planar, visionRange);
+        float nearSense = NearSense * (holdingBreath ? SurvivalRules.BreathNearScale : 1f);
+        if (resting && planar < NearSense && SeesPlayer(player, feet, planar, NearSense))
+        {
+            // Close contact interrupts the post-chase rest window.
+            resting = false;
+            RestBroken = true;
+        }
+        bool sees = !unreachable && !resting && SeesPlayer(player, feet, planar, visionRange, nearSense);
         if (sees) _lastKnown = feet;
         _alert = sees ? _alert + dt : 0f;
         if (_state != State.Chase && _alert >= AlertDelay) EnterChase(feet, emit);
 
         // Hearing follows open doors. Repeated footsteps must not reset visual alert.
-        if (_state != State.Chase && !sees && _noiseTimer <= 0f && player.HorizontalSpeed > 0.4f)
+        if (!unreachable && !resting && _state != State.Chase && !sees && _noiseTimer <= 0f && player.HorizontalSpeed > 0.4f)
         {
             float noise = player.Crouched ? 1.5f : player.Sprinting ? 16f : 6f;
-            float radius = noise * hearingScale;
+            float radius = noise * hearingScale * noiseMask * (holdingBreath ? 0.15f : 1f);
             if (planar <= radius)
             {
                 _noiseTimer = player.Sprinting ? 0.5f : 0.75f;
@@ -364,7 +392,7 @@ public sealed class Being
         }
 
         // Powered devices draw it across the rooms.
-        if (interact != null && !sees && _state != State.Chase && _lureTimer <= 0f)
+        if (!resting && interact != null && !sees && _state != State.Chase && _lureTimer <= 0f)
         {
             var radioPos = new Vector3(Props.RadioCrate.X, 0, Props.RadioCrate.Z);
             var crtPos = new Vector3(Props.CrtCrate.X, 0, Props.CrtCrate.Z);
@@ -386,6 +414,11 @@ public sealed class Being
                 {
                     SetState(State.Listen);
                     emit(Loc.T("The footsteps falter and listen.", "Шаги замирают и прислушиваются."));
+                }
+                else if (unreachable)
+                {
+                    _yaw = Mathf.Atan2(feet.X - Position.X, feet.Z - Position.Z);
+                    _root.Rotation = new Vector3(0, _yaw, 0);
                 }
                 else
                 {

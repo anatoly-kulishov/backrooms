@@ -124,6 +124,11 @@ public static class Props
         Box(root, new Vector3(0.42f, 0.42f, 0.36f), new Vector3(Cell * 1.27f, 0.21f, Cell * 0.34f), cardboard, "almond-crate");
         PlaceModel(root, "almond", new Vector3(Cell * 1.27f, 0.42f, Cell * 0.34f), new Vector3(0, -2.35f, 0));
         PlaceModel(root, "vhs", new Vector3(TapeCrateX + 0.01f, 0.446f, Cell * 0.35f), new Vector3(0, 0.04f, 0), false, "devices");
+        PlaceModel(root, "recorder", new Vector3(Cell - 1.5f, 0f, Cell - 1.5f), new Vector3(0, 0.5f, 0), true, "props");
+        var paper = SolidMaterial("#d9d2bb", 0.94f);
+        var directivePaper = Box(root, new Vector3(0.24f, 0.012f, 0.32f),
+            new Vector3(-Cell * 0.28f + 0.14f, 0.372f, Cell * 2.15f + 0.02f), paper, "meg-directive-paper");
+        directivePaper.Rotation = new Vector3(0, 0.22f, 0);
     }
 
     private static void BuildChairs(Node root)

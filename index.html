@@ -54,11 +54,18 @@
       <div class="hud">
         <span id="practice-badge" hidden><span data-i18n="practiceMode">Practice mode</span></span>
         <div id="survival-hud" hidden>
-          <span class="survival-label" data-i18n="statTime">Run time</span>
+          <span class="survival-label" data-i18n="hudTime">Time</span>
           <strong id="survival-time" role="timer">00:00</strong>
           <span class="survival-best">
-            <span class="survival-label" data-i18n="statBest">Best time</span>
+            <span class="survival-label" data-i18n="hudBest">Best</span>
             <span id="survival-best-value">00:00</span>
+          </span>
+          <span id="survival-status" class="survival-status" hidden></span>
+          <span id="survival-goal" class="survival-goal"></span>
+          <span id="survival-water" class="survival-water" hidden>
+            <span class="survival-label" data-i18n="hudAlmond">Almond</span>
+            <strong id="survival-water-count">0</strong>
+            <kbd data-key="drop">G</kbd>
           </span>
         </div>
         <div id="objective" hidden>
@@ -123,7 +130,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.15</span>
+            <span data-version-label>v0.9.16</span>
           </button>
         </div>
         <div class="volume">
@@ -263,6 +270,7 @@
                     <button type="button" class="key-binding" data-bind="jump"><span data-i18n="jump">Jump</span><kbd>Space</kbd></button>
                     <button type="button" class="key-binding" data-bind="crouch"><span data-i18n="crouch">Crouch</span><kbd>C</kbd></button>
                     <button type="button" class="key-binding" data-bind="use"><span data-i18n="use">Use</span><kbd>F</kbd></button>
+                    <button type="button" class="key-binding" data-bind="drop"><span data-i18n="keyDrop">Drop decoy</span><kbd>G</kbd></button>
                     <button type="button" class="key-binding" data-bind="lookBack"><span data-i18n="keyLookBack">Look back</span><kbd>X</kbd></button>
                     <button type="button" class="key-binding" data-bind="leanLeft"><span data-i18n="keyLeanLeft">Lean left</span><kbd>Q</kbd></button>
                     <button type="button" class="key-binding" data-bind="leanRight"><span data-i18n="keyLeanRight">Lean right</span><kbd>E</kbd></button>
@@ -681,6 +689,8 @@
           <li class="desktop-only"><kbd data-i18n="mouseKey">Mouse</kbd><span data-i18n="onboardLook">Look around</span></li>
           <li class="desktop-only"><kbd data-key="use">F</kbd><span data-i18n="onboardUse">Use the radio, CRT and switches</span></li>
           <li class="desktop-only"><kbd data-key="sprint">Shift</kbd><kbd data-key="jump">Space</kbd><kbd data-key="crouch">C</kbd><span data-i18n="onboardExtras">Sprint, jump, crouch</span></li>
+          <li class="desktop-only survival-only"><kbd data-key="drop">G</kbd><span data-i18n="onboardDrop">Drop an almond water decoy</span></li>
+          <li class="desktop-only survival-only"><kbd data-key="crouch">C</kbd><span data-i18n="onboardBreath">Hold still while crouched to hold your breath</span></li>
           <li class="desktop-only"><kbd data-key="lookBack">X</kbd><span data-i18n="keyLookBack">Look back</span></li>
           <li class="desktop-only"><kbd data-key="leanLeft">Q</kbd><kbd data-key="leanRight">E</kbd><span data-i18n="keyLean">Lean left / right</span></li>
           <li class="desktop-only"><kbd>Esc</kbd><span data-i18n="pause">Pause</span></li>
@@ -711,6 +721,9 @@
             <path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>
             <path class="mute" d="m16 10 5 5m0-5-5 5"/>
           </svg>
+        </button>
+        <button data-action="drop" hidden aria-label="Drop decoy" data-i18n-aria="keyDrop">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c3 4 5 6.5 5 9a5 5 0 0 1-10 0c0-2.5 2-5 5-9ZM9 15h6"/></svg>
         </button>
       </div>
       <div id="stick" role="img" aria-label="Move" data-i18n-aria="move">

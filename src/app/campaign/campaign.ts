@@ -9,6 +9,7 @@ const collectibleNotes = new Set<RunLogEvent>([
   'signalStop', 'signalVoice', 'signalScreen', 'stainClue', 'voiceReady', 'screenHum',
   'roomChanged', 'tuneMatched',
   'loreAsync', 'loreMeg', 'loreDiary', 'loreTape', 'loreAlmond',
+  'loreVoiceLog', 'loreAsyncMemo', 'loreMegDirective',
 ])
 const collectibleBadges: readonly RunBadge[] = ['unseen', 'explorer', 'observer', 'runner', 'returned']
 

@@ -2,15 +2,35 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import {
   SURVIVAL_BEST_KEY,
+  SURVIVAL_TIPS_KEY,
   clearSurvivalBest,
+  clearSurvivalTips,
   isSurvival,
+  markSurvivalTip,
   parseSurvivalBest,
+  parseSurvivalTips,
   readSurvivalBest,
   saveSurvivalBest,
   survivalSeed,
+  survivalTipSeen,
   survivalUrl,
 } from '../src/app/campaign/survival'
 import {
+  SURVIVAL_ALMOND_CAP,
+  SURVIVAL_BREATH_GASP_SECONDS,
+  SURVIVAL_BREATH_HOLD_SECONDS,
+  SURVIVAL_DECAY_SECONDS,
+  SURVIVAL_GAP_FLOOR,
+  SURVIVAL_HUNT_FLOOR,
+  SURVIVAL_REST_FLOOR_SECONDS,
+  addAlmondWater,
+  initialSurvivalBreath,
+  spendAlmondWater,
+  stepSurvivalBreath,
+  survivalBadges,
+  survivalDecayDim,
+  survivalDecayFog,
+  survivalDecayStage,
   survivalDoorDestination,
   survivalGapScale,
   survivalHuntScale,
@@ -96,6 +116,11 @@ test('survival pressure grows proportionally with time and keeps tightening', ()
   assert.ok(survivalRest(10) >= 1.5)
   assert.ok(survivalGapScale(2) < survivalGapScale(1) && survivalGapScale(1) < survivalGapScale(0))
   assert.ok(survivalHuntScale(2) < survivalHuntScale(1) && survivalHuntScale(1) < survivalHuntScale(0))
+  // Late-run floors keep a recovery window and readable event pacing.
+  assert.equal(survivalRest(100), SURVIVAL_REST_FLOOR_SECONDS)
+  assert.equal(survivalGapScale(100), SURVIVAL_GAP_FLOOR)
+  assert.equal(survivalHuntScale(100), SURVIVAL_HUNT_FLOOR)
+  assert.ok(SURVIVAL_REST_FLOOR_SECONDS >= 4)
 })
 
 test('survival hound targets low maintenance ducts only', () => {
@@ -210,5 +235,63 @@ test('survival run reports its own flag and a custom chase rest', () => {
   assert.equal(report.chases, 1)
   assert.equal(report.escapes, 1)
   assert.equal(report.rooms, 1)
-  assert.equal(report.badges.length, 0)
+  assert.deepEqual(report.badges, ['survivor', 'runner'])
+})
+
+test('survival badges follow run milestones and optional goals', () => {
+  assert.deepEqual(survivalBadges(0, 0, 0, 0), [])
+  assert.deepEqual(survivalBadges(119, 14, 0, 0), [])
+  assert.deepEqual(survivalBadges(120, 5, 0, 0), ['survivor'])
+  assert.deepEqual(survivalBadges(300, 15, 1, 1), ['survivor', 'veteran', 'wanderer', 'runner', 'observer'])
+})
+
+test('survival time milestones thicken fog and dim the halls', () => {
+  assert.equal(survivalDecayStage(0), 0)
+  assert.equal(survivalDecayStage(SURVIVAL_DECAY_SECONDS[0]), 1)
+  assert.equal(survivalDecayStage(SURVIVAL_DECAY_SECONDS[1] - 1), 1)
+  assert.equal(survivalDecayStage(SURVIVAL_DECAY_SECONDS[2]), 3)
+  assert.equal(survivalDecayStage(9999), SURVIVAL_DECAY_SECONDS.length)
+  assert.ok(survivalDecayFog(2) > survivalDecayFog(1) && survivalDecayFog(1) > survivalDecayFog(0))
+  assert.ok(survivalDecayDim(4) > survivalDecayDim(1))
+  assert.equal(survivalDecayFog(99), survivalDecayFog(SURVIVAL_DECAY_SECONDS.length))
+})
+
+test('almond water inventory caps at three bottles and spends one per decoy', () => {
+  let count = 0
+  for (let i = 0; i < SURVIVAL_ALMOND_CAP + 2; i++) count = addAlmondWater(count)
+  assert.equal(count, SURVIVAL_ALMOND_CAP)
+  assert.equal(spendAlmondWater(count), SURVIVAL_ALMOND_CAP - 1)
+  assert.equal(spendAlmondWater(0), 0)
+})
+
+test('holding breath drains, gasps, then recovers before it can hold again', () => {
+  const held = stepSurvivalBreath(initialSurvivalBreath(), 1, true)
+  assert.equal(held.state.holding, true)
+  assert.equal(held.gasp, false)
+  assert.ok(held.state.charge < 1)
+  const gasped = stepSurvivalBreath(held.state, SURVIVAL_BREATH_HOLD_SECONDS, true)
+  assert.equal(gasped.gasp, true)
+  assert.equal(gasped.state.holding, false)
+  assert.ok(gasped.state.recover > 0)
+  const blocked = stepSurvivalBreath(gasped.state, 0.5, true)
+  assert.equal(blocked.state.holding, false)
+  const recovered = stepSurvivalBreath(blocked.state, SURVIVAL_BREATH_GASP_SECONDS, false)
+  assert.equal(recovered.state.recover, 0)
+  assert.ok(recovered.state.charge > 0)
+  assert.equal(stepSurvivalBreath(initialSurvivalBreath(), 1, false).state.holding, false)
+})
+
+test('first-run survival tips persist once and ignore malformed storage', (t) => {
+  const values = storage(t)
+  assert.deepEqual(parseSurvivalTips(null), [])
+  assert.deepEqual(parseSurvivalTips('{'), [])
+  assert.deepEqual(parseSurvivalTips(JSON.stringify(['breath', 'nope', 7])), ['breath'])
+  assert.equal(survivalTipSeen('breath'), false)
+  markSurvivalTip('breath')
+  markSurvivalTip('breath')
+  assert.equal(survivalTipSeen('breath'), true)
+  assert.equal(survivalTipSeen('duct'), false)
+  assert.deepEqual(parseSurvivalTips(values.get(SURVIVAL_TIPS_KEY)), ['breath'])
+  clearSurvivalTips()
+  assert.equal(survivalTipSeen('breath'), false)
 })

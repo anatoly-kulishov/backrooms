@@ -16,6 +16,10 @@ const badgeKeys: Record<string, CopyKey> = {
   explorer: 'badgeExplorer',
   observer: 'badgeObserver',
   runner: 'badgeRunner',
+  returned: 'badgeReturned',
+  survivor: 'badgeSurvivor',
+  veteran: 'badgeVeteran',
+  wanderer: 'badgeWanderer',
 }
 
 const cloudKeys: Record<CloudStatus, CopyKey> = {

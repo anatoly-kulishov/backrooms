@@ -18,7 +18,7 @@ export const STOP = 'switch-stop'
 
 export type InteractId = string
 export type InteractCue = 'tune' | 'click' | 'signal' | 'fault'
-export type InteractKind = 'device' | 'radio' | 'crt' | 'switch' | 'voice' | 'lore' | 'exit'
+export type InteractKind = 'device' | 'radio' | 'crt' | 'switch' | 'voice' | 'lore' | 'almond' | 'exit'
 export type FarCrtRequest = {
   id: InteractId
   x: number
@@ -113,6 +113,35 @@ function startRoomCrt(source: T.BufferGeometry, screen: T.MeshStandardMaterial) 
   return model
 }
 
+let decoyMaterials: { glass: T.MeshStandardMaterial; label: T.MeshStandardMaterial; cap: T.MeshStandardMaterial } | undefined
+
+/** Free-standing almond bottle with its base on the floor, used as a Survival decoy. */
+export function createAlmondBottle() {
+  if (!decoyMaterials) {
+    const glass = new T.MeshStandardMaterial({
+      color: '#8fb69b', roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.84,
+    })
+    const label = new T.MeshStandardMaterial({ color: '#c9c0a4', roughness: 0.9, metalness: 0 })
+    const cap = new T.MeshStandardMaterial({ color: '#35342e', roughness: 0.52, metalness: 0.4 })
+    for (const material of [glass, label, cap]) applyRoomDarkness(material)
+    decoyMaterials = { glass, label, cap }
+  }
+  const group = new T.Group()
+  const bottle = new T.Mesh(new T.CylinderGeometry(0.062, 0.066, 0.24, 16), decoyMaterials.glass)
+  bottle.position.y = 0.12
+  const label = new T.Mesh(new T.BoxGeometry(0.132, 0.11, 0.132), decoyMaterials.label)
+  label.position.y = 0.12
+  const cap = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.035, 12), decoyMaterials.cap)
+  cap.position.y = 0.255
+  group.add(bottle, label, cap)
+  group.traverse(object => {
+    if (!(object instanceof T.Mesh)) return
+    object.castShadow = true
+    object.receiveShadow = true
+  })
+  return group
+}
+
 export type InteractOptions = {
   crtModel?: T.BufferGeometry
   voice?: { x: number; z: number }
@@ -181,7 +210,14 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   const panel = new T.MeshStandardMaterial({ color: '#4d473b', roughness: 0.66, metalness: 0.06 })
   const plasticLight = new T.MeshStandardMaterial({ color: '#454137', roughness: 0.64, metalness: 0.05 })
   const paperLabel = new T.MeshStandardMaterial({ color: '#c9c0a4', roughness: 0.9, metalness: 0 })
-  for (const material of [wood, woodDark, plastic, metal, grille, antenna, woodLight, metalDark, panel, plasticLight, paperLabel]) {
+  const almondGlass = new T.MeshStandardMaterial({
+    color: '#8fb69b',
+    roughness: 0.2,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.84,
+  })
+  for (const material of [wood, woodDark, plastic, metal, grille, antenna, woodLight, metalDark, panel, plasticLight, paperLabel, almondGlass]) {
     applyRoomDarkness(material)
   }
   const screenMap = crtScreenTexture()
@@ -455,9 +491,12 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     solid?: number
   }
   const dynamicStations = new Map<InteractId, DynamicStation>()
+  type DynamicPickup = { spot: Spot; group: T.Group; solid?: number }
+  const dynamicPickups = new Map<InteractId, DynamicPickup>()
 
   function findSpot(id: InteractId) {
-    return spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot ?? dynamicStations.get(id)?.spot
+    return spots.find(item => item.id === id) ?? dynamicCrts.get(id)?.spot
+      ?? dynamicStations.get(id)?.spot ?? dynamicPickups.get(id)?.spot
   }
 
   function target(
@@ -466,7 +505,12 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     canSee?: (x: number, z: number) => boolean,
   ): InteractId | undefined {
     let best: { id: InteractId; score: number } | undefined
-    for (const spot of [...spots, ...[...dynamicCrts.values()].map(item => item.spot), ...[...dynamicStations.values()].map(item => item.spot)]) {
+    for (const spot of [
+      ...spots,
+      ...[...dynamicCrts.values()].map(item => item.spot),
+      ...[...dynamicStations.values()].map(item => item.spot),
+      ...[...dynamicPickups.values()].map(item => item.spot),
+    ]) {
       if (spot.id === VOICE || spot.id === STORY_CRT) {
         if (Math.round(eye.x / CELL) !== Math.round(spot.x / CELL) ||
             Math.round(eye.z / CELL) !== Math.round(spot.z / CELL)) continue
@@ -499,6 +543,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       state[id] = true
       return { id, kind: 'lore', on: true, cue: known ? 'click' : 'signal',
         message: known ? 'loreAlready' : 'loreFound', x: spot.x, y: spot.y, z: spot.z }
+    }
+    if (spot.kind === 'almond') {
+      state[id] = true
+      return { id, kind: 'almond', on: false, cue: 'signal', message: 'almondCalm',
+        x: spot.x, y: spot.y, z: spot.z }
     }
     if (spot.kind === 'exit') {
       const ready = TRUTH_LORE_IDS.every(loreId => state[loreInteractId(loreId)] === true)
@@ -715,6 +764,63 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     return dynamicStations.has(id)
   }
 
+  /** A takeaway bottle of almond water found in a generated room. */
+  function activateGeneratedAlmond(request: {
+    id: InteractId
+    x: number
+    y: number
+    z: number
+    yaw: number
+  }) {
+    if (dynamicPickups.has(request.id)) return true
+    const group = new T.Group()
+    group.add(crate(0.42, 0.42, 0.36))
+    const bottle = new T.Mesh(new T.CylinderGeometry(0.062, 0.066, 0.24, 16), almondGlass)
+    bottle.position.y = 0.54
+    const label = new T.Mesh(new T.BoxGeometry(0.132, 0.11, 0.132), paperLabel)
+    label.position.y = 0.54
+    const cap = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.035, 12), metalDark)
+    cap.position.y = 0.675
+    group.add(bottle, label, cap)
+    group.position.set(request.x, request.y, request.z)
+    group.rotation.y = request.yaw
+    group.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+    scene.add(group)
+    let solid: number | undefined
+    if (options.addSolid) {
+      const c = Math.abs(Math.cos(request.yaw))
+      const s = Math.abs(Math.sin(request.yaw))
+      solid = options.addSolid([
+        request.x, 0.21, request.z,
+        0.42 * c + 0.36 * s, 0.42, 0.42 * s + 0.36 * c, 'prop',
+      ])
+    }
+    const spot: Spot = {
+      id: request.id, kind: 'almond', label: 'takeAlmond',
+      x: request.x, y: request.y + 0.58, z: request.z, radius: 2,
+    }
+    dynamicPickups.set(request.id, { spot, group, solid })
+    state[request.id] = false
+    return true
+  }
+
+  function deactivateGeneratedAlmond(id?: InteractId) {
+    for (const [key, item] of [...dynamicPickups]) {
+      if (id !== undefined && key !== id) continue
+      scene.remove(item.group)
+      item.group.traverse(object => {
+        if (object instanceof T.Mesh) object.geometry.dispose()
+      })
+      if (item.solid !== undefined && options.removeSolid) options.removeSolid(item.solid)
+      delete state[key]
+      dynamicPickups.delete(key)
+    }
+  }
+
   function hint(id: InteractId): CopyKey | undefined {
     if (id === 'radio' && state.radio && tuner.unlocked) return tuner.canTune ? 'tuneRadio' : 'tuneOff'
     return findSpot(id)?.label
@@ -729,6 +835,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     const spot = spots.find(item => item.id === id)
     if (spot?.kind === 'switch' && spot.cell) return circuitOn(spot.cell)
     return state[id] === true
+  }
+
+  /** True when the cell's switch circuit is off. Cells without a switch stay lit. */
+  function isDark(ix: number, iz: number) {
+    return !circuitOn([ix, iz])
   }
 
   function isExit(id: InteractId) {
@@ -747,6 +858,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     tuner.reset()
     deactivateFarCrt()
     deactivateGeneratedStation()
+    deactivateGeneratedAlmond()
     state[VOICE] = false
     state.radio = false
     state.crt = false
@@ -814,8 +926,11 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     deactivateFarCrt,
     activateGeneratedStation,
     deactivateGeneratedStation,
+    activateGeneratedAlmond,
+    deactivateGeneratedAlmond,
     hasGeneratedStation,
     isOn,
+    isDark,
     isExit,
   }
 }

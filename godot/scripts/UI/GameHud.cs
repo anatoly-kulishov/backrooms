@@ -15,6 +15,7 @@ public partial class GameHud : CanvasLayer
     private Label _toast;
     private Label _help;
     private Label _objective;
+    private Label _survivalStatus;
     private Label _journal;
     private Label _caption;
     private Label _waypoint;
@@ -88,6 +89,11 @@ public partial class GameHud : CanvasLayer
         _objective = MakeLabel("", 16, new Color("#ffe7a8"));
         _objective.Position = new Vector2(16, 62);
         AddChild(_objective);
+
+        _survivalStatus = MakeLabel("", 15, new Color("#ffd77a", 0.9f));
+        _survivalStatus.Position = new Vector2(16, 118);
+        _survivalStatus.Visible = false;
+        AddChild(_survivalStatus);
 
         var endingRect = new ColorRect
         {
@@ -192,12 +198,20 @@ public partial class GameHud : CanvasLayer
         if (_objective != null) _objective.Text = text;
     }
 
+    public void SetSurvivalStatus(string text)
+    {
+        if (_survivalStatus == null) return;
+        _survivalStatus.Visible = !string.IsNullOrEmpty(text);
+        _survivalStatus.Text = text ?? "";
+    }
+
     public void ShowEnding(string title, string body)
     {
         CloseJournal();
         _prompt.Visible = false;
         _waypoint.Visible = false;
         _toast.Visible = false;
+        if (_survivalStatus != null) _survivalStatus.Visible = false;
         _endingPanel.Visible = true;
         _endingTitle.Text = title;
         _endingBody.Text = body;

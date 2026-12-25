@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -103,28 +104,38 @@ public sealed class FurnitureLayer
     {
         if (_cells.ContainsKey((ix, iz))) return;
         double roll = GeneratedWorld.EdgeHash(ix, iz, ix, iz, 462);
-        if (roll > 0.42)
+        if (roll <= 0.42)
         {
-            FurnishGeneratedExtras(ix, iz);
-            return;
+            var cell = (ix, iz);
+            _cells[cell] = new List<Node>();
+            float cx = ix * Level0.Cell, cz = iz * Level0.Cell;
+            string[] layouts = roll < 0.14
+                ? new[] { "table", "chair" }
+                : roll < 0.28
+                    ? new[] { "sofa", "crt" }
+                    : new[] { "cabinet", "boxes", "carton" };
+            int occupied = 0;
+            for (int i = 0; i < layouts.Length; i++)
+            {
+                int pick = (int)(GeneratedWorld.EdgeHash(ix, iz, ix, iz, 470 + i) * 4) & 3;
+                var anchor = TakeAnchor(pick, ref occupied);
+                float x = cx + anchor.dx + ((float)GeneratedWorld.EdgeHash(ix, iz, ix, iz, 480 + i) - 0.5f) * 0.25f;
+                float z = cz + anchor.dz + ((float)GeneratedWorld.EdgeHash(ix, iz, ix, iz, 490 + i) - 0.5f) * 0.25f;
+                Place(layouts[i], new Vector3(x, 0, z), anchor.yaw, cell);
+            }
         }
-        var cell = (ix, iz);
-        _cells[cell] = new List<Node>();
+        if (GeneratedWorld.ExtrasEligible(ix, iz)) FurnishGeneratedExtras(ix, iz);
+    }
+
+    private static HashSet<(int, int)> ExtraOccupied(int ix, int iz)
+    {
+        var occupied = new HashSet<(int, int)>();
         float cx = ix * Level0.Cell, cz = iz * Level0.Cell;
-        string[] layouts = roll < 0.14
-            ? new[] { "table", "chair" }
-            : roll < 0.28
-                ? new[] { "sofa", "crt" }
-                : new[] { "cabinet", "boxes", "carton" };
-        int occupied = 0;
-        for (int i = 0; i < layouts.Length; i++)
-        {
-            int pick = (int)(GeneratedWorld.EdgeHash(ix, iz, ix, iz, 470 + i) * 4) & 3;
-            var anchor = TakeAnchor(pick, ref occupied);
-            float x = cx + anchor.dx + ((float)GeneratedWorld.EdgeHash(ix, iz, ix, iz, 480 + i) - 0.5f) * 0.25f;
-            float z = cz + anchor.dz + ((float)GeneratedWorld.EdgeHash(ix, iz, ix, iz, 490 + i) - 0.5f) * 0.25f;
-            Place(layouts[i], new Vector3(x, 0, z), anchor.yaw, cell);
-        }
+        if (GeneratedWorld.StandeeCorner(ix, iz, out int standeeSx, out int standeeSz))
+            occupied.Add((standeeSx, standeeSz));
+        foreach (var item in GeneratedWorld.FurnitureLayout(ix, iz))
+            occupied.Add((Math.Sign(item.X - cx), Math.Sign(item.Z - cz)));
+        return occupied;
     }
 
     /// <summary>Armchair, radio and CRT extras in plain generated rooms (generated-extras.ts).</summary>
@@ -135,11 +146,13 @@ public sealed class FurnitureLayer
         if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 611) < 0.16) wanted.Add(("armchair", 621));
         if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 613) < 0.11) wanted.Add(("radio", 623));
         if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 615) < 0.11) wanted.Add(("crt", 625));
+        if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 617) < 0.09) wanted.Add(("almond", 627));
         if (wanted.Count == 0) return;
-        var occupied = new HashSet<(int, int)>();
+        var occupied = ExtraOccupied(ix, iz);
         var decal = GeneratedNoclip.InCell(ix, iz);
         float cx = ix * Level0.Cell, cz = iz * Level0.Cell;
         var cell = (ix, iz);
+        if (!_cells.ContainsKey(cell)) _cells[cell] = new List<Node>();
         foreach (var (kind, salt) in wanted)
         {
             int start = (int)(GeneratedWorld.EdgeHash(ix, iz, ix, iz, salt) * 4) & 3;
@@ -149,6 +162,7 @@ public sealed class FurnitureLayer
                 if (occupied.Contains((sx, sz))) continue;
                 if (decal != null && (sx == decal.Dx || sz == decal.Dz)) continue;
                 occupied.Add((sx, sz));
+                if (kind == "almond") break;
                 float radius = kind == "armchair" ? 1.45f : 1.72f;
                 float jitter = kind == "armchair"
                     ? ((float)GeneratedWorld.EdgeHash(ix, iz, ix, iz, salt + 7) - 0.5f) * 0.44f
@@ -175,6 +189,42 @@ public sealed class FurnitureLayer
             _ => new Vector3(0.72f, 0.82f, 0.56f),
         };
         Spawn(scene, $"extra_{kind}_{Placed}", position, yaw, size, list);
+    }
+
+    /// <summary>Corner of a takeaway almond bottle in a plain generated cell, matching generated-extras.ts.</summary>
+    public static bool AlmondAt(int ix, int iz, out Vector3 position, out float yaw)
+    {
+        position = default;
+        yaw = 0f;
+        if (!GeneratedWorld.ExtrasEligible(ix, iz) || GeneratedWorld.LowDuct(ix, iz)) return false;
+        (int sx, int sz)[] corners = { (-1, -1), (1, -1), (-1, 1), (1, 1) };
+        var wanted = new List<(string Kind, int Salt)>();
+        if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 611) < 0.16) wanted.Add(("armchair", 621));
+        if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 613) < 0.11) wanted.Add(("radio", 623));
+        if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 615) < 0.11) wanted.Add(("crt", 625));
+        if (GeneratedWorld.EdgeHash(ix, iz, ix, iz, 617) < 0.09) wanted.Add(("almond", 627));
+        if (!wanted.Exists(item => item.Kind == "almond")) return false;
+        var occupied = ExtraOccupied(ix, iz);
+        var decal = GeneratedNoclip.InCell(ix, iz);
+        foreach (var (kind, salt) in wanted)
+        {
+            int start = (int)(GeneratedWorld.EdgeHash(ix, iz, ix, iz, salt) * 4) & 3;
+            for (int step = 0; step < 4; step++)
+            {
+                var (sx, sz) = corners[(start + step) % 4];
+                if (occupied.Contains((sx, sz))) continue;
+                if (decal != null && (sx == decal.Dx || sz == decal.Dz)) continue;
+                occupied.Add((sx, sz));
+                if (kind == "almond")
+                {
+                    position = new Vector3(ix * Level0.Cell + sx * 1.72f, 0, iz * Level0.Cell + sz * 1.72f);
+                    yaw = Mathf.Atan2(-sx, -sz);
+                    return true;
+                }
+                break;
+            }
+        }
+        return false;
     }
 
     public void RemoveCell(int ix, int iz)

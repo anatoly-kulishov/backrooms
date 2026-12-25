@@ -20,7 +20,7 @@ public sealed class GeneratedNoclip
 
     private static bool WallKind(int ix, int iz)
     {
-        if (GeneratedWorld.IsAuthored(ix, iz)) return false;
+        if (GeneratedWorld.IsAuthored(ix, iz) || GeneratedWorld.LowDuct(ix, iz)) return false;
         return !GeneratedWorld.CellRandom(ix, iz, 17, 0.24);
     }
 

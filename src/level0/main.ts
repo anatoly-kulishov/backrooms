@@ -17,7 +17,7 @@ import { currentLayout } from './world/layout'
 import { levelDefinition } from './world/level-definitions'
 import { loadLevel0Furniture } from './render/furniture'
 import { Level0Ambience } from './game/ambience'
-import { buildLevel0Interactables, STOP, STORY_CRT, VOICE } from './game/interact'
+import { buildLevel0Interactables, createAlmondBottle, STOP, STORY_CRT, VOICE } from './game/interact'
 import { generatedExtrasInCell } from './render/generated-extras'
 import { StandeeVoice, standeeInCell } from './render/standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/content/i18n'
@@ -28,8 +28,28 @@ import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clea
 import { renderRunHUD, renderRunResult, onExportReport, runTime } from '../app/ui/run-view'
 import { setMapRenderer, setMapStateProvider } from '../app/ui/map-view'
 import { buildLevelMapSvg } from './game/level-map'
-import { isSurvival, leaveSurvival, readSurvivalBest } from '../app/campaign/survival'
-import { survivalClearPoint, survivalDoorDestination, survivalHuntScale, survivalPressure, survivalRest, survivalSpawn } from './game/survival'
+import { isSurvival, leaveSurvival, markSurvivalTip, readSurvivalBest, survivalTipSeen } from '../app/campaign/survival'
+import {
+  SURVIVAL_ALMOND_CAP,
+  SURVIVAL_BADGE_ROOMS,
+  SURVIVAL_BADGE_SECONDS,
+  SURVIVAL_DECOY_SECONDS,
+  addAlmondWater,
+  initialSurvivalBreath,
+  spendAlmondWater,
+  stepSurvivalBreath,
+  survivalClearPoint,
+  survivalDecayDim,
+  survivalDecayFog,
+  survivalDecayStage,
+  survivalDoorDestination,
+  survivalHuntScale,
+  survivalPressure,
+  survivalRest,
+  survivalSpawn,
+} from './game/survival'
+import { createDustMotes } from './render/dust'
+import { createWatcherFigure, type WatcherFigure } from './render/rare-sighting'
 import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world/world'
 import { depthStage, level0Depth } from './world/depth'
@@ -55,7 +75,7 @@ import { resolveWaypoint, waypointHiddenByRange, type Waypoint } from './game/wa
 import { REALITY_EXIT_ID, TRUTH_LORE_IDS, currentLevel0Lore, currentRealityExit, loreByInteractId, loreInteractId, realExitProgress } from './render/lore'
 import { devModeEnabled, registerDevApi, type DevApi, type DevSnapshot, type DevSpot } from '../app/boot/dev-mode'
 import { createPrologue, preloadPrologueModels } from './render/prologue'
-import { HOUND_DUCT_CLEAR_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from './game/survival-hound'
+import { HOUND_DUCT_CLEAR_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_WARN_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget, survivalVentSafe } from './game/survival-hound'
 import type { PresenceCue } from './game/presences'
 import { isGeneratedRoomVisible } from './render/visibility'
 import { Level0Run, doorRefusal, canExitLevel, runMode } from './game/run'
@@ -73,6 +93,12 @@ const survivalHud = document.querySelector<HTMLElement>('#survival-hud')!
 const practiceBadge = document.querySelector<HTMLElement>('#practice-badge')!
 const survivalTime = document.querySelector<HTMLElement>('#survival-time')!
 const survivalBestValue = document.querySelector<HTMLElement>('#survival-best-value')!
+const survivalBestRow = document.querySelector<HTMLElement>('.survival-best')!
+const survivalStatus = document.querySelector<HTMLElement>('#survival-status')!
+const survivalGoal = document.querySelector<HTMLElement>('#survival-goal')!
+const survivalWater = document.querySelector<HTMLElement>('#survival-water')!
+const survivalWaterCount = document.querySelector<HTMLElement>('#survival-water-count')!
+const touchDrop = document.querySelector<HTMLButtonElement>('#touch-controls [data-action="drop"]')
 const objectiveWaypoint = document.querySelector<HTMLElement>('#objective-waypoint')!
 const waypointArrow = objectiveWaypoint.querySelector<SVGElement>('svg')!
 const waypointDistance = document.querySelector<HTMLElement>('#waypoint-distance')!
@@ -195,7 +221,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const metrics = createLevel0Metrics()
   const definition = levelDefinition(world.levelId)
   const built = await definition.build({
-    scene, sim, metrics, furniture, deferChairs, ambientPresences: !survival, quality,
+    scene, sim, metrics, furniture, deferChairs, ambientPresences: true, quality,
   })
   const {
     shiftMeshes,
@@ -252,6 +278,16 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const voice = standeeInCell(...world.greeter)
   const screen = storyCrtItem()
   let inverted = false
+  let survivalStage = 0
+  let almondWater = 0
+  const decoyBottles: Array<{ group: T.Group; until: number }> = []
+  let survivalBreath = initialSurvivalBreath()
+  let survivalStatusShown = ''
+  let survivalStartTipArmed = false
+  let survivalDuctTipQueued = false
+  const pendingTips: Array<{ key: CopyKey; at: number }> = []
+  let rareSighting: { figure: WatcherFigure; until: number } | undefined
+  let nextSurvivalSighting = 0
   const ghost = new T.LineSegments(
     new T.EdgesGeometry(new T.BoxGeometry(0.76, 0.56, 0.52)),
     new T.LineBasicMaterial({ color: 0x80eaff, transparent: true, opacity: 0.68 }),
@@ -263,7 +299,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     inverted = value
     if (scene.fog instanceof T.FogExp2) {
       scene.fog.color.set(value ? INVERTED_FOG_COLOR : LEVEL0_FOG_COLOR)
-      scene.fog.density = fogDensity(tightness, value)
+      scene.fog.density = fogDensity(tightness, value) + (survival ? survivalDecayFog(survivalStage) : 0)
     }
   }
   const interact = buildLevel0Interactables(scene, {
@@ -275,9 +311,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     removeSolid: handle => sim.removeSolid(handle),
   })
   const generatedStations = new Set<string>()
+  const generatedPickups = new Set<string>()
+  const collectedPickups = new Set<string>()
   let generatedStationCell = ''
   function resetGeneratedStations() {
     generatedStations.clear()
+    generatedPickups.clear()
+    collectedPickups.clear()
     generatedStationCell = ''
   }
   function syncGeneratedStations(px: number, pz: number) {
@@ -287,6 +327,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (cellKey === generatedStationCell) return
     generatedStationCell = cellKey
     const wanted = new Set<string>()
+    const wantedPickups = new Set<string>()
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
         const ix = cx + dx
@@ -294,6 +335,15 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         for (const extra of generatedExtrasInCell(ix, iz)) {
           if (extra.kind === 'armchair') continue
           const id = `generated-${extra.kind}-${ix},${iz}`
+          if (extra.kind === 'almond') {
+            if (collectedPickups.has(id)) continue
+            wantedPickups.add(id)
+            if (generatedPickups.has(id)) continue
+            if (interact.activateGeneratedAlmond({ id, x: extra.x, y: 0, z: extra.z, yaw: extra.yaw })) {
+              generatedPickups.add(id)
+            }
+            continue
+          }
           wanted.add(id)
           if (interact.hasGeneratedStation(id)) continue
           if (interact.activateGeneratedStation({
@@ -316,6 +366,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       interact.deactivateGeneratedStation(id)
       generatedStations.delete(id)
     }
+    for (const id of [...generatedPickups]) {
+      if (wantedPickups.has(id)) continue
+      interact.deactivateGeneratedAlmond(id)
+      generatedPickups.delete(id)
+    }
   }
   const activateScreen = () => survival ? false : interact.activateFarCrt({ id: STORY_CRT, ...screen })
   activateScreen()
@@ -335,6 +390,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   configureShadows()
   const envBase = 0.2
   const environment = profiles[quality].environment ? applyEnvironment(renderer, scene, envBase) : undefined
+  const dust = createDustMotes(quality === 'minimal' ? 90 : 220)
+  scene.add(dust.points)
   let blackoutDim = 0
   let sightingDim = 0
   let sightingUntil = 0
@@ -345,6 +402,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const envIntensity = (next: Quality) =>
     !profiles[next].environment ? 0 : envBase * (next === 'balanced' ? 0.75 : 1)
       * (1 - Math.max(0.55 * blackoutDim, 0.7 * lightDim()))
+      * (1 - (survival ? survivalDecayDim(survivalStage) : 0))
   const setEnvironmentQuality = (next: Quality) =>
     environment?.setIntensity(envIntensity(next))
   const camera = createGameCamera()
@@ -602,9 +660,128 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (force || seconds !== survivalHudSecond) {
       survivalHudSecond = seconds
       survivalTime.textContent = runTime(seconds)
+      const rooms = run.snapshot().rooms
+      const goal = seconds < SURVIVAL_BADGE_SECONDS[0]
+        ? tFormat('survivalGoalTime', { time: runTime(SURVIVAL_BADGE_SECONDS[0]) })
+        : seconds < SURVIVAL_BADGE_SECONDS[1]
+          ? tFormat('survivalGoalTime', { time: runTime(SURVIVAL_BADGE_SECONDS[1]) })
+          : rooms < SURVIVAL_BADGE_ROOMS
+            ? tFormat('survivalGoalRooms', { count: rooms, target: SURVIVAL_BADGE_ROOMS })
+            : t('survivalGoalDone')
+      if (survivalGoal.textContent !== goal) survivalGoal.textContent = goal
     }
-    const bestText = survivalBest !== undefined ? runTime(survivalBest) : t('resultNone')
-    if (survivalBestValue.textContent !== bestText) survivalBestValue.textContent = bestText
+    const hasBest = survivalBest !== undefined
+    if (survivalBestRow.hidden === hasBest) survivalBestRow.hidden = !hasBest
+    if (survivalBest !== undefined) {
+      const bestText = runTime(survivalBest)
+      if (survivalBestValue.textContent !== bestText) survivalBestValue.textContent = bestText
+    }
+    const waterVisible = almondWater > 0
+    if (survivalWater.hidden === waterVisible) survivalWater.hidden = !waterVisible
+    const count = String(almondWater)
+    if (survivalWaterCount.textContent !== count) survivalWaterCount.textContent = count
+    if (touchDrop) touchDrop.hidden = !waterVisible
+  }
+
+  function updateSurvivalStatus(chasing: boolean, state: string, dist: number) {
+    if (!survival) return
+    let text = ''
+    if (chasing) text = t('survivalStatusChased')
+    else if (survivalBreath.holding) text = t('survivalStatusBreath')
+    else if (run.protection) text = t('survivalStatusHidden')
+    else if ((state === 'investigate' || state === 'search' || state === 'listen') && dist < 20) {
+      text = t('survivalStatusSearching')
+    } else if (time < calmUntil) text = t('survivalStatusCalm')
+    if (text === survivalStatusShown) return
+    survivalStatusShown = text
+    survivalStatus.hidden = text === ''
+    survivalStatus.textContent = text
+  }
+
+  function queueSurvivalTip(key: CopyKey, at = time + 0.1) {
+    const last = pendingTips[pendingTips.length - 1]
+    pendingTips.push({ key, at: last ? Math.max(at, last.at + 4.8) : at })
+  }
+
+  function clearDecoys() {
+    for (const item of decoyBottles.splice(0)) {
+      scene.remove(item.group)
+      item.group.traverse(object => { if (object instanceof T.Mesh) object.geometry.dispose() })
+    }
+  }
+
+  function clearRareSighting() {
+    if (!rareSighting) return
+    scene.remove(rareSighting.figure.group)
+    rareSighting.figure.dispose()
+    rareSighting = undefined
+  }
+
+  function spawnRareSighting() {
+    if (rareSighting || wasChasing || run.protected || survivalHound.active) return
+    const being = entity.body.position
+    const look = lookDir(pitch, viewYaw())
+    const len = Math.hypot(look.x, look.z) || 1
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const angle = Math.random() * Math.PI * 2
+      const distance = 7 + Math.random() * 7
+      const x = curr.x + Math.cos(angle) * distance
+      const z = curr.z + Math.sin(angle) * distance
+      const ix = Math.round(x / CELL)
+      const iz = Math.round(z / CELL)
+      if (coreCell(ix, iz) || corridorLow(ix, iz) || world.storyIndex(ix, iz) !== undefined) continue
+      if (!sightNav.pointFree(x, z, sealed)) continue
+      const dx = x - curr.x
+      const dz = z - curr.z
+      if ((dx * look.x + dz * look.z) / (len * distance) < 0.62) continue
+      if (!isVisiblePoint(x, z)) continue
+      if (Math.hypot(being.x - x, being.z - z) < 8) continue
+      const figure = createWatcherFigure()
+      figure.group.position.set(x, 0, z)
+      figure.group.rotation.y = Math.atan2(curr.x - x, curr.z - z)
+      scene.add(figure.group)
+      rareSighting = { figure, until: time + 1.4 }
+      const spot = { x, y: 1.8, z }
+      const { pan } = spatial({ x: curr.x, y: 1.5, z: curr.z }, viewYaw(), spot)
+      audio.distant('whisper', 0.5 + Math.random() * 0.18, pan)
+      if (soundCaptions()) {
+        threatCaptionView.show(`${t('soundWatcher')} ${soundArrow(x - curr.x, z - curr.z, viewYaw())}`, 1.4, time, 2)
+      }
+      trace('rare-sighting')
+      return
+    }
+  }
+
+  function dropAlmondDecoy() {
+    if (!survival || !playing || over || prologueActive || almondWater <= 0) return
+    const look = lookDir(pitch, viewYaw())
+    const len = Math.hypot(look.x, look.z) || 1
+    let px = curr.x + (look.x / len) * 0.85
+    let pz = curr.z + (look.z / len) * 0.85
+    if (!sightNav.pointFree(px, pz, sealed)) {
+      px = curr.x
+      pz = curr.z
+    }
+    if (!entity.canReach(px, pz, sealed)) {
+      tell(t('decoyUnreachable'), 2.2)
+      return
+    }
+    almondWater = spendAlmondWater(almondWater)
+    const group = createAlmondBottle()
+    group.position.set(px, 0, pz)
+    group.rotation.y = Math.random() * Math.PI * 2
+    scene.add(group)
+    decoyBottles.push({ group, until: time + SURVIVAL_DECOY_SECONDS })
+    const lured = entity.lure(px, pz, time, sealed)
+    trace(lured ? 'decoy' : 'decoy-missed')
+    const spot = { x: px, y: 0.2, z: pz }
+    const { pan, gain } = spatial({ x: curr.x, y: 1.3, z: curr.z }, viewYaw(), spot)
+    audio.cue('click', 0.22, 0.68, spot)
+    audio.distant('knock', 0.7, pan)
+    if (gain > 0.01) audio.cue('stone0', 0.3, 1.05, undefined, pan)
+    haptic('light')
+    tell(t('decoyPlaced'), 3)
+    updateSurvivalHud(true)
   }
 
   function resetCameraMotion() {
@@ -663,7 +840,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextFarHunt = 0
     nextSurvivalHaunt = 0
     nextSurvivalTension = 0
+    nextSurvivalSighting = 0
     calmUntil = 0
+    survivalStage = 0
+    survivalBreath = initialSurvivalBreath()
+    survivalStatusShown = ''
+    survivalStatus.hidden = true
     hideWaypoint()
   }
 
@@ -699,13 +881,23 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     clearIntroHint()
     introHintArmed = false
     trace(outcome)
-    cleanupEncounter(encounters.reset(time) ?? activeEncounter)
+    const endedEncounter = encounters.reset(time) ?? activeEncounter
+    if (endedEncounter && seenEvent === endedEncounter.id) {
+      run.recordEvent(endedEncounter.kind === 'changed' || endedEncounter.kind === 'blackout')
+    }
+    cleanupEncounter(endedEncounter)
     activeEncounter = seenEvent = undefined
     blackoutDim = 0
     sightingDim = 0
     sightingUntil = 0
     setBlackoutDim(0)
     survivalHud.hidden = true
+    survivalStatus.hidden = true
+    if (touchDrop) touchDrop.hidden = true
+    clearDecoys()
+    clearRareSighting()
+    survivalStage = 0
+    survivalBreath = initialSurvivalBreath()
     environment?.setIntensity(envIntensity(quality))
     run.finish()
     report = run.report(world, hud(), outcome, realExit)
@@ -849,6 +1041,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       if (!entity.ambush(spot.x, spot.z, curr.x, curr.z, time, sealed)) continue
       audio.distant('whisper', 0.72 + Math.random() * 0.2, (Math.random() - 0.5) * 1.4)
       haptic('warning')
+      if (soundCaptions()) {
+        threatCaptionView.show(`${t('soundHaunt')} ${soundArrow(spot.x - curr.x, spot.z - curr.z, viewYaw())}`, 1.6, time, 3)
+      }
       trace('survival-haunt')
       return true
     }
@@ -877,7 +1072,14 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       seenEvent = event.id
       if (event.kind === 'changed') {
         run.note('roomChanged')
-        tell(t('roomChanged'), 2.8)
+        if (survival) {
+          // Noticing the altered room rewards exploration with a quiet window.
+          calmUntil = Math.max(calmUntil, time + 20)
+          haptic('success')
+          tell(t('anomalyCalm'), 3.4)
+        } else {
+          tell(t('roomChanged'), 2.8)
+        }
       }
     }
   }
@@ -1410,8 +1612,19 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       confuseSurvivalDoor()
       return
     }
+    const almondLore = loreByInteractId(target)
+    if (survival && almondWater >= SURVIVAL_ALMOND_CAP
+        && (almondLore?.kind === 'almond' || generatedPickups.has(target))) {
+      tell(t('almondFull'), 2.4)
+      return
+    }
     trace('use-' + target)
     const result = interact.use(target)
+    // In Survival a powered radio or TV pulls the Being off the chase and pins it to the device.
+    const lured = survival && result.on && (result.kind === 'radio' || result.kind === 'crt')
+      ? entity.lure(result.x, result.z, time, sealed)
+      : false
+    if (lured) trace('lure')
     haptic(result.cue === 'fault' ? 'warning' : 'light')
     if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
     if (result.cue === 'fault') {
@@ -1425,6 +1638,22 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         { x: result.x, y: result.y, z: result.z },
       )
     }
+    if (result.kind === 'almond') {
+      calmUntil = Math.max(calmUntil, time + 30)
+      collectedPickups.add(result.id)
+      generatedPickups.delete(result.id)
+      interact.deactivateGeneratedAlmond(result.id)
+      haptic('success')
+      const firstWater = survival && !survivalTipSeen('water')
+      if (survival) {
+        almondWater = addAlmondWater(almondWater)
+        if (firstWater) markSurvivalTip('water')
+        updateSurvivalHud(true)
+      }
+      tell(t(firstWater ? 'tipWater' : 'almondCalm'), 4)
+      trace('almond-pickup')
+      return
+    }
     if (result.kind === 'lore') {
       const item = loreByInteractId(result.id)
       if (item && run.collectLore(item.id)) {
@@ -1432,7 +1661,29 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         haptic('success')
         if (item.kind === 'almond') {
           calmUntil = time + 30
-          tell(t('almondCalm'), 4)
+          const firstWater = survival && !survivalTipSeen('water')
+          if (survival) {
+            almondWater = addAlmondWater(almondWater)
+            if (firstWater) markSurvivalTip('water')
+            updateSurvivalHud(true)
+          }
+          tell(t(firstWater ? 'tipWater' : 'almondCalm'), 4)
+        } else if (item.outcome === 'recording') {
+          audio.speak('en-US', 0.85, { x: item.x, y: item.y, z: item.z }, true)
+          audio.cue('tune', 0.13, 0.52, { x: item.x, y: item.y, z: item.z })
+          if (survival) entity.lure(item.x, item.z, time, sealed)
+          else entity.investigate(item.x, item.z, time, sealed)
+          tell(t(survival ? 'loreVoiceLogPlayedSurvival' : 'loreVoiceLogPlayed'), 5)
+        } else if (item.outcome === 'anomaly') {
+          run.recordEvent(true)
+          entity.investigate(curr.x, curr.z, time, sealed)
+          audio.cue('deny', 0.22, 1.15, { x: item.x, y: item.y, z: item.z })
+          tell(t('loreAsyncMemoTrap'), 4.5)
+          saveProgress()
+        } else if (item.outcome === 'calm') {
+          calmUntil = Math.max(calmUntil, time + 20)
+          audio.cue('soft2', 0.35, 0.86, { x: item.x, y: item.y, z: item.z })
+          tell(t('loreMegDirectiveCalm'), 4.5)
         } else {
           tell(tFormat(survival ? 'loreFoundFree' : 'loreFound', { item: t(item.title) }), 4)
         }
@@ -1486,13 +1737,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         haptic('success')
         tell(t('tuneMatched'), 5)
       } else {
-        tell(target === 'radio' && interact.tuner.dial ? stationLabel() : t(result.message), 2.4)
+        tell(lured && wasChasing ? t('lureEscape') : target === 'radio' && interact.tuner.dial ? stationLabel() : t(result.message), 2.4)
       }
       saveProgress()
       return
     }
     if (result.cell) saveProgress()
-    tell(t(result.message), 2.4)
+    tell(t(lured && wasChasing ? 'lureEscape' : result.message), 2.4)
   }
 
   function look(dx: number, dy: number) {
@@ -1643,7 +1894,20 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextFarHunt = 0
     nextSurvivalHaunt = 0
     nextSurvivalTension = 0
+    nextSurvivalSighting = 0
     calmUntil = 0
+    survivalStage = 0
+    almondWater = 0
+    clearDecoys()
+    clearRareSighting()
+    survivalBreath = initialSurvivalBreath()
+    survivalStatusShown = ''
+    survivalStatus.hidden = true
+    survivalStatus.textContent = ''
+    pendingTips.length = 0
+    survivalStartTipArmed = false
+    survivalDuctTipQueued = false
+    if (touchDrop) touchDrop.hidden = true
     lastCamcorderSecond = -1
     hurtUntil = 0
     nextScreenCaption = nextVoiceCaption = 0
@@ -1736,6 +2000,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const touch = touchControls({
     look,
     use: () => useNearby(),
+    drop: () => dropAlmondDecoy(),
     jump: () => {
       jump = true
     },
@@ -2261,6 +2526,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       useNearby()
       return
     }
+    if (action === 'drop' && !e.repeat) {
+      dropAlmondDecoy()
+      return
+    }
     keys.add(e.code)
     if (action === 'jump' && !e.repeat) jump = true
   })
@@ -2422,15 +2691,21 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const cellX = Math.round(curr.x / CELL)
     const cellZ = Math.round(curr.z / CELL)
     const inDuct = survivalHoundTarget([cellX, cellZ])
-    const inDuctZone = survivalDuctZone([cellX, cellZ])
-    if (inDuctZone) survivalDuctAbsent = 0
+    const inVent = survivalVentSafe(curr.x, curr.z, curr.y)
+    const inZone = survivalDuctZone([cellX, cellZ]) || inVent
+    const inTight = inDuct || inVent
+    if (inDuct && !survivalDuctTipQueued && !survivalTipSeen('duct')) {
+      survivalDuctTipQueued = true
+      queueSurvivalTip('tipDuct', time + 0.4)
+    }
+    if (inZone) survivalDuctAbsent = 0
     else survivalDuctAbsent += frameDt
     const ductCleared = survivalDuctAbsent >= HOUND_DUCT_CLEAR_SECONDS
     // Moving back and forth in the duct is still loitering: dwell accrues at any speed.
-    if (inDuct) survivalCampTime += frameDt
+    if (inTight) survivalCampTime += frameDt
     else if (ductCleared) survivalCampTime = Math.max(0, survivalCampTime - frameDt * 2)
     if (survivalCampTime <= 0) survivalCampWarned = false
-    if (inDuct && wasChasing && !survivalHound.active && survivalSummonAt === 0) {
+    if (inTight && wasChasing && !survivalHound.active && survivalSummonAt === 0) {
       survivalSummonAt = time + HOUND_SUMMON_SECONDS
       survivalCampWarned = true
       const being = entity.body.position
@@ -2444,11 +2719,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       )
       trace('survival-hound-summon')
     }
-    if (!inDuctZone && !survivalHound.active && ductCleared) survivalSummonAt = 0
-    const summonReady = survivalSummonAt > 0 && time >= survivalSummonAt && inDuctZone
+    if (!inZone && !survivalHound.active && ductCleared) survivalSummonAt = 0
+    const summonReady = survivalSummonAt > 0 && time >= survivalSummonAt && inZone
     if (survivalCampTime >= HOUND_WARN_SECONDS && !survivalCampWarned) {
       survivalCampWarned = true
-      tell(t('houndWarning'), 3.2)
+      tell(t(inVent ? 'houndVentWarning' : 'houndWarning'), 3.2)
       audio.distant('knock', 0.72, 0)
       audio.distant('scrape', 0.65, (Math.random() - 0.5) * 0.8)
     }
@@ -2466,7 +2741,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
             1.8, time, 3,
           )
         }
-        tell(t('houndSmoke'), 3.2)
+        tell(t(inVent ? 'houndVentSmoke' : 'houndSmoke'), 3.2)
         haptic('warning')
         nextHoundCue = time + 0.95
         trace('survival-hound-spawn')
@@ -2516,6 +2791,39 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function updateEnvironment(frameDt = 1 / 60) {
     run.visit(curr.x, curr.z)
     const pressure = survival ? survivalPressure(run.seconds) : 0
+    if (survival) {
+      const stage = survivalDecayStage(run.seconds)
+      if (stage > survivalStage) {
+        survivalStage = stage
+        const decayKeys: CopyKey[] = ['survivalDecay1', 'survivalDecay2', 'survivalDecay3', 'survivalDecay4']
+        tell(t(decayKeys[Math.min(decayKeys.length - 1, stage - 1)]), 4.2)
+        trace('survival-decay-' + stage)
+        ambience.cut(time + 0.8)
+        audio.distant('buzz', 0.85, 0)
+        audio.distant('scrape', 0.65, (Math.random() - 0.5) * 1.2)
+        haptic('heavy')
+      }
+      if (!survivalStartTipArmed) {
+        survivalStartTipArmed = true
+        if (!survivalTipSeen('breath')) queueSurvivalTip('tipBreath', time + 4.4)
+      }
+      if (pendingTips.length && time >= pendingTips[0].at && time >= until) {
+        const tip = pendingTips.shift()!
+        tell(t(tip.key), 4.2)
+        if (tip.key === 'tipBreath') markSurvivalTip('breath')
+        else if (tip.key === 'tipDuct') markSurvivalTip('duct')
+      }
+      const canHold = sim.crouched && playerSpeed < 0.35 && sim.grounded && !run.protected
+      const breathStep = stepSurvivalBreath(survivalBreath, frameDt, canHold)
+      survivalBreath = breathStep.state
+      if (breathStep.gasp) {
+        audio.breath({ x: curr.x, y: 1.5, z: curr.z }, 1.15, false)
+        haptic('warning')
+        tell(t('breathGasp'), 2.8)
+        trace('breath-gasp')
+        if (!run.protected) entity.investigate(curr.x, curr.z, time, sealed)
+      }
+    }
     const announced = survival ? false : run.update(sealed, interact.isOn('radio'), interact.isOn('crt'))
     if (announced) {
       audio.cue('signal', 0.28, 0.46, {
@@ -2538,7 +2846,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const tightTarget = Math.min(1, localTightness(curr.x, curr.z, sim.crouched) + depth * 0.16)
     const tightStep = 1 - Math.exp(-3.2 * Math.max(0.001, Math.min(0.1, frameDt)))
     tightness += (tightTarget - tightness) * tightStep
-    if (scene.fog instanceof T.FogExp2) scene.fog.density = fogDensity(tightness, inverted)
+    if (scene.fog instanceof T.FogExp2) {
+      scene.fog.density = fogDensity(tightness, inverted) + (survival ? survivalDecayFog(survivalStage) : 0)
+    }
     const tier = farTier(cellX, cellZ)
     if (tier > lastFarTier) {
       if (tier > 0) {
@@ -2572,6 +2882,22 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         const pacing = Math.max(0.5, 1 - 0.3 * Math.min(1.6, pressure))
         nextSurvivalHaunt = time + (18 + Math.random() * 16) * pacing
         if (far > 4 * CELL) survivalHaunt()
+      }
+      if (nextSurvivalSighting === 0) nextSurvivalSighting = time + 24 + Math.random() * 18
+      if (time >= nextSurvivalSighting) {
+        nextSurvivalSighting = time + 42 + Math.random() * 34
+        spawnRareSighting()
+      }
+      for (let i = decoyBottles.length - 1; i >= 0; i--) {
+        if (time < decoyBottles[i].until) continue
+        const [item] = decoyBottles.splice(i, 1)
+        scene.remove(item.group)
+        item.group.traverse(object => { if (object instanceof T.Mesh) object.geometry.dispose() })
+      }
+      if (rareSighting) {
+        const left = rareSighting.until - time
+        if (left <= 0) clearRareSighting()
+        else for (const material of rareSighting.figure.materials) material.opacity = Math.min(1, left / 0.35)
       }
       if (nextSurvivalTension === 0) nextSurvivalTension = time + 6 + Math.random() * 8
       if (time >= nextSurvivalTension) {
@@ -2638,6 +2964,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const exitPulse = run.exitReady && !reducedFlashes() ? 0.045 + Math.sin(time * 7.3) * 0.02 : 0
     const dim = lightDim()
     exposureTarget = baseExposure - depth * 0.13 - Math.max(blackoutDim * 0.24, dim * 0.22) - tightness * 0.07
+      - (survival ? survivalDecayDim(survivalStage) * 0.55 : 0)
       + (locallyLit || dim > 0.5 ? 0 : 0.04) + (wet ? 0.015 : 0) + exitPulse
     if (activeEncounter?.kind === 'crt') {
       const id = crtInteractId(activeEncounter.id)
@@ -2996,6 +3323,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           audio.cue('tune', 0.2, 0.54, pos, 0, occluded)
           if (cue.cue === 'lunge') audio.breath(pos, 0.78, occluded)
         }
+        if (survival && cue.cue === 'lunge' && !run.protected) {
+          // The commotion carries: a lunging presence gives the Being a fresh bearing.
+          if (entity.investigate(cue.x, cue.z, time, sealed)) trace('presence-draw')
+        }
       }
 
       if (time >= nextRadioNoise) {
@@ -3040,6 +3371,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
       syncBeing(time)
       const environment = survival ? { pressure: survivalPressure(run.seconds) } : undefined
+      const darkX = Math.round(curr.x / CELL)
+      const darkZ = Math.round(curr.z / CELL)
       const entityState = entity.update(eye, look, simulated, time, {
         environment,
         player: {
@@ -3054,12 +3387,16 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           protected: run.protection === 'recovery',
           chaseRest: run.protection === 'escape',
           mask: time < calmUntil ? 0.45 : 1,
+          holdingBreath: survival && survivalBreath.holding,
+          unreachable: survivalVentSafe(curr.x, curr.z, curr.y),
+          dark: interact.isDark(darkX, darkZ) || dimmedOut(darkX, darkZ),
           sealed,
         },
       })
       if (entityState.brokeRest) run.breakChaseRest()
       devEntityState = entityState.state
       const entityDist = entityState.dist
+      updateSurvivalStatus(entityState.chasing, entityState.state, entityDist)
       if (entityState.chasing) exposureTarget += 0.035
       const acquired = entityState.chasing && !wasChasing
       if (acquired && !entityState.caught) {
@@ -3070,7 +3407,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           activeEncounter = seenEvent = undefined
         }
       }
-      if (!entityState.chasing && wasChasing && !entityState.caught) trace('escaped-chase')
+      if (!entityState.chasing && wasChasing && !entityState.caught) {
+        trace('escaped-chase')
+        if (survival && !over) {
+          tell(t('survivalChaseLost'), 2.8)
+          haptic('success')
+        }
+      }
       if (!entityState.caught) {
         run.chase(
           entityState.chasing,
@@ -3187,6 +3530,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         stress += 0.3 * (1 - Math.min(1, entityDist / 16))
       } else if (entityDist < 12) stress += 0.42 * (1 - entityDist / 12)
       if (playerSprinting) stress += 0.1
+      if (survival) stress += Math.min(0.22, survivalPressure(run.seconds) * 0.1)
       if (time < calmUntil) stress *= 0.45
       ambience.pulse(time, Math.min(1, stress))
       if (!debug.hidden) {
@@ -3205,6 +3549,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         ].join('\n')
       }
     }
+    dust.update(curr.x, curr.z, time)
     definition.update(built, time, { x: curr.x, z: curr.z })
     interact.update(time)
     let focused: ReturnType<typeof interact.target>

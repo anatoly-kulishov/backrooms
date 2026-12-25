@@ -254,6 +254,14 @@ public sealed partial class AudioManager : Node
         Caption(caption ?? GreetingCaption(greeting), Mathf.Min(span.Duration, 3.2f));
     }
 
+    public void PlayRecording()
+    {
+        if (!_greeter.TryGetValue("en-US", out var span)) return;
+        PlaySpan(_greeterStream, span, 0.85f, 0.84f);
+        Caption(Loc.T("Recording: \"Hello. Welcome. Do not answer it.\"",
+            "Запись: «Здравствуйте. Добро пожаловать. Не отвечайте ей.»"), Mathf.Min(span.Duration, 3.2f));
+    }
+
     private static string GreetingCaption(Greeting greeting)
     {
         string translation = Loc.Ru ? greeting.Ru : greeting.En;

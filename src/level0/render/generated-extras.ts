@@ -19,7 +19,7 @@ const CORNERS: ReadonlyArray<readonly [number, number]> = [
   [1, 1],
 ]
 
-export type GeneratedExtraKind = 'armchair' | 'radio' | 'crt'
+export type GeneratedExtraKind = 'armchair' | 'radio' | 'crt' | 'almond'
 
 export type GeneratedExtra = {
   kind: GeneratedExtraKind
@@ -36,7 +36,7 @@ const ARMCHAIR_HEIGHT = 1.49
 
 /**
  * Familiar core objects scattered through ordinary generated rooms:
- * the movie armchair, the interactive radio and the interactive CRT.
+ * the movie armchair, the interactive radio and CRT, and almond water bottles.
  * Deterministic per seed and kept clear of furniture, standees and tape doors.
  */
 export function generatedExtrasInCell(ix: number, iz: number): GeneratedExtra[] {
@@ -61,6 +61,7 @@ export function generatedExtrasInCell(ix: number, iz: number): GeneratedExtra[] 
   if (edgeHash(ix, iz, ix, iz, 611) < 0.16) wanted.push({ kind: 'armchair', salt: 621 })
   if (edgeHash(ix, iz, ix, iz, 613) < 0.11) wanted.push({ kind: 'radio', salt: 623 })
   if (edgeHash(ix, iz, ix, iz, 615) < 0.11) wanted.push({ kind: 'crt', salt: 625 })
+  if (edgeHash(ix, iz, ix, iz, 617) < 0.09) wanted.push({ kind: 'almond', salt: 627 })
 
   const extras: GeneratedExtra[] = []
   for (const want of wanted) {

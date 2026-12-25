@@ -2,6 +2,7 @@ import type { CampaignProgress } from '../../app/campaign/campaign'
 import { loreEntries, loreLogEvents, type CampaignLevel, type LoreEntryId, type RunBadge, type RunHUD, type RunLogEntry, type RunLogEvent, type RunPhase, type RunResult, type RunSignal } from '../../shared/run-report'
 import { CELL } from '../world/plan'
 import { generatedCellKind } from '../world/procedural'
+import { survivalBadges } from './survival'
 
 export type RunStats = Pick<RunResult, 'elapsed' | 'rooms' | 'events'>
 export type RunWorld = { levelId: CampaignLevel; seed: number; version: number }
@@ -17,6 +18,9 @@ const lorePlaces: Record<LoreEntryId, RunLogEntry['place']> = {
   diary: 'service',
   'vhs-tape': 'service',
   'almond-water': 'start',
+  'voice-log': 'service',
+  'async-memo': 'wing',
+  'meg-directive': 'north',
 }
 
 /** Debug position controls and capture scenes must leave the player's campaign intact. */
@@ -236,8 +240,10 @@ export class Level0Run {
   }
 
   report(world: RunWorld, hud: RunHUD, outcome: RunResult['outcome'], realExit = false): RunResult {
-    const badges: RunBadge[] = []
-    if (outcome === 'escaped') {
+    const badges: RunBadge[] = this.survival
+      ? survivalBadges(this.elapsed, this.rooms.size, this.escapes, this.anomalies)
+      : []
+    if (!this.survival && outcome === 'escaped') {
       if (!this.chases && !this.captures) badges.push('unseen')
       if (this.signals.length === 3) badges.push('explorer')
       if (this.anomalies) badges.push('observer')

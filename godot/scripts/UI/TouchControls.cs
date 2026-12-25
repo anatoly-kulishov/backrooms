@@ -8,7 +8,7 @@ namespace Backrooms.UI;
 /// <summary>Each pointer owns one gesture until release, even when dragged across a button.</summary>
 public partial class TouchControls : Control
 {
-    private enum ButtonKind { Jump, Crouch, Use, Sprint, Pause }
+    private enum ButtonKind { Jump, Crouch, Use, Drop, Sprint, Pause }
 
     private readonly record struct TouchButton(ButtonKind Kind, Vector2 Offset, float Radius)
     {
@@ -19,6 +19,7 @@ public partial class TouchControls : Control
             ButtonKind.Use => Loc.T("USE", "ДЕЙСТВИЕ"),
             ButtonKind.Jump => Loc.T("JUMP", "ПРЫЖОК"),
             ButtonKind.Crouch => Loc.T("CROUCH", "ПРИСЕД"),
+            ButtonKind.Drop => Loc.T("DECOY", "ПРИМАНКА"),
             ButtonKind.Sprint => Loc.T("RUN", "БЕГ"),
             _ => "II",
         };
@@ -29,6 +30,7 @@ public partial class TouchControls : Control
         new(ButtonKind.Use, new Vector2(-96, -250), 44),
         new(ButtonKind.Jump, new Vector2(-96, -126), 46),
         new(ButtonKind.Crouch, new Vector2(-214, -84), 42),
+        new(ButtonKind.Drop, new Vector2(-214, -180), 38),
         new(ButtonKind.Sprint, new Vector2(-54, 62), 30),
         new(ButtonKind.Pause, new Vector2(-54, 132), 30),
     };
@@ -44,6 +46,7 @@ public partial class TouchControls : Control
     private bool _sprinting;
     private bool _crouched;
     private bool _simulateMouse;
+    private bool _dropAvailable;
 
     private static bool TouchDevice => DisplayServer.IsTouchscreenAvailable() || OS.HasFeature("mobile");
     public static bool IsSupported => TouchDevice || OS.GetEnvironment("BACKROOMS_TOUCH") == "1";
@@ -51,6 +54,7 @@ public partial class TouchControls : Control
     public Vector2 Move { get; private set; }
     public event Action<Vector2> Look;
     public event Action PauseRequested;
+    public event Action DropRequested;
 
     private Vector2 JoyHome => new(142f, Size.Y - 152f);
 
@@ -66,6 +70,13 @@ public partial class TouchControls : Control
         Visible = show;
         SetProcessInput(show);
         if (show) QueueRedraw();
+    }
+
+    public void SetDropAvailable(bool available)
+    {
+        if (_dropAvailable == available) return;
+        _dropAvailable = available;
+        QueueRedraw();
     }
 
     public override void _Notification(int what)
@@ -122,6 +133,7 @@ public partial class TouchControls : Control
         if (index == _moveTouch || index == _lookTouch || _held.ContainsKey(index)) return;
         foreach (var button in Buttons)
         {
+            if (button.Kind == ButtonKind.Drop && !_dropAvailable) continue;
             if (position.DistanceSquaredTo(button.Center(Size)) > button.Radius * button.Radius) continue;
             if (_held.ContainsValue(button.Kind)) return;
             _held[index] = button.Kind;
@@ -150,6 +162,9 @@ public partial class TouchControls : Control
                 break;
             case ButtonKind.Use:
                 Input.ActionPress("use");
+                break;
+            case ButtonKind.Drop:
+                DropRequested?.Invoke();
                 break;
             case ButtonKind.Crouch:
                 _crouched = !_crouched;
@@ -231,6 +246,7 @@ public partial class TouchControls : Control
 
         foreach (var button in Buttons)
         {
+            if (button.Kind == ButtonKind.Drop && !_dropAvailable) continue;
             bool active = button.Kind switch
             {
                 ButtonKind.Sprint => _sprinting,
@@ -242,7 +258,7 @@ public partial class TouchControls : Control
             DrawCircle(center, button.Radius, new Color(1f, 0.95f, 0.8f, alpha));
             DrawArc(center, button.Radius, 0f, Mathf.Tau, 36, new Color(1f, 0.95f, 0.8f, 0.45f), 2.5f);
             string label = button.Label;
-            int fontSize = button.Radius >= 42f ? 13 : 15;
+            int fontSize = button.Kind == ButtonKind.Drop ? 10 : button.Radius >= 42f ? 13 : 15;
             var textSize = font.GetStringSize(label, HorizontalAlignment.Left, -1, fontSize);
             var textPos = center - textSize / 2f + new Vector2(0, font.GetAscent(fontSize) * 0.78f);
             DrawString(font, textPos, label, HorizontalAlignment.Left, -1, fontSize, new Color(1f, 0.97f, 0.86f, 0.85f));

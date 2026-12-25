@@ -1,5 +1,5 @@
 export const KEY_ACTIONS = [
-  'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'use', 'lookBack', 'leanLeft', 'leanRight',
+  'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'use', 'drop', 'lookBack', 'leanLeft', 'leanRight',
 ] as const
 
 export type KeyAction = (typeof KEY_ACTIONS)[number]
@@ -14,6 +14,7 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   jump: 'Space',
   crouch: 'KeyC',
   use: 'KeyF',
+  drop: 'KeyG',
   lookBack: 'KeyX',
   leanLeft: 'KeyQ',
   leanRight: 'KeyE',
@@ -47,12 +48,29 @@ export function parseKeyBindings(raw: string | null | undefined): KeyBindings {
       data.leanRight = DEFAULT_KEY_BINDINGS.leanRight
     }
     const used = new Set<string>()
+    const explicit = new Set<KeyAction>()
     for (const action of KEY_ACTIONS) {
       const value = data[action]
       if (typeof value !== 'string' || !value || isReservedKey(value)) continue
       if (used.has(value)) continue
       result[action] = value
       used.add(value)
+      explicit.add(action)
+    }
+    // A newly added action must not keep a default key another saved action now owns.
+    const fallbackKeys = [
+      ...Object.values(DEFAULT_KEY_BINDINGS), 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyV', 'KeyB', 'KeyN',
+    ]
+    for (const action of KEY_ACTIONS) {
+      if (explicit.has(action)) continue
+      if (!used.has(result[action])) {
+        used.add(result[action])
+        continue
+      }
+      const spare = fallbackKeys.find(code => !isReservedKey(code) && !used.has(code))
+      if (!spare) continue
+      result[action] = spare
+      used.add(spare)
     }
   } catch {
     return { ...DEFAULT_KEY_BINDINGS }

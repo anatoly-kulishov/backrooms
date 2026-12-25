@@ -49,7 +49,7 @@ import {
   setLookSensitivity,
 } from './look'
 import { clearBestRun } from '../campaign/record'
-import { clearSurvivalBest } from '../campaign/survival'
+import { clearSurvivalBest, clearSurvivalTips } from '../campaign/survival'
 import { parseQuality, qualityPreference } from '../../engine/render/quality'
 import { t } from '../content/i18n'
 import { rememberSessionMute, sessionMuted } from '../audio/sound-preferences'
@@ -380,6 +380,7 @@ export function bindProgressReset() {
     resetCampaignProgress()
     clearBestRun()
     clearSurvivalBest()
+    clearSurvivalTips()
     clearCloudQueue()
     try {
       sessionStorage.removeItem('backrooms.introDone')

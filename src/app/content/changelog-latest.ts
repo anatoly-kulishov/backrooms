@@ -2,6 +2,27 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.16',
+    highlights: {
+      ru: [
+        'В «Выживании» появились запас миндальной воды до 3 бутылок и приманка на G: бутылка уводит Существо на 22 секунды, а полный инвентарь не мешает подобрать следующую. Присед без движения скрывает от Существа и позволяет задержать дыхание на 7 секунд, но шумный вдох выдаёт игрока',
+        'Забег меняется со временем: на 60, 180, 360 и 600 секундах тускнеют лампы и густеет туман, а за 2 минуты, 5 минут и 15 посещённых комнат дают бейджи «Выживший», «Ветеран» и «Странник». Верхний блок HUD стал компактным',
+        'В залах появились пыль в свете, редкие дальние силуэты и меловые засечки на стенах, а первые забеги подсказывают про низкие проходы, дыхание и миндаль',
+        'Добавлены три записи с последствиями: диктофон отвлекает Существо звуком, служебная записка ASYNC привлекает его к игроку, директива M.E.G. делает шаги тише на 20 секунд. Тексты записей и облачные отчёты обновлены',
+        'Вентшахта теперь поднятый низкий проход с лестницей и без ступенек, как в референсе. Существо не пытается залезть в шахту, а гончая вызывается там так же, как в низких проходах',
+        'Godot-порт синхронизирует прогресс и рекорды с облаком через анонимную сессию, локальную очередь и кнопку Sync now. Восстановление записей, сигналов, радио, CRT и таймера не повторяет старые исходы; исправлены бутылки, приманки, подсчёт комнат, клавиша Drop, подписи записей, Touch Drop, мел, звук распада, маркеры записок, схема lore и автоповторы облака',
+      ],
+      en: [
+        'Survival now stores up to 3 bottles of almond water and adds a G decoy: a thrown bottle pulls the Being away for 22 seconds, and a full inventory does not block picking up the next one. Standing still while crouched hides the player and holds breath for 7 seconds, but a loud gasp gives you away',
+        'Runs change over time: at 60, 180, 360 and 600 seconds the lamps dim and fog thickens, while 2 minutes, 5 minutes and 15 visited rooms award Survivor, Veteran and Wanderer badges. The top HUD block is compact again',
+        'Halls gained dust in the light, rare distant silhouettes and chalk tally marks on walls, and first runs explain low passages, breath holding and almond water',
+        'Three records with outcomes are in: a voice recorder distracts the Being with sound, an ASYNC memo draws it to the player, and an M.E.G. directive keeps footsteps quiet for 20 seconds. Lore texts and cloud reports are updated',
+        'The ventilation shaft is now a raised low passage with a ladder and no steps, matching the reference. The Being no longer tries to climb into the shaft, and the hound is summoned there like in low passages',
+        'The Godot port syncs progress and records through anonymous cloud sessions, a local queue and Sync now. Restoring records, signals, radio, CRT and the timer no longer repeats outcomes; bottles, decoys, room counting, the Drop key, lore labels, Touch Drop, chalk, dissolve sound, note markers, the lore diagram and cloud retries are fixed',
+      ],
+    },
+  },
+  {
     version: '0.9.15',
     highlights: {
       ru: [

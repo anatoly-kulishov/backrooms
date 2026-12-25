@@ -7,7 +7,7 @@ import { join } from 'node:path'
  * Finishes with the default standalone build so dist/ stays deployable.
  */
 const targets = [
-  { name: 'yandex', platform: 'yandex' },
+  { name: 'yandex', platform: 'yandex', base: './' },
   { name: 'vk', platform: 'vk' },
   { name: 'crazygames', platform: 'crazygames' },
   { name: 'standalone-zip', platform: 'standalone', base: './' },

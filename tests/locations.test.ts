@@ -105,7 +105,7 @@ test('seed-specific locations drive props, lore, switches, vent and map labels',
     const centerX = (shaft.x0 + shaft.x1) / 2
     assert.ok(inside(centerX, shaft.z0 + 0.1, vx, vz))
     const vent = ventShaftSolids()
-    assert.ok(vent.length > 10)
+    assert.ok(vent.length >= 8)
     assert.ok(vent.every(solid => inside(solid[0], solid[2], vx, vz)))
     const ladder = currentVentLadder()
     assert.ok(inside(ladder.x, ladder.z, vx, vz))

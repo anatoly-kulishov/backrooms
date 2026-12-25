@@ -19,8 +19,11 @@ public partial class GameMenus : CanvasLayer
     public event Action OnToggleReducedFlashes;
     public event Action OnCycleVolume;
     public event Action OnQuit;
+    public event Action OnRequestRecords;
+    public event Action OnRequestSync;
 
     public event Action OnBindingsChanged;
+    private string _leaderboard = "";
 
     private readonly List<Action> _refreshText = new();
     private Control _mainMenu;
@@ -29,6 +32,7 @@ public partial class GameMenus : CanvasLayer
     private Control _recordsPanel;
     private Control _controlsPanel;
     private string _awaitAction;
+    private Button _syncButton;
 
     public bool SettingsVisible => _settingsPanel?.Visible == true;
     public bool RecordsVisible => _recordsPanel?.Visible == true;
@@ -125,6 +129,10 @@ public partial class GameMenus : CanvasLayer
         body.AddThemeColorOverride("font_color", new Color("#eadfbd"));
         box.AddChild(body);
         _refreshText.Add(() => body.Text = RecordsText());
+        _syncButton = new Button { CustomMinimumSize = new Vector2(box.CustomMinimumSize.X, 42) };
+        _syncButton.Pressed += () => OnRequestSync?.Invoke();
+        box.AddChild(_syncButton);
+        _refreshText.Add(() => _syncButton.Text = Loc.T("Sync now", "Синхронизировать"));
         AddButton(box, () => Loc.T("Back", "Назад"), () => ShowRecords(false));
     }
 
@@ -135,13 +143,17 @@ public partial class GameMenus : CanvasLayer
         return $"{total / 60:00}:{total % 60:00}";
     }
 
-    private static string RecordsText()
+    private string RecordsText()
     {
         string survival = Loc.T("Survival best: ", "Лучшее выживание: ") + FormatTime(SaveData.BestSurvival);
-        string sync = CloudSync.Configured
-            ? Loc.T("Cloud: configured", "Облако: настроено")
-            : Loc.T("Cloud: local records only", "Облако: только локальные рекорды");
-        return survival + "\n\n" + sync;
+        string sync = CloudSync.StatusLabel();
+        return survival + "\n\n" + sync + (_leaderboard.Length > 0 ? "\n\n" + _leaderboard : "");
+    }
+
+    public void SetLeaderboard(string text)
+    {
+        _leaderboard = text;
+        RefreshTexts();
     }
 
     private void BuildControlsPanel()
@@ -162,6 +174,7 @@ public partial class GameMenus : CanvasLayer
         AddBinding("jump", () => Loc.T("Jump", "Прыжок"));
         AddBinding("crouch", () => Loc.T("Crouch", "Присед"));
         AddBinding("use", () => Loc.T("Use", "Действие"));
+        AddBinding("drop", () => Loc.T("Drop decoy", "Бросить приманку"));
         AddButton(box, () => Loc.T("Reset to defaults", "Сбросить по умолчанию"), () =>
         {
             _awaitAction = null;
@@ -209,7 +222,16 @@ public partial class GameMenus : CanvasLayer
     }
 
     public void CloseControls() => ShowControls(false);
-    public void ShowRecords(bool show) => ShowPanel(_recordsPanel, show);
+    public void ShowRecords(bool show)
+    {
+        if (_syncButton != null) _syncButton.Visible = CloudSync.BoardConfigured;
+        if (show && CloudSync.BoardConfigured)
+        {
+            _leaderboard = Loc.T("Loading online records...", "Загрузка онлайн-рекордов...");
+            OnRequestRecords?.Invoke();
+        }
+        ShowPanel(_recordsPanel, show);
+    }
     public void ShowSettings(bool show) => ShowPanel(_settingsPanel, show);
     public void CloseSettings() => ShowSettings(false);
     public void ShowPause(bool show) => ShowPanel(_pauseMenu, show);

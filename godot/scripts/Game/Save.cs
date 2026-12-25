@@ -11,6 +11,10 @@ public static class SaveData
     private const string Section = "backrooms";
 
     public static float BestSurvival { get; private set; } = -1f;
+    public static int UnlockedLevels => Unlocked;
+    public static float BestLevel0Time => _bestLevel0;
+    public static string CampaignJson { get; private set; } = "";
+    public static string PlayerName { get; private set; } = "";
     public static bool Captions { get; private set; } = true;
     public static bool Russian { get; private set; }
     public static int Quality { get; private set; } = 2;
@@ -19,11 +23,12 @@ public static class SaveData
     public static float Volume { get; private set; } = 1f;
     public static bool ReducedFlashes { get; private set; }
     public static bool InvertY { get; private set; }
+    private static readonly HashSet<string> SurvivalTips = new();
 
     // Preserve legacy campaign fields without using them to choose a public mode.
     private static int Unlocked;
     private static bool SeenPrologue;
-    private static float BestLevel0 = -1f;
+    private static float _bestLevel0 = -1f;
 
     private sealed class Binding(string inputAction, Key defaultKey, Key alternate = Key.None)
     {
@@ -43,6 +48,7 @@ public static class SaveData
         ["jump"] = new("jump", Key.Space),
         ["crouch"] = new("crouch", Key.C, Key.Ctrl),
         ["use"] = new("use", Key.E),
+        ["drop"] = new("drop", Key.G),
     };
 
     public static void Load()
@@ -66,14 +72,35 @@ public static class SaveData
             FieldOfView = Mathf.Clamp(ReadFloat("fov", 72f), 55f, 110f);
             Volume = Mathf.Clamp(ReadFloat("volume", 1f), 0f, 1f);
             ReducedFlashes = (bool)cfg.GetValue(Section, "reduced_flashes", false);
-            BestLevel0 = ReadFloat("best_level0", -1f);
+            _bestLevel0 = ReadFloat("best_level0", -1f);
             InvertY = (bool)cfg.GetValue(Section, "invert_y", false);
+            CampaignJson = cfg.GetValue(Section, "campaign_json", "").ToString() ?? "";
+            PlayerName = cfg.GetValue(Section, "player_name", "").ToString() ?? "";
+            SurvivalTips.Clear();
+            var savedTips = cfg.GetValue(Section, "survival_tips", "").ToString() ?? "";
+            foreach (var tip in savedTips.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                SurvivalTips.Add(tip.Trim());
             RestoreDefaultKeys();
             var used = new HashSet<Key>();
+            var saved = new HashSet<string>();
             foreach (var (action, binding) in Bindings)
             {
                 var key = (Key)(int)cfg.GetValue(Section, "key_" + action, (int)Key.None);
-                if (CanBind(key) && used.Add(key)) AssignKey(binding, key);
+                if (!CanBind(key) || !used.Add(key)) continue;
+                AssignKey(binding, key);
+                saved.Add(action);
+            }
+            Key[] spare = { Key.G, Key.H, Key.K, Key.L, Key.V, Key.B, Key.N, Key.F, Key.E, Key.C };
+            foreach (var (action, binding) in Bindings)
+            {
+                if (saved.Contains(action)) continue;
+                if (used.Add(binding.Current)) continue;
+                foreach (var key in spare)
+                {
+                    if (!CanBind(key) || !used.Add(key)) continue;
+                    binding.Current = key;
+                    break;
+                }
             }
         }
         Loc.Ru = Russian;
@@ -116,8 +143,11 @@ public static class SaveData
         cfg.SetValue(Section, "fov", FieldOfView);
         cfg.SetValue(Section, "volume", Volume);
         cfg.SetValue(Section, "reduced_flashes", ReducedFlashes);
-        cfg.SetValue(Section, "best_level0", BestLevel0);
+        cfg.SetValue(Section, "best_level0", _bestLevel0);
         cfg.SetValue(Section, "invert_y", InvertY);
+        cfg.SetValue(Section, "campaign_json", CampaignJson);
+        cfg.SetValue(Section, "player_name", PlayerName);
+        cfg.SetValue(Section, "survival_tips", string.Join(",", SurvivalTips));
         foreach (var (action, binding) in Bindings)
             cfg.SetValue(Section, "key_" + action, (int)binding.Current);
         var result = cfg.Save(Path);
@@ -222,7 +252,7 @@ public static class SaveData
     public static void RecordLevel(string level, float seconds)
     {
         if (!float.IsFinite(seconds) || seconds < 0f) return;
-        if (level == "level0" && (BestLevel0 < 0f || seconds < BestLevel0)) BestLevel0 = seconds;
+        if (level == "level0" && (_bestLevel0 < 0f || seconds < _bestLevel0)) _bestLevel0 = seconds;
         else return;
         Store();
     }
@@ -231,6 +261,36 @@ public static class SaveData
     {
         if (!float.IsFinite(seconds) || seconds < 0f || seconds <= BestSurvival) return;
         BestSurvival = seconds;
+        Store();
+    }
+
+    public static void SaveCampaign(string json)
+    {
+        CampaignJson = json ?? "";
+        Store();
+    }
+
+    public static void SetPlayerName(string name)
+    {
+        var clean = (name ?? "").Trim();
+        if (clean.Length > 24) clean = clean[..24];
+        if (clean == PlayerName) return;
+        PlayerName = clean;
+        Store();
+    }
+
+    public static bool SurvivalTipSeen(string tip) => SurvivalTips.Contains(tip);
+
+    public static void MarkSurvivalTip(string tip)
+    {
+        if (!SurvivalTips.Add(tip)) return;
+        Store();
+    }
+
+    public static void ResetSurvivalTips()
+    {
+        if (SurvivalTips.Count == 0) return;
+        SurvivalTips.Clear();
         Store();
     }
 }

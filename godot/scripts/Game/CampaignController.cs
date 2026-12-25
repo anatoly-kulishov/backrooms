@@ -26,6 +26,7 @@ public sealed class CampaignController
     private double _hintCooldown;
     private bool _exitReadyAnnounced;
     private bool _ended;
+    private int _survivalDoorCount;
 
     public bool Sealed { get; private set; }
     public bool Ended => _ended;
@@ -107,12 +108,24 @@ public sealed class CampaignController
 
     private void Seal()
     {
+        ApplySeal();
+        OnMessage?.Invoke(Loc.T("The looping passage seals. The hum has changed.", "Петля замыкается. Гул изменился."));
+        OnCue?.Invoke("seal");
+    }
+
+    /// <summary>Restore a sealed passage without replaying the seal toast.</summary>
+    public void RestoreSeal()
+    {
+        if (Survival || Sealed) return;
+        ApplySeal();
+    }
+
+    private void ApplySeal()
+    {
         Sealed = true;
         _away = 0;
         if (_shiftWall != null) _shiftWall.Visible = true;
         if (_shiftShape != null) _shiftShape.Disabled = false;
-        OnMessage?.Invoke(Loc.T("The looping passage seals. The hum has changed.", "Петля замыкается. Гул изменился."));
-        OnCue?.Invoke("seal");
     }
 
     public void Update(double delta)
@@ -169,7 +182,8 @@ public sealed class CampaignController
 
         if (Survival)
         {
-            _player.Warp(new Vector3(2 * Level0.Cell, 0, Level0.Cell), Mathf.Pi);
+            var destination = SurvivalDoorDestination(feet, ++_survivalDoorCount);
+            _player.Warp(destination.Position, destination.Yaw);
             OnMessage?.Invoke(Loc.T("The door opens onto another yellow hall. The exit is not here.", "Дверь открывается в другой жёлтый зал. Выход не здесь."));
             OnCue?.Invoke("fold");
             return;
@@ -195,6 +209,35 @@ public sealed class CampaignController
         _player.Warp(new Vector3(2 * Level0.Cell, 0, Level0.Cell), Mathf.Pi);
         OnMessage?.Invoke(refusal);
         OnCue?.Invoke("fold");
+    }
+
+    /// <summary>A clear generated room away from the core and the door just used.</summary>
+    private static (Vector3 Position, float Yaw) SurvivalDoorDestination(Vector3 from, int doorIndex)
+    {
+        (int x, int z)[] anchors = { (12, 12), (12, -12), (-12, 12), (-12, -12), (12, 0), (-12, 0), (0, 12), (0, -12) };
+        int fromIx = Mathf.RoundToInt(from.X / Level0.Cell);
+        int fromIz = Mathf.RoundToInt(from.Z / Level0.Cell);
+        int start = System.Math.Abs(42 + doorIndex * 17 + 5) % anchors.Length;
+        for (int offset = 0; offset < anchors.Length; offset++)
+        {
+            var (ax, az) = anchors[(start + offset) % anchors.Length];
+            for (int radius = 0; radius <= 6; radius++)
+            {
+                for (int dx = -radius; dx <= radius; dx++)
+                {
+                    for (int dz = -radius; dz <= radius; dz++)
+                    {
+                        if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dz)) != radius) continue;
+                        int ix = ax + dx, iz = az + dz;
+                        if (GeneratedWorld.IsAuthored(ix, iz) || GeneratedWorld.LowDuct(ix, iz)) continue;
+                        if (System.Math.Abs(ix - fromIx) < 3 && System.Math.Abs(iz - fromIz) < 3) continue;
+                        float yaw = ((ix * 7 + iz * 13 + doorIndex) & 3) * Mathf.Pi / 2f;
+                        return (new Vector3(ix * Level0.Cell, 0, iz * Level0.Cell), yaw);
+                    }
+                }
+            }
+        }
+        return (new Vector3(2 * Level0.Cell, 0, Level0.Cell), Mathf.Pi);
     }
 
     public string Objective()

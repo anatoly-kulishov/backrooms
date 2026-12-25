@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.9.15",
+  "version": "0.9.16",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -47,7 +47,10 @@
     "shot:chair": "npm run build && node scripts/capture-chair-shot.mjs",
     "capture:store": "node scripts/capture-store.mjs",
     "capture:clips": "node scripts/capture-clips.mjs",
-    "capture:trailer": "node scripts/capture-trailer.mjs"
+    "capture:trailer": "node scripts/capture-trailer.mjs",
+    "capture:trailer:yandex": "node scripts/capture-trailer.mjs --yandex",
+    "capture:trailer:yandex-ru": "node scripts/capture-trailer.mjs --yandex --ru",
+    "capture:clips:en": "node scripts/capture-clips.mjs en"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

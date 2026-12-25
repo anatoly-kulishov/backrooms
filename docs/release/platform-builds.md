@@ -14,10 +14,12 @@ npm run test:precache
 Build for Yandex Games, VK or CrazyGames:
 
 ```bash
-VITE_PLATFORM=yandex npm run build
+VITE_PLATFORM=yandex VITE_BASE=./ npm run build
 VITE_PLATFORM=vk npm run build
 VITE_PLATFORM=crazygames npm run build
 ```
+
+Yandex Games hosts the archive under a nested path, so its build uses `VITE_BASE=./` and the ZIP must contain the contents of `dist/` with `index.html` at the root. Without `VITE_BASE=./` the HTML points at `/assets/...` and breaks on the Yandex host.
 
 Build a ZIP for a subpath host (for example itch.io) with relative paths:
 
@@ -52,6 +54,14 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 - `showInterstitial()` and `showRewarded()` resolve `false` on missing SDK, `adError`, rejected requests or missing ad fill. `showRewarded()` never grants a reward on standalone builds. `AdScheduler` in `src/app/boot/ads.ts` shows at most one results-screen interstitial per two minutes on Yandex and VK builds, stores the last timestamp in `sessionStorage` under `backrooms.ad.lastShown`, and never requests ads on standalone, CrazyGames Basic Launch, Telegram or developer previews. CrazyGames ads stay off in `platformSupportsAds()` until a Full Launch build is prepared.
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
+
+## Размеры сборок 0.9.16
+
+Сборка 0.9.16 не упаковывалась в архивы. После `npm run build` проверены `npm test` (290), `npm run build`, `npm run smoke` и `dotnet build godot/Backrooms.csproj`; платформенные цели, ZIP для itch.io и Яндекс Игр нужно собрать заново по чек-листу перед публикацией.
+
+## Размеры сборок 0.9.15
+
+Сборка Yandex Games (`VITE_PLATFORM=yandex VITE_BASE=./`) упакована в `release/backrooms-0.9.15-yandex.zip`: 37 МиБ, 256 записей, `index.html` в корне, все пути относительные (`./assets`, `./artwork`, `./basis`), `menu-credit`, ссылки на GitHub и `telegram-web-app.js` отсутствуют, service worker не регистрируется. Материалы для кабинета лежат в `~/Downloads/backrooms-yandex/`.
 
 ## Размеры сборок 0.9.14
 
