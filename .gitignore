@@ -12,3 +12,5 @@ supabase/.temp/
 godot/.godot/
 .playwright-mcp/
 __pycache__/
+.agents/
+skills-lock.json

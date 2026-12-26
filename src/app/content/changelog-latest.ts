@@ -2,6 +2,21 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.17',
+    highlights: {
+      ru: [
+        'Куча мебели в стартовой комнате пересобрана: диван, комод, шкафчик, кресла и телевизор сдвинуты и наклонены иначе, деревянный столик стоит на шкафчике, а экран CRT совпадает с новым положением телевизора. Заставка, лупы загрузки и мобильные версии пересняты под новую кучу',
+        'Ходоки в сгенерированных залах (Faceling, Smiler и Подменыш) теперь используют клоны модели химзащиты с тёмной тонировкой и общей геометрией вместо процедурных силуэтов. Гончая осталась процедурной',
+        'Существо лучше ходит по маршрутам и не застревает: поиск пути идёт по кратчайшему маршруту, затянувшаяся погоня переходит к прислушиванию вместо бега в стену, а свежий поиск не сбрасывается случайным шумом. Дальние проверки зрения и слуха обновляются реже, ближние остаются покадровыми',
+      ],
+      en: [
+        'The entry-room furniture pile is recomposed: the sofa, dresser, cabinet, chairs and television are shifted and tilted differently, a wooden table sits on the cabinet, and the CRT screen overlay follows the new television position. The loading still, loops and mobile versions were recaptured for the new pile',
+        'Halls watchers (Facelings, Smilers and Skin-Stealers) now clone the hazmat model with a dark tint and shared geometry instead of procedural silhouettes. Hounds stay procedural',
+        'The Being routes better and recovers from stalls: pathfinding takes the shortest route, a stalled chase switches to listening instead of pushing walls, and a fresh search is not reset by stray noise. Distant sight and hearing checks update less often while close contact stays per-frame',
+      ],
+    },
+  },
+  {
     version: '0.9.16',
     highlights: {
       ru: [
