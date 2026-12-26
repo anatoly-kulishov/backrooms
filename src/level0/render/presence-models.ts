@@ -1,5 +1,7 @@
 import * as T from 'three'
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { createModelBuilder } from './model-builder'
+import { poseHazmatStanding } from './set-pieces'
 import type { PresenceSpot } from '../game/presence-types'
 
 function standard(color: string, roughness: number, metalness = 0) {
@@ -293,8 +295,75 @@ function buildSmiler() {
   return b.build({ ownedMaterial: true })
 }
 
-/** Build one procedural watcher. Pale figures stand; Smilers are eyes and teeth in the dark. */
-export function buildPresenceMesh(spot: PresenceSpot) {
+const HUMAN_TINT: Record<'faceling' | 'smiler' | 'skin-stealer', number> = {
+  faceling: 0.56,
+  smiler: 0.34,
+  'skin-stealer': 0.44,
+}
+
+const HUMAN_SCALE: Record<'faceling' | 'smiler' | 'skin-stealer', number> = {
+  faceling: 1,
+  smiler: 1.02,
+  'skin-stealer': 1.12,
+}
+
+function tintPresenceMaterial(material: T.Material, tint: number) {
+  const next = material.clone()
+  if (next instanceof T.MeshStandardMaterial) {
+    next.color.multiplyScalar(tint)
+    next.emissive.multiplyScalar(tint)
+    next.roughness = Math.max(0.78, next.roughness)
+    next.metalness = Math.min(0.08, next.metalness)
+  } else if (next instanceof T.MeshBasicMaterial) {
+    next.color.multiplyScalar(tint)
+  }
+  next.transparent = true
+  next.userData.sharedTextures = true
+  return next
+}
+
+/** Clone a preloaded human GLB into one dark-tinted watcher with fade-owned materials. */
+function buildHumanPresence(spot: PresenceSpot, template: T.Object3D) {
+  const kind = spot.kind as 'faceling' | 'smiler' | 'skin-stealer'
+  const group = new T.Group()
+  group.name = 'presence-' + spot.kind
+  group.position.set(spot.x, 0, spot.z)
+  group.rotation.y = spot.yaw
+  const model = cloneSkeleton(template) as T.Group
+  let skinned = false
+  model.traverse(part => {
+    if (part instanceof T.Bone) skinned = true
+  })
+  if (skinned) poseHazmatStanding(model)
+  model.scale.multiplyScalar(HUMAN_SCALE[kind])
+  const tint = HUMAN_TINT[kind]
+  model.traverse(object => {
+    if (!(object instanceof T.Mesh)) return
+    object.castShadow = true
+    object.receiveShadow = true
+    object.userData.sharedGeometry = true
+    object.userData.ownedMaterial = true
+    const materials = Array.isArray(object.material) ? object.material : [object.material]
+    const tinted = materials.map(material => tintPresenceMaterial(material, tint))
+    object.material = Array.isArray(object.material) ? tinted : tinted[0]
+  })
+  group.add(model)
+  return group
+}
+
+/**
+ * Build one watcher. With a preloaded human template, Facelings, Smilers and
+ * Skin-Stealers clone it with a dark tint; otherwise (headless tests or load
+ * failure) they fall back to procedural silhouettes. Hounds stay procedural.
+ */
+export function buildPresenceMesh(spot: PresenceSpot, template?: T.Object3D | null) {
+  if (template && spot.kind !== 'hound') {
+    try {
+      return buildHumanPresence(spot, template)
+    } catch (err) {
+      console.warn('Presence GLB unavailable, keeping fallback silhouette', err)
+    }
+  }
   const group = new T.Group()
   group.name = 'presence-' + spot.kind
   group.position.set(spot.x, 0, spot.z)

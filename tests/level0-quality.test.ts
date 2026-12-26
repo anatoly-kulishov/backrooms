@@ -145,6 +145,37 @@ test('procedural watchers and stage survivors keep readable proportions and deta
   }
 })
 
+test('presence GLB clones get dark tint, shared geometry and fade-owned materials', () => {
+  const template = new Group()
+  const source = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0.4 })
+  template.add(new Mesh(new BoxGeometry(0.4, 1.7, 0.3), source))
+  const firstMaterial = (root: Group) => {
+    let found: MeshStandardMaterial | undefined
+    root.traverse(obj => {
+      if (!found && obj instanceof Mesh) found = obj.material as MeshStandardMaterial
+    })
+    return found!
+  }
+  const faceling = buildPresenceMesh({ kind: 'faceling', x: 1, z: 2, yaw: 0.3, key: 'faceling:1:2' }, template)
+  const stealer = buildPresenceMesh({ kind: 'skin-stealer', x: 1, z: 2, yaw: 0.3, key: 'skin-stealer:1:2' }, template)
+  const material = firstMaterial(faceling)
+  assert.notEqual(material, source)
+  assert.equal(material.transparent, true)
+  assert.ok(material.color.r < 0.7, `expected dark tint, got ${material.color.r}`)
+  assert.ok(material.roughness >= 0.78)
+  assert.equal(source.color.r, 1, 'template material stays untouched')
+  assert.notEqual(firstMaterial(stealer), material, 'each watcher owns its fade material')
+  const mesh = faceling.getObjectByProperty('isMesh', true) as Mesh
+  assert.equal(mesh.userData.sharedGeometry, true)
+  assert.equal(mesh.userData.ownedMaterial, true)
+  const hound = buildPresenceMesh({ kind: 'hound', x: 0, z: 0, yaw: 0, key: 'hound' }, template)
+  let owned = true
+  hound.traverse(obj => {
+    if (obj instanceof Mesh && obj.userData.ownedMaterial !== true) owned = false
+  })
+  assert.equal(owned, true, 'hound stays procedural even when a human template is passed')
+})
+
 test('Being GLB fits its height, floor contact and navigation radius', async () => {
   const file = readFileSync('public/artwork/level0/models/bacteria_lifeform.glb')
   const data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)

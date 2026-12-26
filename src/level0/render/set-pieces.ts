@@ -37,15 +37,15 @@ const LADDER_SCALE = 0.834
 const LADDER_BOTTOM_Z = 0.42
 /** CRT screen overlay, measured from the pile's television_02 front face. */
 const TV_SCREEN = {
-  x: -0.3187,
-  y: 1.6011,
-  z: -0.0019,
+  x: -0.4694,
+  y: 1.6174,
+  z: -0.1147,
   width: 0.4,
   height: 0.29,
 }
-const TV_RIGHT = new T.Vector3(-0.9978, -0.03, 0.0599).normalize()
-const TV_UP = new T.Vector3(-0.0311, 0.9994, -0.0182).normalize()
-const TV_FRONT = new T.Vector3(-0.0594, -0.02, -0.998).normalize()
+const TV_RIGHT = new T.Vector3(-0.9342, 0.06, 0.3516).normalize()
+const TV_UP = new T.Vector3(0.0455, 0.9978, -0.0492).normalize()
+const TV_FRONT = new T.Vector3(-0.3538, -0.0299, -0.9348).normalize()
 const HAZMAT_SCALE = 0.55
 const HAZMAT_MODEL_BASE_Y = 0.003
 
@@ -343,6 +343,26 @@ function createHazmatFigure(
     flightCase = prepared
   }
   return { root, model, strideOffset, carrying, flightCase, bones }
+}
+
+/** Static standing pose for cloned hazmat presences: arms hang, knees relaxed. */
+export function poseHazmatStanding(root: T.Object3D) {
+  root.updateMatrixWorld(true)
+  const find = (pattern: RegExp) => {
+    let match: T.Bone | undefined
+    root.traverse(part => {
+      if (!match && part instanceof T.Bone && pattern.test(part.name)) match = part
+    })
+    if (!match) throw new Error(`Hazmat bone missing: ${pattern}`)
+    return match
+  }
+  rotateBone(rigBone(find(/^upperarm_l_/)), 0, -0.58)
+  rotateBone(rigBone(find(/^lowerarm_l_/)), -0.14, 0)
+  rotateBone(rigBone(find(/^upperarm_r_/)), 0, 0.58)
+  rotateBone(rigBone(find(/^lowerarm_r_/)), -0.14, 0)
+  rotateBone(rigBone(find(/^calf_l_/)), 0.06, 0)
+  rotateBone(rigBone(find(/^calf_r_/)), 0.06, 0)
+  root.updateMatrixWorld(true)
 }
 
 function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: number) {

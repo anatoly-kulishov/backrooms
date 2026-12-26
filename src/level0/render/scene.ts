@@ -318,6 +318,12 @@ export async function buildLevel0(
     loadMap('/artwork/level0/decals/stain.webp', true),
   ])
 
+  // Preload the standing human template once; chunks clone it synchronously.
+  const presenceTemplate = await loadPropModel('/artwork/level0/setpieces/hazmat.glb').catch(err => {
+    console.warn('Presence model unavailable, keeping fallback silhouettes', err)
+    return undefined
+  })
+
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
     normalMap: wallNorm,
@@ -944,7 +950,7 @@ export async function buildLevel0(
       armchairFallbacks.push({ extra, fallback })
     }
     for (const spot of chunkPresences) {
-      const model = buildPresenceMesh(spot)
+      const model = buildPresenceMesh(spot, presenceTemplate)
       model.visible = !hiddenPresences.has(spot.key)
       group.add(model)
       presenceObjects.set(spot.key, createPresenceItem(model, spot))
@@ -1013,7 +1019,7 @@ export async function buildLevel0(
       if (obj.userData.ownedMaterial) owned.add(obj.material)
     })
     for (const material of owned) {
-      material.map?.dispose()
+      if (!material.userData.sharedTextures) material.map?.dispose()
       material.dispose()
     }
     if (sim) {
