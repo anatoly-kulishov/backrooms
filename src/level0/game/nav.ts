@@ -466,8 +466,8 @@ export function createLevel0Nav(
       }
       return top
     }
-    // Prefer progress toward the disturbance over finding the shortest possible route.
-    const heuristic = (x: number, z: number) => 1.5 * (Math.abs(to[0] - x) + Math.abs(to[1] - z))
+    // Manhattan cost is admissible on the 4-way unit-cost cell grid.
+    const heuristic = (x: number, z: number) => Math.abs(to[0] - x) + Math.abs(to[1] - z)
     if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > maxNodes) return undefined
     push({ x: from[0], z: from[1], key: startKey, g: 0, f: heuristic(from[0], from[1]) })
     const best = new Map<string, number>([[startKey, 0]])

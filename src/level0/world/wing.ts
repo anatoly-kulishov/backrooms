@@ -73,6 +73,8 @@ const REACH_RANGE = 3
 const REACH_DELAY = 0.45
 const REACH_WINDUP = 0.6
 const STALL_TIME = 1.2
+/** Far sight and hearing update at 10 Hz; close contact is checked every frame. */
+const SENSE_INTERVAL = 0.1
 
 export type EntityInput = {
   /** Stage machinery, steam, water and lights that tune the Being's habits. */
@@ -263,6 +265,26 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let avoidSign: 1 | -1 | 0 = 0
   let nextPaceChange = 4 + patrolRoll() * 5
   let hurryUntil = 0
+  let searchSince = 0
+  let chaseStalls = 0
+  let routeCache: {
+    x: number
+    z: number
+    cell: string
+    sealed: boolean
+    state: EntityState
+    path: NavPoint[] | null
+  } | undefined
+  let repathClock = 0
+  let losCache: { at: number; value: boolean; cell: string; sealed: boolean; x: number; z: number } | undefined
+  let noiseCache: {
+    at: number
+    length: number | undefined
+    cell: string
+    sealed: boolean
+    x: number
+    z: number
+  } | undefined
 
   function nearbyCellsAt(x: number, z: number, radius: number, authoredOnly = false): NavCell[] {
     const cx = Math.round(x / CELL)
@@ -370,6 +392,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   function startSearch(from: NavPoint, time: number, habit: BeingHabit = BASE_BEING_HABIT) {
     state = 'search'
+    searchSince = time
     investigation = undefined
     stareHold = 0
     spotTime = 0
@@ -437,6 +460,12 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     resetStall()
     quietTime = 0
     twitch = 0
+    searchSince = 0
+    chaseStalls = 0
+    routeCache = undefined
+    repathClock = 0
+    losCache = undefined
+    noiseCache = undefined
     placeholder.rotation.set(0, 0, 0)
     alertRim.value = 0
     placeholder.position.y = 0
@@ -451,6 +480,23 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
    */
   function canAttack(px: number, pz: number, sealed: boolean) {
     return nav.hasSight({ x: body.position.x, z: body.position.z }, { x: px, z: pz }, sealed)
+  }
+
+  function enterChase(px: number, pz: number) {
+    state = 'chase'
+    lastKnown = { x: px, z: pz }
+    lostSight = 0
+    windup = 0.45
+    lungeTime = 0
+    lungeCool = 0
+    lungeCount = 0
+    wait = 0
+    blockedTime = 0
+    chaseStalls = 0
+    stuckAnchor = { x: body.position.x, z: body.position.z }
+    routeCache = undefined
+    repathClock = 0
+    resetStall()
   }
 
   function walkToward(goal: NavPoint, speed: number, sealed: boolean, dt: number) {
@@ -470,9 +516,19 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     // A last-known point can sit just beyond a low passage the Being cannot
     // enter. Aim at the nearest reachable point instead of grinding the edge.
     const reachableGoal = nav.pointFree(goal.x, goal.z, sealed) ? goal : nav.depenetrate(goal, sealed)
-    const navStart = metrics ? performance.now() : 0
-    const route = nav.waypoints(body.position, reachableGoal, sealed)
-    if (metrics) metrics.recordNav(performance.now() - navStart)
+    const cellKey = nav.cellAt(body.position.x, body.position.z).join(',')
+    repathClock -= dt
+    const stale = !routeCache || routeCache.sealed !== sealed || routeCache.state !== state ||
+      routeCache.cell !== cellKey ||
+      Math.hypot(routeCache.x - reachableGoal.x, routeCache.z - reachableGoal.z) > 0.75
+    if (stale || repathClock <= 0) {
+      const navStart = metrics ? performance.now() : 0
+      const path = nav.waypoints(body.position, reachableGoal, sealed)
+      if (metrics) metrics.recordNav(performance.now() - navStart)
+      routeCache = { x: reachableGoal.x, z: reachableGoal.z, cell: cellKey, sealed, state, path }
+      repathClock = 0.35
+    }
+    const route = routeCache?.path
     if (!route) return { moved, dx: lastDx, dz: lastDz, routed: false }
     let waypoint = route[route.length - 1] ?? reachableGoal
     for (const point of route) {
@@ -552,7 +608,26 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const facingX = Math.sin(yaw)
     const facingZ = Math.cos(yaw)
     const facingPlayer = toPlayerX * facingX + toPlayerZ * facingZ
-    const los = !unreachable && nav.hasSight(body.position, { x: px, z: pz }, sealed)
+    const playerCell = `${Math.round(px / CELL)},${Math.round(pz / CELL)}`
+    // Every consumer of sight is within 26 m; far sight updates at SENSE_INTERVAL,
+    // close contact every frame so a runner cannot slip past inside one tick.
+    let los = false
+    if (!unreachable && flat < 28) {
+      const close = flat <= habit.nearSense
+      if (close || !losCache || losCache.cell !== playerCell || losCache.sealed !== sealed ||
+        Math.hypot(losCache.x - px, losCache.z - pz) > 0.5 ||
+        time < losCache.at || time - losCache.at >= SENSE_INTERVAL) {
+        losCache = {
+          at: time,
+          value: nav.hasSight(body.position, { x: px, z: pz }, sealed),
+          cell: playerCell,
+          sealed,
+          x: px,
+          z: pz,
+        }
+      }
+      los = losCache.value
+    }
     const brokeRest = player?.chaseRest === true && !player.protected && los && flat < habit.nearSense
     const protectedNow = player?.protected === true || (player?.chaseRest === true && !brokeRest)
     const jumped = player?.jumped === true
@@ -584,12 +659,15 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       ? 0
       : baseNoise * (player?.noiseScale ?? 1) * (player?.mask ?? 1) * (holdingBreath ? 0.15 : 1) * habit.hearingScale
     const inNoiseRange = !unreachable && noiseRadius > 0 && flat <= noiseRadius
-    const navStart = metrics && inNoiseRange ? performance.now() : 0
-    const noisePath = inNoiseRange
-      ? nav.routeLength(body.position, { x: px, z: pz }, sealed, false)
-      : undefined
-    if (metrics && inNoiseRange) metrics.recordNav(performance.now() - navStart)
-    const heard = inNoiseRange && noisePath !== undefined && noisePath <= noiseRadius
+    if (inNoiseRange && (!noiseCache || noiseCache.cell !== playerCell || noiseCache.sealed !== sealed ||
+      Math.hypot(noiseCache.x - px, noiseCache.z - pz) > 0.5 ||
+      time < noiseCache.at || time - noiseCache.at >= SENSE_INTERVAL)) {
+      const navStart = metrics ? performance.now() : 0
+      const length = nav.routeLength(body.position, { x: px, z: pz }, sealed, false)
+      if (metrics) metrics.recordNav(performance.now() - navStart)
+      noiseCache = { at: time, length, cell: playerCell, sealed, x: px, z: pz }
+    }
+    const heard = inNoiseRange && noiseCache?.length !== undefined && noiseCache.length <= noiseRadius
 
     if (sees || heard || state !== 'roam') quietTime = 0
     else quietTime += dt
@@ -644,37 +722,19 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         spotTime += dt
         const alertDelay = flat <= habit.nearSense ? 0.05 : flat <= 7 ? 0.14 : habit.alertDelay
         if (spotTime >= alertDelay || stareHold >= STARE_HOLD) {
-          state = 'chase'
-          lastKnown = { x: px, z: pz }
-          lostSight = 0
-          windup = 0.45
-          lungeTime = 0
-          lungeCool = 0
-          lungeCount = 0
-          wait = 0
-          blockedTime = 0
-          stuckAnchor = { x: body.position.x, z: body.position.z }
-          resetStall()
+          enterChase(px, pz)
           cue = 'chase'
         }
       } else {
         spotTime = Math.max(0, spotTime - dt)
       }
-      if (state !== 'chase' && watched && stareHold >= STARE_HOLD && flat < 9) {
-        state = 'chase'
-        lastKnown = { x: px, z: pz }
-        lostSight = 0
-        windup = 0.45
-        lungeTime = 0
-        lungeCool = 0
-        lungeCount = 0
-        wait = 0
-        blockedTime = 0
-        stuckAnchor = { x: body.position.x, z: body.position.z }
-        resetStall()
+      const chasing = (): boolean => state === 'chase'
+      if (!chasing() && watched && stareHold >= STARE_HOLD && flat < 9) {
+        enterChase(px, pz)
         cue = 'chase'
       }
-      if (state !== 'chase' && heard) {
+      // A fresh search keeps at least 1.5 s before noise pulls it back to investigate.
+      if (!chasing() && heard && !(state === 'search' && time - searchSince < 1.5)) {
         if (state !== 'investigate') {
           state = 'investigate'
           wait = 0
@@ -695,7 +755,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     let turnRate = 10
 
     if (state === 'chase') {
-      if (los) {
+      // Track the live player only through the view cone; walls alone do not grant sight.
+      if (sees) {
         lostSight = 0
         lastKnown = { x: px, z: pz }
       } else {
@@ -738,7 +799,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       } else {
         lungeCool = Math.max(0, lungeCool - dt)
         let goal = lastKnown ?? { x: px, z: pz }
-        if (los) {
+        if (sees) {
           const lead = 0.22
           const tx = px + vx * lead
           const tz = pz + vz * lead
@@ -758,7 +819,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         }
         const chaseSpeed = lungeTime > 0 ? habit.lungeSpeed : habit.chaseSpeed
         const move = walkToward(goal, chaseSpeed, sealed, dt)
-        if (los) {
+        if (sees) {
           desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
           turnRate = 18
         } else if (move.moved > 0) {
@@ -770,6 +831,22 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           stride %= 0.85
           cue = cue ?? 'step'
         }
+        // Two stalled windows in a row mean the chase is genuinely blocked: give up to listen.
+        if (stalled(dt)) {
+          chaseStalls++
+          routeCache = undefined
+          repathClock = 0
+          if (chaseStalls >= 2) {
+            chaseStalls = 0
+            windup = 0
+            lungeTime = 0
+            state = 'listen'
+            listenAt = { ...(lastKnown ?? { x: px, z: pz }) }
+            listenUntil = time + habit.listenTime
+            target = listenAt
+            cue = cue ?? 'blink'
+          }
+        } else chaseStalls = 0
         const anchorDist = Math.hypot(body.position.x - stuckAnchor.x, body.position.z - stuckAnchor.z)
         if (anchorDist > 0.35) {
           stuckAnchor = { x: body.position.x, z: body.position.z }
@@ -778,7 +855,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         else blockedTime = 0
         const distance = Math.hypot(body.position.x - px, body.position.z - pz)
         const close = distance <= CATCH_RADIUS
-        if (!protectedNow && (close || blockedTime >= REACH_DELAY && distance <= REACH_RANGE)
+        if (state === 'chase' && !protectedNow && (close || blockedTime >= REACH_DELAY && distance <= REACH_RANGE)
           && canAttack(px, pz, sealed)) {
           reachTime = REACH_WINDUP
           strikeRange = (close ? CATCH_RADIUS : REACH_RANGE) + 0.35
@@ -976,7 +1053,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   const investigationNav = createLevel0Nav(wing.cells, wing.links, {
     allowCell: highCell,
   })
-  const routeBudget = 512
+  const routeBudget = 4096
   type Route = { sealed: boolean; path: NavCell[] }
   let investigation: Route | undefined
   let reachCache: {
@@ -1056,6 +1133,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     stuckAnchor = { x, z }
     resetStall()
     quietTime = 0
+    chaseStalls = 0
+    routeCache = undefined
+    repathClock = 0
+    losCache = undefined
+    noiseCache = undefined
     return investigate(targetX, targetZ, time, sealed)
   }
 
