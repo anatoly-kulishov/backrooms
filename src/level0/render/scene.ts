@@ -499,7 +499,9 @@ export async function buildLevel0(
 
   scene.background = new T.Color(LEVEL0_FOG_COLOR)
   scene.fog = new T.FogExp2(LEVEL0_FOG_COLOR, LEVEL0_FOG_DENSITY)
-  const AMBIENT_INTENSITY = 0.14
+  // Profiles without image-based lighting need ambient fill to match desktop brightness.
+  // Low also carries the film pass, which darkens the frame through contrast and vignette.
+  const AMBIENT_INTENSITY = profile.environment ? 0.14 : profile.post ? 0.44 : 0.34
   const ambient = new T.AmbientLight(0xf6ecc4, AMBIENT_INTENSITY)
   scene.add(ambient)
   let blackoutDim = 0
