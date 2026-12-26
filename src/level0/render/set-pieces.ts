@@ -13,7 +13,10 @@ import {
   PILE_SCALE,
   PILE_X,
   PILE_Z,
+  ventExitWallZ,
+  ventLandingStartZ,
   ventRoofEndZ,
+  ventShellStartZ,
   ventShaftForCell,
   type VentShaft,
 } from './set-piece-solids'
@@ -180,19 +183,20 @@ function buildFootprints(start: { x: number; z: number }) {
 /** Wallpapered ventilation shaft: a raised low passage high on the wall with a ladder landing. */
 function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentShaft) {
   const roofEndZ = ventRoofEndZ(s)
-  const depth = roofEndZ - s.z0
-  const centerZ = (s.z0 + roofEndZ) / 2
+  const startZ = ventShellStartZ(s)
+  const depth = roofEndZ - startZ
+  const centerZ = (startZ + roofEndZ) / 2
   const width = s.x1 - s.x0
   const cx = (s.x0 + s.x1) / 2
-  const landingDepth = s.landingZ - s.z0
-  const landingZ = s.z0 + landingDepth / 2
+  const landingStartZ = ventLandingStartZ(s)
+  const closedDepth = landingStartZ - startZ
   const wallW = s.wall
   const outerX0 = s.x0 - wallW
   const outerX1 = s.x1 + wallW
   const outerZ1 = roofEndZ + wallW
   const outerWidth = outerX1 - outerX0
-  const outerDepth = outerZ1 - s.z0
-  const outerCz = (s.z0 + outerZ1) / 2
+  const outerDepth = outerZ1 - startZ
+  const outerCz = (startZ + outerZ1) / 2
   const outerTop = CEILING
   const roofBottom = s.topY + s.crawl
 
@@ -220,12 +224,12 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
 
   // Exterior shell meets the ceiling so no dark gap shows above the shaft.
   box(wallW, outerTop, outerDepth, s.x0 - wallW / 2, outerTop / 2, outerCz, shadeOuter)
-  box(wallW, outerTop, outerZ1 - s.landingZ, s.x1 + wallW / 2, outerTop / 2,
-    (s.landingZ + outerZ1) / 2, shadeOuter)
-  // East face below the low passage and above it; the landing is the only opening.
-  box(wallW, s.topY, landingDepth, s.x1 + wallW / 2, s.topY / 2, landingZ, shadeOuter)
-  box(wallW, outerTop - roofBottom, landingDepth, s.x1 + wallW / 2,
-    (outerTop + roofBottom) / 2, landingZ, shadeOuter)
+  box(wallW, outerTop, closedDepth, s.x1 + wallW / 2, outerTop / 2,
+    startZ + closedDepth / 2, shadeOuter)
+  // East face below the low passage and above it; the south landing is the only opening.
+  box(wallW, s.topY, s.landingDepth, s.x1 + wallW / 2, s.topY / 2, s.landingZ, shadeOuter)
+  box(wallW, outerTop - roofBottom, s.landingDepth, s.x1 + wallW / 2,
+    (outerTop + roofBottom) / 2, s.landingZ, shadeOuter)
   // Front fascia closes the raised tunnel up to the ceiling.
   box(outerWidth, outerTop, wallW, cx, outerTop / 2, roofEndZ + wallW / 2, shadeOuter)
 
@@ -428,11 +432,17 @@ export function buildLevel0SetPieces(
   ladderTunnelGroup.name = 'set-ladder-tunnel'
   const vent = plan.site('vent')
   const shaft = ventShaftForCell(vent.cell[0], vent.cell[1])
+  const ladderGroup = new T.Group()
+  ladderGroup.name = 'set-ladders'
   const ladderMount = new T.Group()
   ladderMount.name = 'set-ladder-mount'
   ladderMount.position.set(shaft.x1 + shaft.wall, 0, shaft.ladderZ)
   ladderMount.rotation.y = Math.PI / 2
-  ladderTunnelGroup.add(buildTunnelShell(wallMat, shaft), ladderMount)
+  const exitLadderMount = new T.Group()
+  exitLadderMount.name = 'set-ladder-mount-exit'
+  exitLadderMount.position.set((shaft.x0 + shaft.x1) / 2, 0, ventExitWallZ(shaft))
+  exitLadderMount.rotation.y = Math.PI
+  ladderTunnelGroup.add(buildTunnelShell(wallMat, shaft), ladderGroup)
   scene.add(ladderTunnelGroup)
 
   // Shared polyline: the leader walks at leaderDistance, the follower trails
@@ -567,12 +577,28 @@ export function buildLevel0SetPieces(
     attached = true
     assets = next
 
-    const ladder = prepareStatic(assets.ladder.clone(true), 0.16)
-    ladder.rotation.x = -LADDER_LEAN
-    ladder.scale.setScalar(LADDER_SCALE)
+    // Both ladders draw as instances of one template, so the second costs no draw calls.
+    const template = prepareStatic(assets.ladder.clone(true), 0.16)
+    template.rotation.x = -LADDER_LEAN
+    template.scale.setScalar(LADDER_SCALE)
     // Center the ladder rails on local X and rest the foot on the floor.
-    ladder.position.set(-0.03 * LADDER_SCALE, 0.02, LADDER_BOTTOM_Z)
-    ladderMount.add(ladder)
+    template.position.set(-0.03 * LADDER_SCALE, 0.02, LADDER_BOTTOM_Z)
+    template.updateMatrixWorld(true)
+    const mountMatrices = [ladderMount, exitLadderMount].map(mount =>
+      new T.Matrix4().compose(mount.position, mount.quaternion, mount.scale))
+    const instanceMatrix = new T.Matrix4()
+    template.traverse(part => {
+      if (!(part instanceof T.Mesh)) return
+      const material = Array.isArray(part.material) ? part.material[0] : part.material
+      const mesh = new T.InstancedMesh(part.geometry, material, mountMatrices.length)
+      mesh.name = 'set-ladder-mesh'
+      for (let i = 0; i < mountMatrices.length; i++) {
+        instanceMatrix.multiplyMatrices(mountMatrices[i], part.matrixWorld)
+        mesh.setMatrixAt(i, instanceMatrix)
+      }
+      mesh.instanceMatrix.needsUpdate = true
+      ladderGroup.add(mesh)
+    })
 
     const pileGroup = new T.Group()
     pileGroup.name = 'set-furniture-pile'

@@ -90,10 +90,14 @@ export function connectTelegram(callbacks: {
       root.style.setProperty('--tg-layout-height', `${height}px`)
     }
     for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
-      const safe = app.safeAreaInset?.[edge] ?? 0
-      const content = app.contentSafeAreaInset?.[edge] ?? 0
+      const safeRaw = app.safeAreaInset?.[edge] ?? 0
+      const contentRaw = app.contentSafeAreaInset?.[edge] ?? 0
+      const safe = Number.isFinite(safeRaw) ? safeRaw : 0
+      const content = Number.isFinite(contentRaw) ? contentRaw : 0
       // contentSafeAreaInset is measured from the device safe area, so the two add up.
-      const inset = Math.max((Number.isFinite(safe) ? safe : 0) + (Number.isFinite(content) ? content : 0), 0)
+      let inset = Math.max(safe + content, 0)
+      // Fullscreen clients may omit the floating header from contentSafeAreaInset.
+      if (edge === 'top' && (app.isFullscreen || fullscreenRequested)) inset = Math.max(inset, safe + 46)
       root.style.setProperty(`--telegram-inset-${edge}`, `${inset}px`)
     }
     callbacks.resize()

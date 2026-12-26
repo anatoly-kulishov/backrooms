@@ -18,6 +18,7 @@ import {
   generatedRegions,
   generatedStructuralGlitches,
   type GeneratedFurnitureItem,
+  type GeneratedFurnitureType,
   type GeneratedLandmark,
   type LampState,
 } from '../world/procedural'
@@ -48,7 +49,7 @@ import { cloneProp, loadPropModel, placeProp } from './prop-models'
 import { WORLD_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
 import { loadKtx2Texture } from '../../engine/render/textures'
 import { activeWorld, hashInt } from '../world/world'
-import { profiles, type Quality } from '../../engine/render/quality'
+import { LONG_FRAME_MS, profiles, type Quality } from '../../engine/render/quality'
 
 const loader = new T.TextureLoader()
 
@@ -525,6 +526,9 @@ export async function buildLevel0(
     shadow.map = null
     if (size) shadow.mapSize.set(size, size)
   }
+  function setShadowStrength(on: boolean) {
+    shadowKey.shadow.intensity = on ? 1 : 0
+  }
   shadowKey.shadow.camera.left = -SHADOW_REACH
   shadowKey.shadow.camera.right = SHADOW_REACH
   shadowKey.shadow.camera.top = SHADOW_REACH
@@ -746,11 +750,12 @@ export async function buildLevel0(
   const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
   const builtEmpty = new Set<string>()
   let pendingBuild: Array<{ key: string; chx: number; chz: number; dist: number }> = []
+  let deferredChunk: { key: string; chx: number; chz: number } | undefined
   let pendingCooldown = 0
   let busySkips = 0
   let lastStream = ''
   const CORE_LAMPS_KEY = '__core__'
-  const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture) : undefined
+  const furnitureLayer = furniture ? createFurnitureLayer(scene, furniture, quality === 'minimal') : undefined
   const lampLayer = createLampLayer(scene)
 
   function coreLampPlacements(): LampPlacement[] {
@@ -1230,8 +1235,26 @@ export async function buildLevel0(
     const cz = Math.round(pz / CELL)
     const centerKey = `${cx},${cz}`
     let changed = false
+    let builtDeferred = false
+    if (centerKey === lastStream && deferredChunk) {
+      const next = deferredChunk
+      deferredChunk = undefined
+      if (!chunks.has(next.key) && !builtEmpty.has(next.key)) {
+        const buildStart = performance.now()
+        const builtChunk = buildChunk(next.chx, next.chz)
+        const buildMs = performance.now() - buildStart
+        pendingCooldown = buildMs > 8 ? 3 : buildMs > 3 ? 1 : 0
+        if (!builtChunk) builtEmpty.add(next.key)
+        else {
+          changed = true
+          builtDeferred = true
+          updateLightPool(cx, cz)
+        }
+      }
+    }
     if (centerKey !== lastStream) {
       lastStream = centerKey
+      deferredChunk = undefined
       const viewStart = performance.now()
       const viewChanged = furnitureLayer?.setView(px, pz) ?? false
       if (furnitureLayer) metrics?.recordFurnitureUpdate(performance.now() - viewStart)
@@ -1240,7 +1263,8 @@ export async function buildLevel0(
       const curChz = Math.floor(cz / CHUNK)
       const curKey = `${curChx},${curChz}`
       if (!chunks.has(curKey) && !builtEmpty.has(curKey)) {
-        if (!buildChunk(curChx, curChz)) builtEmpty.add(curKey)
+        if (frameMs > LONG_FRAME_MS) deferredChunk = { key: curKey, chx: curChx, chz: curChz }
+        else if (!buildChunk(curChx, curChz)) builtEmpty.add(curKey)
         else changed = true
       }
       const minX = Math.floor((cx - LOAD_RADIUS) / CHUNK)
@@ -1276,7 +1300,9 @@ export async function buildLevel0(
       invalidateLampCache()
       updateLightPool(cx, cz)
     }
-    if (pendingCooldown > 0) pendingCooldown--
+    if (builtDeferred) {
+      // One build per frame; the deferred player chunk already paid this frame's budget.
+    } else if (pendingCooldown > 0) pendingCooldown--
     // Prefetch only on frames that already fit the budget. A long busy streak
     // still gets one fallback build so the ring cannot fall behind forever.
     else if (frameMs > 24 && busySkips++ < 10) {
@@ -1423,6 +1449,10 @@ export async function buildLevel0(
     updateLoadedMetrics()
   }
 
+  function setFurnitureLod(type: GeneratedFurnitureType, geometry: T.BufferGeometry) {
+    furnitureLayer?.setLod(type, geometry)
+  }
+
   function resetPresences() {
     hiddenPresences.clear()
     for (const item of presenceObjects.values()) resetPresenceItem(item)
@@ -1457,6 +1487,8 @@ export async function buildLevel0(
     standees,
     shadows,
     setShadowSize,
+    setShadowStrength,
+    setFurnitureLod,
     setBlackoutDim,
     modelsReady,
     assetsReady,

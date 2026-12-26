@@ -23,6 +23,8 @@ export type FurnitureCounts = { total: number; full: number; lod: number }
 export type FurnitureLayer = {
   setChunk(key: string, items: readonly GeneratedFurnitureItem[]): void
   removeChunk(key: string): void
+  /** Swap in a simplified far-LOD geometry after the first frame. */
+  setLod(type: GeneratedFurnitureType, geometry: T.BufferGeometry): void
   /** Re-evaluate near/far LOD threshold after the player moves. Returns true when anything changed. */
   setView(px: number, pz: number): boolean
   counts(): FurnitureCounts
@@ -172,6 +174,10 @@ function withFurnitureAttributes(geometry: T.BufferGeometry) {
   return clone
 }
 
+export async function simplifyFurnitureLod(full: T.BufferGeometry) {
+  return simplifyGeometry(full, FURNITURE_LOD_RATIO)
+}
+
 async function simplifyGeometry(full: T.BufferGeometry, ratio: number) {
   // SimplifyModifier counts vertices after welding, not source non-indexed vertices.
   const welded = mergeVertices(full.clone())
@@ -194,12 +200,15 @@ async function simplifyGeometry(full: T.BufferGeometry, ratio: number) {
   }
 }
 
-export async function loadLevel0Furniture(loader: Pick<GLTFLoader, 'loadAsync'> = createGltfLoader()): Promise<FurnitureAssets> {
+export async function loadLevel0Furniture(
+  loader: Pick<GLTFLoader, 'loadAsync'> = createGltfLoader(),
+  options: { deferLod?: boolean } = {},
+): Promise<FurnitureAssets> {
   const entries = await Promise.all(
     furnitureTypes.map(async type => {
       const gltf = await loader.loadAsync(level0Asset(FILES[type]))
       const full = bakeGeometry(gltf.scene)
-      const lod = await simplifyGeometry(full, FURNITURE_LOD_RATIO)
+      const lod = options.deferLod ? full : await simplifyGeometry(full, FURNITURE_LOD_RATIO)
       const asset: FurnitureGeometry = {
         full,
         lod,
@@ -235,7 +244,7 @@ function crtKey(x: number, z: number) {
 }
 
 /** Chunk-aware instanced furniture with incremental range uploads and distance LOD. */
-export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets): FurnitureLayer {
+export function createFurnitureLayer(scene: T.Scene, assets: FurnitureAssets, forceLod = false): FurnitureLayer {
   const CAPACITY = 512
   const glowUniform = { value: 0.85 }
   const material = new T.MeshStandardMaterial({
@@ -432,6 +441,18 @@ diffuseColor.rgb *= 1.0 - furnGrain * smoothstep(0.2, 0.75, furnRough);`,
     flushPools(touched)
   }
 
+  function setLod(type: GeneratedFurnitureType, geometry: T.BufferGeometry) {
+    const pool = pools[type].lod
+    const base = withFurnitureAttributes(geometry)
+    const next = base.clone()
+    if (base !== geometry) base.dispose()
+    next.setAttribute('aPowered', pool.powered)
+    const old = pool.mesh.geometry
+    pool.mesh.geometry = next
+    old.dispose()
+    if (pool.entries.length) pool.mesh.computeBoundingSphere()
+  }
+
   function setChunk(key: string, items: readonly GeneratedFurnitureItem[]) {
     const touched = new Set<SlotPool>()
     removeChunkRecords(key, touched)
@@ -439,7 +460,7 @@ diffuseColor.rgb *= 1.0 - furnGrain * smoothstep(0.2, 0.75, furnRough);`,
     for (const item of items) {
       const dx = item.x - viewX
       const dz = item.z - viewZ
-      const lod: Lod = dx * dx + dz * dz <= FURNITURE_FULL_DISTANCE ** 2 ? 'full' : 'lod'
+      const lod: Lod = !forceLod && dx * dx + dz * dz <= FURNITURE_FULL_DISTANCE ** 2 ? 'full' : 'lod'
       const record = addRecord(key, item, lod, touched)
       if (record) records.push(record)
     }
@@ -480,6 +501,7 @@ diffuseColor.rgb *= 1.0 - furnGrain * smoothstep(0.2, 0.75, furnRough);`,
   function setView(px: number, pz: number) {
     viewX = px
     viewZ = pz
+    if (forceLod) return false
     const touched = new Set<SlotPool>()
     let changed = false
     for (const records of chunkRecords.values()) {
@@ -563,5 +585,5 @@ diffuseColor.rgb *= 1.0 - furnGrain * smoothstep(0.2, 0.75, furnRough);`,
     glowUniform.value = 0.82 + Math.sin(time * 7.1) * 0.12 + Math.sin(time * 19.3) * 0.06
   }
 
-  return { setChunk, removeChunk, setView, counts, pulse, setCrtPower, crtPower, resetCrtPower }
+  return { setChunk, removeChunk, setLod, setView, counts, pulse, setCrtPower, crtPower, resetCrtPower }
 }

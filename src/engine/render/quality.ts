@@ -100,7 +100,10 @@ export function initialQuality(
 ): Quality {
   if (preference !== 'auto') return preference
   if (hints.saveData || (hints.memory !== undefined && hints.memory <= 2)) return 'minimal'
-  return telegram || touch ? 'low' : 'high'
+  const weakCores = hints.cores !== undefined && hints.cores <= 4
+  if (telegram || touch) return weakCores ? 'minimal' : 'low'
+  if (weakCores) return 'low'
+  return hints.memory === undefined ? 'balanced' : 'high'
 }
 
 /** Software WebGL (SwiftShader, llvmpipe) cannot hold the normal profiles. */
@@ -115,6 +118,7 @@ export function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingCo
 export const FRAME_WINDOW = 36
 export const SLOW_WINDOWS_TO_STEP = 2
 export const FAST_WINDOWS_TO_RAISE = 8
+export const LONG_FRAME_MS = 50
 export const MIN_RESOLUTION_SCALE = 0.6
 export const RESOLUTION_STEP = 0.15
 export const RESOLUTION_RAISE_STEP = 0.05
@@ -147,6 +151,18 @@ export class FrameBudget {
   sample(ms: number, current: Quality, scale = 1): FrameBudgetStep {
     const currentScale = roundScale(Math.min(1, Math.max(MIN_RESOLUTION_SCALE, scale)))
     if (!Number.isFinite(ms) || ms <= 0) return { quality: current, scale: currentScale, changed: false }
+    if (ms > LONG_FRAME_MS) {
+      this.frames.length = 0
+      this.slowWindows = 0
+      this.fastWindows = 0
+      if (currentScale > MIN_RESOLUTION_SCALE + 1e-6) {
+        const next = Math.max(MIN_RESOLUTION_SCALE, roundScale(currentScale - RESOLUTION_STEP))
+        return { quality: current, scale: next, changed: true, reason: 'scale-down' }
+      }
+      const lower = nextLowerQuality(current)
+      if (lower) return { quality: lower, scale: 1, changed: true, reason: 'quality' }
+      return { quality: current, scale: currentScale, changed: false }
+    }
     this.frames.push(ms)
     if (this.frames.length < FRAME_WINDOW) return { quality: current, scale: currentScale, changed: false }
     const sorted = [...this.frames].sort((a, b) => a - b)

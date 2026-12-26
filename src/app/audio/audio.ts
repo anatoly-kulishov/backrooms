@@ -79,13 +79,17 @@ export class Mixer {
   onMute?: (message: string) => void
 
   private readonly mobile: boolean
+  private readonly telegram: boolean
+  private wetNode?: ConvolverNode
+  private minimal = false
   private hostActive = true
   private windowFocused = true
   private effects?: Promise<void>
   private speech?: Promise<void>
 
   constructor(options: { context?: AudioContext; mode?: 'telegram' | 'browser' } = {}) {
-    this.mobile = options.mode === 'telegram'
+    this.telegram = options.mode === 'telegram'
+    this.mobile = this.telegram || document.documentElement.classList.contains('touch')
     this.ctx = options.context
     loadAudioPreferences()
     // Keep the last audible level and the current tab's mute state separate.
@@ -95,7 +99,7 @@ export class Mixer {
     } catch { /* Storage is optional. */ }
     this.slider.valueAsNumber = sessionMuted() ? 0 : this.previous
     // The AudioContext is created lazily inside unlock() on the first gesture.
-    if (!this.mobile) void this.titleMusic()
+    if (!this.telegram) void this.titleMusic()
     this.slider.oninput = () => {
       if (this.title || !this.playing) this.unlock()
       if (this.title && this.slider.valueAsNumber > 0) void this.titleMusic()
@@ -257,12 +261,21 @@ export class Mixer {
 
   async load() {
     await (this.effects ??= this.loadEffects())
-    if (!this.mobile) await (this.speech ??= this.loadSpeech())
+    if (!this.telegram) await (this.speech ??= this.loadSpeech())
+  }
+
+  /** Disable the reflection convolution on the lowest profile. */
+  setMinimal(on: boolean) {
+    this.minimal = on
+    if (!on || !this.wetNode) return
+    this.input?.disconnect(this.wetNode)
+    this.wetNode.disconnect()
+    this.wetNode = undefined
   }
 
   /** Decode greeter speech only when the device is idle, off the load path. */
   warmSpeech(delay = 2500) {
-    if (this.mobile || this.speech) return
+    if (this.telegram || this.speech) return
     const start = () => {
       this.speech ??= this.loadSpeech()
     }
@@ -310,7 +323,11 @@ export class Mixer {
         })
         const warmth = new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 3100, gain: -3 })
         input.connect(effectsGain)
-        input.connect(reflections(ctx)).connect(wet).connect(effectsGain)
+        if (!this.minimal) {
+          const wetNode = reflections(ctx)
+          this.wetNode = wetNode
+          input.connect(wetNode).connect(wet).connect(effectsGain)
+        }
         effectsGain.connect(warmth).connect(compressor).connect(new GainNode(ctx, { gain: 0.66 })).connect(master)
         speechBus.connect(speechGain).connect(compressor)
         const normalOut = new GainNode(ctx, { gain: 1 })
@@ -344,7 +361,7 @@ export class Mixer {
     window.clearTimeout(this.tailTimer)
     this.tailTimer = undefined
     if (active) {
-      if (this.mobile) this.speech ??= this.loadSpeech()
+      if (this.telegram) this.speech ??= this.loadSpeech()
       this.tailing = false
       this.stopDefeat()
     }

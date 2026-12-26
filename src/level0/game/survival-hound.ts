@@ -5,7 +5,7 @@ import { cellCenter, presenceRoute, type PresenceCell } from './presence-ai'
 import { buildPresenceMesh } from './presences'
 import { currentLayout } from '../world/layout'
 import { createLevel0Nav, type Level0Nav, type NavPoint } from './nav'
-import { currentVentShaft, ventRoofEndZ } from '../render/set-piece-solids'
+import { currentVentShaft, ventExitLadderZ, ventExitWallZ, ventRoofEndZ } from '../render/set-piece-solids'
 
 /** Warning delay before the hound enters a low passage. */
 export const HOUND_WARN_SECONDS = 4
@@ -47,8 +47,11 @@ export function survivalVentSafe(x: number, z: number, y: number) {
   ) return true
   if (y < 0.28) return false
   const half = shaft.ladderWidth / 2 + 0.1
-  return x >= shaft.x1 && x <= shaft.ladderX + half &&
-    z >= shaft.ladderZ - half && z <= shaft.ladderZ + half
+  if (x >= shaft.x1 && x <= shaft.ladderX + half &&
+    z >= shaft.ladderZ - half && z <= shaft.ladderZ + half) return true
+  const cx = (shaft.x0 + shaft.x1) / 2
+  return x >= cx - half && x <= cx + half &&
+    z >= ventExitLadderZ(shaft) - half && z <= ventExitWallZ(shaft) + 0.05
 }
 
 function cellAt(x: number, z: number): PresenceCell {

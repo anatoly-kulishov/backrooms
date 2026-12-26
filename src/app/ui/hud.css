@@ -311,23 +311,49 @@ html.practice-mode #survival-hud { display: none; }
   padding: 1px 5px;
   font-size: 0.85em;
 }
+.survival-water-icon {
+  display: none;
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 html:not(.survival-mode) #controls-onboard .survival-only,
 html.touch #controls-onboard .survival-only { display: none; }
 #touch-controls .tools button[hidden] { display: none; }
 .touch #survival-hud {
-  flex-wrap: nowrap;
-  max-width: calc(100% - 112px);
-  margin-inline-start: 112px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-top: 72px;
 }
+.touch #survival-hud .survival-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.touch .survival-best::before {
+  content: '★';
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.touch .survival-water-icon { display: block; }
 .touch .survival-water kbd { display: none; }
-@media (min-width: 860px) {
-  .touch #survival-hud { max-width: calc(100% - 224px); margin-inline-start: 0; }
-  .touch .camcorder-top .cam-stamp { top: 0; }
+@media (min-width: 820px) {
+  .touch #survival-hud {
+    max-width: calc(100% - 344px);
+    margin-top: 0;
+  }
 }
-@media (max-width: 700px) {
-  .touch #survival-hud > .survival-label,
-  .touch .survival-best .survival-label { display: none; }
-}
+
 #objective[data-state='ready'] {
   --status: var(--success);
 }
@@ -538,7 +564,8 @@ html:not(.found-footage) #camcorder { display: none !important; }
   50%, 100% { opacity: 0.15; }
 }
 .touch .camcorder-top, .touch .camcorder-bottom { padding: 10px 14px; font-size: 10px; }
-.touch .cam-rec, .touch .cam-stamp { position: relative; top: calc(var(--top) + 46px); }
+.touch .cam-rec { position: relative; top: calc(var(--top) + 46px); }
+.touch .cam-stamp { position: relative; top: calc(var(--top) - 10px); }
 .touch .cam-mode, .touch .cam-battery { display: none; }
 html.reduce-flashes #camcorder .cam-rec i,
 html.reduce-flashes #camcorder.low-battery .cam-battery { animation: none; }

@@ -53,6 +53,8 @@ function cellKey([x, z]: AuthoredCell) {
   return `${x},${z}`
 }
 
+const AUTHORED_ROOMS = new Set([...cells, ...wingCells].map(cellKey))
+
 function center([x, z]: AuthoredCell) {
   return { x: x * CELL, z: z * CELL }
 }
@@ -70,7 +72,8 @@ function eligible(site: SiteId, cell: AuthoredCell) {
       // The white door opens in the east wing on the -z wall return.
       return WING_KEYS.has(cellKey(cell)) && !hasGateway(cell, 0, -1)
     case 'vent':
-      return !hasGateway(cell, 0, -1)
+      // The raised passage exits into the authored room to the north.
+      return !hasGateway(cell, 0, -1) && AUTHORED_ROOMS.has(cellKey([cell[0], cell[1] - 1]))
     case 'poles':
       // The endless window sits on the +x wall return.
       return !hasGateway(cell, 1, 0)

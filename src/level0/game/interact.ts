@@ -476,8 +476,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   }
   type DynamicCrt = {
     spot: Spot
-    group: T.Group
-    light: T.PointLight
     base: { x: number; y: number; z: number }
   }
   const dynamicCrts = new Map<InteractId, DynamicCrt>()
@@ -624,7 +622,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
     }
     const dynamic = dynamicCrts.get(id)
     if (dynamic) {
-      dynamic.light.intensity = on ? 0.55 : 0
       options.setCrtPower?.(dynamic.base.x, dynamic.base.y, dynamic.base.z, on)
     } else {
       crtLight.intensity = on ? 0.6 : 0
@@ -644,13 +641,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
 
   function activateFarCrt(request: FarCrtRequest) {
     deactivateFarCrt(request.id)
-    const group = new T.Group()
-    group.position.set(request.x, request.y, request.z)
-    group.rotation.set(request.tiltX ?? 0, request.yaw, request.tiltZ ?? 0, 'YXZ')
-    const light = new T.PointLight(0x9fc8ad, 0.55, 3.6, 1.8)
-    light.position.set(0, 0.9, 0.5)
-    group.add(light)
-    scene.add(group)
     const spot: Spot = {
       id: request.id,
       kind: 'crt',
@@ -661,7 +651,7 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       radius: 2.4,
     }
     const base = { x: request.x, y: request.y, z: request.z }
-    dynamicCrts.set(request.id, { spot, group, light, base })
+    dynamicCrts.set(request.id, { spot, base })
     options.setCrtPower?.(request.x, request.y, request.z, true)
     state[request.id] = true
   }
@@ -669,7 +659,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
   function deactivateFarCrt(id?: InteractId) {
     for (const [key, item] of [...dynamicCrts]) {
       if (id !== undefined && key !== id) continue
-      scene.remove(item.group)
       options.setCrtPower?.(item.base.x, item.base.y, item.base.z, false)
       delete state[key]
       dynamicCrts.delete(key)
@@ -887,13 +876,6 @@ export function buildLevel0Interactables(scene: T.Scene, options: InteractOption
       screen.emissiveIntensity = reduced
         ? 0.82
         : 0.82 + Math.sin(time * 23.1) * 0.16 + Math.sin(time * 5.3) * 0.08
-    }
-    for (const item of dynamicCrts.values()) {
-      if (state[item.spot.id]) {
-        item.light.intensity = reduced ? 0.48 : 0.48 + Math.sin(time * 19.7) * 0.08
-      } else {
-        item.light.intensity = 0
-      }
     }
     for (const item of dynamicStations.values()) {
       if (!state[item.spot.id]) continue

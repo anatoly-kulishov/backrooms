@@ -4,7 +4,7 @@ import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/charac
 import { spatial } from '../shared/audio'
 import { travelToSurvival } from '../app/campaign/survival'
 import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, shiftGate, shiftWalls } from './world/plan'
-import { currentVentLadder } from './render/set-piece-solids'
+import { currentVentLadders } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
 import { applyEnvironment, setNormalMapsEnabled, setTextureAnisotropyLimit } from '../engine/render/materials'
 import { createPostFX } from '../engine/render/post'
@@ -15,7 +15,7 @@ import { generatedNoclipHit, screenNoclipHit } from './game/noclip'
 import { loadChairModels } from './render/models'
 import { currentLayout } from './world/layout'
 import { levelDefinition } from './world/level-definitions'
-import { loadLevel0Furniture } from './render/furniture'
+import { loadLevel0Furniture, simplifyFurnitureLod, triangleCount } from './render/furniture'
 import { Level0Ambience } from './game/ambience'
 import { buildLevel0Interactables, createAlmondBottle, STOP, STORY_CRT, VOICE } from './game/interact'
 import { generatedExtrasInCell } from './render/generated-extras'
@@ -53,7 +53,7 @@ import { createWatcherFigure, type WatcherFigure } from './render/rare-sighting'
 import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world/world'
 import { depthStage, level0Depth } from './world/depth'
-import { corridorLow, storyCrtItem } from './world/procedural'
+import { corridorLow, furnitureTypes, storyCrtItem } from './world/procedural'
 import { fogDensity, INVERTED_FOG_COLOR, LEVEL0_FOG_COLOR, localTightness } from './game/atmosphere'
 import { currentLevel0Switches } from './render/props'
 import { soundArrow } from '../app/audio/sound-captions'
@@ -201,7 +201,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     runtime?.onMode?.(mode)
   }
 
-  const furniturePromise = loadLevel0Furniture().catch(err => {
+  const furniturePromise = loadLevel0Furniture(undefined, { deferLod: true }).catch(err => {
     console.warn('Level 0 furniture models unavailable', err)
     return undefined
   })
@@ -209,7 +209,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   mark('physics')
   runtime?.onLoadStage?.('physics')
   const sim = new Motion(currentLayout().motion, survival ? spawn : undefined)
-  sim.addLadder(currentVentLadder())
+  for (const ladder of currentVentLadders()) sim.addLadder(ladder)
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
@@ -231,6 +231,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     standees,
     shadows,
     setShadowSize,
+    setShadowStrength,
+    setFurnitureLod,
     setBlackoutDim,
     assetsReady,
     setBlackout,
@@ -384,10 +386,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     stop: () => audio.stopSpeech(),
   })
 
-  function configureShadows() {
-    setShadowSize(configureShadowMap(renderer, profiles[quality].shadowSize))
-  }
-  configureShadows()
+  setShadowSize(configureShadowMap(renderer, profiles[quality].shadowSize))
   const envBase = 0.2
   const environment = profiles[quality].environment ? applyEnvironment(renderer, scene, envBase) : undefined
   const dust = createDustMotes(quality === 'minimal' ? 90 : 220)
@@ -2428,9 +2427,22 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false
     metrics.recordContextRestored()
-    configureShadows()
+    setShadowStrength(profiles[quality].shadowSize > 0)
     nextShadow = 0
     status.textContent = ''
+    try {
+      primeSceneTextures(scene)
+      if (renderer.shadowMap.enabled && profiles[quality].shadowSize > 0) {
+        shadows(curr.x, curr.z)
+        renderer.shadowMap.needsUpdate = true
+      }
+      warmDrawFromPose({
+        x: camera.position.x, y: camera.position.y, z: camera.position.z,
+        yaw: camera.rotation.y, pitch: camera.rotation.x,
+      }, scene)
+    } catch (err) {
+      console.warn('Context restore warm-up failed', err)
+    }
     refreshActivity()
   })
   window.addEventListener('blur', pause)
@@ -3102,7 +3114,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           post?.setBloom(quality === 'high')
           setTextureAnisotropyLimit(profiles[quality].anisotropy)
           setEnvironmentQuality(quality)
-          configureShadows()
+          setShadowStrength(profiles[quality].shadowSize > 0)
+          if (profiles[quality].shadowSize === 0) renderer.shadowMap.needsUpdate = false
           if (quality === 'minimal' && post) {
             post.dispose()
             post = undefined
@@ -3573,7 +3586,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     renderCaption()
     soundCaptionView.render(time, playing && !over && soundCaptions())
     threatCaptionView.render(time, playing && !over && soundCaptions())
-    if (renderer.shadowMap.enabled && time >= nextShadow) {
+    if (renderer.shadowMap.enabled && profiles[quality].shadowSize > 0 && time >= nextShadow) {
       const sx = playing ? curr.x : camera.position.x
       const sz = playing ? curr.z : camera.position.z
       shadows(sx, sz)
@@ -3887,5 +3900,31 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     console.warn('Spawn view warm-up failed', err)
   }
   runtime?.onLoadStage?.('ready')
+  // Simplify furniture LODs after the first frame so startup does not stall on SimplifyModifier.
+  if (furniture) {
+    const queue = [...furnitureTypes]
+    const idle = (window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+    }).requestIdleCallback
+    const next = () => {
+      const type = queue.shift()
+      if (!type) return
+      const run = () => {
+        void simplifyFurnitureLod(furniture[type].full).then(lod => {
+          furniture[type].lod = lod
+          furniture[type].lodTriangles = triangleCount(lod)
+          setFurnitureLod(type, lod)
+        }).catch(err => {
+          console.warn(`Furniture LOD ${type} failed`, err)
+        }).finally(() => {
+          if (typeof idle === 'function') next()
+          else window.setTimeout(next, 120)
+        })
+      }
+      if (typeof idle === 'function') idle(run, { timeout: 1500 })
+      else window.setTimeout(run, 120)
+    }
+    next()
+  }
   return controller
 }

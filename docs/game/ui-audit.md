@@ -246,6 +246,7 @@ P0 блокирует запуск или приводит к потере да�
 - `npm test`: 296 из 296. `npm run build` без ошибок. `git diff --check` без замечаний.
 - Куча мебели и заставка проверены визуально: `spawn.webp` 2560x1440 и мобильный 1280x720 показывают новую композицию, первый кадр `halls-loop.mp4` совпадает с постером, ходоков и кейса в стартовой комнате нет.
 - Модели ходоков и поведение Существа покрыты `tests/level0-quality.test.ts` и `tests/being-ai.test.ts`.
+- Выход вентшахты через стену и обе лестницы покрыты `tests/level0-physics.test.ts`, `tests/set-pieces.test.ts` и `tests/locations.test.ts`. Авто-качество и длинный кадр покрыты `tests/level0-budget.test.ts`, фоновая мебель и LOD в `tests/level0.test.ts`, дальний CRT без PointLight в `tests/level0-encounters.test.ts`.
 
 ## Проверка 0.9.16
 

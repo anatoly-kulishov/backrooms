@@ -1330,6 +1330,19 @@ test('furniture layer updates chunks incrementally and switches LOD by distance'
   assert.ok(meshes.every(mesh => mesh.frustumCulled))
   assert.ok(meshes.every(mesh => mesh.geometry.getAttribute('aPbr')), 'furniture keeps per-vertex roughness/metalness')
   assert.ok(meshes.every(mesh => mesh.geometry.getAttribute('aSurface')), 'furniture carries material-family detail ids')
+  const forcedScene = new Scene()
+  const forced = createFurnitureLayer(forcedScene, assets, true)
+  forced.setView(0, 0)
+  forced.setChunk('near', [item(2, 0)])
+  assert.deepEqual(forced.counts(), { total: 1, full: 0, lod: 1 })
+  const lodMesh = forcedScene.children.find(
+    (obj): obj is InstancedMesh => obj instanceof InstancedMesh && obj.count > 0,
+  )!
+  const oldGeometry = lodMesh.geometry
+  forced.setLod('chair', new BoxGeometry(2, 2, 2))
+  assert.notEqual(lodMesh.geometry, oldGeometry)
+  assert.ok(lodMesh.geometry.getAttribute('aPowered'))
+  forced.removeChunk('near')
   const furnitureMaterial = meshes[0].material
   assert.equal(typeof (furnitureMaterial as { onBeforeCompile?: unknown }).onBeforeCompile, 'function')
 

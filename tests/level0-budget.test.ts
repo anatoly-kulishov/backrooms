@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
-import { FrameBudget, FRAME_WINDOW, initialQuality, isSoftwareRenderer, MIN_RESOLUTION_SCALE, parseQuality, pixelRatio, profiles, QUALITY_ORDER, wantsMobileAssets, type Quality } from '../src/engine/render/quality'
+import { FrameBudget, FRAME_WINDOW, initialQuality, isSoftwareRenderer, LONG_FRAME_MS, MIN_RESOLUTION_SCALE, parseQuality, pixelRatio, profiles, QUALITY_ORDER, wantsMobileAssets, type Quality } from '../src/engine/render/quality'
 import { CELL } from '../src/level0/world/plan'
 import { setTextureAnisotropyLimit, tuneTexture, WORLD_ANISOTROPY } from '../src/engine/render/materials'
 import { reachableLightCells, sampleLamps } from '../src/level0/render/scene'
@@ -9,11 +9,17 @@ import { reachableLightCells, sampleLamps } from '../src/level0/render/scene'
 test('quality preference overrides mobile defaults while unknown values fall back to auto', () => {
   assert.equal(initialQuality(true, false, 'auto'), 'low')
   assert.equal(initialQuality(false, true, 'auto'), 'low')
-  assert.equal(initialQuality(false, false, parseQuality('other')), 'high')
+  assert.equal(initialQuality(false, false, parseQuality('other')), 'balanced')
   assert.equal(initialQuality(true, true, parseQuality('high')), 'high')
   assert.equal(initialQuality(false, false, parseQuality('minimal')), 'minimal')
   assert.equal(initialQuality(false, false, 'auto', { saveData: true }), 'minimal')
   assert.equal(initialQuality(false, false, 'auto', { memory: 2 }), 'minimal')
+  assert.equal(initialQuality(false, false, 'auto', { cores: 4 }), 'low')
+  assert.equal(initialQuality(false, false, 'auto', { cores: 8 }), 'balanced')
+  assert.equal(initialQuality(false, false, 'auto', { cores: 8, memory: 8 }), 'high')
+  assert.equal(initialQuality(false, false, 'auto', { cores: 4, memory: 8 }), 'low')
+  assert.equal(initialQuality(false, true, 'auto', { touch: true, cores: 4 }), 'minimal')
+  assert.equal(initialQuality(true, false, 'auto', { telegram: true, cores: 8 }), 'low')
 })
 
 test('mobile asset tier follows touch, low profiles and weak device hints', () => {
@@ -93,6 +99,16 @@ test('frame budget steps down on consecutive slow p95 windows and floors at mini
   // Recovery has hysteresis and raises the scale slowly.
   assert.equal(run(7, 16).scale, MIN_RESOLUTION_SCALE)
   assert.equal(run(1, 16).scale, 0.65)
+
+  // A single long frame drops resolution before touching the quality profile.
+  const hitch = new FrameBudget()
+  const first = hitch.sample(LONG_FRAME_MS + 1, 'high', 1)
+  assert.deepEqual(first, { quality: 'high', scale: 0.85, changed: true, reason: 'scale-down' })
+  const second = hitch.sample(LONG_FRAME_MS + 1, 'high', first.scale)
+  assert.equal(second.quality, 'high')
+  assert.equal(second.reason, 'scale-down')
+  const floored = hitch.sample(LONG_FRAME_MS + 1, 'high', MIN_RESOLUTION_SCALE)
+  assert.deepEqual(floored, { quality: 'balanced', scale: 1, changed: true, reason: 'quality' })
 })
 
 

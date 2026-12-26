@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Frustum, Matrix4, PerspectiveCamera, PointLight, Scene, Vector3 } from 'three'
 import { Level0Encounters, type EncounterEvent, crtInteractId } from '../src/level0/game/encounters'
 import { coreDistance, farAmbushCandidates, farTier } from '../src/level0/render/far'
 import { CELL, coreCell, dampSpot } from '../src/level0/world/plan'
@@ -180,6 +180,7 @@ test('far CRT can be targeted, switched off and cleaned up', () => {
   const interact = buildLevel0Interactables(scene)
   const id = crtInteractId(1)
   interact.activateFarCrt({ id, x: 30, y: 0, z: 30, yaw: 0 })
+  assert.equal(scene.children.some(child => child instanceof PointLight), false)
   assert.equal(interact.isOn(id), true)
   const eye = new Vector3(30, 1.65, 32.2)
   const look = new Vector3(0, 0.78 - 1.65, 30 - 32.2).normalize()

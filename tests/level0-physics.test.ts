@@ -7,7 +7,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Motion, PLAYER_RADIUS, dt } from '../src/engine/physics/character'
 import { level0World } from '../src/level0/world/layout'
-import { LEVEL0_VENT_LADDER, VENT_ROOF_END_Z, VENT_SHAFT } from '../src/level0/render/set-piece-solids'
+import {
+  LEVEL0_VENT_EXIT_LADDER,
+  LEVEL0_VENT_LADDER,
+  VENT_ROOF_END_Z,
+  VENT_SHAFT,
+  ventExitLadderZ,
+  ventExitWallZ,
+  ventLandingStartZ,
+} from '../src/level0/render/set-piece-solids'
 import { buildSunkChairFallback, level0PropSolids, parlorChair, placeSunkChair, sunkChair } from '../src/level0/render/props'
 import { createLampLayer, lampFixtureBox } from '../src/level0/render/lamps'
 import { standeeInCell, standeeSolid } from '../src/level0/render/standee'
@@ -325,7 +333,7 @@ test('ventilation shaft ladder climbs to the low landing and dismounts crouched'
   assert.equal(sim.crouched, true)
   assert.ok(Math.abs(sim.feetY - VENT_SHAFT.topY) < 0.03, `landing feet height ${sim.feetY}`)
   assert.ok(Math.abs(sim.position.x - VENT_LANDING_X) < 0.03)
-  assert.ok(sim.position.z > VENT_SHAFT.z0 && sim.position.z < VENT_SHAFT.landingZ)
+  assert.ok(sim.position.z > ventLandingStartZ(VENT_SHAFT) && sim.position.z < VENT_ROOF_END_Z)
   sim.world.free()
 })
 
@@ -356,7 +364,7 @@ test('ventilation shaft ladder descends back from the low landing to the floor',
   sim.world.free()
 })
 
-test('raised low passage stays level with no steps down to the floor', () => {
+test('raised landing stays level and stops at the closed south end', () => {
   const sim = level0()
   sim.warp({ x: VENT_LANDING_X, y: VENT_SHAFT.topY, z: VENT_SHAFT.ladderZ })
   sim.step({ right: 0, forward: 0, yaw: 1, sprint: false, jump: false, crouch: true })
@@ -365,9 +373,61 @@ test('raised low passage stays level with no steps down to the floor', () => {
     sim.step({ right: 0, forward: -1, yaw: 0, sprint: false, jump: false })
   }
   assert.ok(Math.abs(sim.feetY - VENT_SHAFT.topY) < 0.05, `stayed on the raised floor at ${sim.feetY}`)
-  assert.ok(sim.position.z > VENT_SHAFT.landingZ, 'crawled into the raised passage')
+  assert.ok(sim.position.z > VENT_SHAFT.landingZ, 'crawled toward the south wall')
   assert.ok(sim.position.z <= VENT_ROOF_END_Z + 0.01, 'stopped at the closed end of the passage')
   assert.equal(sim.crouched, true)
+  sim.world.free()
+})
+
+test('raised passage crosses the wall and exits down the neighbour ladder', () => {
+  const sim = level0()
+  sim.addLadder(LEVEL0_VENT_LADDER)
+  sim.addLadder(LEVEL0_VENT_EXIT_LADDER)
+  sim.warp({ x: VENT_LANDING_X, y: VENT_SHAFT.topY, z: VENT_SHAFT.ladderZ })
+  sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false, crouch: true })
+  let mounted = 0
+  let dismounted = 0
+  for (let i = 0; i < 240; i++) {
+    const events = sim.step({ right: 0, forward: 1, yaw: 0, sprint: false, jump: false })
+    if (events.mountedLadder) mounted++
+    if (events.dismountedLadder) {
+      dismounted++
+      break
+    }
+  }
+  assert.equal(mounted, 1, 'walking north from the landing mounts the exit ladder')
+  assert.equal(dismounted, 1, 'exit ladder descends into the north room')
+  assert.equal(sim.onLadder, false)
+  for (let i = 0; i < 60; i++) {
+    sim.step({ right: 0, forward: 0, yaw: 0, sprint: false, jump: false })
+  }
+  assert.ok(Math.abs(sim.feetY) < 0.05, `reached the north room floor at ${sim.feetY}`)
+  assert.ok(sim.position.z < ventExitWallZ(VENT_SHAFT) - 0.3, `ended in the north room at z=${sim.position.z}`)
+  assert.ok(Math.abs(sim.position.x - VENT_LANDING_X) < 0.05)
+  assert.ok(sim.position.z <= ventExitLadderZ(VENT_SHAFT) + 0.2)
+  sim.world.free()
+})
+
+test('exit ladder climbs back from the north room to the raised passage', () => {
+  const sim = level0()
+  sim.addLadder(LEVEL0_VENT_LADDER)
+  sim.addLadder(LEVEL0_VENT_EXIT_LADDER)
+  sim.warp({ x: VENT_LANDING_X, y: 0, z: ventExitLadderZ(VENT_SHAFT) - 0.7 })
+  let mounted = 0
+  let dismounted = 0
+  for (let i = 0; i < 240; i++) {
+    const events = sim.step({ right: 0, forward: 1, yaw: Math.PI, sprint: false, jump: false })
+    if (events.mountedLadder) mounted++
+    if (events.dismountedLadder) {
+      dismounted++
+      break
+    }
+  }
+  assert.equal(mounted, 1)
+  assert.equal(dismounted, 1)
+  assert.equal(sim.crouched, true)
+  assert.ok(Math.abs(sim.feetY - VENT_SHAFT.topY) < 0.03, `landing feet height ${sim.feetY}`)
+  assert.ok(sim.position.z > VENT_SHAFT.z0 && sim.position.z < ventLandingStartZ(VENT_SHAFT))
   sim.world.free()
 })
 

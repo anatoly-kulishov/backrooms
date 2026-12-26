@@ -8,7 +8,7 @@ import { buildWing } from '../src/level0/world/wing'
 import { createLevel0Nav } from '../src/level0/game/nav'
 import { poleRoomSolids } from '../src/level0/render/pole-room'
 import { filmSetSolids, filmSetSpotsFor } from '../src/level0/render/film-sets'
-import { currentVentLadder, currentVentShaft, ventShaftSolids } from '../src/level0/render/set-piece-solids'
+import { currentVentLadders, currentVentShaft, ventShaftSolids } from '../src/level0/render/set-piece-solids'
 import { currentLevel0Switches, currentParlorChair, wallPlatePoint } from '../src/level0/render/props'
 import { currentLevel0Lore, currentRealityExit, loreInteractId, REALITY_EXIT_ID } from '../src/level0/render/lore'
 import { buildLevel0Interactables, STOP } from '../src/level0/game/interact'
@@ -106,9 +106,12 @@ test('seed-specific locations drive props, lore, switches, vent and map labels',
     assert.ok(inside(centerX, shaft.z0 + 0.1, vx, vz))
     const vent = ventShaftSolids()
     assert.ok(vent.length >= 8)
-    assert.ok(vent.every(solid => inside(solid[0], solid[2], vx, vz)))
-    const ladder = currentVentLadder()
-    assert.ok(inside(ladder.x, ladder.z, vx, vz))
+    assert.ok(vent.every(solid =>
+      inside(solid[0], solid[2], vx, vz) || inside(solid[0], solid[2], vx, vz - 1)))
+    const ladders = currentVentLadders()
+    assert.equal(ladders.length, 2)
+    assert.ok(inside(ladders[0].x, ladders[0].z, vx, vz))
+    assert.ok(inside(ladders[1].x, ladders[1].z, vx, vz - 1))
 
     const switches = currentLevel0Switches()
     const stopSwitch = switches.find(item => item.id === STOP)!

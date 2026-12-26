@@ -408,10 +408,11 @@ async function prepare(mode: 'mouse' | 'touch') {
       return
     }
     mark('webgl-ready')
-    if (requestedQuality === 'auto' && profile !== 'low' && profile !== 'minimal' && isSoftwareRenderer(graphics)) {
-      profile = 'low'
-      mark('quality-low')
+    if (requestedQuality === 'auto' && profile !== 'minimal' && isSoftwareRenderer(graphics)) {
+      profile = 'minimal'
+      mark('quality-minimal')
     }
+    audio.setMinimal(profile === 'minimal')
     setMobileAssets(wantsMobileAssets(profile, hints))
     setLoadProgress('engine', 22)
     mark('mode-import')
