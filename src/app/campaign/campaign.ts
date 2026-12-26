@@ -5,6 +5,7 @@ import { SAVE_SCHEMA_VERSION, campaignDataSchema, campaignProgressSchema, cloudR
 export { campaignLevels }
 const ORDER_VERSION = 2
 const STORAGE = 'backrooms.campaign.v1'
+const BACKUP = `${STORAGE}.bak`
 const collectibleNotes = new Set<RunLogEvent>([
   'signalStop', 'signalVoice', 'signalScreen', 'stainClue', 'voiceReady', 'screenHum',
   'roomChanged', 'tuneMatched',
@@ -68,35 +69,64 @@ const validResetAt = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 let memory = blank()
 
+function envelope(raw: string | null): { data: unknown; newer: boolean } | undefined {
+  if (!raw) return undefined
+  try {
+    const data: unknown = JSON.parse(raw)
+    const version = (data as { schemaVersion?: unknown } | null)?.schemaVersion
+    return { data, newer: typeof version === 'number' && version > SAVE_SCHEMA_VERSION }
+  } catch {
+    return undefined
+  }
+}
+
+function parseStored(rawData: unknown): CampaignData | undefined {
+  const parsed = campaignDataSchema.safeParse(rawData)
+  if (!parsed.success) return undefined
+  const data = parsed.data as Partial<CampaignData> & {
+    unlocked: number; progress: CampaignData['progress']; records: CampaignData['records']
+  }
+  const unlocked = Math.min(data.unlocked, campaignLevels.length - 1)
+  const known = new Set<string>(campaignLevels)
+  const progress = Object.fromEntries(
+    Object.entries(data.progress ?? {}).filter(([level]) => known.has(level)),
+  ) as CampaignData['progress']
+  const records = Object.fromEntries(
+    Object.entries(data.records ?? {}).filter(([, record]) =>
+      known.has((record as RunResult | undefined)?.levelId ?? '')),
+  )
+  const collection = Object.fromEntries(
+    Object.entries(data.collection ?? {}).filter(([level]) => known.has(level)),
+  ) as CampaignData['collection']
+  return {
+    version: 1, schemaVersion: SAVE_SCHEMA_VERSION, unlocked, order: ORDER_VERSION,
+    progress, records, collection,
+    ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
+  }
+}
+
+function readRaw(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
 function read(): CampaignData {
   try {
     const storedInHistory = typeof history !== 'undefined' ? history.state?.backroomsCampaign : undefined
-    let raw: string | null = null
-    if (!storedInHistory) {
-      try { raw = localStorage.getItem(STORAGE) } catch { /* The in-memory state is available. */ }
+    if (storedInHistory) {
+      const data = parseStored(storedInHistory)
+      if (data) memory = data
+      return memory
     }
-    const rawData = storedInHistory ?? (raw ? JSON.parse(raw) : undefined)
-    const parsed = campaignDataSchema.safeParse(rawData)
-    if (!parsed.success) return memory
-    const data = parsed.data as Partial<CampaignData> & {
-      unlocked: number; progress: CampaignData['progress']; records: CampaignData['records']
-    }
-    const unlocked = Math.min(data.unlocked, campaignLevels.length - 1)
-    const known = new Set<string>(campaignLevels)
-    const progress = Object.fromEntries(
-      Object.entries(data.progress ?? {}).filter(([level]) => known.has(level)),
-    ) as CampaignData['progress']
-    const records = Object.fromEntries(
-      Object.entries(data.records ?? {}).filter(([, record]) =>
-        known.has((record as RunResult | undefined)?.levelId ?? '')),
-    )
-    const collection = Object.fromEntries(
-      Object.entries(data.collection ?? {}).filter(([level]) => known.has(level)),
-    ) as CampaignData['collection']
-    memory = {
-      version: 1, schemaVersion: SAVE_SCHEMA_VERSION, unlocked, order: ORDER_VERSION,
-      progress, records, collection,
-      ...(validResetAt(data.resetAt) ? { resetAt: data.resetAt } : {}),
+    for (const key of [STORAGE, BACKUP]) {
+      const entry = envelope(readRaw(key))
+      if (!entry) continue
+      // A save from a newer build is kept intact; the current build works in memory only.
+      if (entry.newer) return memory
+      const data = parseStored(entry.data)
+      if (data) {
+        memory = data
+        return memory
+      }
     }
   } catch { /* The current session keeps its progress. */ }
   return memory
@@ -105,13 +135,20 @@ function read(): CampaignData {
 function write(data: CampaignData) {
   const next: CampaignData = { ...data, schemaVersion: SAVE_SCHEMA_VERSION }
   memory = next
-  let stored = false
+  let saved = false
   try {
-    localStorage.setItem(STORAGE, JSON.stringify(next))
-    stored = true
+    const previousRaw = readRaw(STORAGE)
+    const previous = envelope(previousRaw)
+    if (previousRaw && previous && !previous.newer && parseStored(previous.data)) {
+      try { localStorage.setItem(BACKUP, previousRaw) } catch { /* The primary entry still gets written. */ }
+    }
+    if (!previous?.newer) {
+      localStorage.setItem(STORAGE, JSON.stringify(next))
+      saved = true
+    }
   } catch { /* Try the current history entry. */ }
   try {
-    if (!stored) history.replaceState({ ...history.state, backroomsCampaign: next }, '')
+    if (!saved) history.replaceState({ ...history.state, backroomsCampaign: next }, '')
     else if (history.state?.backroomsCampaign) {
       const state = { ...history.state }
       delete state.backroomsCampaign

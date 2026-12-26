@@ -18,9 +18,16 @@ export const SURVIVAL_BREATH_HOLD_SECONDS = 7
 export const SURVIVAL_BREATH_RECOVER_SECONDS = 5
 export const SURVIVAL_BREATH_GASP_SECONDS = 4
 export const SURVIVAL_BREATH_NEAR_SCALE = 0.4
+/** Charge fraction where the held breath gets its low-air warning. */
+export const SURVIVAL_BREATH_WARN_AT = 0.3
 
 /** Time milestones that thicken the fog and dim the halls. */
 export const SURVIVAL_DECAY_SECONDS: readonly number[] = [60, 180, 360, 600]
+/** A taken generated bottle regrows in Survival after this many seconds. */
+export const SURVIVAL_PICKUP_REGROW_SECONDS = 90
+export function survivalPickupRegrows(takenAt: number, now: number) {
+  return now - takenAt >= SURVIVAL_PICKUP_REGROW_SECONDS
+}
 export const SURVIVAL_BADGE_SECONDS: readonly number[] = [120, 300]
 export const SURVIVAL_BADGE_ROOMS = 15
 
@@ -42,7 +49,7 @@ export function initialSurvivalBreath(): SurvivalBreathState {
   return { charge: 1, recover: 0, holding: false }
 }
 
-/** Advance breath hold. Returns `gasp` when the held air runs out and makes noise. */
+/** Advance breath hold. Returns `warn` once at low air and `gasp` when the held air runs out. */
 export function stepSurvivalBreath(state: SurvivalBreathState, seconds: number, canHold: boolean) {
   const delta = Math.max(0, seconds)
   if (state.recover > 0) {
@@ -53,6 +60,7 @@ export function stepSurvivalBreath(state: SurvivalBreathState, seconds: number, 
         holding: false,
       },
       gasp: false,
+      warn: false,
     }
   }
   if (canHold && state.charge > 0) {
@@ -61,9 +69,14 @@ export function stepSurvivalBreath(state: SurvivalBreathState, seconds: number, 
       return {
         state: { charge: 0, recover: SURVIVAL_BREATH_GASP_SECONDS, holding: false },
         gasp: true,
+        warn: false,
       }
     }
-    return { state: { charge, recover: 0, holding: true }, gasp: false }
+    return {
+      state: { charge, recover: 0, holding: true },
+      gasp: false,
+      warn: state.charge > SURVIVAL_BREATH_WARN_AT && charge <= SURVIVAL_BREATH_WARN_AT,
+    }
   }
   return {
     state: {
@@ -72,6 +85,7 @@ export function stepSurvivalBreath(state: SurvivalBreathState, seconds: number, 
       holding: false,
     },
     gasp: false,
+    warn: false,
   }
 }
 

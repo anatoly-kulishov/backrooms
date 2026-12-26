@@ -40,13 +40,6 @@ export const CREDITS: readonly Credit[] = [
     changed: true,
   },
   {
-    title: 'Window [Backrooms]',
-    author: 'SamelCookie',
-    license: 'CC BY 4.0',
-    source: 'https://sketchfab.com/3d-models/window-backrooms-3168eac4cca9477e92c4dbc06d9d82f4',
-    changed: true,
-  },
-  {
     title: 'GAME READY BACKROOMS ASSET PACK VOL. 2',
     author: 'Oxygen3D',
     license: 'CC BY 4.0',

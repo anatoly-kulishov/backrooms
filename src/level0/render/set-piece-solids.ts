@@ -27,13 +27,15 @@ export type VentShaft = {
 }
 
 const VENT_LOCAL = {
-  x0: -2.54,
-  x1: -1.22,
-  landingDepth: 0.9,
+  x0: -2.52,
+  x1: -1.52,
+  landingDepth: 0.86,
   tunnelDepth: 1.93,
-  topY: 1.15,
-  crawl: 1.66,
-  roofThickness: 1.15 / 9 + 0.02,
+  // A standard drop ceiling sits near 2.7-3.0 m; the hatch hangs high under it,
+  // leaving wall above and enough crouch clearance below the roof.
+  topY: 1.58,
+  crawl: 1.15,
+  roofThickness: 0.08,
   wall: 0.06,
 } as const
 
@@ -44,16 +46,22 @@ export function ventShaftForCell(ix: number, iz: number): VentShaft {
   const x1 = cx + VENT_LOCAL.x1
   const z0 = cz - CELL / 2
   const roofEnd = z0 + VENT_LOCAL.landingDepth + VENT_LOCAL.tunnelDepth
+  const ladderWidth = 0.48
+  const landingZ = roofEnd - VENT_LOCAL.landingDepth / 2
   return {
     ...VENT_LOCAL,
     x0: cx + VENT_LOCAL.x0,
     x1,
     z0,
-    landingZ: roofEnd - VENT_LOCAL.landingDepth / 2,
-    ladderZ: roofEnd - VENT_LOCAL.landingDepth / 2,
+    landingZ,
+    ladderZ: landingZ,
     ladderX: x1 + VENT_LOCAL.wall + 0.74,
-    ladderWidth: 0.72,
+    ladderWidth,
   }
+}
+
+function ventLandingStartZFor(roofEnd: number, landingDepth: number) {
+  return roofEnd - landingDepth
 }
 
 /** Canonical seed-42 shaft in the south-west authored wing corner. */
@@ -95,6 +103,11 @@ export function ventExitLadderZ(shaft: VentShaft) {
   return ventExitWallZ(shaft) - VENT_LADDER_OFFSET
 }
 
+/** The exit ladder is centered under its hatch and ends at the sill. */
+export function ventExitLadderX(shaft: VentShaft) {
+  return (shaft.x0 + shaft.x1) / 2
+}
+
 /** Motion ladder for the shaft: climb to the low landing, dismount crouched. */
 export function ventLadder(shaft: VentShaft): Ladder {
   return {
@@ -108,7 +121,7 @@ export function ventLadder(shaft: VentShaft): Ladder {
     topSpot: {
       x: (shaft.x0 + shaft.x1) / 2,
       y: shaft.topY,
-      z: shaft.ladderZ,
+      z: shaft.landingZ,
       crouch: true,
     },
   }
@@ -123,7 +136,7 @@ export function currentVentLadder() {
 /** Second ladder on the wall of the room north of the shaft: the passage exits here. */
 export function ventExitLadder(shaft: VentShaft): Ladder {
   return {
-    x: (shaft.x0 + shaft.x1) / 2,
+    x: ventExitLadderX(shaft),
     z: ventExitLadderZ(shaft),
     nx: 0,
     nz: -1,
@@ -237,7 +250,7 @@ export function ventShaftSolids(shaft: VentShaft = currentVentShaft()): Solid[] 
   ])
   // Exit ladder rails on the north neighbour wall, clear of its mount point.
   solids.push([
-    cx, 0.89, startZ - 0.27,
+    ventExitLadderX(s), 0.89, startZ - 0.27,
     s.ladderWidth, 1.78, 0.42, 'prop',
   ])
 
@@ -248,6 +261,6 @@ export function level0SetPieceSolids(): Solid[] {
   return [
     ...ventShaftSolids(),
     // Pile footprint covers the scaled furniture mound and its CRT top.
-    [PILE_X + 0.04, 1.07, PILE_Z - 0.148, 2.62, 2.16, 1.85, 'prop'],
+    [PILE_X + 0.025, 1.27, PILE_Z - 0.064, 2.47, 2.54, 1.96, 'prop'],
   ]
 }

@@ -2074,7 +2074,7 @@ html.reduce-flashes main * { animation: none !important; transition: none !impor
 .setting-keys { gap: 12px; }
 .key-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
   gap: 8px;
   margin-top: 12px;
 }
@@ -2082,13 +2082,15 @@ html.reduce-flashes main * { animation: none !important; transition: none !impor
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   min-height: 44px;
-  padding: 8px 12px;
-  font-size: 14px;
+  padding: 8px 9px;
+  font-size: 12px;
   text-align: left;
 }
+.key-binding > span { overflow-wrap: normal; }
 .key-binding kbd {
+  flex: none;
   min-width: 3.2ch;
   padding: 2px 7px;
   border: 1px solid var(--line);
@@ -2097,6 +2099,7 @@ html.reduce-flashes main * { animation: none !important; transition: none !impor
   color: var(--accent);
   font: 600 13px/1.4 var(--mono);
   text-align: center;
+  white-space: nowrap;
 }
 .key-binding.is-listening { border-color: var(--accent); background: #ffdb681a; }
 .key-binding.is-listening kbd { white-space: nowrap; }

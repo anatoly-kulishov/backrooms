@@ -52,8 +52,9 @@ export function buildSunkChairFallback(plastic: T.Material) {
 }
 
 /** Crates that carry the interactive radio and CRT in the start room. */
-export const radioCrate = { x: -1.9, z: -1.75, w: 0.72, h: 0.48, d: 0.52 }
-export const crtCrate = { x: 1.85, z: -1.75, w: 0.8, h: 0.48, d: 0.58 }
+// Keep both crates near the south wall so the Being-sized gap around the entry pile stays open.
+export const radioCrate = { x: -1.9, z: -2.15, w: 0.72, h: 0.48, d: 0.52 }
+export const crtCrate = { x: 1.85, z: -2.15, w: 0.8, h: 0.48, d: 0.58 }
 const tapeCrateX = CELL * 2.35
 
 const ARMCHAIR = { w: 1.464, d: 1.386, h: 1.49 }
@@ -76,7 +77,7 @@ const STOP_SWITCH_LOCAL = {
 
 const START_SWITCHES: readonly Level0Switch[] = [
   { id: 'switch-start-south', x: CELL * 0.42, y: 1.22, z: -CELL / 2 + WALL / 2 + 0.02, axis: 0, cell: [0, 0] },
-  { id: 'switch-start-east', x: CELL / 2 - WALL / 2 - 0.02, y: 1.24, z: CELL * 0.4, axis: 1, cell: [0, 0] },
+  { id: 'switch-start-east', x: 1.75, y: 1.24, z: CELL / 2 - WALL / 2 - 0.02, axis: 0, cell: [0, 0] },
   { id: 'switch-north-west', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.2, z: CELL * 1.4, axis: 1, cell: [0, 1] },
   { id: 'switch-start-west-faulty', x: -CELL / 2 + WALL / 2 + 0.02, y: 1.18, z: CELL * 0.32, axis: 1, cell: [0, 0], faulty: true },
 ]

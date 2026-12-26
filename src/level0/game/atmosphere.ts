@@ -2,8 +2,8 @@ import { CELL, coreCell } from '../world/plan'
 import { generatedClaustrophobia } from '../world/procedural'
 
 /** Level 0 murk: short visibility and a darker yellow-brown tint. */
-export const LEVEL0_FOG_COLOR = 0x12110b
-export const LEVEL0_FOG_DENSITY = 0.052
+export const LEVEL0_FOG_COLOR = 0x4a3f20
+export const LEVEL0_FOG_DENSITY = 0.034
 export const INVERTED_FOG_COLOR = 0x334581
 export const INVERTED_FOG_DENSITY = 0.115
 /** Tight spaces push the fog closer still. */

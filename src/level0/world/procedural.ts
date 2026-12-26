@@ -20,6 +20,7 @@ import {
   type CeilingGlitch,
   type StructuralGlitch,
 } from '../render/glitches'
+import { carveVentWall, ventShaftForCell, ventShaftSolids } from '../render/set-piece-solids'
 
 const OPEN_RATE = 0.62
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -51,6 +52,41 @@ function zoneHash(ix: number, iz: number, salt: number, size = 5) {
 
 function mod(value: number, size: number) {
   return ((value % size) + size) % size
+}
+
+/** Deterministic sparse placement for a raised vent shaft inside a generated room. */
+function ventCandidate(ix: number, iz: number) {
+  if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return false
+  const kind = generatedCellKind(ix, iz)
+  if (kind !== 'room' && kind !== 'hall') return false
+  const nx = ix
+  const nz = iz - 1
+  if (coreCell(nx, nz) || activeWorld().storyIndex(nx, nz) !== undefined) return false
+  const northKind = generatedCellKind(nx, nz)
+  if (northKind !== 'room' && northKind !== 'hall') return false
+  // Hatch wall and west shell wall both need solid walls; no nearby soft walls.
+  if (isLevel0EdgeOpen(ix, iz, nx, nz) || isLevel0EdgeOpen(ix - 1, iz, ix, iz)) return false
+  return cellRandom(ix, iz, 505) < 0.85
+}
+
+/** Generated cell carrying the raised wallpapered passage and its ladder landing. */
+export function generatedVentCell(ix: number, iz: number) {
+  if (!ventCandidate(ix, iz)) return false
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dz) continue
+      const nx = ix + dx
+      const nz = iz + dz
+      if (!ventCandidate(nx, nz)) continue
+      if (nx < ix || (nx === ix && nz < iz)) return false
+    }
+  }
+  return true
+}
+
+/** Room directly north of a generated vent shaft, holding the exit hatch and ladder. */
+export function generatedVentExitCell(ix: number, iz: number) {
+  return generatedVentCell(ix, iz + 1)
 }
 
 /** Long parallel corridor bands inside dedicated far districts. */
@@ -98,6 +134,7 @@ export function generatedCeilingProfile(ix: number, iz: number): GeneratedCeilin
 export function generatedCellStyle(ix: number, iz: number): GeneratedRoomStyle {
   if (coreCell(ix, iz)) return 'plain'
   if (activeWorld().storyIndex(ix, iz) !== undefined) return 'plain'
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return 'plain'
   const kind = generatedCellKind(ix, iz)
   if (kind === 'corridor') return 'plain'
   const h = cellRandom(ix, iz, 29)
@@ -329,6 +366,7 @@ export function generatedRegion(ix: number, iz: number): GeneratedRegion {
 /** Rare unlit cells; olive districts are more likely to have lost their fixtures. */
 export function generatedDarkCell(ix: number, iz: number) {
   if (coreCell(ix, iz)) return false
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return false
   const region = generatedRegion(ix, iz)
   const chance = region.id === 'olive' ? 0.24 : 0.06
   return cellRandom(ix, iz, 231) < chance
@@ -337,6 +375,7 @@ export function generatedDarkCell(ix: number, iz: number) {
 /** Office clusters share a district and favor desks, chairs, CRTs and boxes. */
 export function generatedOfficeCell(ix: number, iz: number) {
   if (coreCell(ix, iz)) return false
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return false
   if (generatedCellKind(ix, iz) === 'corridor') return false
   return zoneHash(ix, iz, 241) < 0.24
 }
@@ -384,6 +423,7 @@ function landmarkWall(ix: number, iz: number, pick: number) {
 /** Canonical sparse marks: painted arrows and "stay still" warnings. */
 export function generatedLandmark(ix: number, iz: number): GeneratedLandmark | undefined {
   if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return undefined
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
   let feature: 'dark' | 'hall' | undefined
   for (const [dx, dz] of DIRS) {
@@ -571,6 +611,7 @@ export function generatedStructureSolids(ix: number, iz: number): Solid[] {
 /** Architectural glitches stay out of narrow generated corridors. */
 export function generatedStructuralGlitches(ix: number, iz: number): StructuralGlitch[] {
   if (coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') return []
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return []
   const features = structuralGlitches(ix, iz)
   if (!features.length) return []
   // Keep furnished and partitioned cells clean so glitch colliders never trap a prop or block a stub.
@@ -581,6 +622,7 @@ export function generatedStructuralGlitches(ix: number, iz: number): StructuralG
 /** Ceiling damage is visual only and also appears in normal rooms and halls. */
 export function generatedCeilingGlitches(ix: number, iz: number): CeilingGlitch[] {
   if (coreCell(ix, iz) || generatedCellKind(ix, iz) === 'corridor') return []
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return []
   return ceilingGlitches(ix, iz)
 }
 
@@ -664,6 +706,7 @@ export function storyCrtItem(): GeneratedFurnitureItem {
 
 function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
   if (coreCell(ix, iz)) return []
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return []
   const story = activeWorld().storyIndex(ix, iz)
   const stage = depthStage(ix, iz)
   if (story !== undefined) {
@@ -735,13 +778,16 @@ function furnishCell(ix: number, iz: number): GeneratedFurnitureItem[] {
       }
       const wallFace = CELL / 2 - WALL / 2
       const penetration = (0.08 + cellRandom(ix, iz, 181 + i) * 0.22) * strength
+      const tiltPad = HEIGHT[type] * (Math.abs(Math.sin(tiltX)) + Math.abs(Math.sin(tiltZ))) * 0.5
+      const limitX = Math.max(0, CELL / 2 - 0.02 - hx - tiltPad)
+      const limitZ = Math.max(0, CELL / 2 - 0.02 - hz - tiltPad)
       if (!isFullyOpenEdge(ix, iz, ix + sx, iz)) {
         const shift = Math.max(0, wallFace - Math.abs(x - cx) - hx + penetration)
-        x += sx * shift
+        x = cx + sx * Math.min(limitX, Math.abs(x - cx) + shift)
       }
       if (!isFullyOpenEdge(ix, iz, ix, iz + sz)) {
         const shift = Math.max(0, wallFace - Math.abs(z - cz) - hz + penetration)
-        z += sz * shift
+        z = cz + sz * Math.min(limitZ, Math.abs(z - cz) + shift)
       }
     }
     items.push({ type, x, y, z, yaw, tiltX, tiltZ })
@@ -805,6 +851,26 @@ export function generatedFurniture(ix: number, iz: number): Solid[] {
     FURNITURE_COLLIDERS[item.type].map(local => placedSolid(item, local))
       .filter(([, y, , , h]) => y + h / 2 > 0 && y - h / 2 < CEILING),
   )
+}
+
+/** Shaft props carried by generated cells, shared by physics and Being navigation. */
+export function generatedVentObstacles(ix: number, iz: number): Solid[] {
+  const out: Solid[] = []
+  if (generatedVentCell(ix, iz)) {
+    out.push(...ventShaftSolids(ventShaftForCell(ix, iz)))
+  }
+  if (generatedVentExitCell(ix, iz)) {
+    const shaft = ventShaftForCell(ix, iz + 1)
+    const cx = ix * CELL
+    const cz = iz * CELL
+    for (const solid of ventShaftSolids(shaft)) {
+      if (
+        Math.abs(solid[0] - cx) <= CELL / 2 + 0.4 &&
+        Math.abs(solid[2] - cz) <= CELL / 2 + 0.4
+      ) out.push(solid)
+    }
+  }
+  return out
 }
 
 /** Solids for one generated cell: floor, ceiling, walls, corridors, columns and props. */
@@ -895,6 +961,13 @@ export function generatedCellSolids(ix: number, iz: number): Solid[] {
   solids.push(...generatedStructureSolids(ix, iz))
   solids.push(...generatedFurniture(ix, iz))
   for (const glitch of generatedStructuralGlitches(ix, iz)) solids.push(...glitchSolids(glitch))
+  if (generatedVentCell(ix, iz)) solids.push(...ventShaftSolids(ventShaftForCell(ix, iz)))
+  if (generatedVentExitCell(ix, iz)) {
+    // The wall between a vent cell and its north room exists in the north room.
+    const carved = carveVentWall(solids, ventShaftForCell(ix, iz + 1))
+    solids.length = 0
+    solids.push(...carved)
+  }
   return solids
 }
 

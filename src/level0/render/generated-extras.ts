@@ -8,6 +8,9 @@ import {
   generatedCellKind,
   generatedCellStyle,
   generatedFurnitureLayout,
+  generatedStructuralGlitches,
+  generatedVentCell,
+  generatedVentExitCell,
 } from '../world/procedural'
 import { standeeInCell } from './standee'
 import { generatedNoclipInCell } from '../game/noclip'
@@ -42,10 +45,12 @@ const ARMCHAIR_HEIGHT = 1.49
 export function generatedExtrasInCell(ix: number, iz: number): GeneratedExtra[] {
   if (coreCell(ix, iz)) return []
   if (activeWorld().storyIndex(ix, iz) !== undefined) return []
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return []
   if (corridorLow(ix, iz)) return []
   const kind = generatedCellKind(ix, iz)
   if (kind !== 'room' && kind !== 'hall') return []
   if (generatedCellStyle(ix, iz) !== 'plain') return []
+  if (generatedStructuralGlitches(ix, iz).length) return []
 
   const cx = ix * CELL
   const cz = iz * CELL

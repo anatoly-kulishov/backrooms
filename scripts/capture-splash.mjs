@@ -4,10 +4,10 @@
  * Stills: spawn, doorway, armchair, depth, stockroom (2560x1440 WebP, supersampled from 4K).
  * Loops:  --loop renders 5 s seamless shots into loop.mp4/webm (stockroom),
  *         halls-loop.mp4/webm (Level 0 spawn) and menu-loop.mp4/webm (title doorway).
- *         --halls-loop / --menu-loop build only that loop. --spawn-still captures only spawn.webp.
- *         --all captures stills and loops.
+ *         --halls-loop / --menu-loop build only that loop. --spawn-still / --doorway-still
+ *         capture only that still. --all captures stills and loops.
  *
- * Usage: node scripts/capture-splash.mjs [--loop|--halls-loop|--menu-loop|--spawn-still|--all]
+ * Usage: node scripts/capture-splash.mjs [--loop|--halls-loop|--menu-loop|--spawn-still|--doorway-still|--all]
  * Launches a Vite preview server after `npm run build` (or uses dev on :5173).
  */
 import { spawn } from 'node:child_process'
@@ -28,9 +28,9 @@ const LOOPS = [
 const LOOP_SECONDS = 5
 const args = new Set(process.argv.slice(2))
 const loopFilter = args.has('--halls-loop') ? 'halls-loop' : args.has('--menu-loop') ? 'menu-loop' : undefined
-const onlySpawn = args.has('--spawn-still')
-const wantStills = args.has('--all') || onlySpawn || (!args.has('--loop') && !loopFilter)
-const wantLoop = args.has('--all') || (!onlySpawn && (args.has('--loop') || Boolean(loopFilter)))
+const onlyStills = args.has('--spawn-still') ? ['spawn'] : args.has('--doorway-still') ? ['doorway'] : undefined
+const wantStills = args.has('--all') || Boolean(onlyStills) || (!args.has('--loop') && !loopFilter)
+const wantLoop = args.has('--all') || (!onlyStills && (args.has('--loop') || Boolean(loopFilter)))
 
 async function waitReady(page) {
   await page.waitForFunction(() => window.__splashReady === true, null, { timeout: 45000 })
@@ -51,7 +51,7 @@ async function captureStills(browser, base) {
   // Render at 3840x2160, then downsample to 2560x1440 for crisp edges.
   const page = await openShotPage(browser, base, { width: 2560, height: 1440 }, 1.5)
   try {
-    for (const name of onlySpawn ? ['spawn'] : STILLS) {
+    for (const name of onlyStills ?? STILLS) {
       const ok = await page.evaluate(name => window.__splashGo(name), name)
       if (!ok) throw new Error(`preset ${name} missing`)
       // Let shadows and any deferred chunk work settle before reading pixels.

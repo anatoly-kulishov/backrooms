@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Box3, InstancedMesh, Matrix4, Mesh, Scene, Texture, Vector3 } from 'three'
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from 'three'
 import { createGltfLoader } from '../src/engine/render/gltf'
 import { level0Layout, level0Wing } from '../src/level0/world/layout'
 import { createLevel0Nav } from '../src/level0/game/nav'
@@ -20,8 +20,10 @@ import {
   LEVEL0_VENT_LADDER,
   VENT_ROOF_END_Z,
   VENT_SHAFT,
+  ventExitLadderX,
   ventExitLadderZ,
   ventExitWallZ,
+  ventRoofEndZ,
   ventRoofTop,
   ventShaftSolids,
   ventShellStartZ,
@@ -70,19 +72,26 @@ function boxOf(object: ReturnType<Scene['getObjectByName']>) {
   return new Box3().setFromObject(object)
 }
 
-function ladderBounds(scene: Scene) {
-  const box = new Box3()
+function ladderInstanceBounds(scene: Scene) {
+  const boxes = [new Box3(), new Box3()]
   const matrix = new Matrix4()
   scene.traverse(part => {
     if (!(part instanceof InstancedMesh) || part.name !== 'set-ladder-mesh') return
     part.geometry.computeBoundingBox()
     const geoBox = part.geometry.boundingBox
     assert.ok(geoBox)
+    assert.equal(part.count, boxes.length)
     for (let i = 0; i < part.count; i++) {
       part.getMatrixAt(i, matrix)
-      box.union(geoBox.clone().applyMatrix4(matrix))
+      boxes[i].union(geoBox.clone().applyMatrix4(matrix))
     }
   })
+  return boxes
+}
+
+function ladderBounds(scene: Scene) {
+  const box = new Box3()
+  for (const part of ladderInstanceBounds(scene)) box.union(part)
   return box
 }
 
@@ -101,17 +110,34 @@ function trianglesIn(object: ReturnType<Scene['getObjectByName']>) {
 
 test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footprints', async () => {
   const scene = new Scene()
-  const pieces = build(scene, await assets())
+  const wallpaper = new Texture()
+  const carpet = new Texture()
+  const ceiling = new Texture()
+  const wallMaterial = new MeshStandardMaterial({ map: wallpaper, color: '#f8e6a2', roughness: 0.95 })
+  const floorMaterial = new MeshStandardMaterial({ map: carpet, color: '#e8d9a8', roughness: 1 })
+  const ceilMaterial = new MeshStandardMaterial({ map: ceiling, color: '#fff0cc', roughness: 1 })
+  const pieces = buildLevel0SetPieces(
+    scene, navigation(), await assets(), wallMaterial, floorMaterial, ceilMaterial,
+  )
   assert.equal(typeof pieces.update, 'function')
 
   const ladder = ladderBounds(scene)
+  const [entryLadder, exitLadder] = ladderInstanceBounds(scene)
+  const hatchCenterX = (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2
   const ladderFace = VENT_SHAFT.x1 + VENT_SHAFT.wall
-  assert.ok(ladder.min.x < (VENT_SHAFT.x0 + VENT_SHAFT.x1) / 2, 'exit ladder sits under the wall opening')
+  assert.ok(Math.abs((exitLadder.min.x + exitLadder.max.x) / 2 - hatchCenterX) < 0.06, 'exit ladder is centered under its hatch')
+  assert.ok(exitLadder.min.x > VENT_SHAFT.x0 && exitLadder.max.x < VENT_SHAFT.x1, 'exit ladder fits inside the hatch width')
+  assert.ok(Math.abs((entryLadder.min.z + entryLadder.max.z) / 2 - VENT_SHAFT.landingZ) < 0.06, 'entry ladder is centered under the landing opening')
+  assert.ok(entryLadder.max.z < ventRoofEndZ(VENT_SHAFT), 'entry ladder fits inside the opening width')
   assert.ok(ladder.max.x >= ladderFace - 0.02, 'entry ladder stays off the east face of the shaft')
   assert.ok(ladder.max.x <= ladderFace + 0.9, 'entry ladder does not reach deep into the room')
   assert.ok(ladder.min.y >= 0 && ladder.max.y <= CEILING, `ladder height ${ladder.min.y}..${ladder.max.y}`)
-  assert.ok(ladder.max.y > VENT_SHAFT.topY + 0.4, 'ladder rises above the landing as a handrail')
+  assert.ok(Math.abs(ladder.max.y - VENT_SHAFT.topY) < 0.03, `ladder ends at the hatch sill, got ${ladder.max.y}`)
+  assert.ok(ladder.max.y < ventRoofTop(VENT_SHAFT), 'ladders stop below the hatch top')
+  assert.equal(LEVEL0_VENT_EXIT_LADDER.x, ventExitLadderX(VENT_SHAFT))
+  assert.equal(LEVEL0_VENT_EXIT_LADDER.x, hatchCenterX)
   assert.ok(ladder.min.z < ventExitWallZ(VENT_SHAFT), 'exit ladder hangs into the north room')
+  assert.equal(VENT_SHAFT.ladderZ, VENT_SHAFT.landingZ, 'entry ladder stands under the opening center')
   assert.equal(LEVEL0_VENT_LADDER.x, VENT_SHAFT.ladderX)
   assert.equal(LEVEL0_VENT_LADDER.topSpot?.y, VENT_SHAFT.topY)
   assert.equal(LEVEL0_VENT_LADDER.topSpot?.crouch, true)
@@ -119,7 +145,7 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.equal(LEVEL0_VENT_EXIT_LADDER.topSpot?.y, VENT_SHAFT.topY)
   assert.equal(LEVEL0_VENT_EXIT_LADDER.topSpot?.crouch, true)
 
-  assert.equal(scene.getObjectByName('set-tunnel-interior'), undefined)
+  assert.equal(scene.getObjectByName('set-vent-trim'), undefined, 'the hatch has no metal frame, grille or duct liner')
   const shaftMesh = scene.getObjectByName('set-tunnel-shell')
   assert.ok(shaftMesh instanceof Mesh)
   const shaftMat = Array.isArray(shaftMesh.material) ? shaftMesh.material[0] : shaftMesh.material
@@ -131,6 +157,25 @@ test('Level 0 carries the ladder tunnel, furniture pile, hazmat pair and footpri
   assert.ok(shaft.max.x >= VENT_SHAFT.x1 + VENT_SHAFT.wall - 0.01)
   assert.ok(Math.abs(shaft.min.z - ventShellStartZ(VENT_SHAFT)) < 0.02)
   assert.ok(shaft.max.z >= VENT_ROOF_END_Z - 0.02)
+  // The wallpapered wall stays above a plain square-ish opening, like a bare hatch.
+  assert.ok(VENT_SHAFT.topY >= 1.45, `hatch starts high on the wall: ${VENT_SHAFT.topY}`)
+  assert.ok(ventRoofTop(VENT_SHAFT) < CEILING - 0.15, `hatch top leaves wall above it: ${ventRoofTop(VENT_SHAFT)}`)
+  assert.ok(VENT_SHAFT.crawl < 1.4, 'crouch opening stays close to a square, not a tall tunnel')
+  const voidGroup = scene.getObjectByName('set-tunnel-void')
+  assert.ok(voidGroup instanceof Group, 'interior is a separate tunnel group')
+  for (const [name, map] of [
+    ['set-tunnel-void-walls', wallpaper],
+    ['set-tunnel-void-floor', carpet],
+    ['set-tunnel-void-ceiling', ceiling],
+  ] as const) {
+    const part = voidGroup.getObjectByName(name)
+    assert.ok(part instanceof Mesh, `${name} interior surface exists`)
+    const surface: MeshStandardMaterial = Array.isArray(part.material)
+      ? part.material[0] as MeshStandardMaterial
+      : part.material as MeshStandardMaterial
+    assert.ok(surface instanceof MeshStandardMaterial)
+    assert.equal(surface.map, map, `${name} reuses the room surface texture`)
+  }
   assert.ok(scene.getObjectByName('set-ladder-tunnel'))
 
   const pile = boxOf(scene.getObjectByName('set-furniture-pile'))
@@ -271,8 +316,8 @@ test('set pieces stay within low-end draw call and triangle budgets', async () =
     const list = Array.isArray(part.material) ? part.material : [part.material]
     for (const material of list) materials.add(material)
   })
-  assert.ok(meshes <= 18, `set piece draw calls ${meshes}`)
-  assert.ok(materials.size <= 10, `set piece materials ${materials.size}`)
+  assert.ok(meshes <= 20, `set piece draw calls ${meshes}`)
+  assert.ok(materials.size <= 12, `set piece materials ${materials.size}`)
   assert.ok(triangles <= 30_000, `set piece triangles ${triangles}`)
   const hazmat = scene.getObjectByName('set-hazmat-pair')
   assert.ok(hazmat)
@@ -301,7 +346,7 @@ test('set piece colliders cover the vent shaft, ladder and whole pile', async ()
   assert.ok(rails, 'ladder rails block the foot without reaching the mount point')
   assert.ok(rails[0] + rails[3] / 2 <= LEVEL0_VENT_LADDER.x - 0.31, 'mount point stays clear of the rails')
   const exitRails = shaft.find(([x, y, z, w, h, d]) =>
-    Math.abs(x - cx) < 0.01 && Math.abs(z - (ventExitWallZ(VENT_SHAFT) - 0.27)) < 0.01 &&
+    Math.abs(x - ventExitLadderX(VENT_SHAFT)) < 0.01 && Math.abs(z - (ventExitWallZ(VENT_SHAFT) - 0.27)) < 0.01 &&
     Math.abs(w - VENT_SHAFT.ladderWidth) < 0.02 && Math.abs(d - 0.42) < 0.02 &&
     Math.abs(h - 1.78) < 0.02)
   assert.ok(exitRails, 'exit ladder rails stand on the north neighbour wall')

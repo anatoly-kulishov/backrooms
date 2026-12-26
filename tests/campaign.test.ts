@@ -219,3 +219,21 @@ test('retired depot journal events are dropped and old depot checkpoints are ign
   assert.deepEqual(progress?.log, [{ at: 6, event: 'signalStop' }])
   assert.deepEqual(Object.keys(readCampaignSnapshot().progress), ['level0'])
 })
+
+test('a corrupted primary save falls back to the backup copy', t => {
+  const { values } = campaignStorage(t)
+  rememberCampaignProgress({ ...checkpoint, seed: 281 })
+  rememberCampaignProgress({ ...checkpoint, seed: 500 })
+  assert.equal(values.get(STORAGE)?.includes('500'), true)
+  assert.equal(values.get(`${STORAGE}.bak`)?.includes('281'), true)
+  values.set(STORAGE, '{"version":1,"unlocked":')
+  assert.equal(readCampaignProgress('level0')?.seed, 281)
+})
+
+test('a save from a newer schema is not overwritten by this build', t => {
+  const { values } = campaignStorage(t)
+  const newer = JSON.stringify({ version: 1, schemaVersion: 99, unlocked: 1, progress: {}, records: {} })
+  values.set(STORAGE, newer)
+  rememberCampaignProgress({ ...checkpoint, seed: 777 })
+  assert.equal(values.get(STORAGE), newer)
+})

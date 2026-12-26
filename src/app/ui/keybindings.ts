@@ -25,6 +25,8 @@ export const RESERVED_KEYS: ReadonlySet<string> = new Set(['Escape', 'F3', 'KeyM
 const STORAGE = 'backrooms.keybindings.v1'
 
 let bindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS }
+/** Layout labels captured from the keyboard so AZERTY and QWERTZ players see their letters. */
+const layoutLabels: Record<string, string> = {}
 
 export function isKeyAction(value: string | undefined | null): value is KeyAction {
   return typeof value === 'string' && (KEY_ACTIONS as readonly string[]).includes(value)
@@ -128,7 +130,29 @@ export function setKeyBinding(action: KeyAction, code: string) {
   return { ...bindings }
 }
 
+export function rememberKeyLabel(code: string, key: string | undefined) {
+  if (!key || key === 'Unidentified' || key === 'Dead') return
+  const label = (key === ' ' ? 'Space' : key).toUpperCase()
+  if (label.length === 1) layoutLabels[code] = label
+}
+
+/** Ask the browser for the active layout once; unsupported browsers fall back to captured presses. */
+export async function loadKeyboardLayoutLabels() {
+  const keyboard = (navigator as Navigator & {
+    keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> }
+  }).keyboard
+  try {
+    const map = await keyboard?.getLayoutMap?.()
+    if (!map) return
+    for (const [code, key] of map) rememberKeyLabel(code, key)
+    document.dispatchEvent(new Event('backrooms:keybindings'))
+  } catch {
+    /* Layout map is optional. */
+  }
+}
+
 export function resetKeyBindings() {
+  for (const code of Object.keys(layoutLabels)) delete layoutLabels[code]
   bindings = { ...DEFAULT_KEY_BINDINGS }
   try {
     localStorage.removeItem(STORAGE)
@@ -139,6 +163,8 @@ export function resetKeyBindings() {
 }
 
 export function keyLabel(code: string) {
+  const layout = layoutLabels[code]
+  if (layout?.length === 1) return layout
   if (code.startsWith('Key')) return code.slice(3)
   if (code.startsWith('Digit')) return code.slice(5)
   if (code.startsWith('Numpad')) return 'Num ' + code.slice(6)

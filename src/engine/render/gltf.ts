@@ -6,4 +6,12 @@ export function createGltfLoader() {
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 }
 
+let sharedLoader: GLTFLoader | undefined
+
+/** One decoder and parser cache for every model call site in the page. */
+export function gltfLoader() {
+  sharedLoader ??= createGltfLoader()
+  return sharedLoader
+}
+
 export { MeshoptDecoder }

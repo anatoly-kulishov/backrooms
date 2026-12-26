@@ -1,9 +1,9 @@
 import { level0Asset } from '../../app/assets/assets'
 import * as T from 'three'
-import { createGltfLoader } from '../../engine/render/gltf'
+import { gltfLoader } from '../../engine/render/gltf'
 import { prepareModel } from '../../engine/render/materials'
 
-const loader = createGltfLoader()
+const loader = gltfLoader()
 const prototypes = new Map<string, Promise<T.Group>>()
 
 export type PropPlacement = {

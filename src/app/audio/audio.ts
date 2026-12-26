@@ -337,8 +337,13 @@ export class Mixer {
           channelCountMode: 'explicit',
           channelInterpretation: 'speakers',
         })
-        master.connect(normalOut).connect(ctx.destination)
-        master.connect(monoOut).connect(ctx.destination)
+        // Brickwall limiter after Master keeps stacked cues and speech peaks under -1 dBFS.
+        const limiter = new DynamicsCompressorNode(ctx, {
+          threshold: -1, knee: 0, ratio: 20, attack: 0.001, release: 0.05,
+        })
+        master.connect(limiter)
+        limiter.connect(normalOut).connect(ctx.destination)
+        limiter.connect(monoOut).connect(ctx.destination)
         this.ctx = ctx
         this.input = input
         this.master = master

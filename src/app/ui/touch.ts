@@ -16,7 +16,7 @@ export function touchControls(actions: Actions) {
   const nub = stick.querySelector('div')!
   const crouch = panel.querySelector<HTMLButtonElement>('[data-action="crouch"]')
   const use = panel.querySelector<HTMLButtonElement>('[data-action="use"]')
-  const motion = { forward: 0, right: 0, sprint: false, crouch: false, leanLeft: false, leanRight: false }
+  const motion = { forward: 0, right: 0, sprint: false, crouch: false, leanLeft: false, leanRight: false, lookBack: false }
   const held = new Map<number, HTMLButtonElement>()
   let moving: number | undefined
   let looking: number | undefined
@@ -109,7 +109,7 @@ export function touchControls(actions: Actions) {
       panel.setPointerCapture(e.pointerId)
       button.classList.add('held')
       const action = button.dataset.action
-      if (action === 'leanLeft' || action === 'leanRight') {
+      if (action === 'leanLeft' || action === 'leanRight' || action === 'lookBack') {
         motion[action] = true
         return
       }
@@ -155,7 +155,7 @@ export function touchControls(actions: Actions) {
       held.delete(e.pointerId)
       button.classList.remove('held')
       const action = button.dataset.action
-      if (action === 'leanLeft' || action === 'leanRight') motion[action] = false
+      if (action === 'leanLeft' || action === 'leanRight' || action === 'lookBack') motion[action] = false
     }
   }
   panel.addEventListener('pointerup', release)
@@ -172,7 +172,7 @@ export function touchControls(actions: Actions) {
     const button = target.closest('button')
     if (!button || !panel.contains(button)) return
     const action = button.dataset.action
-    if (action === 'leanLeft' || action === 'leanRight') return
+    if (action === 'leanLeft' || action === 'leanRight' || action === 'lookBack') return
     if (action) pressAction(action as keyof Omit<Actions, 'look'>)
   })
   return {
@@ -193,6 +193,7 @@ export function touchControls(actions: Actions) {
       motion.crouch = false
       motion.leanLeft = false
       motion.leanRight = false
+      motion.lookBack = false
       crouch?.setAttribute('aria-pressed', 'false')
       held.forEach(button => button.classList.remove('held'))
       held.clear()

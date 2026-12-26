@@ -19,10 +19,19 @@ export const eyeOffset = 1.65 - 0.9
 export const crouchEyeOffset = 1.02 - 0.55
 const identity = { x: 0, y: 0, z: 0, w: 1 }
 const CLIMB_SPEED = 1.7
+/** Distance over which the climber ducks to fit the low hatch roof. */
+const CLIMB_DUCK = 0.55
+const TOP_MOVE_SPEED = 2.6
+const TOP_MOVE_MIN = 0.25
+const TOP_MOVE_MAX = 0.55
 const STAND_FEET = 0.9
 const CROUCH_FEET = 0.55
 const STAND_HALF_HEIGHT = 0.58
 const CROUCH_HALF_HEIGHT = 0.23
+
+function smoothStep(t: number) {
+  return t * t * (3 - 2 * t)
+}
 export type Input = {
   right: number
   forward: number
@@ -31,6 +40,7 @@ export type Input = {
   jump: boolean
   crouch?: boolean
 }
+export type LadderDismount = 'top' | 'bottom' | 'jump'
 export type MotionEvents = {
   /** Actual horizontal distance travelled this step, metres. */
   moved: number
@@ -46,6 +56,10 @@ export type MotionEvents = {
   mountedLadder: boolean
   /** Left a ladder by top, bottom or jump. */
   dismountedLadder: boolean
+  /** Why the ladder was left, when dismountedLadder is true. */
+  ladderDismount?: LadderDismount
+  /** Vertical distance climbed on a ladder this step, metres. */
+  climbed: number
 }
 export type Ladder = {
   x: number
@@ -63,6 +77,10 @@ export type Ladder = {
 export class Motion {
   readonly world = new RAPIER.World({ x: 0, y: -20, z: 0 })
   private controller = this.world.createCharacterController(0.012)
+  private standProbe = new RAPIER.Capsule(STAND_HALF_HEIGHT - 0.03, 0.30)
+  private leanProbe = new RAPIER.Ball(0.12)
+  private stepWanted = new Vector3()
+  private stepNext = new Vector3()
   private body: RAPIER.RigidBody
   private capsule: RAPIER.Collider
   private vy = 0
@@ -78,6 +96,24 @@ export class Motion {
   private climbingReversed = false
   private ladderCool = 0
   private isCrouched = false
+  /** Logical feet height while on a ladder or sliding through the hatch. */
+  private climbFeet = 0
+  /** Blended eye offset while ducking through the hatch, undefined for normal stance. */
+  private smoothEye?: number
+  private topMove?: {
+    ladder: Ladder
+    reverse: boolean
+    finish: 'landing' | 'ladder' | 'bottom'
+    crouch: boolean
+    from: { x: number; y: number; z: number }
+    to: { x: number; y: number; z: number }
+    fromEye: number
+    toEye: number
+    fromFeet: number
+    toFeet: number
+    t: number
+    duration: number
+  }
   constructor(
     readonly setup: MotionWorld,
     start: Point = setup.start,
@@ -128,7 +164,7 @@ export class Motion {
   }
 
   get onLadder() {
-    return this.climbing !== undefined
+    return this.climbing !== undefined || this.topMove !== undefined
   }
 
   get crouched() {
@@ -136,18 +172,50 @@ export class Motion {
   }
 
   get eyeOffset() {
-    return this.isCrouched ? crouchEyeOffset : eyeOffset
+    return this.smoothEye ?? (this.isCrouched ? crouchEyeOffset : eyeOffset)
   }
 
   /** World height of the feet, independent of crouch capsule centre shifts. */
   get feetY() {
+    if (this.topMove) {
+      const k = smoothStep(this.topMove.t)
+      return this.topMove.fromFeet + (this.topMove.toFeet - this.topMove.fromFeet) * k
+    }
+    if (this.climbing) return this.climbFeet
     return this.position.y - (this.isCrouched ? CROUCH_FEET : STAND_FEET) - 0.015
+  }
+
+  private ladderTopFeet(ladder: Ladder) {
+    return ladder.topSpot ? ladder.topSpot.y : ladder.topY - STAND_FEET - 0.015
+  }
+
+  private ladderBottomFeet(ladder: Ladder) {
+    return ladder.bottomY - STAND_FEET - 0.015
+  }
+
+  private ladderBlend(ladder: Ladder, feet: number) {
+    if (!ladder.topSpot?.crouch) return 0
+    const start = this.ladderTopFeet(ladder) - CLIMB_DUCK
+    return Math.max(0, Math.min(1, (feet - start) / CLIMB_DUCK))
+  }
+
+  private ladderBodyY(feet: number, blend: number) {
+    return feet + STAND_FEET + (CROUCH_FEET - STAND_FEET) * blend + 0.015
+  }
+
+  private ladderEye(blend: number) {
+    return eyeOffset + (crouchEyeOffset - eyeOffset) * blend
+  }
+
+  private setCrouchState(crouch: boolean) {
+    this.isCrouched = crouch
+    this.capsule.setHalfHeight(crouch ? CROUCH_HALF_HEIGHT : STAND_HALF_HEIGHT)
   }
 
   private canStand() {
     if (!this.isCrouched) return true
     const p = this.position
-    const probe = new RAPIER.Capsule(STAND_HALF_HEIGHT - 0.03, 0.30)
+    const probe = this.standProbe
     let blocked = false
     this.world.intersectionsWithShape(
       { x: p.x, y: p.y + (STAND_FEET - CROUCH_FEET), z: p.z },
@@ -186,7 +254,7 @@ export class Motion {
   leanClearance(side: number, yaw: number, eyeOffset: number, max = 0.42) {
     if (side === 0) return 0
     const p = this.position
-    const probe = new RAPIER.Ball(0.12)
+    const probe = this.leanProbe
     const rx = Math.cos(yaw) * side
     const rz = -Math.sin(yaw) * side
     for (const factor of [1, 0.72, 0.48, 0.24]) {
@@ -228,6 +296,9 @@ export class Motion {
     this.vy = 0
     this.climbing = undefined
     this.climbingReversed = false
+    this.topMove = undefined
+    this.smoothEye = undefined
+    this.climbFeet = 0
     this.ladderCool = 0
     this.grounded = true
     this.body.setTranslation(next, true)
@@ -244,12 +315,15 @@ export class Motion {
       stood: false,
       mountedLadder: false,
       dismountedLadder: false,
+      ladderDismount: undefined,
+      climbed: 0,
     }
-    const wantsCrouch = crouch === true && !this.climbing
+    const transition = this.climbing !== undefined || this.topMove !== undefined
+    const wantsCrouch = crouch === true && !transition
     if (wantsCrouch && !this.isCrouched) {
       this.setStance(true)
       events.crouched = true
-    } else if (!wantsCrouch && this.isCrouched && this.canStand()) {
+    } else if (!wantsCrouch && !transition && this.isCrouched && this.canStand()) {
       this.setStance(false)
       events.stood = true
     }
@@ -263,35 +337,89 @@ export class Motion {
     this.ladderCool = Math.max(0, this.ladderCool - dt)
     let pendingJump = false
 
+    if (this.topMove) {
+      const move = this.topMove
+      move.t = Math.min(1, move.t + dt / move.duration)
+      const k = smoothStep(move.t)
+      const x = move.from.x + (move.to.x - move.from.x) * k
+      const y = move.from.y + (move.to.y - move.from.y) * k
+      const z = move.from.z + (move.to.z - move.from.z) * k
+      this.smoothEye = move.fromEye + (move.toEye - move.fromEye) * k
+      this.vx = 0
+      this.vy = 0
+      this.vz = 0
+      this.grounded = move.finish === 'landing' && move.t >= 1
+      this.body.setNextKinematicTranslation({ x, y, z })
+      this.world.step()
+      if (move.t >= 1) {
+        if (move.finish === 'landing') {
+          this.topMove = undefined
+          this.smoothEye = undefined
+          this.setCrouchState(move.crouch)
+          this.ladderCool = 0.35
+          events.dismountedLadder = true
+          events.ladderDismount = 'top'
+        } else {
+          this.topMove = undefined
+          this.climbing = move.ladder
+          this.climbingReversed = move.reverse
+          this.climbFeet = move.toFeet
+          this.smoothEye = move.toEye
+          this.grounded = false
+        }
+      }
+      return events
+    }
+
     if (this.climbing) {
       const ladder = this.climbing
-      const p = this.position
       const vertical = this.climbingReversed ? -forward : forward
-      let y = p.y
-      if (vertical !== 0) y += vertical * CLIMB_SPEED * dt
-      y = Math.max(ladder.bottomY, Math.min(ladder.topY, y))
-      if (ladder.topSpot && y >= ladder.topY - 0.001 && vertical > 0.1) {
+      const minFeet = this.ladderBottomFeet(ladder)
+      const topFeet = this.ladderTopFeet(ladder)
+      let feet = this.climbFeet
+      if (vertical !== 0) feet += vertical * CLIMB_SPEED * dt
+      feet = Math.max(minFeet, Math.min(topFeet, feet))
+      events.climbed = Math.abs(feet - this.climbFeet)
+      this.climbFeet = feet
+      if (ladder.topSpot && feet >= topFeet - 0.001 && vertical > 0.1) {
         const spot = ladder.topSpot
-        this.climbing = undefined
-        this.climbingReversed = false
-        this.ladderCool = 0.35
-        this.vx = 0
-        this.vy = 0
-        this.vz = 0
-        this.grounded = true
-        if (spot.crouch) this.setStance(true)
-        this.body.setNextKinematicTranslation({
+        const blend = this.ladderBlend(ladder, feet)
+        const from = { x: ladder.x, y: this.ladderBodyY(feet, blend), z: ladder.z }
+        const to = {
           x: spot.x,
           y: spot.y + (spot.crouch ? CROUCH_FEET : STAND_FEET) + 0.015,
           z: spot.z,
-        })
+        }
+        const distance = Math.hypot(to.x - from.x, to.z - from.z)
+        this.topMove = {
+          ladder,
+          reverse: false,
+          finish: 'landing',
+          crouch: spot.crouch === true,
+          from,
+          to,
+          fromEye: this.ladderEye(blend),
+          toEye: spot.crouch ? crouchEyeOffset : eyeOffset,
+          fromFeet: feet,
+          toFeet: spot.y,
+          t: 0,
+          duration: Math.max(TOP_MOVE_MIN, Math.min(TOP_MOVE_MAX, distance / TOP_MOVE_SPEED)),
+        }
+        this.climbing = undefined
+        this.climbingReversed = false
+        this.vx = 0
+        this.vy = 0
+        this.vz = 0
+        this.grounded = false
+        this.smoothEye = this.topMove.fromEye
+        this.body.setNextKinematicTranslation(from)
         this.world.step()
-        events.dismountedLadder = true
         return events
       }
       if (jump) {
         this.climbing = undefined
         this.climbingReversed = false
+        this.smoothEye = undefined
         this.ladderCool = 0.45
         this.vx = ladder.nx * 2.2
         this.vz = ladder.nz * 2.2
@@ -299,21 +427,34 @@ export class Motion {
         this.grounded = false
         pendingJump = true
         events.dismountedLadder = true
-      } else if (vertical < -0.1 && y <= ladder.bottomY + 0.001) {
+        events.ladderDismount = 'jump'
+      } else if (vertical < -0.1 && feet <= minFeet + 0.001) {
+        const bottomY = this.ladderBodyY(minFeet, 0)
         this.climbing = undefined
         this.climbingReversed = false
+        this.smoothEye = undefined
+        this.setCrouchState(false)
         this.ladderCool = 0.25
         this.vx = 0
         this.vz = 0
         this.vy = 0
         this.grounded = false
+        this.body.setNextKinematicTranslation({ x: ladder.x, y: bottomY, z: ladder.z })
+        this.world.step()
         events.dismountedLadder = true
+        events.ladderDismount = 'bottom'
       } else {
+        const blend = this.ladderBlend(ladder, feet)
         this.vx = 0
         this.vy = 0
         this.vz = 0
         this.grounded = false
-        this.body.setNextKinematicTranslation({ x: ladder.x, y, z: ladder.z })
+        this.smoothEye = this.ladderEye(blend)
+        this.body.setNextKinematicTranslation({
+          x: ladder.x,
+          y: this.ladderBodyY(feet, blend),
+          z: ladder.z,
+        })
         this.world.step()
         return events
       }
@@ -331,18 +472,31 @@ export class Motion {
         if (Math.abs(lateral) > ladder.width / 2 + 0.22) continue
         if (along < -0.45 || along > 0.45) continue
         if (toward >= -0.25 * wishLength) continue
-        this.climbing = ladder
-        this.climbingReversed = false
+        const minFeet = this.ladderBottomFeet(ladder)
+        const targetFeet = Math.max(minFeet, Math.min(this.ladderTopFeet(ladder), p.y - STAND_FEET - 0.015))
+        const blend = this.ladderBlend(ladder, targetFeet)
+        const from = { x: p.x, y: p.y, z: p.z }
+        const to = { x: ladder.x, y: this.ladderBodyY(targetFeet, blend), z: ladder.z }
+        const distance = Math.hypot(to.x - from.x, to.z - from.z)
+        this.topMove = {
+          ladder,
+          finish: 'bottom',
+          reverse: false,
+          crouch: false,
+          from,
+          to,
+          fromEye: this.eyeOffset,
+          toEye: this.ladderEye(blend),
+          fromFeet: this.feetY,
+          toFeet: targetFeet,
+          t: 0,
+          duration: Math.max(0.12, Math.min(TOP_MOVE_MAX, distance / TOP_MOVE_SPEED)),
+        }
         this.grounded = false
         this.vx = 0
         this.vy = 0
         this.vz = 0
-        this.body.setNextKinematicTranslation({
-          x: ladder.x,
-          y: Math.min(ladder.topY, Math.max(ladder.bottomY, p.y)),
-          z: ladder.z,
-        })
-        this.world.step()
+        this.smoothEye = this.topMove.fromEye
         events.mountedLadder = true
         return events
       }
@@ -362,18 +516,30 @@ export class Motion {
           if (Math.abs(p.y - topBodyY) > 0.35) continue
           const toward = wishX * ladder.nx + wishZ * ladder.nz
           if (toward <= 0.25 * wishLength) continue
-          this.climbing = ladder
-          this.climbingReversed = forward > 0
+          const targetFeet = this.ladderTopFeet(ladder)
+          const blend = this.ladderBlend(ladder, targetFeet)
+          const from = { x: p.x, y: p.y, z: p.z }
+          const to = { x: ladder.x, y: this.ladderBodyY(targetFeet, blend), z: ladder.z }
+          const distance = Math.hypot(to.x - from.x, to.z - from.z)
+          this.topMove = {
+            ladder,
+            reverse: forward > 0,
+            finish: 'ladder',
+            crouch: spot.crouch === true,
+            from,
+            to,
+            fromEye: this.eyeOffset,
+            toEye: this.ladderEye(blend),
+            fromFeet: spot.y,
+            toFeet: targetFeet,
+            t: 0,
+            duration: Math.max(TOP_MOVE_MIN, Math.min(TOP_MOVE_MAX, distance / TOP_MOVE_SPEED)),
+          }
           this.grounded = false
           this.vx = 0
           this.vy = 0
           this.vz = 0
-          this.body.setNextKinematicTranslation({
-            x: ladder.x,
-            y: ladder.topY,
-            z: ladder.z,
-          })
-          this.world.step()
+          this.smoothEye = this.topMove.fromEye
           events.mountedLadder = true
           return events
         }
@@ -391,7 +557,7 @@ export class Motion {
     }
     this.vy -= 20 * dt
     const p = this.position
-    const wanted = new Vector3(this.vx * dt, this.vy * dt, this.vz * dt)
+    const wanted = this.stepWanted.set(this.vx * dt, this.vy * dt, this.vz * dt)
     this.controller.computeColliderMovement(this.capsule, wanted)
     const m = this.controller.computedMovement()
     const moved = Math.hypot(m.x, m.z)
@@ -401,7 +567,7 @@ export class Motion {
     events.sprinting = sprintRequested && moved / dt > 5
     this.grounded = this.controller.computedGrounded() && this.vy <= 0
     if (this.grounded || (this.vy > 0 && m.y < this.vy * dt - 0.001)) this.vy = 0
-    const next = new Vector3().copy(p).add(m)
+    const next = this.stepNext.copy(p).add(m)
     this.body.setNextKinematicTranslation(next)
     this.world.step()
     return events

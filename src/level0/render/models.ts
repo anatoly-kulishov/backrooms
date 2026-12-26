@@ -1,6 +1,6 @@
 import { level0Asset } from '../../app/assets/assets'
 import * as T from 'three'
-import { createGltfLoader } from '../../engine/render/gltf'
+import { gltfLoader } from '../../engine/render/gltf'
 import { CELL, WALL } from '../world/plan'
 import { currentParlorChair, officeChair, placeSunkChair } from './props'
 import { activeWorld } from '../world/world'
@@ -8,7 +8,7 @@ import { applyRoomDarkness } from './room-dark'
 import { prepareModel } from '../../engine/render/materials'
 import type { Motion } from '../../engine/physics/character'
 
-const loader = createGltfLoader()
+const loader = gltfLoader()
 
 /**
  * The supplied STOP model has a post poking through the sign centre and a
@@ -58,10 +58,9 @@ function darkenModel(root: T.Object3D) {
 
 /** Small authored GLB props: all bases sit at y = 0. */
 export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
-  const [stop, fieldCase, windowModel] = await Promise.all([
+  const [stop, fieldCase] = await Promise.all([
     loader.loadAsync(level0Asset('/artwork/level0/models/mirrored_stop.glb')),
     loader.loadAsync(level0Asset('/artwork/level0/models/field_case.glb')),
-    loader.loadAsync(level0Asset('/artwork/level0/models/window.glb')),
   ])
 
   // Mirrored STOP in the dim north room, ~2.5 m beyond the south doorway.
@@ -81,16 +80,9 @@ export async function loadLevel0Models(scene: T.Scene, sim?: Motion) {
   fieldCase.scene.rotation.y = -0.42
   scene.add(fieldCase.scene)
   addBoxCollider(sim, fieldCase.scene)
-
-  // Four-pane window with a tall silhouette pressed against the glass, on the
-  // solid west wall of the start room. GLB front faces +Z with the wall at z = 0.
-  darkenModel(prepareModel(windowModel.scene))
-  windowModel.scene.position.set(-CELL / 2 + WALL, 0, -0.45)
-  windowModel.scene.rotation.y = Math.PI / 2
-  scene.add(windowModel.scene)
 }
 
-/** Physics uses authored solids, so all three visual replacements can wait. */
+/** Physics uses authored solids, so all visual replacements can wait. */
 export async function loadChairModels(scene: T.Scene) {
   const chair = currentParlorChair()
   await Promise.all([

@@ -3,7 +3,7 @@ import type { DistantSound, Mixer } from '../app/audio/audio'
 import { Motion, PLAYER_RADIUS, dt, initPhysics } from '../engine/physics/character'
 import { spatial } from '../shared/audio'
 import { travelToSurvival } from '../app/campaign/survival'
-import { CELL, coreCell, dampSpot, gateClear, level0Spawn, noclip, shiftGate, shiftWalls } from './world/plan'
+import { CELL, cells as coreCells, coreCell, dampSpot, gateClear, level0Spawn, noclip, shiftGate, shiftWalls } from './world/plan'
 import { currentVentLadders } from './render/set-piece-solids'
 import { BEING_RADIUS } from './game/being'
 import { applyEnvironment, setNormalMapsEnabled, setTextureAnisotropyLimit } from '../engine/render/materials'
@@ -11,6 +11,7 @@ import { createPostFX } from '../engine/render/post'
 import { configureShadowMap, createGameCamera, createRenderer } from '../engine/render/renderer'
 import { configureKtx2 } from '../engine/render/textures'
 import { KeyState } from '../engine/input/keyboard'
+import { ActionBuffer } from '../engine/input/buffer'
 import { generatedNoclipHit, screenNoclipHit } from './game/noclip'
 import { loadChairModels } from './render/models'
 import { currentLayout } from './world/layout'
@@ -21,7 +22,7 @@ import { buildLevel0Interactables, createAlmondBottle, STOP, STORY_CRT, VOICE } 
 import { generatedExtrasInCell } from './render/generated-extras'
 import { StandeeVoice, standeeInCell } from './render/standee'
 import { getLang, t, tFormat, type CopyKey } from '../app/content/i18n'
-import { cameraSwayEnabled, filmGrain, foundFootageEnabled, fpsCounterEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
+import { cameraShake, cameraSwayEnabled, crouchToggleEnabled, filmGrain, foundFootageEnabled, fpsCounterEnabled, introEnabled, practiceMode, reducedFlashes, soundCaptions } from '../app/ui/comfort'
 import { camcorderState, formatTimecode, handheldSway, tapeJitter } from '../app/ui/found-footage'
 import { hasEscaped } from '../app/campaign/record'
 import { campaignSelection, readCampaignProgress, rememberCampaignProgress, clearCampaignProgress, newSeed, travelToLevel } from '../app/campaign/campaign'
@@ -44,12 +45,14 @@ import {
   survivalDecayStage,
   survivalDoorDestination,
   survivalHuntScale,
+  survivalPickupRegrows,
   survivalPressure,
   survivalRest,
   survivalSpawn,
 } from './game/survival'
-import { createDustMotes } from './render/dust'
-import { createWatcherFigure, type WatcherFigure } from './render/rare-sighting'
+import { createDustMotes, createDustPuffs } from './render/dust'
+import { CameraShake, HIT_TRAUMA } from './game/camera-shake'
+import { VentFeedback, inVentInterior } from './game/vent-feedback'
 import type { RunResult, RunLogEvent } from '../shared/run-report'
 import { configureWorld, GENERATOR_VERSION } from './world/world'
 import { depthStage, level0Depth } from './world/depth'
@@ -64,7 +67,7 @@ import { askLandscape, bindLandscapeResume, bindLeave, clearLandscapeAsk, isPort
 import { mark } from '../app/boot/ready'
 import { fitRenderer, FrameBudget, initialQuality, profiles, qualityPreference, urlResolutionScale, type Quality } from '../engine/render/quality'
 import { fieldOfViewSetting, invertLookY, lookSensitivity } from '../app/ui/look'
-import { bindActionCode, keyActionForCode, keyLabel, loadKeyBindings, type KeyAction } from '../app/ui/keybindings'
+import { bindActionCode, keyActionForCode, keyLabel, loadKeyBindings, type KeyAction, rememberKeyLabel } from '../app/ui/keybindings'
 import { touchControls } from '../app/ui/touch'
 import { createLevel0Metrics } from './game/metrics'
 import { Level0Encounters, crtInteractId, type EncounterEvent } from './game/encounters'
@@ -118,9 +121,14 @@ const photoGrid = document.querySelector<HTMLButtonElement>('#photo-grid')!
 const photoExit = document.querySelector<HTMLButtonElement>('#photo-exit')!
 const photoMoveButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-photo-move]')]
 const SURVIVAL_DISTANT: readonly DistantSound[] = ['knock', 'door', 'scrape', 'whisper']
+const ALLOY_CUES = ['alloy0', 'alloy1', 'alloy2', 'alloy3'] as const
 
+const LOOK_EULER = new T.Euler()
+const LOOK_DIR = new T.Vector3(0, 0, -1)
+
+/** Shared scratch direction; copy it if it must outlive the next call. */
 function lookDir(pitch: number, yaw: number) {
-  return new T.Vector3(0, 0, -1).applyEuler(new T.Euler(pitch, yaw, 0, 'YXZ'))
+  return LOOK_DIR.set(0, 0, -1).applyEuler(LOOK_EULER.set(pitch, yaw, 0, 'YXZ'))
 }
 
 function nearNoclip(feet: T.Vector3, pitch: number, yaw: number) {
@@ -213,7 +221,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   for (const solid of shiftWalls) sim.setSolid(solid, false)
 
   const scene = new T.Scene()
-  const baseExposure = 1.03
+  const baseExposure = 1.08
   const renderer = createRenderer(canvas, quality, { context: runtime?.context, exposure: baseExposure })
   configureKtx2(renderer)
   const antialias = renderer.getContext().getContextAttributes()?.antialias
@@ -245,6 +253,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   } = built
   const updatePresences: (
     px: number, pz: number, lookX: number, lookZ: number, time?: number, noise?: number,
+    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
   ) => PresenceCue[] = 'updatePresences' in built ? built.updatePresences : () => []
   const resetPresences = 'resetPresences' in built ? built.resetPresences : () => {}
   let devGod = false
@@ -288,8 +297,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let survivalStartTipArmed = false
   let survivalDuctTipQueued = false
   const pendingTips: Array<{ key: CopyKey; at: number }> = []
-  let rareSighting: { figure: WatcherFigure; until: number } | undefined
-  let nextSurvivalSighting = 0
   const ghost = new T.LineSegments(
     new T.EdgesGeometry(new T.BoxGeometry(0.76, 0.56, 0.52)),
     new T.LineBasicMaterial({ color: 0x80eaff, transparent: true, opacity: 0.68 }),
@@ -315,11 +322,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   const generatedStations = new Set<string>()
   const generatedPickups = new Set<string>()
   const collectedPickups = new Set<string>()
+  const pickupTakenAt = new Map<string, number>()
   let generatedStationCell = ''
   function resetGeneratedStations() {
     generatedStations.clear()
     generatedPickups.clear()
     collectedPickups.clear()
+    pickupTakenAt.clear()
     generatedStationCell = ''
   }
   function syncGeneratedStations(px: number, pz: number) {
@@ -338,7 +347,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           if (extra.kind === 'armchair') continue
           const id = `generated-${extra.kind}-${ix},${iz}`
           if (extra.kind === 'almond') {
-            if (collectedPickups.has(id)) continue
+            if (collectedPickups.has(id)) {
+              const takenAt = pickupTakenAt.get(id)
+              if (!survival || takenAt === undefined || !survivalPickupRegrows(takenAt, time)) continue
+              collectedPickups.delete(id)
+              pickupTakenAt.delete(id)
+            }
             wantedPickups.add(id)
             if (generatedPickups.has(id)) continue
             if (interact.activateGeneratedAlmond({ id, x: extra.x, y: 0, z: extra.z, yaw: extra.yaw })) {
@@ -387,10 +401,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   })
 
   setShadowSize(configureShadowMap(renderer, profiles[quality].shadowSize))
-  const envBase = 0.2
+  const envBase = 0.38
   const environment = profiles[quality].environment ? applyEnvironment(renderer, scene, envBase) : undefined
   const dust = createDustMotes(quality === 'minimal' ? 90 : 220)
-  scene.add(dust.points)
+  const dustPuffs = createDustPuffs(quality === 'minimal' ? 16 : 32)
+  scene.add(dust.points, dustPuffs.points)
+  const ventFeedback = new VentFeedback()
+  const cameraShakeState = new CameraShake()
   let blackoutDim = 0
   let sightingDim = 0
   let sightingUntil = 0
@@ -402,8 +419,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     !profiles[next].environment ? 0 : envBase * (next === 'balanced' ? 0.75 : 1)
       * (1 - Math.max(0.55 * blackoutDim, 0.7 * lightDim()))
       * (1 - (survival ? survivalDecayDim(survivalStage) : 0))
-  const setEnvironmentQuality = (next: Quality) =>
+  const setEnvironmentQuality = (next: Quality) => {
+    environment?.setEnabled(profiles[next].environment)
     environment?.setIntensity(envIntensity(next))
+  }
   const camera = createGameCamera()
   let tightness = 0
   let fovBase = fieldOfViewSetting()
@@ -452,9 +471,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     voiceCaption = '',
     nextBreath = 0,
     nextShadow = 0,
+    nextShadowIdle = 0,
     nextTelemetry = 0,
     nextRadioNoise = 0
   let nextFarHint = 0, nextFarHunt = 0
+  let shadowX = Number.NaN, shadowZ = Number.NaN
   let nextSurvivalHaunt = 0, nextSurvivalTension = 0
   let lastFarTier: FarTier = 0
   let calmUntil = 0, lastCamcorderSecond = -1, hurtUntil = 0
@@ -497,6 +518,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let introHintElapsed = 0
   let wasChasing = false
   const prev = new T.Vector3().copy(sim.position)
+  const interactEye = new T.Vector3()
   const curr = prev.clone()
   stream(curr.x, curr.z)
   let markedFrame = false
@@ -512,7 +534,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   let bobAmount = 0
   let landingDip = 0
   let wasGrounded = sim.grounded
+  let crouchLatched = false
+  const jumpBuffer = new ActionBuffer()
+  const useBuffer = new ActionBuffer()
   let lookBackBlend = 0
+  let lookBackTurn = 0
   let leanDistance = 0
   let leanX = 0
   let leanZ = 0
@@ -637,6 +663,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     setBlackout([[1, 1]], true, curr.x, curr.z)
   }
 
+  /** The entry hall spans cells (0,0) and (1,0), so its switches darken both. */
+  function blackoutCells(cell: readonly [number, number]): readonly (readonly [number, number])[] {
+    return cell[0] === 0 && cell[1] === 0 ? [[0, 0], [1, 0]] : [cell]
+  }
+
   function saveProgress() {
     if (!persist || practiceActive() || over || !started) return
     const { levelId, seed, version } = world
@@ -709,48 +740,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
   }
 
-  function clearRareSighting() {
-    if (!rareSighting) return
-    scene.remove(rareSighting.figure.group)
-    rareSighting.figure.dispose()
-    rareSighting = undefined
-  }
-
-  function spawnRareSighting() {
-    if (rareSighting || wasChasing || run.protected || survivalHound.active) return
-    const being = entity.body.position
-    const look = lookDir(pitch, viewYaw())
-    const len = Math.hypot(look.x, look.z) || 1
-    for (let attempt = 0; attempt < 28; attempt++) {
-      const angle = Math.random() * Math.PI * 2
-      const distance = 7 + Math.random() * 7
-      const x = curr.x + Math.cos(angle) * distance
-      const z = curr.z + Math.sin(angle) * distance
-      const ix = Math.round(x / CELL)
-      const iz = Math.round(z / CELL)
-      if (coreCell(ix, iz) || corridorLow(ix, iz) || world.storyIndex(ix, iz) !== undefined) continue
-      if (!sightNav.pointFree(x, z, sealed)) continue
-      const dx = x - curr.x
-      const dz = z - curr.z
-      if ((dx * look.x + dz * look.z) / (len * distance) < 0.62) continue
-      if (!isVisiblePoint(x, z)) continue
-      if (Math.hypot(being.x - x, being.z - z) < 8) continue
-      const figure = createWatcherFigure()
-      figure.group.position.set(x, 0, z)
-      figure.group.rotation.y = Math.atan2(curr.x - x, curr.z - z)
-      scene.add(figure.group)
-      rareSighting = { figure, until: time + 1.4 }
-      const spot = { x, y: 1.8, z }
-      const { pan } = spatial({ x: curr.x, y: 1.5, z: curr.z }, viewYaw(), spot)
-      audio.distant('whisper', 0.5 + Math.random() * 0.18, pan)
-      if (soundCaptions()) {
-        threatCaptionView.show(`${t('soundWatcher')} ${soundArrow(x - curr.x, z - curr.z, viewYaw())}`, 1.4, time, 2)
-      }
-      trace('rare-sighting')
-      return
-    }
-  }
-
   function dropAlmondDecoy() {
     if (!survival || !playing || over || prologueActive || almondWater <= 0) return
     const look = lookDir(pitch, viewYaw())
@@ -788,7 +777,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     bobPhase = 0
     bobAmount = 0
     landingDip = 0
+    cameraShakeState.reset()
+    ventFeedback.reset()
     lookBackBlend = 0
+    lookBackTurn = 0
     leanDistance = 0
     leanX = 0
     leanZ = 0
@@ -820,6 +812,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playerSpeed = playerVx = playerVz = lag = 0
     playerJumped = playerSprinting = wasChasing = jump = false
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     standeeVoice.silence()
     soundCaptionView.clear()
     threatCaptionView.clear()
@@ -839,7 +834,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextFarHunt = 0
     nextSurvivalHaunt = 0
     nextSurvivalTension = 0
-    nextSurvivalSighting = 0
     calmUntil = 0
     survivalStage = 0
     survivalBreath = initialSurvivalBreath()
@@ -863,7 +857,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     for (const item of currentLevel0Switches()) {
       if (!item.faulty && progress.switches?.includes(item.id) && interact.isOn(item.id)) {
         interact.use(item.id)
-        setBlackout([item.cell], true, curr.x, curr.z)
+        setBlackout(blackoutCells(item.cell), true, curr.x, curr.z)
       }
     }
     if (progress.sealed && run.signals.length >= 2) {
@@ -894,7 +888,6 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     survivalStatus.hidden = true
     if (touchDrop) touchDrop.hidden = true
     clearDecoys()
-    clearRareSighting()
     survivalStage = 0
     survivalBreath = initialSurvivalBreath()
     environment?.setIntensity(envIntensity(quality))
@@ -1005,6 +998,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const spots = farAmbushCandidates(curr.x, curr.z, look, {
       hidden: (x, z) => !isVisiblePoint(x, z),
       allowed: (ix, iz) => !corridorLow(ix, iz) && world.storyIndex(ix, iz) === undefined,
+      ...(survival ? { minRadius: 2, maxRadius: 4 } : {}),
     })
     if (survival) {
       for (let i = spots.length - 1; i > 0; i--) {
@@ -1029,8 +1023,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const spots = farAmbushCandidates(curr.x, curr.z, look, {
       hidden: (x, z) => !isVisiblePoint(x, z),
       allowed: (ix, iz) => !corridorLow(ix, iz) && world.storyIndex(ix, iz) === undefined,
-      minRadius: 3,
-      maxRadius: 5,
+      minRadius: 2,
+      maxRadius: 4,
     })
     for (let i = spots.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1))
@@ -1268,8 +1262,8 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     {
       // Symmetrical dark doorway with the mirrored STOP sign, lamp above.
       name: 'doorway',
-      x: 0.22,
-      z: 6.62,
+      x: 0.18,
+      z: 5.85,
       yaw: Math.PI,
       pitch: 0,
       setup() {
@@ -1435,6 +1429,25 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     })
   }
 
+  // Splash loops only: the Being blinks closer across the spawn room while the level loads.
+  const splashBeingFrames: Record<string, readonly { at: number; until: number; x: number; z: number }[]> = {
+    spawn: [
+      { at: 1.75, until: 1.875, x: 5.42, z: 3.28 },
+      { at: 2.375, until: 2.5, x: 5.12, z: 2.95 },
+      { at: 3, until: 3.125, x: 4.35, z: 2.55 },
+      { at: 3.5, until: 3.875, x: 3.8, z: 2.2 },
+    ],
+  }
+  // Doorway loop, 24 fps: the STOP room light buzzes twice per loop. On the bright
+  // spikes of the second flicker a faint figure is outlined in the far dark passage.
+  const doorwayFlicker: Record<number, number> = {
+    30: 0.65, 31: 0.15, 32: 0.9, 33: 0.25,
+    48: 0.45, 49: 0.08, 50: 0.95, 51: 0.12, 52: 0.2, 53: 0.92, 54: 0.5, 55: 0.06, 56: 0.08,
+    57: 0.88, 58: 0.25, 59: 0.05, 60: 0.06, 61: 0.95, 62: 0.7, 63: 0.1, 64: 0.07,
+    65: 0.9, 66: 0.45, 67: 0.05, 68: 0.07, 69: 1, 70: 0.98, 71: 0.92, 72: 0.35, 73: 0.05,
+  }
+  const doorwayGhost = { from: 48, until: 72, threshold: 0.8, x: -0.55, z: 12.6 }
+
   function applySplashLoop(t: number, name = 'doorway') {
     const base = splashPresets.find(shot => shot.name === name) ?? splashPresets.find(shot => shot.name === 'doorway')!
     const phase = (t / 5) * Math.PI * 2
@@ -1444,9 +1457,19 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const pitchNow = base.pitch + Math.sin(phase) * 0.004
     camera.position.set(x, sim.position.y + sim.eyeOffset, z)
     camera.rotation.set(pitchNow, yawNow, 0, 'YXZ')
+    const frame = Math.round(t * 24)
     if (splashFlicker) {
-      splashFlicker.light.intensity = splashFlicker.base *
-        (1 + 0.055 * Math.sin(phase * 3) + 0.028 * Math.sin(phase * 7))
+      const level = doorwayFlicker[frame] ?? 1
+      splashFlicker.light.intensity = splashFlicker.base * level *
+        (1 + 0.03 * Math.sin(phase * 3) + 0.015 * Math.sin(phase * 7))
+    }
+    const ghost = name === 'doorway' && frame >= doorwayGhost.from && frame < doorwayGhost.until &&
+      (doorwayFlicker[frame] ?? 1) >= doorwayGhost.threshold
+    const being = ghost ? doorwayGhost : splashBeingFrames[name]?.find(shot => t >= shot.at && t < shot.until)
+    entity.body.visible = Boolean(being)
+    if (being) {
+      entity.body.position.set(being.x, 0, being.z)
+      entity.body.rotation.y = Math.atan2(base.x - being.x, base.z - being.z)
     }
   }
 
@@ -1572,6 +1595,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     yaw = destination.yaw
     pitch = -0.05
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     playerSpeed = playerVx = playerVz = 0
     playerJumped = playerSprinting = false
@@ -1589,6 +1615,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     prev.copy(sim.position)
     curr.copy(sim.position)
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     pitch = -0.05
     noclipCool = 1.4
@@ -1606,7 +1635,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     eye.x += leanX
     eye.z += leanZ
     const target = interact.target(eye, lookDir(pitch, viewYaw()), canSeeInteract)
-    if (!target) return
+    if (!target) {
+      useBuffer.press(time)
+      return
+    }
+    useBuffer.consume()
     if (survival && interact.isExit(target)) {
       confuseSurvivalDoor()
       return
@@ -1625,7 +1658,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       : false
     if (lured) trace('lure')
     haptic(result.cue === 'fault' ? 'warning' : 'light')
-    if (result.cell) setBlackout([result.cell], !result.on, curr.x, curr.z)
+    if (result.cell) setBlackout(blackoutCells(result.cell), !result.on, curr.x, curr.z)
     if (result.cue === 'fault') {
       audio.cue('click', 0.14, 1.1, { x: result.x, y: result.y, z: result.z })
       audio.cue('deny', 0.12, 1.55, { x: result.x, y: result.y, z: result.z })
@@ -1640,6 +1673,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (result.kind === 'almond') {
       calmUntil = Math.max(calmUntil, time + 30)
       collectedPickups.add(result.id)
+      pickupTakenAt.set(result.id, time)
       generatedPickups.delete(result.id)
       interact.deactivateGeneratedAlmond(result.id)
       haptic('success')
@@ -1766,6 +1800,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     threatCaptionView.clear()
     audio.play(false)
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     playerSpeed = 0
     playerVx = 0
@@ -1787,6 +1824,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playing = false
     redraw = true
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     root.classList.toggle('over-hound', cause === 'hound')
     survivalHound.reset(scene)
@@ -1822,6 +1862,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     playing = false
     redraw = true
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     playerSpeed = 0
     playerVx = 0
@@ -1893,12 +1936,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     nextFarHunt = 0
     nextSurvivalHaunt = 0
     nextSurvivalTension = 0
-    nextSurvivalSighting = 0
     calmUntil = 0
     survivalStage = 0
     almondWater = 0
     clearDecoys()
-    clearRareSighting()
     survivalBreath = initialSurvivalBreath()
     survivalStatusShown = ''
     survivalStatus.hidden = true
@@ -1949,7 +1990,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     camcorder.hidden = true
     const resetSwitches = interact.reset()
     resetGeneratedStations()
-    for (const cell of resetSwitches) setBlackout([cell], false, curr.x, curr.z)
+    for (const cell of resetSwitches) setBlackout(blackoutCells(cell), false, curr.x, curr.z)
     resetAlterations(curr.x, curr.z)
     resetCrtPower()
     resetPresences()
@@ -2002,6 +2043,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     drop: () => dropAlmondDecoy(),
     jump: () => {
       jump = true
+      jumpBuffer.press(time)
     },
     crouch: () => {},
     sound: () => document.querySelector<HTMLInputElement>('#sound-toggle')!.click(),
@@ -2125,6 +2167,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     photoTouchHeld.clear()
     syncPhotoTouch()
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     setFreeLook(false)
     menu.hidden = true
     aim.hidden = true
@@ -2154,6 +2199,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     photoHud.hidden = true
     photoStatus.textContent = ''
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     camera.fov = fieldOfViewSetting()
     camera.updateProjectionMatrix()
     camera.position.copy(sim.position)
@@ -2193,7 +2241,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function updatePhotoCamera(dtPhoto: number, now: number) {
     const forward = actionDown('forward') - actionDown('back') + photoTouch.forward - photoTouch.back
     const right = actionDown('right') - actionDown('left') + photoTouch.right - photoTouch.left
-    const up = (keys.has('Space') ? 1 : 0) - (actionDown('crouch') ? 1 : 0) + photoTouch.up - photoTouch.down
+    const up = actionDown('jump') - actionDown('crouch') + photoTouch.up - photoTouch.down
     if (forward || right || up) {
       const speed = (actionDown('sprint') ? 7 : 3.5) * dtPhoto
       const sin = Math.sin(photoYaw)
@@ -2288,6 +2336,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     yaw = spawn.yaw
     pitch = -0.05
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     jump = false
     lag = 0
     playerSpeed = playerVx = playerVz = 0
@@ -2542,8 +2593,13 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       dropAlmondDecoy()
       return
     }
+    if (action === 'crouch' && !e.repeat && crouchToggleEnabled()) crouchLatched = !crouchLatched
+    rememberKeyLabel(e.code, e.key)
     keys.add(e.code)
-    if (action === 'jump' && !e.repeat) jump = true
+    if (action === 'jump' && !e.repeat) {
+      jump = true
+      jumpBuffer.press(time)
+    }
   })
   window.addEventListener('keyup', e => keys.release(e.code))
   document.addEventListener('contextmenu', e => e.preventDefault())
@@ -2558,7 +2614,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   /** Facing used for view, prompts and audio while Look Back flips the camera. */
   function viewYaw() {
-    return yaw + (playing && actionDown('lookBack') ? Math.PI : 0)
+    return yaw + (playing ? lookBackBlend * Math.PI : 0)
   }
 
   const LEAN_MAX = 0.42
@@ -2595,6 +2651,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         const spot = generatedNoclipHit(curr.x, curr.z, dir.x, dir.z)
         if (spot) {
           keys.clear()
+          crouchLatched = false
+          jumpBuffer.clear()
+          useBuffer.clear()
           playerSpeed = 0
           playerVx = 0
           playerVz = 0
@@ -2704,8 +2763,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const cellZ = Math.round(curr.z / CELL)
     const inDuct = survivalHoundTarget([cellX, cellZ])
     const inVent = survivalVentSafe(curr.x, curr.z, curr.y)
+    // The upper tunnel counts dwell only on its raised floor, the same way a
+    // low duct starts its timer at the duct cell and not on the ladder climb.
+    const inVentTight = inVentInterior(curr.x, sim.feetY, curr.z)
     const inZone = survivalDuctZone([cellX, cellZ]) || inVent
-    const inTight = inDuct || inVent
+    const inTight = inDuct || inVentTight
     if (inDuct && !survivalDuctTipQueued && !survivalTipSeen('duct')) {
       survivalDuctTipQueued = true
       queueSurvivalTip('tipDuct', time + 0.4)
@@ -2769,6 +2831,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         survivalSummonAt = 0
         survivalDuctAbsent = 0
         nextHoundCue = 0
+        threatCaptionView.clear()
         tell(t('houndLost'), 2.2)
       } else if (result === 'caught') {
         const spot = survivalHound.position
@@ -2828,6 +2891,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       const canHold = sim.crouched && playerSpeed < 0.35 && sim.grounded && !run.protected
       const breathStep = stepSurvivalBreath(survivalBreath, frameDt, canHold)
       survivalBreath = breathStep.state
+      if (breathStep.warn) {
+        haptic('light')
+        tell(t('breathLow'), 2.4)
+        trace('breath-warn')
+      }
       if (breathStep.gasp) {
         audio.breath({ x: curr.x, y: 1.5, z: curr.z }, 1.15, false)
         haptic('warning')
@@ -2895,21 +2963,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         nextSurvivalHaunt = time + (18 + Math.random() * 16) * pacing
         if (far > 4 * CELL) survivalHaunt()
       }
-      if (nextSurvivalSighting === 0) nextSurvivalSighting = time + 24 + Math.random() * 18
-      if (time >= nextSurvivalSighting) {
-        nextSurvivalSighting = time + 42 + Math.random() * 34
-        spawnRareSighting()
-      }
       for (let i = decoyBottles.length - 1; i >= 0; i--) {
         if (time < decoyBottles[i].until) continue
         const [item] = decoyBottles.splice(i, 1)
         scene.remove(item.group)
         item.group.traverse(object => { if (object instanceof T.Mesh) object.geometry.dispose() })
-      }
-      if (rareSighting) {
-        const left = rareSighting.until - time
-        if (left <= 0) clearRareSighting()
-        else for (const material of rareSighting.figure.materials) material.opacity = Math.min(1, left / 0.35)
       }
       if (nextSurvivalTension === 0) nextSurvivalTension = time + 6 + Math.random() * 8
       if (time >= nextSurvivalTension) {
@@ -3113,6 +3171,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (step.reason === 'quality') {
           post?.setBloom(quality === 'high')
           setTextureAnisotropyLimit(profiles[quality].anisotropy)
+          setNormalMapsEnabled(profiles[quality].normalMaps)
           setEnvironmentQuality(quality)
           setShadowStrength(profiles[quality].shadowSize > 0)
           if (profiles[quality].shadowSize === 0) renderer.shadowMap.needsUpdate = false
@@ -3167,10 +3226,20 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       return
     }
     redraw = false
+    const lookBackHeld = actionDown('lookBack') || touch.motion.lookBack
+    {
+      const lookDt = Math.min(0.1, Math.max(0.001, elapsed / 1000))
+      const targetLookBack = playing && !over && lookBackHeld ? 1 : 0
+      lookBackBlend += (targetLookBack - lookBackBlend) * (1 - Math.exp(-16 * lookDt))
+      if (Math.abs(targetLookBack - lookBackBlend) < 0.001) lookBackBlend = targetLookBack
+      const targetTurn = playing && !over ? (lookBackHeld ? 1 : lookBackBlend > 0.001 ? -1 : 0) : 0
+      lookBackTurn += (targetTurn - lookBackTurn) * (1 - Math.exp(-16 * lookDt))
+      if (Math.abs(targetTurn - lookBackTurn) < 0.001) lookBackTurn = targetTurn
+    }
     const forward = actionDown('forward') - actionDown('back') + touch.motion.forward
     const right = actionDown('right') - actionDown('left') + touch.motion.right
     const sprint = touch.motion.sprint || Boolean(actionDown('sprint'))
-    const crouch = Boolean(actionDown('crouch')) || touch.motion.crouch
+    const crouch = (crouchToggleEnabled() ? crouchLatched : Boolean(actionDown('crouch'))) || touch.motion.crouch
     let simulated = 0
     playerJumped = false
     playerSprinting = false
@@ -3213,26 +3282,45 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       while (lag >= dt) {
         prev.copy(curr)
         const prevFeetY = sim.feetY
-        const events = sim.step({ forward, right, yaw, jump, sprint, crouch })
+        const events = sim.step({ forward, right, yaw, jump: jump || jumpBuffer.active(time), sprint, crouch })
         jump = false
+        if (events.jumped) jumpBuffer.consume()
         curr.copy(sim.position)
         const currFeetY = sim.feetY
+        const inVent = survivalVentSafe(curr.x, curr.z, curr.y)
         playerVx = (curr.x - prev.x) / dt
         playerVz = (curr.z - prev.z) / dt
         playerSpeed = Math.hypot(playerVx, playerVz)
         const drop = prevFeetY - currFeetY
         if (!wasGrounded && sim.grounded && drop > 0.002) {
           landingDip = Math.min(0.16, landingDip + Math.max(0.018, drop * 0.55))
+          if (inVent) {
+            cameraShakeState.add(Math.min(0.2, 0.06 + drop * 0.35))
+            dustPuffs.burst(curr.x, currFeetY, curr.z, Math.min(10, 4 + Math.round(drop * 14)))
+          }
         }
         wasGrounded = sim.grounded
         if (events.jumped) playerJumped = true
         if (events.sprinting) playerSprinting = true
+        for (const cue of ventFeedback.step(events, inVent, curr.x, currFeetY, curr.z)) {
+          if (cue.kind === 'rung') {
+            audio.cue(ALLOY_CUES[cue.variant], cue.volume, cue.rate, undefined, cue.pan)
+          } else {
+            audio.cue('land', 0.34, 1.05)
+            audio.cue(ALLOY_CUES[cue.variant], 0.13, 0.88, undefined, 0.08)
+            landingDip = Math.min(0.16, landingDip + cue.dip * (cameraShake() / 100))
+            cameraShakeState.add(cue.trauma)
+            dustPuffs.burst(cue.x, cue.y, cue.z, cue.dust)
+            haptic('light')
+          }
+        }
+        const ventFloor = inVentInterior(curr.x, currFeetY, curr.z) ? 'metal' : undefined
         ambience.travel(
           { x: prev.x, y: prevFeetY, z: prev.z },
           { x: curr.x, y: currFeetY, z: curr.z },
           sim.grounded,
           events,
-          undefined,
+          ventFloor,
           sim.crouched ? 0.45 : 1,
         )
 
@@ -3285,18 +3373,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     landingDip += (0 - landingDip) * (1 - Math.exp(-14 * cameraDt))
     const bobY = Math.sin(bobPhase * 2) * 0.016 * bobAmount
     const bobRoll = Math.sin(bobPhase) * 0.006 * bobAmount
-    if (playing) {
-      const targetLookBack = actionDown('lookBack') ? 1 : 0
-      lookBackBlend += (targetLookBack - lookBackBlend) * (1 - Math.exp(-16 * cameraDt))
-      if (Math.abs(targetLookBack - lookBackBlend) < 0.001) lookBackBlend = targetLookBack
-    } else {
-      lookBackBlend = 0
-    }
     const lookTurn = lookBackBlend * Math.PI
-    const turnRoll = Math.sin(lookBackBlend * Math.PI) * 0.03 * (actionDown('lookBack') ? 1 : -1)
-    eye.y += sim.eyeOffset + bobY + landingDip
-    eye.x += leanX
-    eye.z += leanZ
+    const turnRoll = Math.sin(lookBackBlend * Math.PI) * 0.03 * lookBackTurn
+    const shake = cameraShakeState.update(cameraDt, playing && !over ? cameraShake() / 100 : 0)
+    eye.y += sim.eyeOffset + bobY + landingDip + shake.y
+    eye.x += leanX + shake.x
+    eye.z += leanZ + shake.z
     const sway = foundFootageEnabled() && cameraSwayEnabled()
       ? handheldSway(time, Math.min(1, playerSpeed / 4), reducedFlashes())
       : { yaw: 0, pitch: 0, roll: 0 }
@@ -3305,7 +3387,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     camera.rotation.set(
       pitch + sway.pitch,
       yaw + lookTurn + sway.yaw,
-      sway.roll + cameraRoll + bobRoll + turnRoll + leanRoll,
+      sway.roll + cameraRoll + bobRoll + turnRoll + leanRoll + shake.roll,
       'YXZ',
     )
     paintCamcorder(playing && foundFootageEnabled() && !chairShot, time)
@@ -3314,28 +3396,23 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       const presenceCues = updatePresences(
         curr.x, curr.z, look.x, look.z, time,
         playerSprinting ? 1 : sim.crouched ? 0 : Math.min(0.6, playerSpeed / 5),
+        (ax, az, bx, bz) => sightNav.hasSight({ x: ax, z: az }, { x: bx, z: bz }, sealed),
       )
       for (const cue of presenceCues) {
-        const pos = { x: cue.x, y: cue.kind === 'hound' ? 0.9 : 1.7, z: cue.z }
+        const pos = { x: cue.x, y: 0.9, z: cue.z }
         const occluded = !sightNav.hasSight(
           { x: curr.x, z: curr.z },
           { x: cue.x, z: cue.z },
           sealed,
         )
         const arrow = soundArrow(cue.x - curr.x, cue.z - curr.z, viewYaw())
-        const key: CopyKey = cue.cue === 'mimic' ? 'soundMimic'
-          : cue.cue === 'hunt' ? 'soundHound' : 'soundLunge'
+        const key: CopyKey = cue.cue === 'hunt' ? 'soundHound' : 'soundLunge'
         if (soundCaptions()) threatCaptionView.show(`${t(key)} ${arrow}`, 1.3, time, 3)
         run.recordEvent(true)
         trace(`presence-${cue.kind}-${cue.cue}`)
         haptic('warning')
-        if (cue.kind === 'hound') {
-          audio.cue('deny', 0.24, 0.54, pos, 0, occluded)
-          if (cue.cue === 'lunge') audio.beingShriek(pos, 0.68, occluded)
-        } else {
-          audio.cue('tune', 0.2, 0.54, pos, 0, occluded)
-          if (cue.cue === 'lunge') audio.breath(pos, 0.78, occluded)
-        }
+        audio.cue('deny', 0.24, 0.54, pos, 0, occluded)
+        if (cue.cue === 'lunge') audio.beingShriek(pos, 0.68, occluded)
         if (survival && cue.cue === 'lunge' && !run.protected) {
           // The commotion carries: a lunging presence gives the Being a fresh bearing.
           if (entity.investigate(cue.x, cue.z, time, sealed)) trace('presence-draw')
@@ -3439,6 +3516,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           hurtUntil = time + 3
           trace('recover')
           respawn()
+          cameraShakeState.add(HIT_TRAUMA * 0.6)
           saveProgress()
           audio.cue('fold', 0.4, 0.48)
           haptic('warning')
@@ -3485,6 +3563,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         }
         if (entityState.cue === 'attack') {
           hurtUntil = time + 2.2
+          cameraShakeState.add(HIT_TRAUMA)
           trace('attack')
           audio.cue('shut', 0.5, 0.53, beingPos)
           audio.beingShriek(beingPos, 1.25, beingOccluded)
@@ -3563,11 +3642,12 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       }
     }
     dust.update(curr.x, curr.z, time)
+    dustPuffs.update(cameraDt)
     definition.update(built, time, { x: curr.x, z: curr.z })
     interact.update(time)
     let focused: ReturnType<typeof interact.target>
     if (playing && !over) {
-      const eyeNow = new T.Vector3().copy(sim.position)
+      const eyeNow = interactEye.copy(sim.position)
       eyeNow.y += sim.eyeOffset
       eyeNow.x += leanX
       eyeNow.z += leanZ
@@ -3576,6 +3656,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     aim.classList.toggle('valid', Boolean(focused))
     touch.setUseReady(Boolean(focused))
     const prompt = focused ? interactionHint(focused) : ''
+    if (focused && useBuffer.active(time)) useNearby()
     if (prompt && prompt !== hint.textContent) hint.textContent = prompt
     if (hint.hidden !== !prompt) hint.hidden = !prompt
     if (time >= until) {
@@ -3589,8 +3670,16 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     if (renderer.shadowMap.enabled && profiles[quality].shadowSize > 0 && time >= nextShadow) {
       const sx = playing ? curr.x : camera.position.x
       const sz = playing ? curr.z : camera.position.z
-      shadows(sx, sz)
-      renderer.shadowMap.needsUpdate = true
+      const anchorChanged = shadows(sx, sz)
+      const moved = !(Math.hypot(sx - shadowX, sz - shadowZ) < 0.35)
+      const beingNear = !beingDormant() && entity.body.visible &&
+        Math.hypot(entity.body.position.x - sx, entity.body.position.z - sz) < 12
+      if (anchorChanged || moved || beingNear || time >= nextShadowIdle) {
+        renderer.shadowMap.needsUpdate = true
+        shadowX = sx
+        shadowZ = sz
+        nextShadowIdle = time + 2
+      }
       nextShadow = time + (playing ? profiles[quality].shadowInterval : 0.5)
     }
     const exposureRate = reducedFlashes() ? 0.8 : 2.8
@@ -3624,7 +3713,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
   function devNearestCell(x: number, z: number) {
     let best = { x: spawn.x, z: spawn.z }
     let bestDistance = Infinity
-    for (const [ix, iz] of wing.cells) {
+    for (const [ix, iz] of [...coreCells, ...wing.cells]) {
       const cx = ix * CELL
       const cz = iz * CELL
       const distance = Math.hypot(cx - x, cz - z)
@@ -3636,14 +3725,30 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     return best
   }
 
-  function devLookSpot(id: string, label: string, x: number, z: number, pitch = -0.05): DevSpot {
+  function devLookSpot(id: string, label: string, x: number, z: number, targetY = 1.6): DevSpot {
     const from = devNearestCell(x, z)
     const dx = x - from.x
     const dz = z - from.z
+    const dist = Math.hypot(dx, dz)
+    // Stand about 1.4 m from the target when the cell centre is too far or blocked.
+    let sx = from.x
+    let sz = from.z
+    if (dist > 1.4) {
+      for (let d = 1.4; d <= dist; d += 0.2) {
+        const px = x - (dx / dist) * d
+        const pz = z - (dz / dist) * d
+        if (sightNav.pointFree(px, pz, sealed)) {
+          sx = px
+          sz = pz
+          break
+        }
+      }
+    }
+    const aimDist = Math.hypot(x - sx, z - sz)
     return {
-      id, label, x: from.x, z: from.z,
-      yaw: Math.hypot(dx, dz) > 0.01 ? Math.atan2(-dx, -dz) : 0,
-      pitch,
+      id, label, x: sx, z: sz,
+      yaw: aimDist > 0.01 ? Math.atan2(-(x - sx), -(z - sz)) : 0,
+      pitch: Math.atan2(targetY - 1.6, Math.max(0.6, aimDist)),
     }
   }
 
@@ -3657,7 +3762,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     spots.push(devLookSpot('reality-exit', 'Белая дверь', realityExit.x, realityExit.z))
     for (const [id, label] of [['radio', 'Радио'], ['crt', 'Телевизор'], [STOP, 'STOP']] as const) {
       const point = interact.position(id)
-      if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z))
+      if (point) spots.push(devLookSpot('device-' + id, label, point.x, point.z, point.y))
     }
     const being = entity.body.position
     const near = devLookSpot('being', 'Существо', being.x, being.z)
@@ -3680,6 +3785,9 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     pitch = T.MathUtils.clamp(viewPitch, -1.45, 1.45)
     playerSpeed = playerVx = playerVz = 0
     keys.clear()
+    crouchLatched = false
+    jumpBuffer.clear()
+    useBuffer.clear()
     if (!playing) {
       const eye = new T.Vector3(curr.x, sim.position.y + sim.eyeOffset, curr.z)
       syncCamera(eye)

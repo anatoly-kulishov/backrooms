@@ -7,14 +7,12 @@ export const PRESENCE_FADE: Record<PresenceSpot['kind'], number> = {
   faceling: 0.75,
   smiler: 0.6,
   hound: 0.45,
-  'skin-stealer': 0.75,
 }
 
 export const PRESENCE_LIFT: Record<PresenceSpot['kind'], number> = {
   faceling: 0.14,
   smiler: 0.22,
   hound: 0.05,
-  'skin-stealer': 0.14,
 }
 
 export type PresenceItem = {
@@ -41,6 +39,8 @@ export type PresenceUpdateContext = {
   routeLimit?: number
   /** Far LOD or chunk visibility. */
   canShow?: (dist: number) => boolean
+  /** Line of sight between two points; walls block lunges. */
+  sight?: (ax: number, az: number, bx: number, bz: number) => boolean
   onFade?: () => void
 }
 
@@ -84,7 +84,8 @@ function moveGoal(
   const target = to.join(',')
   if (!item.path || item.path.target !== target || context.time - item.path.at > 1.5) {
     const cells = context.route(from, to)
-    item.path = cells ? { target, cells, index: 0, at: context.time } : undefined
+    // Keep the failed attempt on the same 1.5 s timer instead of pathfinding every frame.
+    item.path = { target, cells: cells ?? [], index: 0, at: context.time }
   }
   const path = item.path
   if (!path || !path.cells.length) return undefined
@@ -107,22 +108,6 @@ function beginFade(item: PresenceItem, time: number, context: PresenceUpdateCont
   context.onFade?.()
 }
 
-function stepToward(
-  item: PresenceItem,
-  goal: { x: number; z: number },
-  maxStep: number,
-) {
-  const gx = goal.x - item.group.position.x
-  const gz = goal.z - item.group.position.z
-  const goalDist = Math.hypot(gx, gz)
-  if (goalDist < 1e-4) return
-  const step = Math.min(goalDist, maxStep)
-  if (step <= 0) return
-  item.group.position.x += (gx / goalDist) * step
-  item.group.position.z += (gz / goalDist) * step
-  item.group.rotation.y = Math.atan2(gx, gz)
-}
-
 /** Advance one ambient creature and return its audio caption cues for this frame. */
 export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateContext): PresenceCue[] {
   const cues: PresenceCue[] = []
@@ -143,6 +128,9 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
   item.group.visible = context.canShow ? context.canShow(dist) : dist <= 34
   if (!item.group.visible) return cues
   const dot = dist > 0.001 ? (dx * context.lookX + dz * context.lookZ) / dist : 1
+  const seen = context.sight
+    ? context.sight(item.group.position.x, item.group.position.z, context.px, context.pz)
+    : true
   const kind = item.spot.kind
   if (kind === 'faceling' || kind === 'smiler') {
     const hidden = kind === 'faceling'
@@ -154,7 +142,7 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
   const dt = Math.min(0.1, Math.max(0, context.time - item.lastTime))
   item.lastTime = context.time
   if (kind === 'hound') {
-    if (dist < 3.7) {
+    if (dist < 3.7 && seen) {
       beginFade(item, context.time, context)
       cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
       return cues
@@ -183,20 +171,7 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
     }
     return cues
   }
-  if (dist < 5.4) {
-    beginFade(item, context.time, context)
-    cues.push({ kind, cue: 'lunge', x: item.group.position.x, z: item.group.position.z })
-    return cues
-  }
-  // Skin-Stealer stalks from behind while unseen and freezes when watched.
-  if (dist < 24 && dist > 6.8 && dot < 0.45 && dt > 0) {
-    const goal = moveGoal(item, context, dist)
-    if (goal) stepToward(item, goal, Math.min(Math.max(0, dist - 6.8), 1.3 * dt))
-  }
-  if (dist < 16 && dot < 0.35 && context.time >= item.nextCue) {
-    item.nextCue = context.time + 8
-    cues.push({ kind, cue: 'mimic', x: item.group.position.x, z: item.group.position.z })
-  }
+
   return cues
 }
 

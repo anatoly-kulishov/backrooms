@@ -2,6 +2,7 @@ import { resetCampaignProgress } from '../campaign/campaign'
 import { clearCloudQueue } from '../campaign/cloud'
 import {
   aimColor,
+  cameraShake,
   captionSize,
   filmGrain,
   hideHud,
@@ -9,7 +10,9 @@ import {
   parseAimColor,
   parseCaptionSize,
   setAimColor,
+  setCameraShake,
   setCameraSway,
+  setCrouchToggle,
   setCaptionSize,
   setFoundFootage,
   setHideHud,
@@ -35,6 +38,8 @@ import {
   isReservedKey,
   keyBindings,
   keyLabel,
+  rememberKeyLabel,
+  loadKeyboardLayoutLabels,
   loadKeyBindings,
   resetKeyBindings,
   setKeyBinding,
@@ -97,6 +102,7 @@ export function bindPreferenceControls() {
     showFieldOfView(setFieldOfView(fov.valueAsNumber))
   })
 
+  const comfort = loadComfortSettings()
   const grainSlider = document.querySelector<HTMLInputElement>('#film-grain')!
   const grainReadout = document.querySelector<HTMLOutputElement>('#film-grain-label')!
   const showFilmGrain = (value: number) => {
@@ -109,8 +115,20 @@ export function bindPreferenceControls() {
     showFilmGrain(setFilmGrain(grainSlider.valueAsNumber))
   })
 
+  const shakeSlider = document.querySelector<HTMLInputElement>('#camera-shake')!
+  const shakeReadout = document.querySelector<HTMLOutputElement>('#camera-shake-label')!
+  const showCameraShake = (value: number) => {
+    shakeSlider.valueAsNumber = value
+    shakeSlider.setAttribute('aria-valuetext', value ? `${value}%` : t('off'))
+    shakeReadout.value = value ? `${value}%` : t('off')
+  }
+  showCameraShake(cameraShake())
+  shakeSlider.addEventListener('input', () => {
+    showCameraShake(setCameraShake(shakeSlider.valueAsNumber))
+  })
+
   const fpsToggle = document.querySelector<HTMLInputElement>('#fps-toggle')!
-  fpsToggle.checked = loadComfortSettings().fpsCounter
+  fpsToggle.checked = comfort.fpsCounter
   fpsToggle.addEventListener('change', () => {
     setFpsCounter(fpsToggle.checked)
   })
@@ -184,6 +202,7 @@ export function bindPreferenceControls() {
   }
   loadKeyBindings()
   syncKeys()
+  void loadKeyboardLayoutLabels()
   for (const button of keyButtons) {
     button.addEventListener('click', () => {
       const action = button.dataset.bind
@@ -208,12 +227,18 @@ export function bindPreferenceControls() {
       return
     }
     if (isReservedKey(event.code)) return
+    rememberKeyLabel(event.code, event.key)
     setKeyBinding(listening, event.code)
     listening = undefined
     syncKeys()
     document.dispatchEvent(new Event('backrooms:keybindings'))
   }, true)
-  document.addEventListener('backrooms:lang', syncKeys)
+  document.addEventListener('backrooms:lang', () => {
+    syncKeys()
+    showFilmGrain(filmGrain())
+    showCameraShake(cameraShake())
+    syncAudioControls()
+  })
   document.querySelector<HTMLDialogElement>('#settings-panel')?.addEventListener('close', () => {
     if (!listening) return
     listening = undefined
@@ -224,6 +249,7 @@ export function bindPreferenceControls() {
   const captionsToggle = document.querySelector<HTMLInputElement>('#captions-toggle')!
   const footageToggle = document.querySelector<HTMLInputElement>('#footage-toggle')!
   const swayToggle = document.querySelector<HTMLInputElement>('#sway-toggle')!
+  const crouchToggle = document.querySelector<HTMLInputElement>('#crouch-toggle')!
   const aimColorSelect = document.querySelector<HTMLSelectElement>('#aim-color')!
   const practiceToggle = document.querySelector<HTMLInputElement>('#practice-toggle')!
   const hideHudToggle = document.querySelector<HTMLInputElement>('#hide-hud-toggle')!
@@ -233,7 +259,6 @@ export function bindPreferenceControls() {
     root.classList.toggle('aim-amber', color === 'amber')
     root.classList.toggle('aim-cyan', color === 'cyan')
   }
-  const comfort = loadComfortSettings()
   root.classList.toggle('reduce-flashes', comfort.reducedFlashes)
   root.classList.toggle('found-footage', comfort.foundFootage)
   root.classList.toggle('hide-hud', comfort.hideHud)
@@ -241,6 +266,7 @@ export function bindPreferenceControls() {
   captionsToggle.checked = comfort.soundCaptions
   footageToggle.checked = comfort.foundFootage
   swayToggle.checked = comfort.cameraSway
+  crouchToggle.checked = comfort.crouchToggle
   aimColorSelect.value = comfort.aimColor
   practiceToggle.checked = comfort.practiceMode
   hideHudToggle.checked = comfort.hideHud
@@ -263,6 +289,9 @@ export function bindPreferenceControls() {
   })
   swayToggle.addEventListener('change', () => {
     setCameraSway(swayToggle.checked)
+  })
+  crouchToggle.addEventListener('change', () => {
+    setCrouchToggle(crouchToggle.checked)
   })
   aimColorSelect.addEventListener('change', () => {
     setAimColor(parseAimColor(aimColorSelect.value))
@@ -293,11 +322,13 @@ export function bindPreferenceControls() {
     invertToggle.checked = setInvertLookY(false)
     const prefersReduced = typeof matchMedia === 'function' &&
       matchMedia('(prefers-reduced-motion: reduce)').matches
+    showCameraShake(setCameraShake(prefersReduced ? 0 : 100))
     const defaults: Array<[HTMLInputElement, boolean]> = [
       [flashesToggle, prefersReduced],
       [captionsToggle, true],
       [footageToggle, true],
       [swayToggle, true],
+      [crouchToggle, false],
       [practiceToggle, false],
       [hideHudToggle, false],
       [introToggle, true],

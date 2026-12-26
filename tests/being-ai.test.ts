@@ -92,3 +92,107 @@ test('Being keeps moving toward reachable investigation targets without stalling
     assert.equal(arrived, true, `Being never reached ${cx},${cz}`)
   }
 })
+
+test('chase re-entry keeps lunge cooldown and repeat-lunge count', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync('src/level0/world/wing.ts', 'utf8')
+  const enterChase = source.slice(source.indexOf('function enterChase('), source.indexOf('function walkToward('))
+  assert.equal(enterChase.includes('lungeCool'), false, 'enterChase must not zero lungeCool')
+  assert.equal(enterChase.includes('lungeCount'), false, 'enterChase must not zero lungeCount')
+  assert.ok(source.includes('lungeCool = 0\n    lungeCount = 0'), 'reset still clears the cooldown')
+})
+
+test('Being routes around the entry pile instead of twitching behind it', () => {
+  const nav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
+    radius: 0.5,
+    furnitureMargin: 0.5 * 0.6,
+    obstacleMargin: 0.5 * 0.7,
+    allowCell: () => true,
+    sightCell: () => true,
+  })
+  for (const [from, to] of [
+    [{ x: 0, z: 2.52 }, { x: 0, z: -1.2 }],
+    [{ x: 0, z: -1.2 }, { x: 0, z: 2.52 }],
+  ]) {
+    const route = nav.waypoints(from, to, false)
+    assert.ok(route && route.length > 0, `no route ${from.x},${from.z} -> ${to.x},${to.z}`)
+    let cursor = from
+    for (const point of route) {
+      assert.equal(
+        nav.isWalkable(cursor, point, false),
+        true,
+        `blocked segment ${cursor.x.toFixed(2)},${cursor.z.toFixed(2)} -> ${point.x.toFixed(2)},${point.z.toFixed(2)}`,
+      )
+      cursor = point
+    }
+  }
+
+  const being = buildEntity(new Scene(), level0Wing)
+  being.body.position.set(0, 0, 2)
+  const px = 0
+  const pz = -1.2
+  assert.equal(being.investigate(px, pz, 0, false), true)
+  const eye = new Vector3(px, 1.65, pz)
+  const look = new Vector3(0, 0, -1)
+  const dt = 1 / 60
+  let time = 0
+  let arrived = false
+  let lastX = being.body.position.x
+  let lastZ = being.body.position.z
+  for (let i = 0; i < 60 * 12; i++) {
+    being.update(eye, look, dt, time, { player: { x: px, z: pz, speed: 0, protected: true } })
+    time += dt
+    if (Math.hypot(being.body.position.x - px, being.body.position.z - pz) < 1.2) {
+      arrived = true
+      break
+    }
+    if ((i + 1) % 60 === 0) {
+      const moved = Math.hypot(being.body.position.x - lastX, being.body.position.z - lastZ)
+      lastX = being.body.position.x
+      lastZ = being.body.position.z
+      assert.ok(moved >= 0.5, `Being twitched in place, moved ${moved.toFixed(2)} m in 1 s`)
+    }
+  }
+  assert.equal(arrived, true, 'Being stayed stuck in the entry pile')
+})
+
+test('Being catches a player circling the entry pile instead of losing the chase', () => {
+  for (const speed of [4.3, 7.4]) {
+    const being = buildEntity(new Scene(), level0Wing)
+    being.reset()
+    being.body.position.set(1.9, 0, 0.6)
+    const eye = new Vector3(2, 1.65, 2)
+    const look = new Vector3(0, 0, -1)
+    const dt = 1 / 60
+    const rx = 2.15
+    const rz = 1.62
+    const cz = 0.55
+    const omega = speed / ((rx + rz) / 2)
+    let caught = false
+    let listened = false
+    for (let i = 0; i < 60 * 12; i++) {
+      const time = i * dt
+      const angle = time * omega
+      const x = rx * Math.cos(angle)
+      const z = cz + rz * Math.sin(angle)
+      const vx = -rx * omega * Math.sin(angle)
+      const vz = rz * omega * Math.cos(angle)
+      eye.set(x, 1.65, z)
+      look.set(x - being.body.position.x, 0, z - being.body.position.z).normalize()
+      const result = being.update(eye, look, dt, time, {
+        player: {
+          x, z, vx, vz, speed: Math.hypot(vx, vz),
+          sprinting: speed > 6,
+          chaseRest: false,
+        },
+      })
+      if (result.state === 'listen') listened = true
+      if (result.caught) {
+        caught = true
+        break
+      }
+    }
+    assert.equal(caught, true, `Being lost a ${speed} m/s player circling the pile`)
+    assert.equal(listened, false, 'Being dropped the chase around the pile')
+  }
+})

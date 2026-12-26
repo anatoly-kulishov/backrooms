@@ -6,6 +6,7 @@ export const MODEL_ANISOTROPY = 8
 
 let textureLimit = WORLD_ANISOTROPY
 let normalMapsOn = true
+const savedNormalMaps = new Map<T.Material, T.Texture>()
 
 export function setTextureAnisotropyLimit(limit: number) {
   textureLimit = limit
@@ -13,7 +14,13 @@ export function setTextureAnisotropyLimit(limit: number) {
 
 /** Minimal profile trades normal-map detail for fill-rate and memory. */
 export function setNormalMapsEnabled(enabled: boolean) {
+  if (normalMapsOn === enabled) return
   normalMapsOn = enabled
+  for (const [material, texture] of savedNormalMaps) {
+    const pbr = material as T.Material & { normalMap?: T.Texture | null }
+    pbr.normalMap = enabled ? texture : null
+    material.needsUpdate = true
+  }
 }
 
 export function normalMapsEnabled() {
@@ -56,8 +63,9 @@ export function tuneMaterial<M extends T.Material>(
   if (pbr.map) tuneTexture(pbr.map, { srgb: true, anisotropy })
   if (pbr.emissiveMap) tuneTexture(pbr.emissiveMap, { srgb: true, anisotropy })
   if (pbr.normalMap) {
-    if (normalMapsOn) tuneTexture(pbr.normalMap, { srgb: false, anisotropy })
-    else pbr.normalMap = null
+    tuneTexture(pbr.normalMap, { srgb: false, anisotropy })
+    savedNormalMaps.set(material, pbr.normalMap)
+    if (!normalMapsOn) pbr.normalMap = null
   }
   if (pbr.roughnessMap) tuneTexture(pbr.roughnessMap, { srgb: false, anisotropy })
   if (pbr.metalnessMap) tuneTexture(pbr.metalnessMap, { srgb: false, anisotropy })
@@ -87,6 +95,10 @@ export function applyEnvironment(
   return {
     setIntensity(value: number) {
       scene.environmentIntensity = value
+    },
+    /** Null out the environment binding so PBR shaders stop sampling the PMREM map. */
+    setEnabled(on: boolean) {
+      scene.environment = on ? target.texture : null
     },
     dispose() {
       if (scene.environment === target.texture) scene.environment = null

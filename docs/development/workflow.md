@@ -38,6 +38,7 @@ CI в `.github/workflows/ci.yml` повторяет `npm test`, `npm run build`,
 
 - Коммит несёт одно логическое изменение. Сообщение в повелительном наклонении, без длинных и средних тире.
 - Релиз линеен: версия в `package.json`, `package-lock.json`, `index.html`, `src/app/content/changelog-latest.ts`, затем чек-лист [release-checklist.md](../release/release-checklist.md).
+- Для агента релизный проход целиком выполняется скиллами `.opencode/skills/patchup`, `minorup` и `majorup`: changelog на двух языках, связанные документы, проверки и коммит только при зелёных тестах. Скрипт `node scripts/release.mjs <patch|minor|major>` бампает три файла версии и сверяет первую запись changelog.
 - Для каждой версии есть запись changelog на двух языках. Внутренние правки без влияния на игрока в changelog не попадают.
 - Удалённые и заменённые ассеты фиксируются в [asset-rights.md](../asset-rights.md), чтобы лицензионная история оставалась восстановимой.
 

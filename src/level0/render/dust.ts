@@ -54,3 +54,65 @@ export function createDustMotes(count = 220) {
 
   return { points, update, dispose: () => { geometry.dispose(); material.dispose() } }
 }
+
+/** Short-lived floor dust puffs for landings and other physical impacts. */
+export function createDustPuffs(count = 32) {
+  const positions = new Float32Array(count * 3)
+  const velocities = new Float32Array(count * 3)
+  const life = new Float32Array(count)
+  for (let i = 0; i < count; i++) positions[i * 3 + 1] = -999
+  const geometry = new T.BufferGeometry()
+  const attribute = new T.BufferAttribute(positions, 3)
+  attribute.setUsage(T.DynamicDrawUsage)
+  geometry.setAttribute('position', attribute)
+  const material = new T.PointsMaterial({
+    color: 0xc8bb96,
+    size: 0.045,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  })
+  const points = new T.Points(geometry, material)
+  points.frustumCulled = false
+  points.renderOrder = 1
+  let cursor = 0
+
+  function burst(x: number, y: number, z: number, amount = 8) {
+    const spawn = Math.min(count, Math.max(1, Math.round(amount)))
+    for (let n = 0; n < spawn; n++) {
+      const i = cursor++ % count
+      const angle = Math.random() * Math.PI * 2
+      const radius = 0.1 + Math.random() * 0.16
+      positions[i * 3] = x + Math.cos(angle) * radius
+      positions[i * 3 + 1] = y + 0.03 + Math.random() * 0.08
+      positions[i * 3 + 2] = z + Math.sin(angle) * radius
+      velocities[i * 3] = Math.cos(angle) * (0.18 + Math.random() * 0.34)
+      velocities[i * 3 + 1] = 0.1 + Math.random() * 0.3
+      velocities[i * 3 + 2] = Math.sin(angle) * (0.18 + Math.random() * 0.34)
+      life[i] = 0.45 + Math.random() * 0.35
+    }
+    attribute.needsUpdate = true
+  }
+
+  function update(dt: number) {
+    let dirty = false
+    for (let i = 0; i < count; i++) {
+      if (life[i] <= 0) continue
+      life[i] -= dt
+      if (life[i] <= 0) {
+        positions[i * 3 + 1] = -999
+        dirty = true
+        continue
+      }
+      velocities[i * 3 + 1] -= 0.45 * dt
+      positions[i * 3] += velocities[i * 3] * dt
+      positions[i * 3 + 1] += velocities[i * 3 + 1] * dt
+      positions[i * 3 + 2] += velocities[i * 3 + 2] * dt
+      dirty = true
+    }
+    if (dirty) attribute.needsUpdate = true
+  }
+
+  return { points, burst, update, dispose: () => { geometry.dispose(); material.dispose() } }
+}

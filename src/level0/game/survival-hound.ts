@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { CELL, coreCell } from '../world/plan'
-import { corridorLow, generatedCellKind } from '../world/procedural'
+import { corridorLow, generatedCellKind, generatedVentCell, generatedVentExitCell } from '../world/procedural'
 import { cellCenter, presenceRoute, type PresenceCell } from './presence-ai'
 import { buildPresenceMesh } from './presences'
 import { currentLayout } from '../world/layout'
 import { createLevel0Nav, type Level0Nav, type NavPoint } from './nav'
-import { currentVentShaft, ventExitLadderZ, ventExitWallZ, ventRoofEndZ } from '../render/set-piece-solids'
+import { currentVentShaft, ventExitLadderX, ventExitLadderZ, ventExitWallZ, ventRoofEndZ, ventShaftForCell } from '../render/set-piece-solids'
 
 /** Warning delay before the hound enters a low passage. */
 export const HOUND_WARN_SECONDS = 4
@@ -38,20 +38,27 @@ export function survivalDuctZone(cell: PresenceCell) {
   return false
 }
 
-/** The raised ventilation shaft and its ladder are also too tight for the Being. */
+/** The raised ventilation shafts and their ladders are also too tight for the Being. */
 export function survivalVentSafe(x: number, z: number, y: number) {
-  const shaft = currentVentShaft()
-  if (
-    x >= shaft.x0 - shaft.wall && x <= shaft.x1 + shaft.wall &&
-    z >= shaft.z0 - shaft.wall && z <= ventRoofEndZ(shaft) + shaft.wall
-  ) return true
-  if (y < 0.28) return false
-  const half = shaft.ladderWidth / 2 + 0.1
-  if (x >= shaft.x1 && x <= shaft.ladderX + half &&
-    z >= shaft.ladderZ - half && z <= shaft.ladderZ + half) return true
-  const cx = (shaft.x0 + shaft.x1) / 2
-  return x >= cx - half && x <= cx + half &&
-    z >= ventExitLadderZ(shaft) - half && z <= ventExitWallZ(shaft) + 0.05
+  const ix = Math.round(x / CELL)
+  const iz = Math.round(z / CELL)
+  const shafts = [currentVentShaft()]
+  if (generatedVentCell(ix, iz)) shafts.push(ventShaftForCell(ix, iz))
+  if (generatedVentExitCell(ix, iz)) shafts.push(ventShaftForCell(ix, iz + 1))
+  for (const shaft of shafts) {
+    if (
+      x >= shaft.x0 - shaft.wall && x <= shaft.x1 + shaft.wall &&
+      z >= shaft.z0 - shaft.wall && z <= ventRoofEndZ(shaft) + shaft.wall
+    ) return true
+    if (y < 0.28) continue
+    const half = shaft.ladderWidth / 2 + 0.1
+    if (x >= shaft.x1 && x <= shaft.ladderX + half &&
+      z >= shaft.ladderZ - half && z <= shaft.ladderZ + half) return true
+    const ex = ventExitLadderX(shaft)
+    if (x >= ex - half && x <= ex + half &&
+      z >= ventExitLadderZ(shaft) - half && z <= ventExitWallZ(shaft) + 0.05) return true
+  }
+  return false
 }
 
 function cellAt(x: number, z: number): PresenceCell {

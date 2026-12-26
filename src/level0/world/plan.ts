@@ -85,6 +85,12 @@ export function isLevel0Gateway(ax: number, az: number, bx: number, bz: number) 
   )
 }
 
+/** The first room is a double-width hall: the fixed cell (1,0) shares its side. */
+export function isEntryHallEdge(ax: number, az: number, bx: number, bz: number) {
+  return (ax === 0 && az === 0 && bx === 1 && bz === 0) ||
+    (ax === 1 && az === 0 && bx === 0 && bz === 0)
+}
+
 /** Wide bay opening: two wall returns, with a lintel across the top. */
 export function wideOpeningSolids(
   ix: number,
@@ -218,6 +224,7 @@ export function roomSolids(
         solids.push(...wideOpeningSolids(ix, iz, dx, dz))
         continue
       }
+      if (isEntryHallEdge(ix, iz, nx, nz)) continue
       const linked = links.some(([x, z, a, b]) =>
         (x === ix && z === iz && a === nx && b === nz) || (x === nx && z === nz && a === ix && b === iz))
       const door = linked ? core?.opening(ix, iz, nx, nz) ?? { width: DOOR, offset: 0 } : undefined

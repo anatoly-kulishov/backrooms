@@ -1,7 +1,7 @@
 import { level0Asset } from '../../app/assets/assets'
 import * as T from 'three'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createGltfLoader } from '../../engine/render/gltf'
+import { gltfLoader } from '../../engine/render/gltf'
 import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { furnitureTypes, type GeneratedFurnitureItem, type GeneratedFurnitureType } from '../world/procedural'
@@ -201,7 +201,7 @@ async function simplifyGeometry(full: T.BufferGeometry, ratio: number) {
 }
 
 export async function loadLevel0Furniture(
-  loader: Pick<GLTFLoader, 'loadAsync'> = createGltfLoader(),
+  loader: Pick<GLTFLoader, 'loadAsync'> = gltfLoader(),
   options: { deferLod?: boolean } = {},
 ): Promise<FurnitureAssets> {
   const entries = await Promise.all(

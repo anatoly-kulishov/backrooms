@@ -13,6 +13,7 @@ import {
   PILE_SCALE,
   PILE_X,
   PILE_Z,
+  ventExitLadderX,
   ventExitWallZ,
   ventLandingStartZ,
   ventRoofEndZ,
@@ -36,26 +37,29 @@ const FOOTPRINT_LOCAL = { x: 0.42, z: -2.1 } as const
 
 /** Ladder leans from the room floor up to the bottom lip of the wall tunnel. */
 const LADDER_LEAN = 0.175
-const LADDER_SCALE = 0.834
+const LADDER_SCALE = 0.73
+const LADDER_WIDTH_SCALE = 0.945
 const LADDER_BOTTOM_Z = 0.42
 /** CRT screen overlay, measured from the pile's television_02 front face. */
 const TV_SCREEN = {
-  x: -0.4694,
-  y: 1.6174,
-  z: -0.1147,
-  width: 0.4,
-  height: 0.29,
+  x: 0.0699,
+  y: 1.7073,
+  z: -0.5093,
+  width: 0.332,
+  height: 0.241,
 }
-const TV_RIGHT = new T.Vector3(-0.9342, 0.06, 0.3516).normalize()
-const TV_UP = new T.Vector3(0.0455, 0.9978, -0.0492).normalize()
-const TV_FRONT = new T.Vector3(-0.3538, -0.0299, -0.9348).normalize()
+const TV_RIGHT = new T.Vector3(-0.9926, 0.1197, 0.0199).normalize()
+const TV_UP = new T.Vector3(0.1188, 0.992, -0.0424).normalize()
+const TV_FRONT = new T.Vector3(-0.0248, -0.0397, -0.9989).normalize()
 const HAZMAT_SCALE = 0.55
 const HAZMAT_MODEL_BASE_Y = 0.003
 
 const WALL_TILE = { u: 0.82, v: 1.15 } as const
+const FLOOR_TILE = { u: 0.62, v: 0.62 } as const
+const CEIL_TILE = { u: 0.61, v: 0.61 } as const
 
-/** Match the authored room wallpaper projection on the shaft cladding. */
-function projectWallpaperUv(geo: T.BufferGeometry) {
+/** Match the authored room surface projection on the shaft cladding. */
+function projectSurfaceUv(geo: T.BufferGeometry, tileU: number, tileV: number) {
   const position = geo.getAttribute('position')
   const normal = geo.getAttribute('normal')
   const uv = geo.getAttribute('uv') as T.BufferAttribute
@@ -66,11 +70,26 @@ function projectWallpaperUv(geo: T.BufferGeometry) {
     const nx = Math.abs(normal.getX(i))
     const ny = Math.abs(normal.getY(i))
     const nz = Math.abs(normal.getZ(i))
-    if (ny >= nx && ny >= nz) uv.setXY(i, x / WALL_TILE.u, z / WALL_TILE.v)
-    else if (nx >= nz) uv.setXY(i, z / WALL_TILE.u, y / WALL_TILE.v)
-    else uv.setXY(i, x / WALL_TILE.u, y / WALL_TILE.v)
+    if (ny >= nx && ny >= nz) uv.setXY(i, x / tileU, z / tileV)
+    else if (nx >= nz) uv.setXY(i, z / tileU, y / tileV)
+    else uv.setXY(i, x / tileU, y / tileV)
   }
   uv.needsUpdate = true
+}
+
+function tunnelSurface(source: T.MeshStandardMaterial | undefined, fallback: string) {
+  // Keep the same wallpaper, carpet and ceiling tiles as the generated low
+  // corridor, slightly shaded so the hatch still reads as a recess in the wall.
+  return applyRoomDarkness(new T.MeshStandardMaterial({
+    map: source?.map ?? null,
+    normalMap: source?.normalMap ?? null,
+    normalScale: source?.normalScale ? source.normalScale.clone() : new T.Vector2(0.85, 0.85),
+    roughnessMap: source?.roughnessMap ?? null,
+    color: (source ? source.color.clone() : new T.Color(fallback)).multiplyScalar(0.72),
+    roughness: source?.roughness ?? 0.95,
+    metalness: source?.metalness ?? 0,
+    dithering: true,
+  }))
 }
 
 export const SETPIECE_MODEL_URLS = {
@@ -180,8 +199,47 @@ function buildFootprints(start: { x: number; z: number }) {
   return mesh
 }
 
-/** Wallpapered ventilation shaft: a raised low passage high on the wall with a ladder landing. */
-function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentShaft) {
+/** Shared materials for the wallpapered raised tunnel, also reused by generated shafts. */
+export type VentTunnelMaterials = {
+  shell: T.MeshStandardMaterial
+  walls: T.MeshStandardMaterial
+  floor: T.MeshStandardMaterial
+  ceiling: T.MeshStandardMaterial
+}
+
+export function createVentTunnelMaterials(
+  wallMat?: T.MeshStandardMaterial,
+  floorMat?: T.MeshStandardMaterial,
+  ceilMat?: T.MeshStandardMaterial,
+): VentTunnelMaterials {
+  const shell = applyRoomDarkness(new T.MeshStandardMaterial({
+    map: wallMat?.map ?? null,
+    normalMap: wallMat?.normalMap ?? null,
+    normalScale: wallMat?.normalScale ? wallMat.normalScale.clone() : new T.Vector2(0.85, 0.85),
+    roughnessMap: wallMat?.roughnessMap ?? null,
+    color: wallMat ? '#ffffff' : '#cdbb86',
+    roughness: wallMat?.roughness ?? 0.95,
+    metalness: wallMat?.metalness ?? 0,
+    vertexColors: true,
+    dithering: true,
+  }))
+  return {
+    shell,
+    walls: tunnelSurface(wallMat, '#cdbb86'),
+    floor: tunnelSurface(floorMat, '#e8d9a8'),
+    ceiling: tunnelSurface(ceilMat, '#fff0cc'),
+  }
+}
+
+export type VentShellGeometry = {
+  shell: T.BufferGeometry
+  walls: T.BufferGeometry
+  floor: T.BufferGeometry
+  ceiling: T.BufferGeometry
+}
+
+/** Geometry for one raised wallpapered shaft: outer shell plus three interior surfaces. */
+export function buildVentShellGeometry(s: VentShaft): VentShellGeometry {
   const roofEndZ = ventRoofEndZ(s)
   const startZ = ventShellStartZ(s)
   const depth = roofEndZ - startZ
@@ -201,16 +259,20 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
   const roofBottom = s.topY + s.crawl
 
   const parts: T.BufferGeometry[] = []
+  const voidWalls: T.BufferGeometry[] = []
+  const voidFloor: T.BufferGeometry[] = []
+  const voidCeiling: T.BufferGeometry[] = []
   const shadeOuter = new T.Color('#ffffff')
-  const shadeInner = new T.Color('#c7b784')
   const box = (
     w: number, h: number, d: number,
     x: number, y: number, z: number,
     shade: T.Color,
+    into: T.BufferGeometry[] = parts,
+    tile: { u: number; v: number } = WALL_TILE,
   ) => {
     const geo = new T.BoxGeometry(w, h, d)
     geo.translate(x, y, z)
-    projectWallpaperUv(geo)
+    projectSurfaceUv(geo, tile.u, tile.v)
     const position = geo.getAttribute('position')
     const colors = new Float32Array(position.count * 3)
     for (let i = 0; i < position.count; i++) {
@@ -219,7 +281,7 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
       colors[i * 3 + 2] = shade.b
     }
     geo.setAttribute('color', new T.BufferAttribute(colors, 3))
-    parts.push(geo)
+    into.push(geo)
   }
 
   // Exterior shell meets the ceiling so no dark gap shows above the shaft.
@@ -233,28 +295,100 @@ function buildTunnelShell(wallMat: T.MeshStandardMaterial | undefined, s: VentSh
   // Front fascia closes the raised tunnel up to the ceiling.
   box(outerWidth, outerTop, wallW, cx, outerTop / 2, roofEndZ + wallW / 2, shadeOuter)
 
-  // Interior raised floor and flat low roof, all wallpapered.
-  box(width, s.topY, depth, cx, s.topY / 2, centerZ, shadeInner)
-  box(width, s.roofThickness, depth, cx, roofBottom + s.roofThickness / 2, centerZ, shadeInner)
+  // Wallpapered wall below the exit hatch in the north room, flush with the shared wall.
+  box(outerWidth, s.topY, 0.012, cx, s.topY / 2, startZ - 0.006, shadeOuter)
+  // Interior repeats the same wallpapered low passage as the generated crawl corridors:
+  // wallpaper walls, carpet floor and acoustic ceiling, each on its own tile grid.
+  const innerY = (s.topY + roofBottom) / 2
+  box(width, s.topY, depth, cx, s.topY / 2, centerZ, shadeOuter, voidFloor, FLOOR_TILE)
+  box(width, s.roofThickness, depth, cx, roofBottom + s.roofThickness / 2, centerZ, shadeOuter, voidCeiling, CEIL_TILE)
+  box(0.012, s.crawl, depth, s.x0 + 0.006, innerY, centerZ, shadeOuter, voidWalls)
+  box(0.012, s.crawl, closedDepth, s.x1 - 0.006, innerY, startZ + closedDepth / 2, shadeOuter, voidWalls)
+  box(width, s.crawl, 0.012, cx, innerY, roofEndZ - 0.006, shadeOuter, voidWalls)
 
-  const merged = mergeGeometries(parts, false) ?? new T.BufferGeometry()
-  parts.forEach(part => part.dispose())
-  const material = applyRoomDarkness(new T.MeshStandardMaterial({
-    map: wallMat?.map ?? null,
-    normalMap: wallMat?.normalMap ?? null,
-    normalScale: wallMat?.normalScale ? wallMat.normalScale.clone() : new T.Vector2(0.85, 0.85),
-    roughnessMap: wallMat?.roughnessMap ?? null,
-    color: wallMat ? '#ffffff' : '#cdbb86',
-    roughness: wallMat?.roughness ?? 0.95,
-    metalness: wallMat?.metalness ?? 0,
-    vertexColors: true,
-    dithering: true,
-  }))
-  const mesh = new T.Mesh(merged, material)
+  const merge = (list: T.BufferGeometry[]) => {
+    const merged = mergeGeometries(list, false) ?? new T.BufferGeometry()
+    list.forEach(part => part.dispose())
+    return merged
+  }
+  return {
+    shell: merge(parts),
+    walls: merge(voidWalls),
+    floor: merge(voidFloor),
+    ceiling: merge(voidCeiling),
+  }
+}
+
+/** Wallpapered ventilation shaft: a raised low passage high on the wall with a ladder landing. */
+function buildTunnelShell(
+  wallMat: T.MeshStandardMaterial | undefined,
+  floorMat: T.MeshStandardMaterial | undefined,
+  ceilMat: T.MeshStandardMaterial | undefined,
+  s: VentShaft,
+) {
+  const geometry = buildVentShellGeometry(s)
+  const materials = createVentTunnelMaterials(wallMat, floorMat, ceilMat)
+  const mesh = new T.Mesh(geometry.shell, materials.shell)
   mesh.name = 'set-tunnel-shell'
   mesh.receiveShadow = true
   mesh.castShadow = true
+  const voidGroup = new T.Group()
+  voidGroup.name = 'set-tunnel-void'
+  const addVoid = (
+    name: string,
+    geo: T.BufferGeometry,
+    material: T.MeshStandardMaterial,
+  ) => {
+    const part = new T.Mesh(geo, material)
+    part.name = name
+    part.receiveShadow = true
+    part.castShadow = true
+    voidGroup.add(part)
+  }
+  addVoid('set-tunnel-void-walls', geometry.walls, materials.walls)
+  addVoid('set-tunnel-void-floor', geometry.floor, materials.floor)
+  addVoid('set-tunnel-void-ceiling', geometry.ceiling, materials.ceiling)
+  mesh.add(voidGroup)
   return mesh
+}
+
+
+/** Prepared ladder model template matching the authored vertical ladders. */
+export function prepareVentLadderTemplate(source: T.Group): T.Group {
+  const template = prepareStatic(source.clone(true), 0.16)
+  template.rotation.x = -LADDER_LEAN
+  template.scale.set(LADDER_SCALE * LADDER_WIDTH_SCALE, LADDER_SCALE, LADDER_SCALE)
+  template.position.set(-0.03 * LADDER_SCALE * LADDER_WIDTH_SCALE, 0.02, LADDER_BOTTOM_Z)
+  template.updateMatrixWorld(true)
+  return template
+}
+
+/** One instanced draw per ladder mesh part for a list of wall mounts. */
+export function buildVentLadderInstances(
+  template: T.Group,
+  mounts: ReadonlyArray<{ x: number; z: number; yaw: number }>,
+  parent: T.Object3D,
+) {
+  if (!mounts.length) return
+  const mountMatrices = mounts.map(mount => new T.Matrix4().compose(
+    new T.Vector3(mount.x, 0, mount.z),
+    new T.Quaternion().setFromEuler(new T.Euler(0, mount.yaw, 0)),
+    new T.Vector3(1, 1, 1),
+  ))
+  const instanceMatrix = new T.Matrix4()
+  template.traverse(part => {
+    if (!(part instanceof T.Mesh)) return
+    const material = Array.isArray(part.material) ? part.material[0] : part.material
+    const mesh = new T.InstancedMesh(part.geometry, material, mountMatrices.length)
+    mesh.name = 'set-ladder-mesh'
+    for (let i = 0; i < mountMatrices.length; i++) {
+      instanceMatrix.multiplyMatrices(mountMatrices[i], part.matrixWorld)
+      mesh.setMatrixAt(i, instanceMatrix)
+    }
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.userData.sharedGeometry = true
+    parent.add(mesh)
+  })
 }
 
 type BoneRig = {
@@ -407,6 +541,8 @@ export function buildLevel0SetPieces(
   navigation: Level0Nav,
   assets?: SetPieceAssets,
   wallMat?: T.MeshStandardMaterial,
+  floorMat?: T.MeshStandardMaterial,
+  ceilMat?: T.MeshStandardMaterial,
 ): Level0SetPieces {
   const plan = activeWorld().locations
   const armchair = plan.site('armchair')
@@ -440,9 +576,9 @@ export function buildLevel0SetPieces(
   ladderMount.rotation.y = Math.PI / 2
   const exitLadderMount = new T.Group()
   exitLadderMount.name = 'set-ladder-mount-exit'
-  exitLadderMount.position.set((shaft.x0 + shaft.x1) / 2, 0, ventExitWallZ(shaft))
+  exitLadderMount.position.set(ventExitLadderX(shaft), 0, ventExitWallZ(shaft))
   exitLadderMount.rotation.y = Math.PI
-  ladderTunnelGroup.add(buildTunnelShell(wallMat, shaft), ladderGroup)
+  ladderTunnelGroup.add(buildTunnelShell(wallMat, floorMat, ceilMat, shaft), ladderGroup)
   scene.add(ladderTunnelGroup)
 
   // Shared polyline: the leader walks at leaderDistance, the follower trails
@@ -578,27 +714,11 @@ export function buildLevel0SetPieces(
     assets = next
 
     // Both ladders draw as instances of one template, so the second costs no draw calls.
-    const template = prepareStatic(assets.ladder.clone(true), 0.16)
-    template.rotation.x = -LADDER_LEAN
-    template.scale.setScalar(LADDER_SCALE)
-    // Center the ladder rails on local X and rest the foot on the floor.
-    template.position.set(-0.03 * LADDER_SCALE, 0.02, LADDER_BOTTOM_Z)
-    template.updateMatrixWorld(true)
-    const mountMatrices = [ladderMount, exitLadderMount].map(mount =>
-      new T.Matrix4().compose(mount.position, mount.quaternion, mount.scale))
-    const instanceMatrix = new T.Matrix4()
-    template.traverse(part => {
-      if (!(part instanceof T.Mesh)) return
-      const material = Array.isArray(part.material) ? part.material[0] : part.material
-      const mesh = new T.InstancedMesh(part.geometry, material, mountMatrices.length)
-      mesh.name = 'set-ladder-mesh'
-      for (let i = 0; i < mountMatrices.length; i++) {
-        instanceMatrix.multiplyMatrices(mountMatrices[i], part.matrixWorld)
-        mesh.setMatrixAt(i, instanceMatrix)
-      }
-      mesh.instanceMatrix.needsUpdate = true
-      ladderGroup.add(mesh)
-    })
+    const template = prepareVentLadderTemplate(assets.ladder)
+    buildVentLadderInstances(template, [
+      { x: ladderMount.position.x, z: ladderMount.position.z, yaw: ladderMount.rotation.y },
+      { x: exitLadderMount.position.x, z: exitLadderMount.position.z, yaw: exitLadderMount.rotation.y },
+    ], ladderGroup)
 
     const pileGroup = new T.Group()
     pileGroup.name = 'set-furniture-pile'

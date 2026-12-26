@@ -20,10 +20,12 @@ import {
   loadKeyBindings,
   parseKeyBindings,
   resetKeyBindings,
+  rememberKeyLabel,
   setKeyBinding,
 } from '../src/app/ui/keybindings'
 import {
   aimColor,
+  cameraShake,
   cameraSwayEnabled,
   captionSize,
   filmGrain,
@@ -31,11 +33,15 @@ import {
   hideHud,
   loadComfortSettings,
   parseAimColor,
+  parseCameraShake,
   parseCaptionSize,
   parseFilmGrain,
   practiceMode,
   setAimColor,
+  setCameraShake,
   setCameraSway,
+  setCrouchToggle,
+  crouchToggleEnabled,
   setCaptionSize,
   setFilmGrain,
   setFpsCounter,
@@ -185,6 +191,10 @@ test('assist settings persist camera sway, crosshair color and practice mode', (
   assert.equal(filmGrain(), 100)
   assert.equal(parseFilmGrain('43'), 45)
   assert.equal(parseFilmGrain('bad'), 100)
+  assert.equal(loaded.cameraShake, 100)
+  assert.equal(cameraShake(), 100)
+  assert.equal(parseCameraShake('37'), 35)
+  assert.equal(parseCameraShake('bad'), 100)
   assert.equal(hideHud(), false)
   assert.equal(loaded.practiceMode, false)
   assert.equal(parseAimColor('cyan'), 'cyan')
@@ -204,6 +214,13 @@ test('assist settings persist camera sway, crosshair color and practice mode', (
   assert.equal(setFilmGrain(0), 0)
   assert.equal(filmGrain(), 0)
   assert.equal(setFilmGrain(100), 100)
+  assert.equal(setCameraShake(40), 40)
+  assert.equal(cameraShake(), 40)
+  assert.equal(loadComfortSettings().cameraShake, 40)
+  assert.equal(setCameraShake(0), 0)
+  assert.equal(cameraShake(), 0)
+  assert.equal(loadComfortSettings().cameraShake, 0)
+  assert.equal(setCameraShake(100), 100)
   assert.equal(setPracticeMode(true), true)
   assert.equal(cameraSwayEnabled(), false)
   assert.equal(aimColor(), 'amber')
@@ -268,4 +285,25 @@ test('web vitals collector keeps LCP, CLS, INP and long-task samples', () => {
   assert.deepEqual(emptyWebVitals(), {
     lcpMs: 0, cls: 0, inpMs: 0, interactions: 0, longTasks: 0, maxLongTaskMs: 0,
   })
+})
+
+test('toggle crouch preference defaults off, persists and resets', (t) => {
+  memoryStorage(t)
+  assert.equal(loadComfortSettings().crouchToggle, false)
+  assert.equal(crouchToggleEnabled(), false)
+  assert.equal(setCrouchToggle(true), true)
+  assert.equal(crouchToggleEnabled(), true)
+  assert.equal(loadComfortSettings().crouchToggle, true)
+  assert.equal(setCrouchToggle(false), false)
+  assert.equal(loadComfortSettings().crouchToggle, false)
+})
+
+test('key labels follow the active keyboard layout while matching stays on physical codes', () => {
+  rememberKeyLabel('KeyW', 'z')
+  assert.equal(keyLabel('KeyW'), 'Z')
+  assert.equal(bindActionCode('forward'), 'KeyW')
+  rememberKeyLabel('Semicolon', ';')
+  assert.equal(keyLabel('Semicolon'), ';')
+  resetKeyBindings()
+  assert.equal(keyLabel('KeyW'), 'W')
 })

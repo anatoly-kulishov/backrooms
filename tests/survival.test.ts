@@ -19,6 +19,7 @@ import {
   SURVIVAL_ALMOND_CAP,
   SURVIVAL_BREATH_GASP_SECONDS,
   SURVIVAL_BREATH_HOLD_SECONDS,
+  SURVIVAL_BREATH_WARN_AT,
   SURVIVAL_DECAY_SECONDS,
   SURVIVAL_GAP_FLOOR,
   SURVIVAL_HUNT_FLOOR,
@@ -33,6 +34,7 @@ import {
   survivalDecayStage,
   survivalDoorDestination,
   survivalGapScale,
+  survivalPickupRegrows,
   survivalHuntScale,
   survivalPressure,
   survivalRest,
@@ -281,6 +283,16 @@ test('holding breath drains, gasps, then recovers before it can hold again', () 
   assert.equal(stepSurvivalBreath(initialSurvivalBreath(), 1, false).state.holding, false)
 })
 
+test('breath hold warns once when air runs low before the gasp', () => {
+  let state = { charge: 0.4, recover: 0, holding: true }
+  let step = stepSurvivalBreath(state, (0.4 - SURVIVAL_BREATH_WARN_AT + 0.02) * SURVIVAL_BREATH_HOLD_SECONDS, true)
+  assert.equal(step.warn, true)
+  assert.equal(step.gasp, false)
+  state = step.state
+  step = stepSurvivalBreath(state, 0.1, true)
+  assert.equal(step.warn, false, 'warning fires only when crossing the threshold')
+})
+
 test('first-run survival tips persist once and ignore malformed storage', (t) => {
   const values = storage(t)
   assert.deepEqual(parseSurvivalTips(null), [])
@@ -294,4 +306,9 @@ test('first-run survival tips persist once and ignore malformed storage', (t) =>
   assert.deepEqual(parseSurvivalTips(values.get(SURVIVAL_TIPS_KEY)), ['breath'])
   clearSurvivalTips()
   assert.equal(survivalTipSeen('breath'), false)
+})
+
+test('taken generated almond water regrows in Survival after the timer', () => {
+  assert.equal(survivalPickupRegrows(10, 10 + 89), false)
+  assert.equal(survivalPickupRegrows(10, 10 + 90), true)
 })

@@ -52,7 +52,13 @@ def loop(name):
     if not source.exists():
         return
     # The title loop fills tall portrait screens, so keep its full 720p crop.
-    scale, crf, vp9_crf = ('1280:720', '35', '40') if name == 'menu-loop' else ('960:540', '32', '38')
+    # The brighter halls loop needs a lower quality cap to stay under the mobile budget.
+    if name == 'menu-loop':
+        scale, crf, vp9_crf = '1280:720', '38', '44'
+    elif name == 'halls-loop':
+        scale, crf, vp9_crf = '960:540', '36', '45'
+    else:
+        scale, crf, vp9_crf = '960:540', '32', '38'
     mobile_mp4 = OUT / 'loading' / f'{name}.mp4'
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', str(source),

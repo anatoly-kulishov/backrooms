@@ -3,9 +3,13 @@ import * as T from 'three'
 /** Final standing height after the pose, metres. */
 const HEIGHT = 2.46
 /** Horizontal squeeze so the wide spread silhouette fits doorways and the nav radius. */
-const HORIZONTAL_SCALE = 0.55
+const HORIZONTAL_SCALE = 0.53
 /** Collision radius used by Being navigation: covers the squeezed mesh at any yaw. */
-export const BEING_RADIUS = 0.62
+export const BEING_RADIUS = 0.5
+/** Furniture colliders are coarse boxes, so the Being keeps a little less padding than its wall radius. */
+export const BEING_FURNITURE_MARGIN = BEING_RADIUS * 0.6
+/** Pillars and partition stubs need a bit more clearance than furniture for smooth cornering. */
+export const BEING_OBSTACLE_MARGIN = BEING_RADIUS * 0.7
 
 const BODY = { color: '#191812', roughness: 0.91, metalness: 0 }
 const WET = { color: '#11110d', roughness: 0.53, metalness: 0 }

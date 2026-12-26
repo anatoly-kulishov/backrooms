@@ -233,6 +233,13 @@ test('Being habits scale with survival pressure', () => {
   assert.ok(hotSurvival.lungeSpeed > calmSurvival.lungeSpeed)
 })
 
+test('survival pursuit overtakes a straight sprint as pressure builds', () => {
+  const playerSprint = 7.5
+  assert.ok(beingHabit({ pressure: 0.8 }).chaseSpeed > playerSprint)
+  const hot = beingHabit({ pressure: 2 })
+  assert.ok(hot.lungeSpeed > hot.chaseSpeed)
+})
+
 test('a dark room shortens the Being sight range while close proximity still reveals the player', () => {
   function approach(distance: number, dark: boolean) {
     const being = buildEntity(new Scene(), level0Wing)
@@ -307,6 +314,34 @@ test('a powered device can pull the Being off a chase', () => {
   })
   assert.equal(after.chasing, false)
   assert.equal(after.state, 'investigate')
+})
+
+test('survival pressure keeps sharpening the Being past the old plateau', () => {
+  const habits = [0, 2, 6, 12].map(pressure => beingHabit({ pressure }))
+  for (let i = 1; i < habits.length; i++) {
+    assert.ok(habits[i].visionRange > habits[i - 1].visionRange, 'vision rises at every pressure step')
+    assert.ok(habits[i].hearingScale > habits[i - 1].hearingScale, 'hearing rises at every pressure step')
+    assert.ok(habits[i].chaseSpeed > habits[i - 1].chaseSpeed, 'chase speed rises at every pressure step')
+    assert.ok(habits[i].lungeSpeed > habits[i - 1].lungeSpeed, 'lunge speed rises at every pressure step')
+  }
+})
+
+test('a lure keeps the Being on the device while the player makes noise', () => {
+  const world = configureWorld('level0', 42)
+  const being = buildEntity(new Scene(), buildWing(world.seed))
+  being.body.position.set(0, 0, 0)
+  assert.equal(being.lure(CELL, 0, 1), true)
+  const eye = new Vector3(-6, 1.02, 0)
+  const look = new Vector3(1, 0, 0)
+  let state = ''
+  for (let i = 0; i < 120; i++) {
+    const result = being.update(eye, look, 1 / 60, 1.05 + i / 60, {
+      player: { x: -6, z: 0, speed: 6.5, sprinting: true, dark: true },
+    })
+    state = result.state
+  }
+  assert.equal(state, 'investigate')
+  assert.ok(being.body.position.x > 1, 'moves toward the device at +x rather than the noisy player at -x')
 })
 
 test('generated almond water is a one-shot pickup that leaves the scene', () => {

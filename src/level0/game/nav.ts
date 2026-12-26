@@ -6,6 +6,7 @@ import {
   generatedCellKind,
   generatedFurniture,
   generatedInteriorObstacles,
+  generatedVentObstacles,
   isLevel0EdgeOpen,
   level0EdgeOpening,
 } from '../world/procedural'
@@ -42,7 +43,7 @@ function coreProps() {
 const FURNITURE_MARGIN = 0.22
 const AGENT_RADIUS = 0.22
 /** Divides CELL exactly, so corridor centerlines and cell interiors stay on grid. */
-const GRID_STEP = 0.36
+const GRID_STEP = 0.27
 const GRID_PADDING = 1.2
 const MAX_GRID_NODES = 20000
 export const NAV_CACHE_LIMIT = 512
@@ -122,7 +123,7 @@ export function createLevel0Nav(
   const allowCell = options.allowCell
   const sightCell = options.sightCell
   const radius = options.radius ?? AGENT_RADIUS
-  const furnitureMargin = options.furnitureMargin ?? FURNITURE_MARGIN
+  const furnitureMargin = options.furnitureMargin ?? Math.max(FURNITURE_MARGIN, radius)
   const obstacleMargin = options.obstacleMargin ?? 0.14
   const passageClearance = options.radius === undefined ? 0.08 : Math.min(radius * 0.9, 0.6)
   const sideClearance = Math.max(0.16, passageClearance)
@@ -208,7 +209,7 @@ export function createLevel0Nav(
     }
     const furniture = furnitureObstacles(cell[0], cell[1])
     if (furniture.length && hitsObstacle(furniture, x, z, furnitureMargin)) {
-      return { x: cx, z: cz }
+      return depenetrate({ x, z }, false)
     }
     return { x, z }
   }
@@ -226,7 +227,9 @@ export function createLevel0Nav(
     const key = cellKey(ix, iz)
     let list = obstacleCache.get(key)
     if (!list) {
-      list = coreCell(ix, iz) ? core.obstacles(ix, iz) : generatedInteriorObstacles(ix, iz)
+      list = coreCell(ix, iz)
+        ? core.obstacles(ix, iz)
+        : [...generatedInteriorObstacles(ix, iz), ...generatedVentObstacles(ix, iz)]
       remember(obstacleCache, key, list)
     }
     return list
@@ -267,8 +270,8 @@ export function createLevel0Nav(
     return pointBlockedCell(x, z, cellAt(x, z), furniture)
   }
 
-  /** Wall- and doorway-clearance check for a Being-sized circle. */
-  function pointFree(x: number, z: number, sealed: boolean, furniture = true) {
+  /** Wall and doorway clearance for a Being-sized circle, without furniture. */
+  function wallClearance(x: number, z: number, sealed: boolean) {
     if (!insideCorridorBounds(x, z)) return false
     const cell = cellAt(x, z)
     if (allowCell && !allowCell(cell[0], cell[1])) return false
@@ -293,6 +296,13 @@ export function createLevel0Nav(
     } else if (dz < -clearInterior) {
       if (!checkSide([cell[0], cell[1] - 1], x)) return false
     }
+    return true
+  }
+
+  /** Wall-, doorway- and furniture-clearance check for a Being-sized circle. */
+  function pointFree(x: number, z: number, sealed: boolean, furniture = true) {
+    if (!wallClearance(x, z, sealed)) return false
+    const cell = cellAt(x, z)
     return !pointBlockedCell(x, z, cell, furniture)
   }
 
@@ -532,7 +542,12 @@ export function createLevel0Nav(
   }
 
   /** Grid A* around furniture, pillars and partitions with straight-line smoothing. */
-  function gridWaypoints(from: NavPoint, to: NavPoint, sealed: boolean): NavPoint[] | null {
+  function gridWaypoints(
+    from: NavPoint,
+    to: NavPoint,
+    sealed: boolean,
+    padding = GRID_PADDING,
+  ): NavPoint[] | null {
     const start = depenetrate(from, sealed)
     const goal = depenetrate(to, sealed)
     const startMoved = Math.hypot(start.x - from.x, start.z - from.z) > 0.01
@@ -549,7 +564,7 @@ export function createLevel0Nav(
     const a = nearestGridFree(start, sealed)
     const b = nearestGridFree(end, sealed)
     if (!a || !b) return null
-    const pad = Math.ceil(GRID_PADDING / GRID_STEP)
+    const pad = Math.ceil(padding / GRID_STEP)
     const minGx = Math.min(a.gx, b.gx) - pad
     const maxGx = Math.max(a.gx, b.gx) + pad
     const minGy = Math.min(a.gy, b.gy) - pad
@@ -693,9 +708,12 @@ export function createLevel0Nav(
     if (path.length === 1) {
       const cell = path[0]
       if (!coreSet.has(cellKey(cell[0], cell[1])) && obstaclesForCell(cell[0], cell[1]).length) {
-        return [{ x: cell[0] * CELL, z: cell[1] * CELL }, to]
+        const center = { x: cell[0] * CELL, z: cell[1] * CELL }
+        if (!clearSegment(from, center, sealed, true) || !clearSegment(center, to, sealed, true)) return null
+        return [center, to]
       }
-      return [to]
+      // A same-cell fallback must never hand back a straight line through furniture.
+      return clearSegment(from, to, sealed, true) ? [to] : null
     }
     const points: NavPoint[] = []
     for (let i = 1; i < path.length; i++) {
@@ -735,6 +753,10 @@ export function createLevel0Nav(
   function waypoints(from: NavPoint, to: NavPoint, sealed = false): NavPoint[] | null {
     const grid = gridWaypoints(from, to, sealed)
     if (grid) return grid
+    // A local box can miss the detour around a large pile; widen it before
+    // falling back to cell waypoints.
+    const wide = gridWaypoints(from, to, sealed, CELL)
+    if (wide) return wide
     return cellWaypoints(from, to, sealed)
   }
 
@@ -778,6 +800,9 @@ export function createLevel0Nav(
       if (sight) {
         if (sightCell && !sightCell(cell[0], cell[1])) return false
       } else if (allowCell && !allowCell(cell[0], cell[1])) return false
+      // Smoothed movement segments must stay inside the same wall clearance
+      // as their grid nodes; otherwise a corner cut leaves the route blocked.
+      if (furniture && !sight && !tight && !wallClearance(px, pz, sealed)) return false
       if ((furniture || sight) && (cell[0] !== previous[0] || cell[1] !== previous[1])) {
         props = furnitureObstacles(cell[0], cell[1])
       }

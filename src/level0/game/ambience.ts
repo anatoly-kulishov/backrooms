@@ -5,6 +5,7 @@ import type { Point } from '../../shared/types'
 import { SURFACE_PROFILES, surfaceAt, type SurfaceKind } from '../render/surface'
 
 const soft = ['soft0', 'soft1', 'soft2', 'soft3'] as const satisfies readonly Cue[]
+const alloy = ['alloy0', 'alloy1', 'alloy2', 'alloy3'] as const satisfies readonly Cue[]
 const farCues: readonly DistantSound[] = ['scrape', 'knock', 'door', 'buzz', 'whisper']
 
 export type AmbienceLamp = {
@@ -124,11 +125,12 @@ export class Level0Ambience {
 
   private footstep(amount: number, rate: number, surface: SurfaceKind) {
     const profile = SURFACE_PROFILES[surface]
-    this.variant = (this.variant + 1 + Math.floor(Math.random() * 3)) % soft.length
+    const bank = profile.bank === 'alloy' ? alloy : soft
+    this.variant = (this.variant + 1 + Math.floor(Math.random() * 3)) % bank.length
     this.foot *= -1
     const pan = 0.1 * this.foot
     this.mix.cue(
-      soft[this.variant],
+      bank[this.variant],
       amount * profile.volume,
       rate * profile.rate * (0.96 + Math.random() * 0.08),
       undefined,

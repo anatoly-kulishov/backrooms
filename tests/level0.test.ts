@@ -24,6 +24,7 @@ import { BEING_RADIUS } from '../src/level0/game/being'
 import {
   CRAWL_HEIGHT,
   FORCED_EDGE_CACHE_LIMIT,
+  FURNITURE_HALF,
   corridorAxis,
   corridorIsStraight,
   corridorLow,
@@ -52,6 +53,7 @@ import {
   level0EdgeOpening,
 } from '../src/level0/world/procedural'
 import { coreCell } from '../src/level0/world/plan'
+import { activeWorld, configureWorld } from '../src/level0/world/world'
 import { ARCHETYPE_WEIGHTS, generateLevel0ModuleGraph } from '../src/level0/world/archetypes'
 import { StandeeVoice, buildStandeeMesh, greetings, standeeInCell } from '../src/level0/render/standee'
 import { Level0Ambience } from '../src/level0/game/ambience'
@@ -155,7 +157,12 @@ test('Being sight is blocked by walls and open through aligned doorways', () => 
   const nav = createLevel0Nav(level0Wing.cells, level0Wing.links)
   assert.equal(nav.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false), true)
   assert.equal(nav.hasSight({ x: CELL, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
-  assert.equal(nav.hasSight({ x: -1.6, z: 1.6 }, { x: CELL - 1.5, z: 1.6 }, false), false)
+  assert.equal(nav.hasSight({ x: 1.75, z: 1.6 }, { x: 1.75, z: 3.8 }, false), false)
+  assert.equal(
+    nav.hasSight({ x: -1.6, z: 1.6 }, { x: CELL - 1.5, z: 1.6 }, false),
+    true,
+    'the double-width entry hall stays open between (0,0) and (1,0)',
+  )
   assert.equal(nav.isWalkable({ x: CELL, z: 0 }, { x: 2 * CELL, z: 2 * CELL }, false), false)
   assert.equal(nav.isWalkable({ x: CELL, z: 0 }, { x: 2 * CELL, z: 0 }, false), true)
   const restrictedPatrol = createLevel0Nav(level0Wing.cells, level0Wing.links, {
@@ -535,6 +542,36 @@ test('furniture layout uses only exported Blender models and quarter-turn yaws',
   }
 })
 
+test('corrupted furniture stays inside its cell and never crosses into a neighbour', () => {
+  const previous = activeWorld()
+  try {
+    for (const seed of [42, 1, 7, 281]) {
+      configureWorld('level0', seed)
+      for (let x = -16; x <= 16; x++) {
+        for (let z = -16; z <= 16; z++) {
+          if (coreCell(x, z)) continue
+          for (const item of generatedFurnitureLayout(x, z)) {
+            const [halfX, halfZ] = FURNITURE_HALF[item.type]
+            const swap = Math.abs(Math.sin(item.yaw)) > 0.5
+            const hx = swap ? halfZ : halfX
+            const hz = swap ? halfX : halfZ
+            assert.ok(
+              Math.abs(item.x - x * CELL) + hx <= CELL / 2,
+              `${seed}: ${item.type} at ${x},${z} crosses the x cell boundary`,
+            )
+            assert.ok(
+              Math.abs(item.z - z * CELL) + hz <= CELL / 2,
+              `${seed}: ${item.type} at ${x},${z} crosses the z cell boundary`,
+            )
+          }
+        }
+      }
+    }
+  } finally {
+    configureWorld(previous.levelId, previous.seed, previous.version)
+  }
+})
+
 test('furniture corruption grows gradually away from the authored core', () => {
   assert.equal(generatedCorruption(0, 0), 0)
   assert.ok(generatedCorruption(-10, 0) > generatedCorruption(-3, 0))
@@ -801,8 +838,8 @@ test('Being routes out of the sofa pocket toward the east doorway', () => {
 test('Being has a walkable route past the parlor armchair from the north doorway', () => {
   const nav = createLevel0Nav(level0Wing.cells, level0Wing.links, {
     radius: BEING_RADIUS,
-    furnitureMargin: BEING_RADIUS * 0.75,
-    obstacleMargin: BEING_RADIUS * 0.85,
+    furnitureMargin: BEING_RADIUS * 0.6,
+    obstacleMargin: BEING_RADIUS * 0.7,
   })
   const north = { x: CELL, z: 7.92 }
   const south = { x: 5.2, z: 4 }
@@ -969,7 +1006,7 @@ test('Being patrol stays inside authored rooms and wing instead of leaving into 
 
 test('interactive radio and CRT target and toggle from the start room', () => {
   const interact = buildLevel0Interactables(new Scene())
-  const radioEye = new Vector3(-0.6, 1.65, -0.5)
+  const radioEye = new Vector3(-0.6, 1.65, -0.9)
   const radioLook = new Vector3(-1.3, -1.03, -1.05).normalize()
   assert.equal(interact.target(radioEye, radioLook), 'radio')
   const radioOn = interact.use('radio')
@@ -980,7 +1017,7 @@ test('interactive radio and CRT target and toggle from the start room', () => {
   assert.equal(radioOff.on, false)
   assert.equal(radioOff.cue, 'click')
 
-  const crtEye = new Vector3(0.55, 1.65, -0.5)
+  const crtEye = new Vector3(0.55, 1.65, -0.9)
   const crtLook = new Vector3(1.3, -1.03, -1.05).normalize()
   assert.equal(interact.target(crtEye, crtLook), 'crt')
   const crtOn = interact.use('crt')
@@ -1496,8 +1533,9 @@ test('presence route follows open generated edges and skips authored core cells'
   assert.equal(long, undefined, 'node budget stops long searches')
 })
 
-test('generated halls host rare facelings, smilers, hounds and skin-stealers outside the story route', () => {
+test('generated halls host rare spaced facelings, smilers and hounds outside the story route', () => {
   const counts: Record<string, number> = {}
+  const spots: Array<[number, number]> = []
   for (let x = -16; x <= 16; x++) {
     for (let z = -16; z <= 16; z++) {
       const spot = presenceInCell(x, z)
@@ -1509,9 +1547,17 @@ test('generated halls host rare facelings, smilers, hounds and skin-stealers out
       const group = buildPresenceMesh(spot)
       assert.ok(group.children.length >= 3)
       counts[spot.kind] = (counts[spot.kind] ?? 0) + 1
+      spots.push([x, z])
     }
   }
-  for (const kind of ['faceling', 'smiler', 'hound', 'skin-stealer']) {
+  for (const kind of ['faceling', 'smiler', 'hound']) {
     assert.ok((counts[kind] ?? 0) > 0, `expected at least one ${kind}`)
+  }
+  assert.equal(counts['skin-stealer'], undefined, 'the raw skin-stealer model is removed')
+  for (const [x, z] of spots) {
+    for (const [ox, oz] of spots) {
+      if (x === ox && z === oz) continue
+      assert.ok(Math.max(Math.abs(x - ox), Math.abs(z - oz)) > 1, 'ambient watchers keep at least one cell apart')
+    }
   }
 })

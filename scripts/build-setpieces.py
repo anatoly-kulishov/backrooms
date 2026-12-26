@@ -27,15 +27,30 @@ ATLAS_SIZE = 1024
 ATLAS_PAD = 16
 PILE_ITEMS = [
     # id, decimate ratio, x, y, floor z, (rx, ry, rz), scale, atlas rect (x, y, size)
-    ('sofa_02', 0.56, -0.30, -0.16, 0.0, (0.0, 0.0, 3.14159265 + 0.42), 0.72, (768, 384, 256)),
-    ('painted_wooden_cabinet', 0.62, 0.68, -0.24, 0.0, (-0.06, -0.06, 3.14159265 - 0.32), 0.60, (768, 0, 256)),
-    ('GreenChair_01', 0.46, -0.78, 0.34, 0.0, (0.10, -0.10, 3.14159265 - 0.30), 0.84, (384, 384, 384)),
-    ('Sofa_01', 0.44, 0.0, 0.26, 0.0, (-0.05, 0.08, 3.14159265 + 0.35), 0.60, (384, 0, 384)),
-    ('vintage_wooden_drawer_01', 0.48, -0.46, -0.08, 0.50, (0.0, 0.10, 3.14159265 + 0.42), 0.64, (0, 384, 384)),
-    ('WoodenTable_02', 0.66, 0.68, -0.25, 0.74, (-0.20, 0.14, 0.35), 0.95, (256, 768, 192)),
-    ('painted_wooden_chair_02', 0.72, 0.56, 0.44, 0.0, (0.30, -0.08, 3.14159265 - 0.28), 0.78, (0, 768, 256)),
-    ('television_02', 0.84, -0.43, -0.07, 1.20, (0.03, -0.06, 3.14159265 + 0.36), 1.42, (0, 0, 384)),
+    # Film-style mound: warm wooden chests stacked under a tilted CRT in the
+    # centre, two pale sofas and a chair piled on the left, one pale cabinet
+    # and chair behind-right, an armchair and wooden chair on the floor in front.
+    # Touching bounding boxes, no overlaps.
+    ('vintage_wooden_drawer_01', 0.23, 0.02, 0.34, 0.000, (0.00, 0.00, 3.08159265), 0.62, (0, 384, 384)),
+    ('vintage_wooden_drawer_01', 0.23, 0.02, 0.34, 0.676, (-0.03, 0.05, 3.29159265), 0.56, (0, 384, 384)),
+    ('television_02', 0.4, 0.03, 0.35, 1.350, (0.04, -0.12, 3.16159265), 1.18, (0, 0, 384)),
+    ('vintage_wooden_drawer_01', 0.23, -0.56, -0.42, 0.000, (0.00, 0.00, 3.30159265), 0.58, (0, 384, 384)),
+    ('painted_wooden_cabinet', 0.35, -0.56, -0.42, 0.632, (0.00, 0.00, 3.04159265), 0.64, (768, 0, 256)),
+    ('painted_wooden_chair_02', 0.42, -0.56, -0.42, 1.388, (-0.04, 0.08, 3.46159265), 0.68, (0, 768, 256)),
+    ('sofa_02', 0.32, 0.91, -0.26, 0.000, (0.00, 0.00, 1.65079633), 0.62, (768, 384, 256)),
+    ('Sofa_01', 0.28, 0.91, -0.26, 0.440, (0.00, 0.00, 1.49079633), 0.62, (384, 0, 384)),
+    ('Sofa_01', 0.28, 0.90, -0.24, 0.935, (0.06, 0.00, 1.67079633), 0.58, (384, 0, 384)),
+    ('painted_wooden_chair_02', 0.42, 0.80, -0.18, 1.168, (-0.06, 0.12, -0.35000000), 0.64, (0, 768, 256)),
+    ('painted_wooden_chair_02', 0.42, 0.88, 0.67, 0.000, (0.00, 0.00, 0.25000000), 0.72, (0, 768, 256)),
+    ('GreenChair_01', 0.28, -0.84, 0.50, 0.000, (0.00, 0.00, 2.84159265), 0.72, (384, 384, 384)),
+    ('WoodenTable_02', 0.25, -0.12, 0.83, 0.000, (0.00, 0.00, 0.00000000), 0.72, (256, 768, 192)),
 ]
+
+PILE_TINTS = {
+    # Poly Haven painted pieces ship cool grey-blue; warm them to match the film pile.
+    'painted_wooden_chair_02': (1.28, 0.92, 0.62),
+    'painted_wooden_cabinet': (1.15, 1.0, 0.78),
+}
 
 
 TEXTURE_FILES = {
@@ -101,7 +116,14 @@ def build_pile(work):
                 path = candidates[0]
             cell = rect[2]
             inner = cell - ATLAS_PAD * 2
-            image = Image.open(path).convert('RGB').resize((inner, inner), Image.LANCZOS)
+            image = Image.open(path).convert('RGB')
+            tint = PILE_TINTS.get(asset_id) if channel == 'diff' else None
+            if tint:
+                image = Image.merge('RGB', [
+                    band.point(lambda v, k=k: min(255, int(v * k)))
+                    for band, k in zip(image.split(), tint)
+                ])
+            image = image.resize((inner, inner), Image.LANCZOS)
             padded = Image.new('RGB', (cell, cell))
             padded.paste(image, (ATLAS_PAD, ATLAS_PAD))
             # Replicate the edge texels into the gutter so mipmaps cannot bleed.

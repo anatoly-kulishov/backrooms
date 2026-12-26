@@ -395,3 +395,28 @@ test('menu and HUD keys and placeholders exist in both languages', () => {
     assert.ok(Object.hasOwn(copy.en, key), key)
   }
 })
+
+test('touch controls expose a held Look Back button wired to the view', () => {
+  const html = readFileSync('index.html', 'utf8')
+  assert.ok(html.includes('data-action="lookBack"'), 'touch HUD has a Look Back button')
+  const touch = readFileSync('src/app/ui/touch.ts', 'utf8')
+  assert.match(touch, /lookBack: false/)
+  assert.match(touch, /action === 'lookBack'/)
+  const main = readFileSync('src/level0/main.ts', 'utf8')
+  assert.match(main, /actionDown\('lookBack'\) \|\| touch\.motion\.lookBack/)
+})
+
+test('Master audio passes through a brickwall limiter before the outputs', () => {
+  const audio = readFileSync('src/app/audio/audio.ts', 'utf8')
+  const chain = audio.slice(audio.indexOf('const limiter = new DynamicsCompressorNode'))
+  assert.match(chain, /threshold: -1, knee: 0, ratio: 20, attack: 0\.001, release: 0\.05/)
+  assert.match(chain, /master\.connect\(limiter\)/)
+  assert.match(chain, /limiter\.connect\(normalOut\)/)
+  assert.match(chain, /limiter\.connect\(monoOut\)/)
+})
+
+test('Look Back uses the smoothed blend and photo mode follows rebound jump', () => {
+  const main = readFileSync('src/level0/main.ts', 'utf8')
+  assert.match(main, /function viewYaw\(\) \{\s+return yaw \+ \(playing \? lookBackBlend \* Math\.PI : 0\)/)
+  assert.match(main, /const up = actionDown\('jump'\) - actionDown\('crouch'\)/)
+})

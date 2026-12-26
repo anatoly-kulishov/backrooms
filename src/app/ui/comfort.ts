@@ -8,7 +8,9 @@ const AIM_COLOR_KEY = 'backrooms.aimColor'
 const PRACTICE_KEY = 'backrooms.practice'
 const HUD_KEY = 'backrooms.hideHud'
 const GRAIN_KEY = 'backrooms.filmGrain'
+const SHAKE_KEY = 'backrooms.cameraShake'
 const FPS_KEY = 'backrooms.fpsCounter'
+const CROUCH_KEY = 'backrooms.crouchToggle'
 const SAFETY_KEY = 'backrooms.safetyNotice'
 
 export type CaptionSize = 'small' | 'normal' | 'large' | 'xlarge'
@@ -23,7 +25,9 @@ let aimColorValue: AimColor = 'white'
 let practiceOn = false
 let hudHidden = false
 let filmGrainValue = 100
+let cameraShakeValue = 100
 let fpsCounterOn = false
+let crouchToggleOn = false
 let introOn = true
 
 export function parseFlag(raw: string | null | undefined, fallback: boolean) {
@@ -52,6 +56,10 @@ export function cameraSwayEnabled() {
   return cameraSwayOn
 }
 
+export function crouchToggleEnabled() {
+  return crouchToggleOn
+}
+
 export function practiceMode() {
   return practiceOn
 }
@@ -69,6 +77,14 @@ export function parseFilmGrain(raw: string | number | null | undefined) {
 
 export function filmGrain() {
   return filmGrainValue
+}
+
+export function parseCameraShake(raw: string | number | null | undefined) {
+  return parseFilmGrain(raw)
+}
+
+export function cameraShake() {
+  return cameraShakeValue
 }
 
 export function reducedFlashes() {
@@ -105,7 +121,12 @@ export function loadComfortSettings() {
     practiceOn = parseFlag(localStorage.getItem(PRACTICE_KEY), false)
     hudHidden = parseFlag(localStorage.getItem(HUD_KEY), false)
     filmGrainValue = parseFilmGrain(localStorage.getItem(GRAIN_KEY))
+    const storedShake = localStorage.getItem(SHAKE_KEY)
+    cameraShakeValue = storedShake === null
+      ? (prefersReduced ? 0 : 100)
+      : parseCameraShake(storedShake)
     fpsCounterOn = parseFlag(localStorage.getItem(FPS_KEY), false)
+    crouchToggleOn = parseFlag(localStorage.getItem(CROUCH_KEY), false)
   } catch {
     flashesReduced = prefersReduced
     captionsOn = true
@@ -115,7 +136,9 @@ export function loadComfortSettings() {
     practiceOn = false
     hudHidden = false
     filmGrainValue = 100
+    cameraShakeValue = prefersReduced ? 0 : 100
     fpsCounterOn = false
+    crouchToggleOn = false
     introOn = true
     captionSizeValue = 'normal'
   }
@@ -124,7 +147,8 @@ export function loadComfortSettings() {
     captionSize: captionSizeValue, foundFootage: footageOn,
     cameraSway: cameraSwayOn, aimColor: aimColorValue, practiceMode: practiceOn,
     intro: introOn, hideHud: hudHidden,
-    filmGrain: filmGrainValue, fpsCounter: fpsCounterOn,
+    filmGrain: filmGrainValue, cameraShake: cameraShakeValue, fpsCounter: fpsCounterOn,
+    crouchToggle: crouchToggleOn,
   }
 }
 
@@ -178,6 +202,16 @@ export function setCameraSway(value: boolean) {
   return cameraSwayOn
 }
 
+export function setCrouchToggle(value: boolean) {
+  crouchToggleOn = value
+  try {
+    localStorage.setItem(CROUCH_KEY, value ? '1' : '0')
+  } catch {
+    /* Optional storage. */
+  }
+  return crouchToggleOn
+}
+
 export function setAimColor(value: AimColor) {
   aimColorValue = parseAimColor(value)
   try {
@@ -206,6 +240,16 @@ export function setFilmGrain(value: number) {
     /* Optional storage. */
   }
   return filmGrainValue
+}
+
+export function setCameraShake(value: number) {
+  cameraShakeValue = parseCameraShake(value)
+  try {
+    localStorage.setItem(SHAKE_KEY, String(cameraShakeValue))
+  } catch {
+    /* Optional storage. */
+  }
+  return cameraShakeValue
 }
 
 export function setPracticeMode(value: boolean) {

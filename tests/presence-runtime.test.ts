@@ -44,15 +44,33 @@ test('presence runtime hound follows a noisy target and emits hunt cues', () => 
   assert.ok(cues.some(cue => cue.cue === 'hunt'))
 })
 
-test('presence runtime skin-stealer stalks unseen and offers a voice cue', () => {
-  const stealer = item('skin-stealer', CELL * 5 + 10, CELL * 5)
-  const context = {
-    px: CELL * 5, pz: CELL * 5, lookX: -1, lookZ: 0, time: 0, noise: 0.2,
+test('hound does not lunge through walls', () => {
+  const hound = item('hound', CELL * 5, CELL * 5)
+  const px = CELL * 5 + 3, pz = CELL * 5
+  const houndCtx = {
+    px, pz, lookX: 1, lookZ: 0, time: 0.1, noise: 0.6,
     route: (_from: readonly [number, number], to: readonly [number, number]) => [to],
+    sight: () => false,
   }
-  const before = Math.hypot(stealer.group.position.x - context.px, stealer.group.position.z - context.pz)
-  const cues = updatePresenceItem(stealer, { ...context, time: 0.1 })
-  const after = Math.hypot(stealer.group.position.x - context.px, stealer.group.position.z - context.pz)
-  assert.ok(after < before, 'skin-stealer closes distance while behind the player')
-  assert.ok(cues.some(cue => cue.cue === 'mimic'))
+  const houndCues = updatePresenceItem(hound, houndCtx)
+  assert.equal(houndCues.some(cue => cue.cue === 'lunge'), false)
+  assert.equal(hound.fade, undefined, 'hound stays present behind a wall')
+  assert.ok(updatePresenceItem(item('hound', CELL * 5, CELL * 5), { ...houndCtx, sight: () => true })
+    .some(cue => cue.cue === 'lunge'))
+})
+
+test('presence pathfinding retries on a timer when no route exists', () => {
+  const hound = item('hound', CELL * 5, CELL * 5)
+  let routes = 0
+  const context = {
+    px: CELL * 5 + 6, pz: CELL * 5, lookX: 1, lookZ: 0, noise: 0.6,
+    route: () => {
+      routes++
+      return undefined
+    },
+  }
+  for (let i = 0; i < 60; i++) updatePresenceItem(hound, { ...context, time: i / 60 })
+  assert.equal(routes, 1, 'a fully failed route is not retried every frame')
+  updatePresenceItem(hound, { ...context, time: 1.6 })
+  assert.equal(routes, 2, 'retry happens after the 1.5 s timer')
 })

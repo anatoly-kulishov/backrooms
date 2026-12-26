@@ -1,7 +1,7 @@
 import { level0Asset } from '../../app/assets/assets'
 import * as T from 'three'
-import { createGltfLoader } from '../../engine/render/gltf'
-import { BEING_RADIUS, fitCreature } from '../game/being'
+import { gltfLoader } from '../../engine/render/gltf'
+import { BEING_FURNITURE_MARGIN, BEING_OBSTACLE_MARGIN, BEING_RADIUS, fitCreature } from '../game/being'
 import { BASE_BEING_HABIT, beingHabit, type BeingEnvironment, type BeingHabit } from '../game/being-habits'
 import { CELL, coreCell, level0Spawn, roomSolids, wingCells, wingEntrance } from './plan'
 import { createCorePlan, hashInt } from './core'
@@ -137,8 +137,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     // Sight follows walls and low passages, never the roam patrol bounds.
     sightCell: highCell,
     radius: BEING_RADIUS,
-    furnitureMargin: BEING_RADIUS * 0.75,
-    obstacleMargin: BEING_RADIUS * 0.85,
+    furnitureMargin: BEING_FURNITURE_MARGIN,
+    obstacleMargin: BEING_OBSTACLE_MARGIN,
   })
   const authoredCells = new Set(nav.cells.map(([x, z]) => `${x},${z}`))
   const authoredList = nav.cells.map(([x, z]) => [x, z] as NavCell)
@@ -196,7 +196,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let useGlb = false
   const dressedReady = typeof window === 'undefined'
     ? Promise.resolve()
-    : createGltfLoader().loadAsync(level0Asset('/artwork/level0/models/bacteria_lifeform.glb')).then(gltf => {
+    : gltfLoader().loadAsync(level0Asset('/artwork/level0/models/bacteria_lifeform.glb')).then(gltf => {
       const model = prepareModel(gltf.scene)
       placeholder.clear()
       placeholder.add(model)
@@ -394,6 +394,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     state = 'search'
     searchSince = time
     investigation = undefined
+    lured = false
     stareHold = 0
     spotTime = 0
     frozeNoted = false
@@ -419,6 +420,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   function reset() {
     reachCache = undefined
     investigation = undefined
+    lured = false
     listenAt = undefined
     listenUntil = 0
     state = 'roam'
@@ -484,12 +486,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
 
   function enterChase(px: number, pz: number) {
     state = 'chase'
+    lured = false
     lastKnown = { x: px, z: pz }
     lostSight = 0
     windup = 0.45
     lungeTime = 0
-    lungeCool = 0
-    lungeCount = 0
     wait = 0
     blockedTime = 0
     chaseStalls = 0
@@ -734,7 +735,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         cue = 'chase'
       }
       // A fresh search keeps at least 1.5 s before noise pulls it back to investigate.
-      if (!chasing() && heard && !(state === 'search' && time - searchSince < 1.5)) {
+      if (!chasing() && heard && !lured && !(state === 'search' && time - searchSince < 1.5)) {
         if (state !== 'investigate') {
           state = 'investigate'
           wait = 0
@@ -758,6 +759,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       // Track the live player only through the view cone; walls alone do not grant sight.
       if (sees) {
         lostSight = 0
+        lastKnown = { x: px, z: pz }
+      } else if (heard && noiseCache) {
+        // Running footsteps stay audible behind furniture, so circling a pile
+        // does not drop the chase; quiet movement or distance still breaks it.
+        lostSight = Math.max(0, lostSight - dt * 1.5)
         lastKnown = { x: px, z: pz }
       } else {
         lostSight += dt
@@ -806,12 +812,12 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           const off = Math.hypot(tx - px, tz - pz)
           const scale = off > 1.2 ? 1.2 / off : 1
           goal = { x: px + (tx - px) * scale, z: pz + (tz - pz) * scale }
-          if (flat < 5.5 && lungeCool <= 0 && lungeTime <= 0) {
-            lungeTime = 0.85
-            lungeCount++
-            // Repeated lunges get their own audible tell before the burst.
-            if (lungeCount > 1) cue = cue ?? 'chase'
-          }
+        }
+        if ((sees || heard) && flat < 5.5 && lungeCool <= 0 && lungeTime <= 0) {
+          lungeTime = 0.85
+          lungeCount++
+          // Repeated lunges get their own audible tell before the burst.
+          if (lungeCount > 1) cue = cue ?? 'chase'
         }
         if (lungeTime > 0) {
           lungeTime -= dt
@@ -855,14 +861,24 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
         else blockedTime = 0
         const distance = Math.hypot(body.position.x - px, body.position.z - pz)
         const close = distance <= CATCH_RADIUS
-        if (state === 'chase' && !protectedNow && (close || blockedTime >= REACH_DELAY && distance <= REACH_RANGE)
-          && canAttack(px, pz, sealed)) {
-          reachTime = REACH_WINDUP
-          strikeRange = (close ? CATCH_RADIUS : REACH_RANGE) + 0.35
-          blockedTime = 0
-          cue = 'attack'
-          desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
-          turnRate = 24
+        if (state === 'chase' && !protectedNow && canAttack(px, pz, sealed)) {
+          // A runner touching the creature is caught at once. A still or slow
+          // player gets the telegraphed strike wind-up and can still dodge it.
+          if (close && speed > 1.5) {
+            caught = true
+            cue = 'chase'
+            yaw = Math.atan2(px - body.position.x, pz - body.position.z)
+            body.rotation.y = yaw
+            return { dist: distance, cue, chasing: true, caught: true, state }
+          }
+          if (close || blockedTime >= REACH_DELAY && distance <= REACH_RANGE) {
+            reachTime = REACH_WINDUP
+            strikeRange = (close ? CATCH_RADIUS : REACH_RANGE) + 0.35
+            blockedTime = 0
+            cue = 'attack'
+            desiredYaw = Math.atan2(px - body.position.x, pz - body.position.z)
+            turnRate = 24
+          }
         }
       }
     }
@@ -1056,6 +1072,8 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   const routeBudget = 4096
   type Route = { sealed: boolean; path: NavCell[] }
   let investigation: Route | undefined
+  /** A powered device keeps the Being pinned until it arrives or gives up. */
+  let lured = false
   let reachCache: {
     origin: string
     routes: Map<string, NavCell[] | null | undefined>
@@ -1093,8 +1111,11 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
       index = 0
     }
     const next = route.path[index + 1]
-    if (!next || index + 2 === route.path.length) return target
-    return { x: next[0] * CELL, z: next[1] * CELL }
+    // Near targets use the obstacle-aware grid directly. Cell-center hops can
+    // cycle when a doorway inside the target cell is blocked by a furniture pile.
+    if (!next || index + 2 === route.path.length ||
+      Math.hypot(target.x - body.position.x, target.z - body.position.z) <= CELL * 2.5) return target
+    return nav.clampPoint({ x: next[0] * CELL, z: next[1] * CELL })
   }
 
   /** Move the Being to an off-screen cell and start a fresh investigation. */
@@ -1191,6 +1212,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const path = routeTo(x, z, sealed)
     if (!path) return false
     investigation = { path, sealed }
+    lured = force
     state = 'investigate'
     target = { x, z }
     wait = 0

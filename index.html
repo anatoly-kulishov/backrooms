@@ -131,7 +131,7 @@
           <i aria-hidden="true"></i>
           <span data-i18n="build">LEVEL 0</span>
           <button type="button" id="version" class="version" aria-haspopup="dialog" aria-controls="changelog">
-            <span data-version-label>v0.9.17</span>
+            <span data-version-label>v0.9.18</span>
           </button>
         </div>
         <div class="volume">
@@ -305,6 +305,23 @@
                   <span class="switch">
                     <input id="sway-toggle" type="checkbox" role="switch" aria-label="Camera sway" aria-describedby="sway-hint" data-i18n-aria="cameraSway" checked />
                     <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-toggle">
+                  <span class="setting-copy">
+                    <span data-i18n="crouchToggle">Toggle crouch</span>
+                    <small id="crouch-hint" data-i18n="crouchToggleHint">Press C once to crouch and again to stand.</small>
+                  </span>
+                  <span class="switch">
+                    <input id="crouch-toggle" type="checkbox" role="switch" aria-label="Toggle crouch" aria-describedby="crouch-hint" data-i18n-aria="crouchToggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <label class="setting-row setting-volume">
+                  <span data-i18n="cameraShake">Camera shake</span>
+                  <span class="range-row">
+                    <input id="camera-shake" type="range" min="0" max="100" step="5" value="100" aria-label="Camera shake" data-i18n-aria="cameraShake" aria-valuetext="100%" />
+                    <output id="camera-shake-label" for="camera-shake">100%</output>
                   </span>
                 </label>
                 <label class="setting-row setting-volume">
@@ -725,6 +742,9 @@
         </button>
         <button data-action="drop" hidden aria-label="Drop decoy" data-i18n-aria="keyDrop">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c3 4 5 6.5 5 9a5 5 0 0 1-10 0c0-2.5 2-5 5-9ZM9 15h6"/></svg>
+        </button>
+        <button data-action="lookBack" aria-label="Look back" data-i18n-aria="keyLookBack">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
         </button>
       </div>
       <div id="stick" role="img" aria-label="Move" data-i18n-aria="move">

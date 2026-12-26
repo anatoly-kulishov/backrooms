@@ -1,8 +1,8 @@
-export type PresenceKind = 'faceling' | 'smiler' | 'hound' | 'skin-stealer'
+export type PresenceKind = 'faceling' | 'smiler' | 'hound'
 
 export type PresenceCue = {
-  kind: 'hound' | 'skin-stealer'
-  cue: 'hunt' | 'mimic' | 'lunge'
+  kind: 'hound'
+  cue: 'hunt' | 'lunge'
   x: number
   z: number
 }
@@ -14,4 +14,3 @@ export type PresenceSpot = {
   yaw: number
   key: string
 }
-

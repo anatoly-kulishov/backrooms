@@ -12,7 +12,7 @@ import { crtInteractId } from '../src/level0/game/encounters'
 import { CELL, WALL, coreCell } from '../src/level0/world/plan'
 import { generatedExtrasInCell } from '../src/level0/render/generated-extras'
 import { activeWorld, configureWorld } from '../src/level0/world/world'
-import { FURNITURE_HALF, furnitureTypes } from '../src/level0/world/procedural'
+import { FURNITURE_HALF, furnitureTypes, generatedStructuralGlitches } from '../src/level0/world/procedural'
 import { litByLocalLamps } from '../src/level0/render/scene'
 import { level0Switches, wallPlatePoint } from '../src/level0/render/props'
 import { MODEL_ANISOTROPY, prepareModel, tuneMaterial, tuneTexture } from '../src/engine/render/materials'
@@ -112,7 +112,6 @@ test('procedural watchers and stage survivors keep readable proportions and deta
     { kind: 'faceling', height: [1.6, 1.85], triangles: [1800, 8000] },
     { kind: 'smiler', height: [0.3, 0.6], triangles: [400, 2000] },
     { kind: 'hound', height: [1.0, 1.4], triangles: [2500, 9000] },
-    { kind: 'skin-stealer', height: [1.75, 2.05], triangles: [2500, 8000] },
   ] as const
   for (const spec of watchers) {
     const group = buildPresenceMesh({ kind: spec.kind, x: 0, z: 0, yaw: 0, key: spec.kind })
@@ -157,14 +156,14 @@ test('presence GLB clones get dark tint, shared geometry and fade-owned material
     return found!
   }
   const faceling = buildPresenceMesh({ kind: 'faceling', x: 1, z: 2, yaw: 0.3, key: 'faceling:1:2' }, template)
-  const stealer = buildPresenceMesh({ kind: 'skin-stealer', x: 1, z: 2, yaw: 0.3, key: 'skin-stealer:1:2' }, template)
+  const smiler = buildPresenceMesh({ kind: 'smiler', x: 1, z: 2, yaw: 0.3, key: 'smiler:1:2' }, template)
   const material = firstMaterial(faceling)
   assert.notEqual(material, source)
   assert.equal(material.transparent, true)
   assert.ok(material.color.r < 0.7, `expected dark tint, got ${material.color.r}`)
   assert.ok(material.roughness >= 0.78)
   assert.equal(source.color.r, 1, 'template material stays untouched')
-  assert.notEqual(firstMaterial(stealer), material, 'each watcher owns its fade material')
+  assert.notEqual(firstMaterial(smiler), material, 'each watcher owns its fade material')
   const mesh = faceling.getObjectByProperty('isMesh', true) as Mesh
   assert.equal(mesh.userData.sharedGeometry, true)
   assert.equal(mesh.userData.ownedMaterial, true)
@@ -304,6 +303,9 @@ test('generated plain rooms repeat the armchair, radio, CRT and almond water det
     for (let ix = -8; ix <= 8; ix++) {
       for (let iz = -8; iz <= 8; iz++) {
         const extras = generatedExtrasInCell(ix, iz)
+        if (generatedStructuralGlitches(ix, iz).length) {
+          assert.equal(extras.length, 0, `generated extra shares a glitch cell ${ix},${iz}`)
+        }
         if (!extras.length) continue
         assert.ok(!coreCell(ix, iz), `generated extra placed in core cell ${ix},${iz}`)
         const corners = new Set<string>()
@@ -354,7 +356,7 @@ test('interactive props report specific prompts for feedback', () => {
   assert.equal(interact.hint('radio'), 'useRadio')
   assert.equal(interact.hint('crt'), 'useCrt')
   assert.ok(interact.position('radio'))
-  const radioEye = new Vector3(-0.6, 1.65, -0.5)
+  const radioEye = new Vector3(-0.6, 1.65, -0.9)
   const radioLook = new Vector3(-1.3, -1.03, -1.05).normalize()
   assert.equal(interact.target(radioEye, radioLook, () => false), undefined)
   assert.equal(interact.target(radioEye, radioLook, () => true), 'radio')
@@ -459,4 +461,39 @@ test('dark room ignores lamps hidden behind closed walls', () => {
     litByLocalLamps([{ ...neighborLamp, state: 'dead' }], dark.x, dark.z, () => true),
     false,
   )
+})
+
+test('post-processing keeps MSAA only when the WebGL context asked for it', async () => {
+  const { postSamples } = await import('../src/engine/render/post')
+  const fake = (antialias: boolean, maxSamples: number) => ({
+    getContext: () => ({ getContextAttributes: () => ({ antialias }) }),
+    capabilities: { maxSamples },
+  }) as unknown as Parameters<typeof postSamples>[0]
+  assert.equal(postSamples(fake(true, 4)), 2)
+  assert.equal(postSamples(fake(true, 1)), 1)
+  assert.equal(postSamples(fake(false, 4)), 0)
+})
+
+test('model call sites share one GLTF loader and decoder', async () => {
+  const { gltfLoader } = await import('../src/engine/render/gltf')
+  assert.equal(gltfLoader(), gltfLoader())
+})
+
+test('environment quality step-down unbinds the PMREM map instead of only zeroing intensity', async () => {
+  const { readFileSync } = await import('node:fs')
+  const materials = readFileSync('src/engine/render/materials.ts', 'utf8')
+  assert.match(materials, /setEnabled\(on: boolean\) \{\s+scene\.environment = on \? target\.texture : null/)
+  const main = readFileSync('src/level0/main.ts', 'utf8')
+  assert.match(main, /environment\?\.setEnabled\(profiles\[next\]\.environment\)/)
+})
+
+test('normal maps toggle off and back on for materials already built', async () => {
+  const { setNormalMapsEnabled } = await import('../src/engine/render/materials')
+  const normal = new Texture()
+  const material = new MeshStandardMaterial({ map: new Texture(), normalMap: normal })
+  tuneMaterial(material, 8)
+  setNormalMapsEnabled(false)
+  assert.equal(material.normalMap, null)
+  setNormalMapsEnabled(true)
+  assert.equal(material.normalMap, normal)
 })

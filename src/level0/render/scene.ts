@@ -3,7 +3,7 @@ import { reducedFlashes } from '../../app/ui/comfort'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CELL, CEILING, WALL, cells, coreCell, dampSpot } from '../world/plan'
-import type { Motion } from '../../engine/physics/character'
+import type { Ladder, Motion } from '../../engine/physics/character'
 import {
   CRAWL_HEIGHT,
   CHUNK_SIZE,
@@ -17,6 +17,7 @@ import {
   generatedRegion,
   generatedRegions,
   generatedStructuralGlitches,
+  generatedVentCell,
   type GeneratedFurnitureItem,
   type GeneratedFurnitureType,
   type GeneratedLandmark,
@@ -32,7 +33,23 @@ import { buildLevel0Props } from './props'
 import { buildPoleRoom } from './pole-room'
 import { buildEndlessWindow, updateEndlessWindow } from './endless-window'
 import { buildFilmSets } from './film-sets'
-import { buildLevel0SetPieces, loadLevel0SetPieceAssets, type SetPieceViewer } from './set-pieces'
+import {
+  buildLevel0SetPieces,
+  buildVentLadderInstances,
+  buildVentShellGeometry,
+  createVentTunnelMaterials,
+  loadLevel0SetPieceAssets,
+  prepareVentLadderTemplate,
+  type SetPieceViewer,
+} from './set-pieces'
+import {
+  ventExitLadder,
+  ventExitLadderX,
+  ventExitWallZ,
+  ventLadder,
+  ventShaftForCell,
+  type VentShaft,
+} from './set-piece-solids'
 import { loadChairModels, loadLevel0Models } from './models'
 import { buildLevel0Graffiti, paintGeneratedArrow, paintGeneratedTally, paintGeneratedWarning } from './graffiti'
 import { buildLevel0Lore } from './lore'
@@ -327,6 +344,7 @@ export async function buildLevel0(
 
   const wallMat = new T.MeshStandardMaterial({
     map: wallMap,
+    color: '#f8e6a2',
     normalMap: wallNorm,
     normalScale: new T.Vector2(0.85, 0.85),
     roughnessMap: wallRough,
@@ -347,6 +365,7 @@ export async function buildLevel0(
   })
   const ceilMat = new T.MeshStandardMaterial({
     map: ceilMap,
+    color: '#fff0cc',
     normalMap: ceilNorm,
     normalScale: new T.Vector2(0.58, 0.58),
     roughnessMap: ceilRough,
@@ -501,8 +520,8 @@ export async function buildLevel0(
   scene.fog = new T.FogExp2(LEVEL0_FOG_COLOR, LEVEL0_FOG_DENSITY)
   // Profiles without image-based lighting need ambient fill to match desktop brightness.
   // Low also carries the film pass, which darkens the frame through contrast and vignette.
-  const AMBIENT_INTENSITY = profile.environment ? 0.14 : profile.post ? 0.44 : 0.34
-  const ambient = new T.AmbientLight(0xf6ecc4, AMBIENT_INTENSITY)
+  const AMBIENT_INTENSITY = profile.environment ? 0.42 : profile.post ? 0.62 : 0.48
+  const ambient = new T.AmbientLight(0xffefb8, AMBIENT_INTENSITY)
   scene.add(ambient)
   let blackoutDim = 0
 
@@ -542,6 +561,8 @@ export async function buildLevel0(
   shadowKey.shadow.radius = 2
   shadowKey.shadow.camera.updateProjectionMatrix()
   scene.add(shadowKey, shadowKey.target)
+  let shadowSignature = ''
+  /** Place the key light under the nearest working lamp. Returns true when the anchor changed. */
   function shadows(px: number, pz: number) {
     let anchor: { x: number; y: number; z: number; state: LampState } | undefined
     let best = SHADOW_REACH
@@ -567,6 +588,12 @@ export async function buildLevel0(
     }
     shadowKey.target.updateMatrixWorld()
     shadowKey.updateMatrixWorld()
+    const signature = anchor
+      ? `${anchor.x},${anchor.z},${anchor.state}`
+      : `free:${px.toFixed(1)},${pz.toFixed(1)}`
+    const changed = signature !== shadowSignature
+    shadowSignature = signature
+    return changed
   }
 
   const shiftMeshes: T.Mesh[] = []
@@ -602,9 +629,15 @@ export async function buildLevel0(
     obstacleMargin: 0.28,
     furnitureMargin: 0.35,
   })
-  const setPieces = buildLevel0SetPieces(scene, setPieceNav, undefined, wallMat)
+  const setPieces = buildLevel0SetPieces(scene, setPieceNav, undefined, wallMat, floorMat, ceilMat)
+  const ventMaterials = createVentTunnelMaterials(wallMat, floorMat, ceilMat)
+  let ventLadderTemplate: T.Group | undefined
   const setPiecesReady = loadLevel0SetPieceAssets()
-    .then(assets => setPieces.attach(assets))
+    .then(assets => {
+      setPieces.attach(assets)
+      ventLadderTemplate = prepareVentLadderTemplate(assets.ladder)
+      for (const chunk of chunks.values()) populateChunkVentLadders(chunk)
+    })
     .catch(err => {
       console.warn('Level 0 set piece models unavailable', err)
     })
@@ -719,7 +752,7 @@ export async function buildLevel0(
     const cz = iz * CELL
     const anchor = fixtureLight(coreLampOffsets(ix, iz), cx, cz, ix * 7 + iz * 13)
     const dim = anchor?.dim ?? true
-    const base = anchor ? (dim ? 0.26 : 0.84) : 0
+    const base = anchor ? (dim ? 0.42 : 1.35) : 0
     if (!anchor || base <= 0) continue
     coreLights.set(`${ix},${iz}`, {
       ix,
@@ -745,8 +778,43 @@ export async function buildLevel0(
     standees: StandeeSpot[]
     presences: PresenceSpot[]
     lamps: LampPlacement[]
+    vents: VentShaft[]
+    ladders: Ladder[]
+    ventLaddersAdded: boolean
   }
   const chunks = new Map<string, Chunk>()
+
+  function populateChunkVentLadders(chunk: Chunk) {
+    if (chunk.ventLaddersAdded || !ventLadderTemplate || !chunk.vents.length) return
+    chunk.ventLaddersAdded = true
+    const mounts = chunk.vents.flatMap(shaft => [
+      { x: shaft.x1 + shaft.wall, z: shaft.ladderZ, yaw: Math.PI / 2 },
+      { x: ventExitLadderX(shaft), z: ventExitWallZ(shaft), yaw: Math.PI },
+    ])
+    const group = new T.Group()
+    group.name = 'generated-vent-ladders'
+    chunk.group.add(group)
+    buildVentLadderInstances(ventLadderTemplate, mounts, group)
+  }
+
+  function addChunkVentVisuals(group: T.Group, shaft: VentShaft) {
+    const geometry = buildVentShellGeometry(shaft)
+    const shell = new T.Mesh(geometry.shell, ventMaterials.shell)
+    shell.name = 'generated-vent-shell'
+    shell.receiveShadow = true
+    shell.castShadow = true
+    const add = (name: string, geo: T.BufferGeometry, material: T.Material) => {
+      const mesh = new T.Mesh(geo, material)
+      mesh.name = name
+      mesh.receiveShadow = true
+      mesh.castShadow = true
+      shell.add(mesh)
+    }
+    add('generated-vent-void-walls', geometry.walls, ventMaterials.walls)
+    add('generated-vent-void-floor', geometry.floor, ventMaterials.floor)
+    add('generated-vent-void-ceiling', geometry.ceiling, ventMaterials.ceiling)
+    group.add(shell)
+  }
   const presenceObjects = new Map<string, PresenceItem>()
   const hiddenPresences = new Set<string>()
   const standeeObjects: Array<{ mesh: T.Object3D; x: number; z: number }> = []
@@ -817,7 +885,7 @@ export async function buildLevel0(
 
   // Constant light pool: Three.js recompiles materials whenever the visible light count changes.
   const lightPool = Array.from({ length: LIGHT_POOL }, () => {
-    const light = new T.PointLight(0xfff3d0, 0, 8.8, 1.65)
+    const light = new T.PointLight(0xfff0c0, 0, 11.5, 1.55)
     light.position.set(0, CEILING - 0.35, 0)
     scene.add(light)
     return light
@@ -839,12 +907,25 @@ export async function buildLevel0(
     const chunkFurniture: GeneratedFurnitureItem[] = []
     const chunkLamps: LampPlacement[] = []
     const chunkArmchairs: GeneratedExtra[] = []
+    const chunkVents: VentShaft[] = []
+    const chunkLadders: Ladder[] = []
     for (let dx = 0; dx < CHUNK; dx++) {
       for (let dz = 0; dz < CHUNK; dz++) {
         const ix = chx * CHUNK + dx
         const iz = chz * CHUNK + dz
         if (coreCell(ix, iz)) continue
         chunkCells.push([ix, iz])
+        if (generatedVentCell(ix, iz)) {
+          const shaft = ventShaftForCell(ix, iz)
+          chunkVents.push(shaft)
+          if (sim) {
+            const entry = ventLadder(shaft)
+            const exit = ventExitLadder(shaft)
+            sim.addLadder(entry)
+            sim.addLadder(exit)
+            chunkLadders.push(entry, exit)
+          }
+        }
         const region = generatedRegion(ix, iz)
         const standee = standeeInCell(ix, iz)
         if (standee) {
@@ -874,8 +955,8 @@ export async function buildLevel0(
         }
         for (const solid of generatedCellSolids(ix, iz)) {
           const [x, y, z, w, h, d, finish] = solid
-          if (finish === 'prop') continue
           if (sim && finish !== 'ceiling') handles.push(sim.addSolid(solid))
+          if (finish === 'prop') continue
           if (finish.startsWith('furn-') && furnitureLayer) continue
           if (finish.startsWith('glitch-')) continue
           const geo = new T.BoxGeometry(w, h, d)
@@ -912,6 +993,7 @@ export async function buildLevel0(
         group.add(mesh)
       }
     }
+    for (const shaft of chunkVents) addChunkVentVisuals(group, shaft)
     for (const [ix, iz] of chunkCells) {
       const spot = generatedNoclipInCell(ix, iz)
       if (!spot) continue
@@ -971,8 +1053,12 @@ export async function buildLevel0(
       standees: chunkStandees,
       presences: chunkPresences,
       lamps: chunkLamps,
+      vents: chunkVents,
+      ladders: chunkLadders,
+      ventLaddersAdded: false,
     }
     chunks.set(chunkKey, chunk)
+    populateChunkVentLadders(chunk)
     metrics?.recordChunkBuild(performance.now() - buildStart)
     const furnitureStart = performance.now()
     furnitureLayer?.setChunk(chunkKey, chunkFurniture)
@@ -1031,6 +1117,7 @@ export async function buildLevel0(
     }
     if (sim) {
       chunk.handles.forEach(handle => sim.removeSolid(handle))
+      chunk.ladders.forEach(ladder => sim.removeLadder(ladder))
     }
   }
 
@@ -1108,8 +1195,8 @@ export async function buildLevel0(
         continue
       }
       light.position.set(cell.x, cell.y, cell.z)
-      light.color.set(cell.dim ? 0xc4b48a : 0xfff3d0)
-      light.distance = cell.dim ? 6.2 : 8.8
+      light.color.set(cell.dim ? 0xd8c89a : 0xfff0c0)
+      light.distance = cell.dim ? 7.5 : 11.5
       if (!soften || lastPulse === 0) light.intensity = cell.base
     }
   }
@@ -1420,6 +1507,7 @@ export async function buildLevel0(
     lookZ: number,
     time = 0,
     noise = 0,
+    sight?: (ax: number, az: number, bx: number, bz: number) => boolean,
   ): PresenceCue[] {
     const cues: PresenceCue[] = []
     // Far LOD for heavy greeter standees: keep the silhouette only at close range.
@@ -1428,7 +1516,7 @@ export async function buildLevel0(
     }
     for (const [key, item] of presenceObjects) {
       cues.push(...updatePresenceItem(item, {
-        px, pz, lookX, lookZ, time, noise,
+        px, pz, lookX, lookZ, time, noise, sight,
         route: (from, to) => presenceRoute(from, to),
         canShow: dist => !hiddenPresences.has(key) && dist <= 34,
         onFade: () => onPresenceFade(key, item, time),

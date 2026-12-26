@@ -29,6 +29,12 @@ const DEFAULT_FILM: FilmSettings = {
   tightness: 0,
 }
 
+/** MSAA samples for the composer targets; matches the context antialias flag. */
+export function postSamples(renderer: Pick<T.WebGLRenderer, 'getContext' | 'capabilities'>) {
+  const antialias = renderer.getContext().getContextAttributes()?.antialias
+  return antialias ? Math.min(2, renderer.capabilities.maxSamples) : 0
+}
+
 /**
  * Post chain shared by every quality profile: ACES output, optional bloom for
  * high, then one film/VHS pass so saved photo frames match the screen.
@@ -40,6 +46,9 @@ export function createPostFX(
   options: { bloom?: boolean } = {},
 ) {
   const composer = new EffectComposer(renderer)
+  const samples = postSamples(renderer)
+  composer.renderTarget1.samples = samples
+  composer.renderTarget2.samples = samples
   composer.setPixelRatio(1)
   const renderPass = new RenderPass(scene, camera)
   const bloom = options.bloom === false
@@ -58,11 +67,11 @@ export function createPostFX(
       uJitter: { value: 0 },
       uGrainScale: { value: 1 },
       uAberration: { value: 0.0016 },
-      uVignette: { value: 0.48 },
-      uSaturation: { value: 0.8 },
-      uContrast: { value: 1.12 },
-      uExposure: { value: 0.96 },
-      uTint: { value: new T.Vector3(1.04, 1.0, 0.87) },
+      uVignette: { value: 0.26 },
+      uSaturation: { value: 0.94 },
+      uContrast: { value: 1.05 },
+      uExposure: { value: 1.04 },
+      uTint: { value: new T.Vector3(1.09, 1.02, 0.78) },
       uTight: { value: 0 },
     },
     vertexShader: `
@@ -123,7 +132,8 @@ export function createPostFX(
         vec2 shift = centered * uAberration * (0.4 + edge * 3.0) + vec2(vhsShift, 0.0);
         shift.x += (hash(vec2(floor(uv.y * 90.0), frameTick + 11.0)) - 0.5) * 0.0016 * uVhs * uInstability * motion;
 
-        vec3 color = softSample(uv);
+        // Soft 5-tap sample only while the camcorder layer is visible; quiet frames pay 3 taps.
+        vec3 color = uVhs + uInstability > 0.0 ? softSample(uv) : texture2D(tDiffuse, uv).rgb;
         color.r = texture2D(tDiffuse, uv + shift).r;
         color.b = texture2D(tDiffuse, uv - shift).b;
 
@@ -137,7 +147,7 @@ export function createPostFX(
         color *= 1.0 - uVhs * (0.1 + 0.05 * uInstability) * scan;
 
         float bandPos = 1.0 - fract(uTime * 0.11 * clock);
-        float band = smoothstep(0.035, 0.0, abs(vUv.y - bandPos));
+        float band = 1.0 - smoothstep(0.0, 0.035, abs(vUv.y - bandPos));
         color += band * uVhs * (0.018 + 0.05 * uInstability) * (0.4 + 0.6 * motion);
 
         float row = floor(vUv.y * uResolution.y / 5.0);

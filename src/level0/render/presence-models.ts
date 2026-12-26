@@ -166,103 +166,6 @@ function buildHound() {
   return b.build({ ownedMaterial: true })
 }
 
-/** Too-tall figure in a dark suit with a pale, over-wide grin. */
-function buildSkinStealer() {
-  const b = createModelBuilder()
-  const suit = standard('#22262a', 0.89, 0.02)
-  const suitDark = standard('#16191c', 0.92)
-  const shirt = standard('#c5bead', 0.9)
-  const tie = standard('#4a1a1c', 0.82)
-  const pale = standard('#cfc7b4', 0.88)
-  const paleShade = standard('#aca491', 0.9)
-  const hair = standard('#1d1a17', 0.94)
-  const shoe = standard('#100f0d', 0.88)
-  const ink = standard('#14110f', 0.95)
-  const teeth = standard('#ddd6bd', 0.72)
-  const button = standard('#6f6857', 0.45, 0.35)
-
-  for (const side of [-1, 1]) {
-    b.sphere(shoe, [0.14, 0.1, 0.32], [side * 0.105, 0.055, 0.085], undefined, 10, 6)
-    b.box(suitDark, [0.135, 0.035, 0.31], [side * 0.105, 0.018, 0.085])
-    const hip = [side * 0.105, 0.87, 0] as const
-    const knee = [side * 0.108, 0.49, 0.02] as const
-    const ankle = [side * 0.105, 0.09, 0] as const
-    b.segment(suit, hip, knee, 0.085, 8)
-    b.sphere(suit, [0.16, 0.16, 0.16], knee, undefined, 10, 6)
-    b.segment(suit, knee, ankle, 0.068, 8)
-
-    const shoulder = [side * 0.24, 1.38, 0] as const
-    const elbow = [side * 0.31, 1.02, 0.04] as const
-    const wrist = [side * 0.3, 0.66, 0.12] as const
-    b.segment(suit, shoulder, elbow, 0.065, 8)
-    b.sphere(suit, [0.135, 0.135, 0.135], elbow, undefined, 10, 6)
-    b.segment(suit, elbow, wrist, 0.052, 8)
-    b.segment(suitDark, wrist, [side * 0.3, 0.63, 0.13], 0.057, 8, 2)
-    b.sphere(pale, [0.09, 0.18, 0.055], [side * 0.3, 0.56, 0.145], [0.15, 0, side * 0.04], 10, 6)
-    for (const finger of [-1, 0, 1]) {
-      b.segment(
-        paleShade,
-        [side * 0.3 + finger * 0.021, 0.51, 0.15],
-        [side * 0.3 + finger * 0.024, 0.43, 0.158],
-        0.013,
-        6,
-        2,
-      )
-    }
-    b.segment(
-      pale,
-      [side * 0.26, 0.6, 0.16],
-      [side * 0.24, 0.52, 0.18],
-      0.015,
-      6,
-      2,
-    )
-  }
-
-  b.sphere(suit, [0.3, 0.24, 0.24], [0, 0.9, 0], undefined, 10, 6)
-  b.sphere(suit, [0.45, 0.38, 0.27], [0, 1.15, 0], undefined, 14, 10)
-  b.sphere(suit, [0.5, 0.42, 0.29], [0, 1.31, 0], undefined, 14, 10)
-  b.sphere(suit, [0.5, 0.2, 0.3], [0, 0.92, 0], undefined, 12, 8)
-  for (const side of [-1, 1]) {
-    b.sphere(suit, [0.22, 0.2, 0.22], [side * 0.22, 1.4, 0], undefined, 10, 6)
-    b.segment(suitDark, [side * 0.14, 1.48, 0.12], [side * 0.07, 1.2, 0.15], 0.032, 6, 2)
-    b.segment(suitDark, [side * 0.07, 1.2, 0.15], [side * 0.02, 1, 0.145], 0.025, 6, 2)
-  }
-  b.sphere(shirt, [0.19, 0.36, 0.06], [0, 1.32, 0.125], undefined, 10, 6)
-  b.sphere(shirt, [0.15, 0.22, 0.05], [0, 1.46, 0.1], undefined, 8, 6)
-  b.segment(tie, [0, 1.47, 0.145], [0, 1.12, 0.15], 0.026, 6, 2)
-  b.sphere(tie, [0.06, 0.06, 0.04], [0, 1.5, 0.15], undefined, 8, 6)
-  b.sphere(button, [0.035, 0.035, 0.018], [0, 1.1, 0.153], undefined, 8, 6)
-  b.sphere(button, [0.035, 0.035, 0.018], [0, 1, 0.15], undefined, 8, 6)
-  b.cylinder(pale, 0.06, 0.07, 0.16, [0, 1.52, 0.01], undefined, 10)
-
-  b.sphere(pale, [0.28, 0.32, 0.26], [0, 1.72, 0.025], undefined, 14, 10)
-  b.sphere(pale, [0.23, 0.22, 0.23], [0, 1.61, 0.05], undefined, 12, 8)
-  b.sphere(pale, [0.18, 0.12, 0.18], [0, 1.54, 0.07], undefined, 10, 6)
-  for (const side of [-1, 1]) {
-    b.sphere(paleShade, [0.045, 0.09, 0.035], [side * 0.14, 1.71, 0], undefined, 8, 6)
-    b.sphere(ink, [0.065, 0.06, 0.035], [side * 0.06, 1.755, 0.132], undefined, 10, 6)
-    b.sphere(pale, [0.02, 0.02, 0.015], [side * 0.06, 1.755, 0.15], undefined, 6, 4)
-  }
-  b.sphere(hair, [0.29, 0.16, 0.27], [0, 1.83, -0.005], undefined, 12, 8)
-  b.sphere(hair, [0.22, 0.2, 0.12], [0, 1.73, -0.09], undefined, 10, 6)
-  b.segment(paleShade, [-0.08, 1.79, 0.12], [0.08, 1.79, 0.12], 0.018, 6, 2)
-  b.sphere(paleShade, [0.05, 0.11, 0.08], [0, 1.7, 0.15], [0.2, 0, 0], 8, 6)
-  b.sphere(ink, [0.2, 0.05, 0.035], [0, 1.615, 0.145], undefined, 12, 6)
-  for (let i = -4; i <= 4; i++) {
-    const corner = Math.abs(i) / 4
-    const y = 1.622 + 0.012 * corner * corner
-    b.box(teeth, [0.024, 0.032, 0.018], [i * 0.028, y, 0.165], [0, 0, -i * 0.02])
-  }
-  for (let i = -3; i <= 3; i++) {
-    const corner = Math.abs(i) / 3
-    const y = 1.598 + 0.012 * corner * corner
-    b.box(teeth, [0.022, 0.024, 0.018], [i * 0.029, y, 0.165], [0, 0, -i * 0.02])
-  }
-
-  return b.build({ ownedMaterial: true })
-}
-
 /** Floating eyes and a curved double row of teeth; no body in the dark. */
 function buildSmiler() {
   const b = createModelBuilder()
@@ -295,16 +198,14 @@ function buildSmiler() {
   return b.build({ ownedMaterial: true })
 }
 
-const HUMAN_TINT: Record<'faceling' | 'smiler' | 'skin-stealer', number> = {
+const HUMAN_TINT: Record<'faceling' | 'smiler', number> = {
   faceling: 0.56,
   smiler: 0.34,
-  'skin-stealer': 0.44,
 }
 
-const HUMAN_SCALE: Record<'faceling' | 'smiler' | 'skin-stealer', number> = {
+const HUMAN_SCALE: Record<'faceling' | 'smiler', number> = {
   faceling: 1,
   smiler: 1.02,
-  'skin-stealer': 1.12,
 }
 
 function tintPresenceMaterial(material: T.Material, tint: number) {
@@ -324,7 +225,7 @@ function tintPresenceMaterial(material: T.Material, tint: number) {
 
 /** Clone a preloaded human GLB into one dark-tinted watcher with fade-owned materials. */
 function buildHumanPresence(spot: PresenceSpot, template: T.Object3D) {
-  const kind = spot.kind as 'faceling' | 'smiler' | 'skin-stealer'
+  const kind = spot.kind as 'faceling' | 'smiler'
   const group = new T.Group()
   group.name = 'presence-' + spot.kind
   group.position.set(spot.x, 0, spot.z)
@@ -352,9 +253,9 @@ function buildHumanPresence(spot: PresenceSpot, template: T.Object3D) {
 }
 
 /**
- * Build one watcher. With a preloaded human template, Facelings, Smilers and
- * Skin-Stealers clone it with a dark tint; otherwise (headless tests or load
- * failure) they fall back to procedural silhouettes. Hounds stay procedural.
+ * Build one watcher. With a preloaded human template, Facelings and Smilers
+ * clone it with a dark tint; otherwise (headless tests or load failure) they
+ * fall back to procedural silhouettes. Hounds stay procedural.
  */
 export function buildPresenceMesh(spot: PresenceSpot, template?: T.Object3D | null) {
   if (template && spot.kind !== 'hound') {
@@ -370,7 +271,6 @@ export function buildPresenceMesh(spot: PresenceSpot, template?: T.Object3D | nu
   group.rotation.y = spot.yaw
   let model: T.Group
   if (spot.kind === 'hound') model = buildHound()
-  else if (spot.kind === 'skin-stealer') model = buildSkinStealer()
   else if (spot.kind === 'faceling') model = buildFaceling()
   else model = buildSmiler()
   group.add(...model.children)

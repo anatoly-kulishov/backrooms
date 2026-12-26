@@ -34,7 +34,6 @@ export function createCorePlan(seed: number, locations: LocationPlan = createLoc
     // Widen the initial sight line while leaving the "it hears" wall intact.
     const entryWidth = 1.65 + roll(4) * 1.35
     doors.set(edgeKey(0, 0, 0, 1), { width: entryWidth, offset: 0.91 - entryWidth / 2 })
-    doors.set(edgeKey(0, 0, 1, 0), { width: 1.7 + roll(5) * 1.5, offset: roll(6) * 0.4 })
 
     // Some rooms share an entire open side. Others have a narrow, shifted door.
     const variable: readonly Link[] = [
@@ -84,6 +83,8 @@ export function createCorePlan(seed: number, locations: LocationPlan = createLoc
       interiors.set(`${ix},${iz}`, blocks)
     }
   }
+  // The entry room spans (0,0) and the fixed generic cell (1,0) as one hall.
+  doors.set(edgeKey(0, 0, 1, 0), { width: CELL, offset: 0 })
   return {
     opening: (ax: number, az: number, bx: number, bz: number) =>
       doors.get(edgeKey(ax, az, bx, bz)) ?? standardDoor,

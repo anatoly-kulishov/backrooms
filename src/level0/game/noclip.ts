@@ -1,5 +1,5 @@
 import { CELL, WALL, coreCell } from '../world/plan'
-import { edgeHash, generatedCellKind, isLevel0EdgeOpen, storyCrtItem } from '../world/procedural'
+import { edgeHash, generatedCellKind, generatedVentCell, generatedVentExitCell, isLevel0EdgeOpen, storyCrtItem } from '../world/procedural'
 import { activeWorld } from '../world/world'
 
 export type GeneratedNoclip = {
@@ -24,6 +24,7 @@ function nearCore(ix: number, iz: number) {
 
 function wallKind(ix: number, iz: number) {
   if (coreCell(ix, iz) || activeWorld().storyIndex(ix, iz) !== undefined) return false
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return false
   const kind = generatedCellKind(ix, iz)
   return kind === 'room' || kind === 'hall'
 }

@@ -10,6 +10,8 @@ import {
   generatedCellKind,
   generatedCellStyle,
   generatedFurnitureLayout,
+  generatedVentCell,
+  generatedVentExitCell,
 } from '../world/procedural'
 import { MODEL_ANISOTROPY, tuneTexture } from '../../engine/render/materials'
 
@@ -60,6 +62,7 @@ const STANDEE_CELL_GAP = 4
 
 function standeeCandidate(ix: number, iz: number): StandeeSpot | undefined {
   if (coreCell(ix, iz)) return undefined
+  if (generatedVentCell(ix, iz) || generatedVentExitCell(ix, iz)) return undefined
   if (generatedCellKind(ix, iz) === 'corridor') return undefined
   if (generatedCellStyle(ix, iz) !== 'plain') return undefined
   const world = activeWorld()

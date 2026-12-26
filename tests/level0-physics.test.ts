@@ -319,16 +319,22 @@ test('ventilation shaft ladder climbs to the low landing and dismounts crouched'
   sim.warp({ x: VENT_SHAFT.ladderX + 0.5, y: 0, z: VENT_SHAFT.ladderZ })
   let mounted = 0
   let dismounted = 0
+  let climbed = 0
+  let dismountKind: string | undefined
   for (let i = 0; i < 180; i++) {
     const events = sim.step({ right: 0, forward: 1, yaw: Math.PI / 2, sprint: false, jump: false })
+    climbed += events.climbed
     if (events.mountedLadder) mounted++
     if (events.dismountedLadder) {
       dismounted++
+      dismountKind = events.ladderDismount
       break
     }
   }
   assert.equal(mounted, 1)
   assert.equal(dismounted, 1)
+  assert.equal(dismountKind, 'top')
+  assert.ok(climbed > 1.4 && climbed < 1.65, `climbed ${climbed}`)
   assert.equal(sim.onLadder, false)
   assert.equal(sim.crouched, true)
   assert.ok(Math.abs(sim.feetY - VENT_SHAFT.topY) < 0.03, `landing feet height ${sim.feetY}`)
@@ -403,7 +409,7 @@ test('raised passage crosses the wall and exits down the neighbour ladder', () =
   }
   assert.ok(Math.abs(sim.feetY) < 0.05, `reached the north room floor at ${sim.feetY}`)
   assert.ok(sim.position.z < ventExitWallZ(VENT_SHAFT) - 0.3, `ended in the north room at z=${sim.position.z}`)
-  assert.ok(Math.abs(sim.position.x - VENT_LANDING_X) < 0.05)
+  assert.ok(Math.abs(sim.position.x - LEVEL0_VENT_EXIT_LADDER.x) < 0.05)
   assert.ok(sim.position.z <= ventExitLadderZ(VENT_SHAFT) + 0.2)
   sim.world.free()
 })
@@ -412,7 +418,7 @@ test('exit ladder climbs back from the north room to the raised passage', () => 
   const sim = level0()
   sim.addLadder(LEVEL0_VENT_LADDER)
   sim.addLadder(LEVEL0_VENT_EXIT_LADDER)
-  sim.warp({ x: VENT_LANDING_X, y: 0, z: ventExitLadderZ(VENT_SHAFT) - 0.7 })
+  sim.warp({ x: LEVEL0_VENT_EXIT_LADDER.x, y: 0, z: ventExitLadderZ(VENT_SHAFT) - 0.7 })
   let mounted = 0
   let dismounted = 0
   for (let i = 0; i < 240; i++) {
@@ -440,4 +446,108 @@ test('closed front wall keeps the raised passage unreachable from the room floor
   assert.ok(Math.abs(sim.feetY) < 0.05, `stayed on the floor at ${sim.feetY}`)
   assert.ok(sim.position.z > VENT_ROOF_END_Z + 0.1, `blocked by the front wall at z=${sim.position.z}`)
   sim.world.free()
+})
+
+test('sprint and jump cannot tunnel through a thin wall at any approach phase', () => {
+  const wallZ = -2
+  const wallDepth = 0.1
+  type TestSolid = [number, number, number, number, number, number, string]
+  const solids: TestSolid[] = [
+    [0, 0, 0, 8, 0.2, 8, 'floor'],
+    [0, 1.5, wallZ, 8, 3, wallDepth, 'wall'],
+  ]
+  for (const offset of [0, 0.03, 0.06, 0.09]) {
+    const sim = new Motion({ solids: solids.map(s => [...s] as TestSolid), start: { x: 0, y: 0, z: offset } })
+    let maxStep = 0
+    for (let i = 0; i < 90; i++) {
+      const events = sim.step({ right: 0, forward: 1, yaw: 0, sprint: true, jump: i === 18 })
+      maxStep = Math.max(maxStep, events.moved)
+      if (!Number.isFinite(sim.position.x) || !Number.isFinite(sim.position.z)) assert.fail('capsule left the world')
+    }
+    const face = wallZ + wallDepth / 2 + PLAYER_RADIUS
+    assert.ok(sim.position.z >= face - 0.02, `offset ${offset}: capsule crossed to z=${sim.position.z}`)
+    assert.ok(sim.position.z < face + 0.25, `offset ${offset}: capsule stopped early at z=${sim.position.z}`)
+    assert.ok(maxStep <= 7.6 * dt + 1e-6, `offset ${offset}: one step moved ${maxStep} m`)
+  }
+})
+
+test('climbing into the hatch ducks under the roof and crosses without camera jumps', () => {
+  const roof = VENT_SHAFT.topY + VENT_SHAFT.crawl
+  for (const climb of [
+    { ladder: LEVEL0_VENT_LADDER, x: VENT_SHAFT.ladderX + 0.5, z: VENT_SHAFT.ladderZ, yaw: Math.PI / 2 },
+    { ladder: LEVEL0_VENT_EXIT_LADDER, x: LEVEL0_VENT_EXIT_LADDER.x, z: ventExitLadderZ(VENT_SHAFT) - 0.7, yaw: Math.PI },
+  ]) {
+    const sim = level0()
+    sim.addLadder(climb.ladder)
+    sim.warp({ x: climb.x, y: 0, z: climb.z })
+    let prev = { ...sim.position }
+    let previousEye = sim.position.y + sim.eyeOffset
+    let maxEye = previousEye
+    let maxStep = 0
+    let maxEyeStep = 0
+    let dismounted = false
+    for (let i = 0; i < 240; i++) {
+      const events = sim.step({ right: 0, forward: 1, yaw: climb.yaw, sprint: false, jump: false })
+      const eye = sim.position.y + sim.eyeOffset
+      maxStep = Math.max(maxStep, Math.hypot(
+        sim.position.x - prev.x, sim.position.y - prev.y, sim.position.z - prev.z,
+      ))
+      maxEyeStep = Math.max(maxEyeStep, Math.abs(eye - previousEye))
+      maxEye = Math.max(maxEye, eye)
+      prev = { ...sim.position }
+      previousEye = eye
+      if (events.dismountedLadder) {
+        dismounted = true
+        break
+      }
+    }
+    assert.equal(dismounted, true, 'climb reaches the landing')
+    assert.ok(maxEye <= roof + 0.01, `camera rose above the hatch roof: ${maxEye.toFixed(3)} > ${roof}`)
+    assert.ok(maxStep < 0.1, `position jumped ${maxStep.toFixed(3)} m in one step`)
+    assert.ok(maxEyeStep < 0.05, `camera eye jumped ${maxEyeStep.toFixed(3)} m in one step`)
+    assert.equal(sim.crouched, true)
+    sim.world.free()
+  }
+})
+
+test('descending from the hatch roof is as smooth as climbing in', () => {
+  const roof = VENT_SHAFT.topY + VENT_SHAFT.crawl
+  for (const climb of [
+    { ladder: LEVEL0_VENT_LADDER, yaw: -Math.PI / 2 },
+    { ladder: LEVEL0_VENT_EXIT_LADDER, yaw: 0 },
+  ]) {
+    const spot = climb.ladder.topSpot
+    assert.ok(spot)
+    const sim = level0()
+    sim.addLadder(climb.ladder)
+    sim.warp({ x: spot.x, y: spot.y, z: spot.z })
+    sim.step({ right: 0, forward: 0, yaw: climb.yaw, sprint: false, jump: false, crouch: true })
+    let prev = { ...sim.position }
+    let previousEye = sim.position.y + sim.eyeOffset
+    let maxEye = previousEye
+    let maxStep = 0
+    let maxEyeStep = 0
+    let dismounted = false
+    for (let i = 0; i < 240; i++) {
+      const events = sim.step({ right: 0, forward: 1, yaw: climb.yaw, sprint: false, jump: false })
+      const eye = sim.position.y + sim.eyeOffset
+      maxStep = Math.max(maxStep, Math.hypot(
+        sim.position.x - prev.x, sim.position.y - prev.y, sim.position.z - prev.z,
+      ))
+      maxEyeStep = Math.max(maxEyeStep, Math.abs(eye - previousEye))
+      maxEye = Math.max(maxEye, eye)
+      prev = { ...sim.position }
+      previousEye = eye
+      if (events.dismountedLadder) {
+        dismounted = true
+        break
+      }
+    }
+    assert.equal(dismounted, true, 'descent reaches the floor')
+    assert.ok(maxEye <= roof + 0.01, `camera rose above the hatch roof: ${maxEye.toFixed(3)} > ${roof}`)
+    assert.ok(maxStep < 0.1, `position jumped ${maxStep.toFixed(3)} m in one step`)
+    assert.ok(maxEyeStep < 0.05, `camera eye jumped ${maxEyeStep.toFixed(3)} m in one step`)
+    assert.ok(Math.abs(sim.feetY) < 0.05, `feet reached the floor at ${sim.feetY}`)
+    sim.world.free()
+  }
 })

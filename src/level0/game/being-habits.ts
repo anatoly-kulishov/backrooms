@@ -33,8 +33,8 @@ export const BASE_BEING_HABIT: BeingHabit = {
   searchCells: 8,
   walkSpeed: 1.25,
   searchSpeed: 2.75,
-  chaseSpeed: 4.35,
-  lungeSpeed: 5.6,
+  chaseSpeed: 4.8,
+  lungeSpeed: 6.4,
   lungeCooldown: 2.2,
   hearingScale: 1,
 }
@@ -43,12 +43,15 @@ export function beingHabit(environment: BeingEnvironment = {}): BeingHabit {
   const habit = { ...BASE_BEING_HABIT }
   const pressure = Math.max(0, environment.pressure ?? 0)
   if (pressure > 0) {
-    const rise = pressure / (1 + pressure)
+    // Slow unbounded growth: long Survival runs keep sharpening senses past the old 0.8 plateau.
+    const rise = 0.5 * Math.log1p(pressure)
     habit.id = 'survival'
     habit.visionRange += 8 * rise
     habit.hearingScale += 0.6 * rise
-    habit.chaseSpeed += 1 * rise
-    habit.lungeSpeed += 1.2 * rise
+    // Survival pursuit must overtake a straight sprint (7.5 m/s) as pressure builds.
+    const relentless = 2.6 * Math.min(2.5, pressure)
+    habit.chaseSpeed = Math.max(habit.chaseSpeed + 1 * rise, 5.4 + relentless + 0.5 * rise)
+    habit.lungeSpeed = Math.max(habit.lungeSpeed + 1.2 * rise, habit.chaseSpeed + 1.2)
   }
   return habit
 }
