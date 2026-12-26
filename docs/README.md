@@ -6,9 +6,8 @@
 
 | Документ | О чём |
 | --- | --- |
-| [development/workflow.md](development/workflow.md) | Рабочий цикл: изменения, проверки, релиз, порт на Godot |
+| [development/workflow.md](development/workflow.md) | Рабочий цикл: изменения, проверки, релиз |
 | [development/best-practices.md](development/best-practices.md) | Правила кода, ассетов, тестов, документации и текстов |
-| [development/porting-playbook.md](development/porting-playbook.md) | Как переносить веб-игру на Godot и переиспользовать процесс на новых проектах |
 
 ## Игра
 

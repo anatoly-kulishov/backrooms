@@ -61,7 +61,7 @@ SDK scripts are loaded only on the matching platform target: `https://yandex.ru/
 
 ## Размеры сборок 0.9.16
 
-Сборка 0.9.16 не упаковывалась в архивы. После `npm run build` проверены `npm test` (290), `npm run build`, `npm run smoke` и `dotnet build godot/Backrooms.csproj`; платформенные цели, ZIP для itch.io и Яндекс Игр нужно собрать заново по чек-листу перед публикацией.
+Сборка 0.9.16 не упаковывалась в архивы. После `npm run build` проверены `npm test` (290), `npm run build`, `npm run smoke`; платформенные цели, ZIP для itch.io и Яндекс Игр нужно собрать заново по чек-листу перед публикацией.
 
 ## Размеры сборок 0.9.15
 

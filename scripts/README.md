@@ -32,4 +32,3 @@
 
 - `tools/` - шаблон service worker и dev-инструменты (`mobile-baseline`, генераторы звуковых банков).
 - `blender/` - исходные Blender-генераторы.
-- `godot/tools/` - конвертация и синхронизация ассетов для Godot.
