@@ -51,10 +51,13 @@ def loop(name):
     source = PUBLIC / 'loading' / f'{name}.mp4'
     if not source.exists():
         return
-    # The title loop fills tall portrait screens, so keep its full 720p crop.
+    # The title loop is the bright portrait backdrop: denoise and keep 810p so
+    # compression grain does not show at phone DPR while staying under 120 KB.
     # The brighter halls loop needs a lower quality cap to stay under the mobile budget.
+    denoise = ''
     if name == 'menu-loop':
-        scale, crf, vp9_crf = '1280:720', '38', '44'
+        scale, crf, vp9_crf = '1440:810', '39', '45'
+        denoise = 'hqdn3d=3:3:3:3,'
     elif name == 'halls-loop':
         scale, crf, vp9_crf = '960:540', '36', '45'
     else:
@@ -62,13 +65,31 @@ def loop(name):
     mobile_mp4 = OUT / 'loading' / f'{name}.mp4'
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', str(source),
-        '-vf', f'scale={scale},fps=20', '-c:v', 'libx264', '-preset', 'slow',
+        '-vf', f'{denoise}scale={scale},fps=20', '-c:v', 'libx264', '-preset', 'slow',
         '-crf', crf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', str(mobile_mp4),
     ], check=True)
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', str(mobile_mp4),
         '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', vp9_crf, '-row-mt', '1',
         '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', str(OUT / 'loading' / f'{name}.webm'),
+    ], check=True)
+
+
+def portrait_loop():
+    # The portrait band shows only the centre doorway crop, so encode it alone
+    # at 4:5 and a higher bitrate budget: motion stays smooth without grain.
+    source = PUBLIC / 'loading' / 'menu-loop.mp4'
+    mobile_mp4 = OUT / 'loading' / 'menu-loop-portrait.mp4'
+    subprocess.run([
+        'ffmpeg', '-v', 'error', '-y', '-i', str(source),
+        '-vf', 'crop=1152:1440:704:0,hqdn3d=6:6:9:9,unsharp=5:5:0.4:5:5:0,scale=768:960,fps=20',
+        '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart', '-an', str(mobile_mp4),
+    ], check=True)
+    subprocess.run([
+        'ffmpeg', '-v', 'error', '-y', '-i', str(mobile_mp4),
+        '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1',
+        '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', str(OUT / 'loading' / 'menu-loop-portrait.webm'),
     ], check=True)
 
 
@@ -80,6 +101,7 @@ if __name__ == '__main__':
         texture(Path(f'loading/{still}.webp'), 1280, 72)
     for loop_name in ['loop', 'halls-loop', 'menu-loop']:
         loop(loop_name)
+    portrait_loop()
     for material in ['backrooms-wall-diffuse', 'backrooms-wall-normal', 'backrooms-wall-roughness',
                      'backrooms-ceiling-tile-diffuse', 'backrooms-ceiling-tile-normal',
                      'backrooms-ceiling-tile-roughness', 'carpet011-color', 'carpet011-normal',

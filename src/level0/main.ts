@@ -1134,25 +1134,20 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
 
   let fpsFrames = 0
   let fpsTime = 0
-  let fpsWorst = 0
   let fpsNextUpdate = 0
   function updateFpsMeter(now: number, elapsedMs: number) {
     if (!playing || !fpsCounterEnabled()) {
       if (!fpsMeter.hidden) fpsMeter.hidden = true
-      fpsFrames = fpsTime = fpsWorst = fpsNextUpdate = 0
+      fpsFrames = fpsTime = fpsNextUpdate = 0
       return
     }
     fpsFrames++
     fpsTime += elapsedMs
-    if (elapsedMs > fpsWorst) fpsWorst = elapsedMs
     if (now < fpsNextUpdate) return
     const fps = fpsTime > 0 ? Math.round(fpsFrames * 1000 / fpsTime) : 0
-    const avg = fpsFrames ? fpsTime / fpsFrames : 0
-    const perf = metrics.snapshot()
-    const scale = resolutionScale < 0.999 ? ` · ${resolutionScale.toFixed(2)}x` : ''
-    fpsMeter.textContent = `${fps} FPS · ${avg.toFixed(1)}ms · max ${Math.round(fpsWorst)}ms · ${quality}${scale} · ${perf.render.calls} calls`
+    fpsMeter.textContent = `${fps} FPS`
     fpsMeter.hidden = false
-    fpsFrames = fpsTime = fpsWorst = 0
+    fpsFrames = fpsTime = 0
     fpsNextUpdate = now + 250
   }
 
@@ -2762,12 +2757,11 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     const cellX = Math.round(curr.x / CELL)
     const cellZ = Math.round(curr.z / CELL)
     const inDuct = survivalHoundTarget([cellX, cellZ])
-    const inVent = survivalVentSafe(curr.x, curr.z, curr.y)
-    // The upper tunnel counts dwell only on its raised floor, the same way a
-    // low duct starts its timer at the duct cell and not on the ladder climb.
-    const inVentTight = inVentInterior(curr.x, sim.feetY, curr.z)
+    const inVent = survivalVentSafe(curr.x, curr.z, sim.feetY)
     const inZone = survivalDuctZone([cellX, cellZ]) || inVent
-    const inTight = inDuct || inVentTight
+    // The Being ignores the shaft and its ladders, so lingering on a ladder also
+    // counts as camping; otherwise the ladder is a safe spot neither creature reaches.
+    const inTight = inDuct || inVent
     if (inDuct && !survivalDuctTipQueued && !survivalTipSeen('duct')) {
       survivalDuctTipQueued = true
       queueSurvivalTip('tipDuct', time + 0.4)
@@ -2802,7 +2796,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
       audio.distant('scrape', 0.65, (Math.random() - 0.5) * 0.8)
     }
     if ((survivalCampTime >= HOUND_SPAWN_SECONDS || summonReady) && !survivalHound.active) {
-      if (survivalHound.spawn(scene, curr.x, curr.z, time)) {
+      if (survivalHound.spawn(scene, curr.x, curr.z, time, sim.feetY)) {
         survivalSummonAt = 0
         const spot = survivalHound.position
         if (spot) {
@@ -2823,7 +2817,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
     }
     survivalHound.updateDissolve(frameDt, scene)
     if (survivalHound.active) {
-      const result = survivalHound.update(frameDt, time, curr.x, curr.z)
+      const result = survivalHound.update(frameDt, time, curr.x, curr.z, sim.feetY)
       if (ductCleared) {
         survivalHound.dismiss(scene)
         survivalCampTime = 0
@@ -2835,18 +2829,27 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         tell(t('houndLost'), 2.2)
       } else if (result === 'caught') {
         const spot = survivalHound.position
-        if (spot) audio.houndGrowl({ x: spot.x, y: 0.7, z: spot.z }, 1.3, true)
+        if (spot) audio.houndGrowl({ x: spot.x, y: spot.y + 0.7, z: spot.z }, 1.3, true)
         gameOver('hound')
       } else {
         const spot = survivalHound.position
         if (spot) {
-          const pos = { x: spot.x, y: 0.75, z: spot.z }
+          const pos = { x: spot.x, y: spot.y + 0.75, z: spot.z }
           const distance = Math.hypot(spot.x - curr.x, spot.z - curr.z)
-          const { pan, gain } = spatial({ x: curr.x, y: 1.3, z: curr.z }, viewYaw(), pos)
+          const { gain } = spatial({ x: curr.x, y: 1.3, z: curr.z }, viewYaw(), pos)
           const near = Math.min(1, 0.22 + gain * 1.5 + Math.max(0, 1 - distance / 18) * 0.55)
           if (result === 'step') {
-            const step = `stone${Math.floor(Math.random() * 4)}` as 'stone0' | 'stone1' | 'stone2' | 'stone3'
-            audio.cue(step, 0.38 * near, 1.18 + Math.random() * 0.16, undefined, pan)
+            const occluded = !sightNav.hasSight(
+              { x: curr.x, z: curr.z },
+              { x: spot.x, z: spot.z },
+              sealed,
+            )
+            audio.houndStep(
+              { x: spot.x, y: spot.y + 0.12, z: spot.z },
+              0.5 + near * 0.55,
+              spot.y > 0.6,
+              occluded,
+            )
           }
           if (time >= nextHoundCue) {
             nextHoundCue = time + 0.85 + Math.random() * 0.55
@@ -3287,7 +3290,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
         if (events.jumped) jumpBuffer.consume()
         curr.copy(sim.position)
         const currFeetY = sim.feetY
-        const inVent = survivalVentSafe(curr.x, curr.z, curr.y)
+        const inVent = survivalVentSafe(curr.x, curr.z, currFeetY)
         playerVx = (curr.x - prev.x) / dt
         playerVz = (curr.z - prev.z) / dt
         playerSpeed = Math.hypot(playerVx, playerVz)
@@ -3405,6 +3408,10 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           { x: cue.x, z: cue.z },
           sealed,
         )
+        if (cue.cue === 'step') {
+          audio.houndStep(pos, 0.62, false, occluded)
+          continue
+        }
         const arrow = soundArrow(cue.x - curr.x, cue.z - curr.z, viewYaw())
         const key: CopyKey = cue.cue === 'hunt' ? 'soundHound' : 'soundLunge'
         if (soundCaptions()) threatCaptionView.show(`${t(key)} ${arrow}`, 1.3, time, 3)
@@ -3478,7 +3485,7 @@ export async function level0Main(audio: Mixer, runtime?: Level0Runtime): Promise
           chaseRest: run.protection === 'escape',
           mask: time < calmUntil ? 0.45 : 1,
           holdingBreath: survival && survivalBreath.holding,
-          unreachable: survivalVentSafe(curr.x, curr.z, curr.y),
+          unreachable: survivalVentSafe(curr.x, curr.z, sim.feetY),
           dark: interact.isDark(darkX, darkZ) || dimmedOut(darkX, darkZ),
           sealed,
         },

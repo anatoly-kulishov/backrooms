@@ -28,6 +28,7 @@ const HAZMAT_A_LOCAL = { x: -1.05, z: -1.05 } as const
 const HAZMAT_B_LOCAL = { x: 1.05, z: 1.05 } as const
 const HAZMAT_SPEED = 0.95
 const HAZMAT_GAP = 1.35
+const HAZMAT_STEP_DISTANCE = 0.47
 const HAZMAT_ROUTE_BUFFER = 1.5
 const HAZMAT_REACT_NEAR = 4.0
 const HAZMAT_REACT_FAR = 5.4
@@ -413,6 +414,8 @@ type HazmatFigure = {
     calfL: BoneRig
     thighR: BoneRig
     calfR: BoneRig
+    footR: BoneRig
+    footL: BoneRig
     handR: T.Bone
   }
 }
@@ -469,6 +472,8 @@ function createHazmatFigure(
     calfL: rigBone(find(/^calf_l_/)),
     thighR: rigBone(find(/^thigh_r_/)),
     calfR: rigBone(find(/^calf_r_/)),
+    footR: rigBone(find(/^foot_r_/)),
+    footL: rigBone(find(/^foot_l_/)),
     handR,
   }
 
@@ -503,19 +508,25 @@ export function poseHazmatStanding(root: T.Object3D) {
   root.updateMatrixWorld(true)
 }
 
-function poseHazmat(figure: HazmatFigure, time: number, walking: number, alert: number) {
-  const stride = Math.sin(time * 6.4 + figure.strideOffset) * 0.36 * walking * (1 - alert)
+function poseHazmat(figure: HazmatFigure, phase: number, walking: number, alert: number) {
+  const cycle = phase + figure.strideOffset
+  const stride = Math.sin(cycle) * 0.36 * walking * (1 - alert)
   const swing = stride * 1.2
+  const kneeL = 0.06 + Math.max(0, -stride) * 0.95
+  const kneeR = 0.06 + Math.max(0, stride) * 0.95
   const { bones } = figure
   rotateBone(bones.thighL, -swing)
   rotateBone(bones.thighR, swing)
-  rotateBone(bones.calfL, 0.06 + Math.max(0, -stride) * 0.9)
-  rotateBone(bones.calfR, 0.06 + Math.max(0, stride) * 0.9)
+  rotateBone(bones.calfL, kneeL)
+  rotateBone(bones.calfR, kneeR)
+  // Counter-rotate the ankles so the toe lifts on the swing leg instead of digging in.
+  rotateBone(bones.footL, (swing - (kneeL - 0.06)) * 0.6)
+  rotateBone(bones.footR, (-swing - (kneeR - 0.06)) * 0.6)
   if (figure.carrying) {
     // Right arm steadies the flight case, left arm swings gently.
     rotateBone(bones.upperArmR, -0.06 - 0.06 * alert, 0.54 + 0.04 * alert)
     rotateBone(bones.lowerArmR, -0.18, 0)
-    rotateBone(bones.upperArmL, stride * 0.9, -0.58)
+    rotateBone(bones.upperArmL, stride * 1.05, -0.58)
     rotateBone(bones.lowerArmL, -0.12, 0)
     figure.root.updateMatrixWorld(true)
     bones.handR.getWorldPosition(HAND_POSITION)
@@ -588,6 +599,7 @@ export function buildLevel0SetPieces(
   let followerDistance = 0
   let routeBlockedUntil = 0
   let gait = 0
+  let gaitPhase = 0
   let rngState = 0x51f15e
 
   function random() {
@@ -681,17 +693,19 @@ export function buildLevel0SetPieces(
     figure: HazmatFigure,
     position: { x: number; z: number },
     yaw: number,
+    phase: number,
     time: number,
     walking: number,
   ) {
     figure.root.position.set(position.x, 0, position.z)
-    const bob = Math.abs(Math.sin(time * 6.4 + figure.strideOffset)) * 0.018 * walking
+    const cycle = phase + figure.strideOffset
+    const bob = Math.abs(Math.sin(cycle)) * 0.022 * walking
     figure.model.position.y = HAZMAT_MODEL_BASE_Y + bob
     figure.model.rotation.z =
-      Math.sin(time * 3.2) * 0.022 * walking +
+      Math.sin(cycle * 0.5) * 0.022 * walking +
       Math.sin(time * 8.5 + figure.strideOffset) * 0.008 * alert
     figure.root.rotation.y = yaw
-    poseHazmat(figure, time, walking, alert)
+    poseHazmat(figure, phase, walking, alert)
   }
 
   function turn(current: number, target: number, rate: number, dt: number) {
@@ -752,8 +766,8 @@ export function buildLevel0SetPieces(
     follower = createHazmatFigure(assets.hazmat, false, 0.42, assets.hazmatCase)
     hazmatGroup.add(leader.root, follower.root)
     scene.add(hazmatGroup)
-    place(leader, routePointAt(leaderDistance), yawLeader, 0, 0)
-    place(follower, routePointAt(followerDistance), yawFollower, 0, 0)
+    place(leader, routePointAt(leaderDistance), yawLeader, 0, 0, 0)
+    place(follower, routePointAt(followerDistance), yawFollower, 0, 0, 0)
   }
 
   let lastTime = 0
@@ -787,6 +801,7 @@ export function buildLevel0SetPieces(
       if (route.length && leaderDistance < nextEnd - 0.001) {
         const step = dt * HAZMAT_SPEED * (1 - alert)
         leaderDistance = Math.min(nextEnd, leaderDistance + step)
+        gaitPhase += (step / HAZMAT_STEP_DISTANCE) * Math.PI
         walking = (1 - alert) * Math.min(1, step / Math.max(dt * HAZMAT_SPEED, 1e-5))
       }
       gait += (walking - gait) * (1 - Math.exp(-12 * dt))
@@ -807,8 +822,8 @@ export function buildLevel0SetPieces(
       const turnRate = 2.1 + alert * 5
       yawLeader = turn(yawLeader, targetLeader, turnRate, dt)
       yawFollower = turn(yawFollower, targetFollower, turnRate, dt)
-      place(leader, leaderPos, yawLeader, time, gait)
-      place(follower, followerPos, yawFollower, time, gait)
+      place(leader, leaderPos, yawLeader, gaitPhase, time, gait)
+      place(follower, followerPos, yawFollower, gaitPhase, time, gait)
     }
     if (tvScreen) {
       const flicker = soften ? 1 : 0.86 + Math.sin(time * 7.3) * 0.12 + Math.sin(time * 19.1) * 0.07

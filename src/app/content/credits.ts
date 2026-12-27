@@ -75,13 +75,6 @@ export const CREDITS: readonly Credit[] = [
     changed: true,
   },
   {
-    title: 'Ladder Sectioned 01',
-    author: 'MP',
-    license: 'CC0 1.0',
-    source: 'https://polyhaven.com/a/ladder_sectioned_01',
-    changed: true,
-  },
-  {
     title: 'Television 02',
     author: 'Benny Weimer',
     license: 'CC0 1.0',

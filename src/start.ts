@@ -76,7 +76,13 @@ const loading = document.querySelector<HTMLElement>('#loading')!
 const pictures = loading.querySelectorAll<HTMLImageElement>('.loading-frame')
 const loop = loading.querySelector<HTMLVideoElement>('video.loading-loop')!
 const menuLoop = document.querySelector<HTMLVideoElement>('#menu-loop')!
+const portraitPoster = matchMedia('(max-width: 519px) and (orientation: portrait)')
 let menuLoopStarted = false
+let menuLoopBase: string | undefined
+function menuLoopSource() {
+  if (!compactLoading()) return '/loading/menu-loop'
+  return portraitPoster.matches ? '/mobile/loading/menu-loop-portrait' : '/mobile/loading/menu-loop'
+}
 function syncMenuLoop() {
   const visible = !root.classList.contains('played') && !queued &&
     menu.dataset.mode === 'title' && root.dataset.level === 'level0' && !document.hidden &&
@@ -86,6 +92,13 @@ function syncMenuLoop() {
     if (root.classList.contains('played') || queued) root.classList.remove('menu-loop-ready')
     return
   }
+  const base = menuLoopSource()
+  if (menuLoopBase && menuLoopBase !== base) {
+    menuLoop.pause()
+    menuLoop.classList.remove('ready')
+    root.classList.remove('menu-loop-ready')
+    menuLoopStarted = false
+  }
   if (menuLoopStarted) {
     if (menuLoop.paused) void menuLoop.play().catch(() => {})
     return
@@ -93,16 +106,15 @@ function syncMenuLoop() {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
   if (!navigator.onLine || connection?.saveData) return
   menuLoopStarted = true
+  menuLoopBase = base
   menuLoop.muted = true
-  if (!menuLoop.querySelector('source[src]')) {
-    const base = compactLoading() ? '/mobile/loading/menu-loop' : '/loading/menu-loop'
-    menuLoop.querySelectorAll<HTMLSourceElement>('source').forEach(source => {
-      source.src = base + (source.type === 'video/webm' ? '.webm' : '.mp4')
-    })
-    menuLoop.load()
-  }
+  menuLoop.querySelectorAll<HTMLSourceElement>('source').forEach(source => {
+    source.src = base + (source.type === 'video/webm' ? '.webm' : '.mp4')
+  })
+  menuLoop.load()
   void menuLoop.play().catch(() => {
     menuLoopStarted = false
+    menuLoopBase = undefined
     root.classList.remove('menu-loop-ready')
   })
 }
@@ -302,6 +314,7 @@ function renderSplash() {
 }
 loop.addEventListener('playing', () => loop.classList.add('ready'))
 reducedMotion.addEventListener('change', () => { renderSplash(); syncMenuLoop() })
+portraitPoster.addEventListener('change', syncMenuLoop)
 document.getElementById('flashes-toggle')!.addEventListener('change', () => { renderSplash(); syncMenuLoop() })
 
 function afterPaint() {

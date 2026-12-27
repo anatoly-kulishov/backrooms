@@ -240,6 +240,14 @@ P0 блокирует запуск или приводит к потере да�
 - При отказе загрузки `safety-poster.webp` пролог стартовал, персонаж дошёл до служебной двери, Уровень 0 запустился без исключений страницы.
 - В `test-results/level0-review/index.html` сохранено 31 сравнение до и после из коммита `0a21ce8`, включая стартовую комнату, лор-точки, гостя, радио, CRT, Almond Water, VHS, трафареты, плакат пролога и крупные планы. В Telegram low при 844 × 390 мелкая печать VHS и Almond Water читается хуже, чем на десктопе.
 
+## Проверка 0.9.19
+
+- Версия 0.9.19 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.
+- `npx tsc --noEmit` и `npm run build` без ошибок. `npm test`: 334 из 334, включая тест шага ambient-гончей в `tests/presence-runtime.test.ts` и шарниров `poseHoundGait` в `tests/level0-quality.test.ts`. `npm run smoke`, `npm run smoke:levels`, `npm run scenario:touch` прошли, `npm run test:precache` 4 из 4. `npm run perf:gate` прошёл: p50 16,7 мс, p95 16,8 мс, p99 16,8 мс, play-to-control 2704,5 мс, 640x360, профиль minimal, ошибок 0/0. `git diff --check` чистый.
+- Деревянная лестница осмотрена в игре на seed 42 в комнате с люком: тёмные деревянные направляющие и перекладины, без металла и ступенек, стоит на месте прежней. Габариты и крепление к люку проверяют `tests/set-pieces.test.ts` и `tests/level0-physics.test.ts`.
+- Ходьба гончей, Существа и пары в химзащите, `step`-cue и `houndStep` проверены тестами и сборкой; вживую звук и амплитуду шагов не записывали.
+- Меню на вертикальном телефоне и переключение на `menu-loop-portrait` проверены `npm run scenario:touch`; визуальную раскладку на 390x844 нужно посмотреть вручную.
+
 ## Проверка 0.9.18
 
 - Версия 0.9.18 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.

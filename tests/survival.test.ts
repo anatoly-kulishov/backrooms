@@ -40,7 +40,8 @@ import {
   survivalRest,
   survivalSpawn,
 } from '../src/level0/game/survival'
-import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, SurvivalHound, survivalDuctZone, survivalHoundTarget } from '../src/level0/game/survival-hound'
+import { HOUND_DISSOLVE_SECONDS, HOUND_SPAWN_SECONDS, HOUND_SUMMON_SECONDS, HOUND_VENT_SCALE, SurvivalHound, survivalDuctZone, survivalHoundTarget } from '../src/level0/game/survival-hound'
+import { currentVentShaft } from '../src/level0/render/set-piece-solids'
 import { Scene } from 'three'
 import { configureWorld } from '../src/level0/world/world'
 import { Level0Run } from '../src/level0/game/run'
@@ -187,6 +188,57 @@ test('a dismissed hound dissolves before leaving the scene', () => {
   assert.equal(scene.children.length, children, 'hound should still be dissolving halfway')
   hound.updateDissolve(HOUND_DISSOLVE_SECONDS, scene)
   assert.equal(scene.children.length, children - 1, 'dissolved hound should be removed')
+})
+
+test('hound climbs into a raised vent shaft and catches on its metal floor', () => {
+  configureWorld('level0', 42)
+  const shaft = currentVentShaft()
+  const px = (shaft.x0 + shaft.x1) / 2
+  const pz = shaft.landingZ
+  const scene = new Scene()
+  const hound = new SurvivalHound()
+  assert.equal(hound.spawn(scene, px, pz, 0, shaft.topY), true)
+  const model = scene.children.find(child => child.name === 'presence-hound')
+  assert.ok(model)
+  assert.equal(model.scale.x, HOUND_VENT_SCALE, 'hound fits the narrow shaft')
+  let caught = false
+  let groundedChecks = 0
+  for (let i = 1; i <= 700 && !caught; i++) {
+    const time = i * 0.05
+    const result = hound.update(0.05, time, px, pz, shaft.topY)
+    const spot = hound.position!
+    if (spot.y < shaft.topY - 0.9) {
+      assert.notEqual(result, 'caught', 'a hound on the room floor must not bite through the shaft')
+      groundedChecks++
+    }
+    if (result === 'caught') {
+      caught = true
+      assert.ok(Math.abs(spot.y - shaft.topY) < 0.05, 'hound catches on the raised floor')
+      assert.ok(Math.abs(Math.sin(model.rotation.y)) < 0.02, 'hound faces along the shaft, not across it')
+    }
+  }
+  assert.ok(groundedChecks > 0, 'hound starts its approach on the room floor')
+  assert.equal(caught, true, 'hound reaches the raised passage')
+})
+
+test('hound chases a player standing on a raised vent ladder', () => {
+  configureWorld('level0', 42)
+  const shaft = currentVentShaft()
+  const px = shaft.ladderX
+  const pz = shaft.ladderZ
+  const feetY = 1.35
+  const scene = new Scene()
+  const hound = new SurvivalHound()
+  assert.equal(hound.spawn(scene, px, pz, 0, feetY), true)
+  let caught = false
+  let climbed = 0
+  for (let i = 1; i <= 700 && !caught; i++) {
+    const result = hound.update(0.05, i * 0.05, px, pz, feetY)
+    climbed = Math.max(climbed, hound.position!.y)
+    if (result === 'caught') caught = true
+  }
+  assert.ok(climbed > 0.3, `hound climbed the ladder to ${climbed.toFixed(2)}`)
+  assert.equal(caught, true, 'lingering on the ladder must not freeze the chase')
 })
 
 test('survival spawn starts behind the entry furniture pile facing north', () => {

@@ -76,13 +76,16 @@ def optimize_props(desktop=True, mobile=True):
                 run('meshopt', textures, MOBILE / 'props' / name, '--level', 'high')
 
 
-def optimize_setpieces(desktop=True, mobile=True):
+def optimize_setpieces(desktop=True, mobile=True, names=()):
     """Rebuild the authored Level 0 set-piece models with compact WebP textures."""
     (DESKTOP / 'setpieces').mkdir(parents=True, exist_ok=True)
     (MOBILE / 'setpieces').mkdir(parents=True, exist_ok=True)
+    selected = set(names)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for name, (desktop_cap, desktop_quality, mobile_cap, mobile_quality) in SETPIECE_MODELS.items():
+            if selected and name not in selected:
+                continue
             source = SETPIECES / f'{name}.glb'
             if not source.exists():
                 raise SystemExit(f'Missing source model: {source}')
@@ -160,13 +163,13 @@ if __name__ == '__main__':
     parser.add_argument('--desktop', action='store_true', help='write only desktop models')
     parser.add_argument('--story', action='store_true', help='select greeter and almond water')
     parser.add_argument('--devices', action='store_true', help='select radio, CRT, stockroom cabinet, wall plates and VHS')
-    parser.add_argument('--setpieces', action='store_true', help='select Level 0 set-piece models')
+    parser.add_argument('--setpieces', nargs='*', metavar='NAME', help='select Level 0 set-piece models, optionally by name')
     parser.add_argument('--dinner', action='store_true', help='select the Rocketbox dinner figures')
     args = parser.parse_args()
     desktop = not args.mobile or args.desktop
     mobile = not args.desktop or args.mobile
-    if args.setpieces:
-        optimize_setpieces(desktop=desktop, mobile=mobile)
+    if args.setpieces is not None:
+        optimize_setpieces(desktop=desktop, mobile=mobile, names=args.setpieces)
     elif args.dinner:
         optimize_dinner(desktop=desktop, mobile=mobile)
     else:

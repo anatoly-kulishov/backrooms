@@ -2,10 +2,20 @@ import * as T from 'three'
 import { CELL, coreCell } from '../world/plan'
 import { corridorLow, generatedCellKind, generatedVentCell, generatedVentExitCell } from '../world/procedural'
 import { cellCenter, presenceRoute, type PresenceCell } from './presence-ai'
-import { buildPresenceMesh } from './presences'
+import { buildPresenceMesh, poseHoundGait } from './presences'
 import { currentLayout } from '../world/layout'
 import { createLevel0Nav, type Level0Nav, type NavPoint } from './nav'
-import { currentVentShaft, ventExitLadderX, ventExitLadderZ, ventExitWallZ, ventRoofEndZ, ventShaftForCell } from '../render/set-piece-solids'
+import { ventInteriorShaft } from './vent-feedback'
+import {
+  type VentShaft,
+  currentVentShaft,
+  ventExitLadderX,
+  ventExitLadderZ,
+  ventExitWallZ,
+  ventRoofEndZ,
+  ventShaftForCell,
+  ventShellStartZ,
+} from '../render/set-piece-solids'
 
 /** Warning delay before the hound enters a low passage. */
 export const HOUND_WARN_SECONDS = 4
@@ -19,6 +29,10 @@ export const HOUND_SPEED = 3.7
 export const HOUND_CATCH_RADIUS = 1.5
 export const HOUND_GRACE_SECONDS = 0.7
 export const HOUND_DISSOLVE_SECONDS = 0.8
+export const HOUND_VENT_CLIMB_SECONDS = 1.1
+export const HOUND_VENT_SCALE = 0.72
+export const HOUND_STEP_DISTANCE = 0.86
+const HOUND_VERTICAL_REACH = 0.9
 
 /** Low maintenance cells are the places the Being cannot enter. */
 export function survivalHoundTarget(cell: PresenceCell) {
@@ -38,31 +52,85 @@ export function survivalDuctZone(cell: PresenceCell) {
   return false
 }
 
-/** The raised ventilation shafts and their ladders are also too tight for the Being. */
-export function survivalVentSafe(x: number, z: number, y: number) {
+type LadderSide = 'north' | 'south'
+
+function onVentLadder(shaft: VentShaft, x: number, y: number, z: number): LadderSide | undefined {
+  if (y < 0.28) return undefined
+  const half = shaft.ladderWidth / 2 + 0.1
+  if (x >= shaft.x1 && x <= shaft.ladderX + half &&
+    z >= shaft.ladderZ - half && z <= shaft.ladderZ + half) return 'south'
+  const ex = ventExitLadderX(shaft)
+  if (x >= ex - half && x <= ex + half &&
+    z >= ventExitLadderZ(shaft) - half && z <= ventExitWallZ(shaft) + 0.05) return 'north'
+  return undefined
+}
+
+function nearbyVentShafts(x: number, z: number) {
   const ix = Math.round(x / CELL)
   const iz = Math.round(z / CELL)
   const shafts = [currentVentShaft()]
   if (generatedVentCell(ix, iz)) shafts.push(ventShaftForCell(ix, iz))
   if (generatedVentExitCell(ix, iz)) shafts.push(ventShaftForCell(ix, iz + 1))
-  for (const shaft of shafts) {
+  return shafts
+}
+
+/** The raised ventilation shafts and their ladders are also too tight for the Being. */
+export function survivalVentSafe(x: number, z: number, y: number) {
+  for (const shaft of nearbyVentShafts(x, z)) {
     if (
       x >= shaft.x0 - shaft.wall && x <= shaft.x1 + shaft.wall &&
       z >= shaft.z0 - shaft.wall && z <= ventRoofEndZ(shaft) + shaft.wall
     ) return true
-    if (y < 0.28) continue
-    const half = shaft.ladderWidth / 2 + 0.1
-    if (x >= shaft.x1 && x <= shaft.ladderX + half &&
-      z >= shaft.ladderZ - half && z <= shaft.ladderZ + half) return true
-    const ex = ventExitLadderX(shaft)
-    if (x >= ex - half && x <= ex + half &&
-      z >= ventExitLadderZ(shaft) - half && z <= ventExitWallZ(shaft) + 0.05) return true
+    if (onVentLadder(shaft, x, y, z)) return true
   }
   return false
 }
 
+/** Shaft whose raised floor or ladder holds the player during a hound chase. */
+export function ventChaseShaft(x: number, feetY: number, z: number) {
+  const interior = ventInteriorShaft(x, feetY, z)
+  if (interior) return interior
+  for (const shaft of nearbyVentShafts(x, z)) {
+    if (onVentLadder(shaft, x, feetY, z)) return shaft
+  }
+  return undefined
+}
+
 function cellAt(x: number, z: number): PresenceCell {
   return [Math.round(x / CELL), Math.round(z / CELL)]
+}
+
+type VentEntry = { baseX: number; baseZ: number; topX: number; topZ: number; yaw: number }
+type VentChase = {
+  shaft: VentShaft
+  entry: VentEntry
+  phase: 'approach' | 'climb' | 'inside' | 'ladder'
+  climb: number
+  ladder?: LadderSide
+}
+
+function ventEntryForSide(shaft: VentShaft, north: boolean): VentEntry {
+  const cx = (shaft.x0 + shaft.x1) / 2
+  if (north) {
+    return {
+      baseX: ventExitLadderX(shaft),
+      baseZ: ventExitLadderZ(shaft),
+      topX: cx,
+      topZ: shaft.z0 + 0.3,
+      yaw: 0,
+    }
+  }
+  return {
+    baseX: shaft.ladderX,
+    baseZ: shaft.ladderZ,
+    topX: cx,
+    topZ: shaft.landingZ,
+    yaw: Math.PI,
+  }
+}
+
+function sameShaft(a: VentShaft | undefined, b: VentShaft | undefined) {
+  return !!a && !!b && a.x0 === b.x0 && a.z0 === b.z0
 }
 
 function pickSpawnCell(target: PresenceCell, nav: Level0Nav): PresenceCell | undefined {
@@ -96,11 +164,14 @@ function pickSpawnCell(target: PresenceCell, nav: Level0Nav): PresenceCell | und
 
 /** Burn the hound away with a noisy cutout instead of popping it out of the scene. */
 function applyDissolve(group: T.Group, progress: { value: number }) {
+  const seen = new Set<T.Material>()
   group.traverse(object => {
     if (!(object instanceof T.Mesh)) return
     const materials = Array.isArray(object.material) ? object.material : [object.material]
     for (const material of materials) {
       if (!(material instanceof T.MeshStandardMaterial) && !(material instanceof T.MeshBasicMaterial)) continue
+      if (seen.has(material)) continue
+      seen.add(material)
       const previousCompile = material.onBeforeCompile.bind(material)
       const previousKey = material.customProgramCacheKey.bind(material)
       material.onBeforeCompile = (shader, renderer) => {
@@ -166,6 +237,8 @@ export class SurvivalHound {
   private grace = 0
   private speed = 0
   private stride = 0
+  private gait = 0
+  private vent?: VentChase
   private fading: Array<{ group: T.Group; progress: { value: number }; age: number }> = []
   private dissolveProgress?: { value: number }
   active = false
@@ -195,6 +268,8 @@ export class SurvivalHound {
     this.grace = 0
     this.speed = 0
     this.stride = 0
+    this.gait = 0
+    this.vent = undefined
     this.active = false
   }
 
@@ -228,9 +303,11 @@ export class SurvivalHound {
     }
   }
 
-  spawn(scene: T.Scene, px: number, pz: number, time: number) {
+  spawn(scene: T.Scene, px: number, pz: number, time: number, feetY = 0) {
     if (this.active) return true
     const target = cellAt(px, pz)
+    const shaft = ventChaseShaft(px, feetY, pz)
+    const ladderSide = shaft ? onVentLadder(shaft, px, feetY, pz) : undefined
     this.nav ??= createLevel0Nav(currentLayout().wing.cells, currentLayout().wing.links)
     const cell = pickSpawnCell(target, this.nav)
     if (!cell) return false
@@ -247,6 +324,7 @@ export class SurvivalHound {
       object.castShadow = true
       object.receiveShadow = true
     })
+    if (shaft) group.scale.setScalar(HOUND_VENT_SCALE)
     const progress = { value: 0 }
     applyDissolve(group, progress)
     this.dissolveProgress = progress
@@ -260,18 +338,84 @@ export class SurvivalHound {
     this.grace = 0
     this.speed = 0.6
     this.stride = 0
+    this.gait = 0
+    this.vent = shaft ? {
+      shaft,
+      entry: ventEntryForSide(
+        shaft,
+        ladderSide ? ladderSide === 'north' : pz < (shaft.z0 + ventRoofEndZ(shaft)) / 2,
+      ),
+      phase: 'approach',
+      climb: 0,
+      ladder: ladderSide,
+    } : undefined
     return true
   }
 
+  private bite(dt: number, px: number, pz: number, feetY: number) {
+    const group = this.group!
+    const flat = Math.hypot(group.position.x - px, group.position.z - pz)
+    if (flat <= HOUND_CATCH_RADIUS && Math.abs(group.position.y - feetY) <= HOUND_VERTICAL_REACH) {
+      this.grace += dt
+      return this.grace >= HOUND_GRACE_SECONDS
+    }
+    this.grace = 0
+    return false
+  }
+
+  private turnYaw(targetYaw: number, dt: number) {
+    const group = this.group!
+    let diff = targetYaw - group.rotation.y
+    while (diff > Math.PI) diff -= Math.PI * 2
+    while (diff < -Math.PI) diff += Math.PI * 2
+    group.rotation.y += diff * (1 - Math.exp(-11 * dt))
+  }
+
+  private face(dx: number, dz: number, dt: number) {
+    this.turnYaw(Math.atan2(dx, dz), dt)
+  }
+
+  private walk(dt: number, tx: number, tz: number, alongTunnel = false): 'step' | undefined {
+    const group = this.group!
+    const dx = tx - group.position.x
+    const dz = tz - group.position.z
+    const length = Math.hypot(dx, dz)
+    if (length <= 0.001) {
+      this.speed *= Math.exp(-7 * dt)
+      return undefined
+    }
+    this.speed += (HOUND_SPEED - this.speed) * (1 - Math.exp(-7 * dt))
+    const step = Math.min(length, this.speed * dt)
+    group.position.x += (dx / length) * step
+    group.position.z += (dz / length) * step
+    if (alongTunnel) {
+      if (Math.abs(dz) > 0.02) this.turnYaw(dz > 0 ? 0 : Math.PI, dt)
+    } else {
+      this.face(dx, dz, dt)
+    }
+    this.advanceStride(step)
+    if (this.stride < HOUND_STEP_DISTANCE) return undefined
+    this.stride %= HOUND_STEP_DISTANCE
+    return 'step'
+  }
+
+  private advanceStride(distance: number) {
+    this.stride += distance
+    this.gait += (distance / HOUND_STEP_DISTANCE) * Math.PI
+  }
+
+  private bob(time: number) {
+    return Math.abs(Math.sin(time * 8)) * 0.006 * (this.speed / HOUND_SPEED)
+  }
+
   /** Returns 'caught' after a bite, 'step' on a footfall, otherwise undefined. */
-  update(dt: number, time: number, px: number, pz: number): 'caught' | 'step' | undefined {
+  update(dt: number, time: number, px: number, pz: number, feetY = 0): 'caught' | 'step' | undefined {
     const group = this.group
     if (!this.active || !group) return undefined
+    poseHoundGait(group, this.gait, Math.min(1, this.speed / HOUND_SPEED))
+    if (this.vent) return this.updateVent(dt, time, px, pz, feetY)
     const flat = Math.hypot(group.position.x - px, group.position.z - pz)
-    if (flat <= HOUND_CATCH_RADIUS) {
-      this.grace += dt
-      if (this.grace >= HOUND_GRACE_SECONDS) return 'caught'
-    } else this.grace = 0
+    if (this.bite(dt, px, pz, feetY)) return 'caught'
 
     const key = `${Math.round(px / CELL)},${Math.round(pz / CELL)}`
     if (key !== this.targetKey || time - this.pathAt > 0.45) {
@@ -296,29 +440,111 @@ export class SurvivalHound {
       ?? (flat < CELL ? { x: px, z: pz } : undefined)
     if (!waypoint) return undefined
 
-    const dx = waypoint.x - group.position.x
-    const dz = waypoint.z - group.position.z
-    const length = Math.hypot(dx, dz)
-    let stepEvent: 'step' | undefined
-    if (length > 0.001) {
-      this.speed += (HOUND_SPEED - this.speed) * (1 - Math.exp(-7 * dt))
-      const step = Math.min(length, this.speed * dt)
-      group.position.x += (dx / length) * step
-      group.position.z += (dz / length) * step
-      const targetYaw = Math.atan2(dx, dz)
-      let diff = targetYaw - group.rotation.y
-      while (diff > Math.PI) diff -= Math.PI * 2
-      while (diff < -Math.PI) diff += Math.PI * 2
-      group.rotation.y += diff * (1 - Math.exp(-11 * dt))
-      this.stride += step
-      if (this.stride >= 1.1) {
-        this.stride %= 1.1
-        stepEvent = 'step'
-      }
-    } else {
-      this.speed *= Math.exp(-7 * dt)
-    }
-    group.position.y = Math.abs(Math.sin(time * 8)) * 0.006 * (this.speed / HOUND_SPEED)
+    const stepEvent = this.walk(dt, waypoint.x, waypoint.z)
+    group.position.y = this.bob(time)
     return stepEvent
+  }
+
+  private updateVent(dt: number, time: number, px: number, pz: number, feetY: number): 'caught' | 'step' | undefined {
+    const group = this.group!
+    const vent = this.vent!
+    if (this.bite(dt, px, pz, feetY)) return 'caught'
+    if (vent.phase === 'approach') {
+      if (!this.points.length) {
+        this.nav ??= createLevel0Nav(currentLayout().wing.cells, currentLayout().wing.links)
+        const route = this.nav.waypoints(
+          { x: group.position.x, z: group.position.z },
+          { x: vent.entry.baseX, z: vent.entry.baseZ },
+          false,
+        )
+        this.points = route ?? [{ x: vent.entry.baseX, z: vent.entry.baseZ }]
+        this.pointIndex = 0
+      }
+      while (this.pointIndex < this.points.length - 1) {
+        const next = this.points[this.pointIndex]
+        if (Math.hypot(next.x - group.position.x, next.z - group.position.z) < 0.24) this.pointIndex++
+        else break
+      }
+      const target = this.points[this.pointIndex] ?? { x: vent.entry.baseX, z: vent.entry.baseZ }
+      const step = this.walk(dt, target.x, target.z)
+      group.position.y = this.bob(time)
+      if (Math.hypot(group.position.x - vent.entry.baseX, group.position.z - vent.entry.baseZ) < 0.45) {
+        vent.phase = 'climb'
+        vent.climb = 0
+        this.points = []
+        this.pointIndex = 0
+        this.speed = 1.2
+      }
+      return step
+    }
+    if (vent.phase === 'climb') {
+      const beforeY = group.position.y
+      vent.climb += dt
+      const k = Math.min(1, vent.climb / HOUND_VENT_CLIMB_SECONDS)
+      const smooth = k * k * (3 - 2 * k)
+      group.position.x = vent.entry.baseX + (vent.entry.topX - vent.entry.baseX) * smooth
+      group.position.z = vent.entry.baseZ + (vent.entry.topZ - vent.entry.baseZ) * smooth
+      group.position.y = vent.shaft.topY * smooth
+      this.turnYaw(vent.entry.yaw, dt)
+      this.advanceStride(Math.abs(group.position.y - beforeY))
+      if (k >= 1) {
+        vent.phase = 'inside'
+        group.position.set(vent.entry.topX, vent.shaft.topY, vent.entry.topZ)
+        group.rotation.y = vent.entry.yaw
+        this.speed = 1.6
+      }
+      if (this.stride < HOUND_STEP_DISTANCE) return undefined
+      this.stride %= HOUND_STEP_DISTANCE
+      return 'step'
+    }
+    const shaft = vent.shaft
+    const ladderSide = onVentLadder(shaft, px, feetY, pz)
+    if (vent.phase === 'ladder') {
+      const entry = vent.entry
+      const sameLadder = ladderSide === vent.ladder
+      const targetY = sameLadder
+        ? Math.min(shaft.topY, Math.max(0, feetY))
+        : shaft.topY
+      const beforeY = group.position.y
+      const maxStep = HOUND_SPEED * dt
+      group.position.y = Math.max(0, Math.min(shaft.topY, beforeY + Math.max(-maxStep, Math.min(maxStep, targetY - beforeY))))
+      const k = group.position.y / shaft.topY
+      group.position.x = entry.baseX + (entry.topX - entry.baseX) * k
+      group.position.z = entry.baseZ + (entry.topZ - entry.baseZ) * k
+      this.turnYaw(entry.yaw, dt)
+      this.advanceStride(Math.abs(group.position.y - beforeY))
+      if (group.position.y >= shaft.topY - 0.001 && !sameLadder) {
+        vent.phase = 'inside'
+        vent.ladder = undefined
+        group.position.set(entry.topX, shaft.topY, entry.topZ)
+        group.rotation.y = entry.yaw
+        this.speed = 1.6
+      }
+      if (this.stride < HOUND_STEP_DISTANCE) return undefined
+      this.stride %= HOUND_STEP_DISTANCE
+      return 'step'
+    }
+    let step: 'step' | undefined
+    if (sameShaft(ventInteriorShaft(px, feetY, pz), shaft)) {
+      const tx = Math.min(shaft.x1 - 0.18, Math.max(shaft.x0 + 0.18, px))
+      const tz = Math.min(ventRoofEndZ(shaft) - 0.18, Math.max(ventShellStartZ(shaft) + 0.18, pz))
+      step = this.walk(dt, tx, tz, true)
+    } else if (ladderSide) {
+      const entry = ventEntryForSide(shaft, ladderSide === 'north')
+      if (Math.hypot(group.position.x - entry.topX, group.position.z - entry.topZ) < 0.25) {
+        vent.phase = 'ladder'
+        vent.ladder = ladderSide
+        vent.entry = entry
+        group.position.set(entry.topX, shaft.topY, entry.topZ)
+        group.rotation.y = entry.yaw
+        this.speed = 1.2
+        return undefined
+      }
+      step = this.walk(dt, entry.topX, entry.topZ, true)
+    } else {
+      this.speed *= Math.exp(-4 * dt)
+    }
+    group.position.y = shaft.topY + this.bob(time)
+    return step
   }
 }

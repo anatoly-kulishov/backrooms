@@ -1686,6 +1686,47 @@ html.touch .setting-reset button { min-width: 11rem; min-height: 52px; padding: 
   html.touch .setting-reset button { align-self: stretch; }
   #loading .loading-progress { grid-row: 3; }
 }
+/* Portrait phone: show the doorway as a top band instead of a narrow full-height slice. */
+@media (max-width: 519px) and (orientation: portrait) {
+  main {
+    --shade:
+      radial-gradient(ellipse 115% 46% at 52% 28%, #ffe3a138, transparent 70%),
+      radial-gradient(ellipse at 50% 40%, transparent 44%, #07060498 100%),
+      linear-gradient(180deg, #0a09063d 0%, #0a09060a 14%, #0a090614 34%, #0a090680 48%, #0a0906cc 58%, #0a0906f0 70%, #0a0906fc 88%);
+  }
+  html:not(.played) main {
+    --menu-poster: url('/loading/doorway.webp');
+    background:
+      var(--shade),
+      linear-gradient(180deg, #12100a00 50%, #12100a 100%) 0 0 / 100% 58dvh no-repeat,
+      var(--menu-poster) 50% 0 / auto 58dvh no-repeat,
+      #12100a;
+  }
+  #menu-loop {
+    inset: 0 0 auto;
+    height: 58dvh;
+    object-position: 50% 50%;
+    -webkit-mask-image: linear-gradient(180deg, #000 66%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 66%, transparent 100%);
+  }
+  main[data-mode='title'] .panel { margin-bottom: 1dvh; }
+  main[data-mode='title'] .menu-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  main[data-mode='title'] .menu-options > .actions > button,
+  main[data-mode='title'] .menu-options > .secondary-actions {
+    grid-column: 1 / -1;
+  }
+  main[data-mode='title'] .menu-options > .secondary-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+  }
+  main[data-mode='title'] .menu-options > .secondary-actions > #menu-more { grid-column: 1 / -1; }
+}
 @media (max-width: 360px) {
   .settings-tabs {
     display: grid;

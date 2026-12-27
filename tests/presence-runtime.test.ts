@@ -59,6 +59,21 @@ test('hound does not lunge through walls', () => {
     .some(cue => cue.cue === 'lunge'))
 })
 
+test('moving presence hound emits footstep cues alongside hunt cues', () => {
+  const hound = item('hound', CELL * 5, CELL * 5)
+  const context = {
+    px: CELL * 5 + 6, pz: CELL * 5, lookX: 1, lookZ: 0, noise: 0.6,
+    route: (_from: readonly [number, number], to: readonly [number, number]) => [to],
+  }
+  let steps = 0
+  for (let i = 1; i <= 180; i++) {
+    const cues = updatePresenceItem(hound, { ...context, time: i / 60 })
+    steps += cues.filter(cue => cue.cue === 'step').length
+  }
+  assert.ok(steps > 0, 'hound footfalls produce step cues while it runs')
+  assert.ok(hound.gaitWeight > 0.5)
+})
+
 test('presence pathfinding retries on a timer when no route exists', () => {
   const hound = item('hound', CELL * 5, CELL * 5)
   let routes = 0

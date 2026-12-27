@@ -30,7 +30,7 @@ const VENT_LOCAL = {
   x0: -2.52,
   x1: -1.52,
   landingDepth: 0.86,
-  tunnelDepth: 1.93,
+  tunnelDepth: 3.1,
   // A standard drop ceiling sits near 2.7-3.0 m; the hatch hangs high under it,
   // leaving wall above and enough crouch clearance below the roof.
   topY: 1.58,

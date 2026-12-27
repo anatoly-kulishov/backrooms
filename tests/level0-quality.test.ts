@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BEING_RADIUS, fitCreature } from '../src/level0/game/being'
 import { createFurnitureLayer, loadLevel0Furniture, type FurnitureAssets } from '../src/level0/render/furniture'
 import { buildLevel0Interactables } from '../src/level0/game/interact'
-import { buildPresenceMesh } from '../src/level0/game/presences'
+import { buildPresenceMesh, poseHoundGait } from '../src/level0/game/presences'
 import { crtInteractId } from '../src/level0/game/encounters'
 import { CELL, WALL, coreCell } from '../src/level0/world/plan'
 import { generatedExtrasInCell } from '../src/level0/render/generated-extras'
@@ -142,6 +142,27 @@ test('procedural watchers and stage survivors keep readable proportions and deta
       `${spec.kind} triangles ${triangles} outside budget`,
     )
   }
+})
+
+test('hound gait swings diagonal legs and settles back to rest', () => {
+  const hound = buildPresenceMesh({ kind: 'hound', x: 0, z: 0, yaw: 0, key: 'hound-gait' })
+  const rig = hound.userData.houndRig as {
+    body: Group
+    frontL: Group
+    frontR: Group
+    rearL: Group
+    rearR: Group
+  }
+  assert.ok(rig)
+  poseHoundGait(hound, Math.PI / 2, 1)
+  assert.ok(rig.frontL.rotation.x > 0.2)
+  assert.ok(rig.rearR.rotation.x > 0.2)
+  assert.ok(rig.frontR.rotation.x < -0.2)
+  assert.ok(rig.rearL.rotation.x < -0.2)
+  assert.ok(rig.body.position.y > 0.01)
+  poseHoundGait(hound, Math.PI / 2, 0)
+  assert.equal(rig.frontL.rotation.x, 0)
+  assert.equal(rig.body.position.y, 0)
 })
 
 test('presence GLB clones get dark tint, shared geometry and fade-owned materials', () => {

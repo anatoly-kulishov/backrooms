@@ -2,6 +2,9 @@ import * as T from 'three'
 import { CELL } from '../world/plan'
 import { cellCenter, type PresenceCell } from './presence-ai'
 import type { PresenceCue, PresenceSpot } from './presence-types'
+import { poseHoundGait } from './presences'
+
+export const PRESENCE_HOUND_STEP = 0.86
 
 export const PRESENCE_FADE: Record<PresenceSpot['kind'], number> = {
   faceling: 0.75,
@@ -25,6 +28,9 @@ export type PresenceItem = {
   materials: T.Material[]
   fade?: { start: number; duration: number; lift: number }
   path?: { target: string; cells: PresenceCell[]; index: number; at: number }
+  gait: number
+  gaitWeight: number
+  stepDistance: number
 }
 
 export type PresenceUpdateContext = {
@@ -68,6 +74,9 @@ export function createPresenceItem(group: T.Group, spot: PresenceSpot): Presence
     lastTime: 0,
     nextCue: 0,
     materials: presenceMaterials(group),
+    gait: 0,
+    gaitWeight: 0,
+    stepDistance: 0,
   }
 }
 
@@ -152,6 +161,7 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
       beginFade(item, context.time, context)
       return cues
     }
+    let moved = 0
     if (context.noise > 0.3 && dist < 18 && dt > 0) {
       const goal = moveGoal(item, context, dist)
       if (!goal) return cues
@@ -162,6 +172,7 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
       if (step > 0) {
         item.group.position.x += (gx / goalDist) * step
         item.group.position.z += (gz / goalDist) * step
+        moved = step
       }
       item.group.rotation.y = Math.atan2(gx, gz)
       if (dist < 9 && context.time >= item.nextCue) {
@@ -169,6 +180,16 @@ export function updatePresenceItem(item: PresenceItem, context: PresenceUpdateCo
         cues.push({ kind, cue: 'hunt', x: item.group.position.x, z: item.group.position.z })
       }
     }
+    item.gaitWeight += ((moved > 0 ? 1 : 0) - item.gaitWeight) * (1 - Math.exp(-12 * dt))
+    if (moved > 0) {
+      item.gait += (moved / PRESENCE_HOUND_STEP) * Math.PI
+      item.stepDistance += moved
+      if (item.stepDistance >= PRESENCE_HOUND_STEP) {
+        item.stepDistance %= PRESENCE_HOUND_STEP
+        cues.push({ kind, cue: 'step', x: item.group.position.x, z: item.group.position.z })
+      }
+    }
+    poseHoundGait(item.group, item.gait, item.gaitWeight)
     return cues
   }
 
@@ -184,4 +205,8 @@ export function resetPresenceItem(item: PresenceItem) {
   for (const material of item.materials) material.opacity = 1
   item.lastTime = 0
   item.nextCue = 0
+  item.gait = 0
+  item.gaitWeight = 0
+  item.stepDistance = 0
+  poseHoundGait(item.group, 0, 0)
 }

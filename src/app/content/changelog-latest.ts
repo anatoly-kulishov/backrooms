@@ -2,6 +2,23 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.19',
+    highlights: {
+      ru: [
+        'Лестница в вентшахте теперь деревянная, как на референсе: две тёмные деревянные направляющие и десять слегка неровных перекладин, без металла, ступенек и стяжек. Модель собрана заново, деревянная текстура процедурная',
+        'Анимация и звук шагов переработаны у всех существ: гончая переставляет лапы диагональными парами с покачиванием корпуса, Существо шагает в такт пройденному пути с креном на опорную ногу, ходьба пары в химзащите идёт от реальной дистанции с работой стоп. Шаги гончей и Существа получили новые синтезированные звуки, на металле гончая звенит когтями, у Существа добавились скрип ковра и низкий вес',
+        'Гончая в вентшахте теперь поднимается и спускается по лестнице, ловит на полу и на ступенях и не кусает сквозь пол, а верхний туннель стал длиннее: 3,1 м вместо 1,93 м',
+        'Главное меню на вертикальном телефоне показывает дверной проём верхней полосой с отдельным вертикальным лупом и компактной раскладкой кнопок, а мобильный луп заглавного экрана стал чётче',
+      ],
+      en: [
+        'The ventilation shaft ladder is now wooden, matching the reference: two dark wooden side rails and ten slightly uneven rungs, with no metal, steps or braces. The model is rebuilt from scratch with a procedural wood texture',
+        'Footstep animation and sound are reworked for every creature: the hound moves its legs in diagonal pairs with a body sway, the Being steps in time with the distance travelled and leans onto the support leg, and the hazmat pair walks from real distance driven with foot bones. Hounds and the Being get new synthesized footsteps, the hound clicks its claws on metal, and the Being adds carpet creak and low weight',
+        'The vent shaft hound now climbs and descends the ladder, catches the player on the floor and on the rungs without biting through the floor, and the upper tunnel is longer: 3.1 m instead of 1.93 m',
+        'The main menu on a portrait phone shows the doorway as a top band with a dedicated portrait loop and a compact button layout, and the mobile title loop looks sharper',
+      ],
+    },
+  },
+  {
     version: '0.9.18',
     highlights: {
       ru: [

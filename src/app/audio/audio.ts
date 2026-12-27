@@ -70,6 +70,8 @@ export class Mixer {
   private listener: Point = { x: 0, y: 1, z: 0 }
   private yaw = 0
   private noise?: AudioBuffer
+  private beingStepFlip = -1
+  private houndStepFlip = -1
   private slider = document.querySelector<HTMLInputElement>('#volume')!
   private controls = document.querySelector<HTMLElement>('.volume')!
   private toggle = document.querySelector<HTMLInputElement>('#sound-toggle')!
@@ -1014,13 +1016,14 @@ export class Mixer {
     const volume = Math.min(0.8, gain ** 0.8 * intensity * 1.35) * (occluded ? 0.72 : 1)
     if (volume < 0.006) return
     const now = ctx.currentTime
+    const flip = this.beingStepFlip = -this.beingStepFlip
     const panner = ctx.createStereoPanner()
-    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan))
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan + flip * 0.11))
     const master = ctx.createGain()
-    master.gain.value = volume
+    master.gain.value = volume * (flip > 0 ? 1 : 0.9)
     const wall = new BiquadFilterNode(ctx, {
       type: 'lowpass',
-      frequency: occluded ? 520 : 22000,
+      frequency: occluded ? 540 : 22000,
       Q: 0.4,
     })
     master.connect(wall).connect(panner)
@@ -1040,11 +1043,14 @@ export class Mixer {
       source.start(now + start)
       source.stop(now + start + duration + 0.03)
     }
-    burst(0, 0.13, 0.72, chasing ? 1850 : 1450)
+    burst(0, 0.13, 0.72, (chasing ? 1850 : 1450) * (0.94 + Math.random() * 0.12))
     burst(0.045, 0.09, 0.36, 3100)
+    // Damped carpet tear under the heel plant, then a dry bony scrape as the foot rolls.
+    burst(0.008, 0.2, 0.24, 540)
+    burst(0.075, 0.11, 0.2, 2500)
     const ring = ctx.createOscillator()
     ring.type = 'triangle'
-    ring.frequency.setValueAtTime(chasing ? 430 : 360, now)
+    ring.frequency.setValueAtTime((chasing ? 430 : 360) * (flip > 0 ? 1.04 : 0.96), now)
     ring.frequency.exponentialRampToValueAtTime(chasing ? 245 : 210, now + 0.14)
     const ringGain = ctx.createGain()
     ringGain.gain.setValueAtTime(0.0001, now)
@@ -1064,6 +1070,82 @@ export class Mixer {
     thud.connect(thudGain).connect(master)
     thud.start(now)
     thud.stop(now + 0.26)
+    const weight = ctx.createOscillator()
+    weight.type = 'sine'
+    weight.frequency.setValueAtTime(chasing ? 58 : 49, now)
+    weight.frequency.exponentialRampToValueAtTime(31, now + 0.3)
+    const weightGain = ctx.createGain()
+    weightGain.gain.setValueAtTime(0.0001, now)
+    weightGain.gain.exponentialRampToValueAtTime(0.42, now + 0.024)
+    weightGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+    weight.connect(weightGain).connect(master)
+    weight.start(now)
+    weight.stop(now + 0.36)
+  }
+
+  /** Padded paw thump and claw tick for a hound, dry on carpet and clinking on metal. */
+  houndStep(position: SoundPoint, intensity = 1, hard = false, occluded = false) {
+    const ctx = this.ctx, input = this.input
+    if (!ctx || !input || !this.playing || intensity < 0.01) return
+    const { gain, pan } = spatial(this.listener, this.yaw, position)
+    const volume = Math.min(0.72, gain ** 0.85 * intensity * 1.2) * (occluded ? 0.72 : 1)
+    if (volume < 0.006) return
+    const now = ctx.currentTime
+    const flip = this.houndStepFlip = -this.houndStepFlip
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan + flip * 0.12))
+    const master = ctx.createGain()
+    master.gain.value = volume * (flip > 0 ? 1 : 0.86)
+    const wall = new BiquadFilterNode(ctx, {
+      type: 'lowpass',
+      frequency: occluded ? 540 : 20000,
+      Q: 0.4,
+    })
+    master.connect(wall).connect(panner)
+    panner.connect(input)
+    const noise = (start: number, duration: number, peak: number, from: number, to: number, q = 1.1) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer: this.noiseBuffer(ctx), loop: true })
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = q
+      filter.frequency.setValueAtTime(from, now + start)
+      filter.frequency.exponentialRampToValueAtTime(to, now + start + duration)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now + start)
+      env.gain.exponentialRampToValueAtTime(peak, now + start + 0.006)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + start + duration)
+      source.connect(filter).connect(env).connect(master)
+      source.start(now + start)
+      source.stop(now + start + duration + 0.03)
+    }
+    // Soft pad lands first, then claws touch a few milliseconds later.
+    const pad = ctx.createOscillator()
+    pad.type = 'sine'
+    pad.frequency.setValueAtTime((hard ? 132 : 112) * (flip > 0 ? 1.05 : 0.95), now)
+    pad.frequency.exponentialRampToValueAtTime(hard ? 58 : 47, now + 0.13)
+    const padGain = ctx.createGain()
+    padGain.gain.setValueAtTime(0.0001, now)
+    padGain.gain.exponentialRampToValueAtTime(0.62, now + 0.009)
+    padGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17)
+    pad.connect(padGain).connect(master)
+    pad.start(now)
+    pad.stop(now + 0.19)
+    noise(0, 0.11, hard ? 0.34 : 0.42, hard ? 1050 : 720, hard ? 460 : 260, 0.9)
+    noise(0.022, 0.035, hard ? 0.36 : 0.24, hard ? 3900 : 2800, hard ? 2200 : 1750, 1.6)
+    noise(0.055, 0.028, hard ? 0.24 : 0.16, hard ? 3400 : 2450, hard ? 1900 : 1550, 1.8)
+    if (hard) {
+      const clink = ctx.createOscillator()
+      clink.type = 'triangle'
+      clink.frequency.setValueAtTime(680 * (flip > 0 ? 1.05 : 0.95), now)
+      clink.frequency.exponentialRampToValueAtTime(360, now + 0.09)
+      const clinkGain = ctx.createGain()
+      clinkGain.gain.setValueAtTime(0.0001, now)
+      clinkGain.gain.exponentialRampToValueAtTime(0.18, now + 0.005)
+      clinkGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11)
+      clink.connect(clinkGain).connect(master)
+      clink.start(now)
+      clink.stop(now + 0.13)
+    }
   }
 
   /** Wet carpet squelch layered under a footstep. */

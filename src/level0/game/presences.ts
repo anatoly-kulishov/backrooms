@@ -76,4 +76,4 @@ export function presenceInCell(ix: number, iz: number): PresenceSpot | undefined
   }
 }
 
-export { buildPresenceMesh } from '../render/presence-models'
+export { buildPresenceMesh, poseHoundGait } from '../render/presence-models'

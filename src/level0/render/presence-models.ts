@@ -85,85 +85,170 @@ function buildFaceling() {
 /** Emaciated quadruped with a ridge of bone, long paws and burning eyes. */
 function buildHound() {
   const b = createModelBuilder()
-  const hide = standard('#1c1814', 0.92, 0.02)
-  const hideWarm = standard('#2b211a', 0.9)
-  const bone = standard('#4c4435', 0.88)
-  const wound = standard('#4a1d1b', 0.74)
+  const hide = standard('#1d1713', 0.93, 0.02)
+  const hideWarm = standard('#302219', 0.9)
+  const bone = standard('#5e503c', 0.88)
+  const wound = standard('#5c241d', 0.72)
+  const wet = standard('#120d0b', 0.38)
   const ember = new T.MeshBasicMaterial({ color: '#ff6a3d' })
 
-  b.sphere(hide, [0.4, 0.4, 0.72], [0, 0.8, 0], undefined, 14, 10)
-  b.sphere(hide, [0.38, 0.44, 0.44], [0, 0.84, 0.26], undefined, 14, 10)
-  b.sphere(hide, [0.35, 0.36, 0.42], [0, 0.78, -0.3], undefined, 12, 8)
-  b.sphere(hideWarm, [0.32, 0.28, 0.42], [0, 0.71, 0], undefined, 10, 6)
-  b.sphere(wound, [0.04, 0.2, 0.32], [0.199, 0.83, 0.12], [0, 0, 0.04], 8, 6)
-  b.sphere(wound, [0.04, 0.17, 0.26], [-0.195, 0.8, 0.08], [0, 0, -0.04], 8, 6)
-
-  for (let i = -3; i <= 3; i++) {
-    const z = i * 0.12
-    const y = 1.0 + 0.03 * Math.cos(i * 0.7)
-    b.cone(bone, 0.026, 0.11 + (i % 2 === 0 ? 0.025 : 0), [0, y, z], [-0.38, 0, 0], 6)
-    for (const side of [-1, 1]) {
-      b.segment(
-        bone,
-        [side * 0.165, 0.97 - Math.abs(i) * 0.015, z],
-        [side * 0.212, 0.69, z + 0.012],
-        0.012,
-        5,
-        2,
-      )
-    }
+  // Narrow chest, tucked waist and bony rump instead of one uniform barrel.
+  b.sphere(hide, [0.42, 0.46, 0.5], [0, 0.83, 0.27], undefined, 14, 10)
+  b.sphere(hide, [0.36, 0.34, 0.44], [0, 0.84, 0.02], undefined, 12, 8)
+  b.sphere(hideWarm, [0.28, 0.3, 0.34], [0, 0.82, -0.28], undefined, 12, 8)
+  b.sphere(hide, [0.34, 0.36, 0.34], [0, 0.82, -0.46], undefined, 12, 8)
+  b.sphere(hideWarm, [0.24, 0.2, 0.36], [0, 0.69, -0.12], undefined, 10, 6)
+  for (const side of [-1, 1]) {
+    b.sphere(hide, [0.17, 0.33, 0.3], [side * 0.165, 0.86, 0.29], undefined, 10, 6)
+    b.sphere(hide, [0.16, 0.3, 0.28], [side * 0.16, 0.78, -0.43], undefined, 10, 6)
+  }
+  // Torn flanks, exposed rib tips and the uneven spine ridge that reads in low light.
+  b.sphere(hideWarm, [0.045, 0.19, 0.28], [0.2, 0.86, 0.06], [0, 0, 0.05], 8, 6)
+  b.sphere(wound, [0.042, 0.13, 0.2], [0.212, 0.85, 0.07], [0, 0, 0.05], 8, 6)
+  b.sphere(hideWarm, [0.04, 0.15, 0.22], [-0.196, 0.82, 0.02], [0, 0, -0.05], 8, 6)
+  b.sphere(wound, [0.036, 0.1, 0.15], [-0.206, 0.82, 0.03], [0, 0, -0.05], 8, 6)
+  for (let rib = 0; rib < 4; rib++) {
+    const z = -0.02 + rib * 0.075
+    const top = 0.95 - Math.abs(rib - 1.5) * 0.02
+    b.segment(bone, [0.222, top, z], [0.225, top - 0.09, z + 0.012], 0.009, 5, 2)
+  }
+  for (let rib = 0; rib < 2; rib++) {
+    const z = 0.02 + rib * 0.08
+    b.segment(bone, [-0.198, 0.93, z], [-0.208, 0.86, z + 0.01], 0.008, 5, 2)
+  }
+  for (let i = 0; i < 9; i++) {
+    const z = -0.48 + i * 0.115
+    const y = 1.02 + 0.035 * Math.cos((i - 4) * 0.55)
+    const height = 0.085 + (i % 3 === 0 ? 0.04 : i % 2 === 0 ? 0.02 : 0)
+    b.cone(bone, 0.024, height, [0, y, z], [-0.4, 0, (i % 2 ? 1 : -1) * 0.05], 6)
+    b.sphere(hideWarm, [0.11, 0.09, 0.09], [0, y - 0.055, z], undefined, 8, 5)
   }
 
-  for (const side of [-1, 1]) {
-    const shoulder = [side * 0.17, 0.82, 0.3] as const
-    const elbow = [side * 0.2, 0.48, 0.34] as const
-    const wrist = [side * 0.19, 0.16, 0.4] as const
-    b.segment(hide, shoulder, elbow, 0.06, 8)
-    b.sphere(hide, [0.13, 0.13, 0.13], elbow, undefined, 10, 6)
-    b.segment(hide, elbow, wrist, 0.042, 8)
-    b.sphere(hide, [0.09, 0.09, 0.09], wrist, undefined, 8, 6)
-    b.segment(hide, wrist, [side * 0.19, 0.1, 0.445], 0.036, 8)
-    b.sphere(hide, [0.14, 0.08, 0.2], [side * 0.19, 0.05, 0.48], undefined, 10, 6)
-    for (const toe of [-1, 0, 1]) {
-      const tx = side * 0.19 + toe * 0.035
-      b.segment(hide, [tx * 0.92 + side * 0.015, 0.048, 0.54], [tx, 0.032, 0.6], 0.02, 6, 2)
-      b.cone(bone, 0.014, 0.06, [tx, 0.03, 0.625], [Math.PI / 2, 0, 0], 6)
+  const buildLeg = (side: number, front: boolean) => {
+    const leg = createModelBuilder()
+    const stride = side * 0.035
+    const pivot: [number, number, number] = front
+      ? [side * 0.17, 0.84, 0.3 + stride]
+      : [side * 0.16, 0.82, -0.4 - stride]
+    const local = (x: number, y: number, z: number): [number, number, number] => [
+      x - pivot[0], y - pivot[1], z - pivot[2],
+    ]
+    if (front) {
+      const elbow = local(side * 0.205, 0.5, 0.25 + stride)
+      const wrist = local(side * 0.2, 0.18, 0.39 + stride)
+      const ankle = local(side * 0.2, 0.09, 0.43 + stride)
+      leg.tapered(hide, [0, 0, 0], elbow, 0.08, 0.052, 8)
+      leg.sphere(hide, [0.125, 0.125, 0.13], elbow, undefined, 10, 6)
+      leg.tapered(hideWarm, elbow, wrist, 0.05, 0.03, 8)
+      leg.sphere(hide, [0.08, 0.08, 0.08], wrist, undefined, 8, 6)
+      leg.tapered(hide, wrist, ankle, 0.032, 0.04, 7)
+      leg.sphere(hideWarm, [0.15, 0.08, 0.21], local(side * 0.2, 0.048, 0.48 + stride), undefined, 10, 6)
+      for (const toe of [-1, 0, 1]) {
+        const tx = side * 0.2 + toe * 0.036
+        leg.tapered(
+          hide,
+          local(tx * 0.94 + side * 0.012, 0.045, 0.55 + stride),
+          local(tx, 0.03, 0.61 + stride),
+          0.019,
+          0.014,
+          6,
+        )
+        leg.cone(bone, 0.013, 0.065, local(tx, 0.028, 0.64 + stride), [Math.PI / 2, 0, 0], 5)
+      }
+    } else {
+      const knee = local(side * 0.205, 0.53, -0.16 - stride)
+      const hock = local(side * 0.19, 0.24, -0.4 - stride)
+      const ankle = local(side * 0.185, 0.09, -0.3 - stride)
+      leg.tapered(hide, [0, 0, 0], knee, 0.105, 0.06, 8)
+      leg.sphere(hide, [0.14, 0.15, 0.14], knee, undefined, 10, 6)
+      leg.tapered(hideWarm, knee, hock, 0.055, 0.034, 8)
+      leg.sphere(hide, [0.085, 0.085, 0.085], hock, undefined, 8, 6)
+      leg.tapered(hide, hock, ankle, 0.032, 0.04, 7)
+      leg.sphere(hideWarm, [0.14, 0.075, 0.2], local(side * 0.185, 0.046, -0.26 - stride), undefined, 10, 6)
+      for (const toe of [-1, 0, 1]) {
+        const tx = side * 0.185 + toe * 0.034
+        leg.tapered(
+          hide,
+          local(tx * 0.95 + side * 0.01, 0.045, -0.2 - stride),
+          local(tx, 0.03, -0.14 - stride),
+          0.018,
+          0.013,
+          6,
+        )
+        leg.cone(bone, 0.012, 0.058, local(tx, 0.028, -0.11 - stride), [Math.PI / 2, 0, 0], 5)
+      }
     }
-
-    const hip = [side * 0.16, 0.78, -0.3] as const
-    const knee = [side * 0.19, 0.5, -0.2] as const
-    const hock = [side * 0.18, 0.22, -0.38] as const
-    b.segment(hide, hip, knee, 0.07, 8)
-    b.sphere(hide, [0.14, 0.14, 0.14], knee, undefined, 10, 6)
-    b.segment(hide, knee, hock, 0.045, 8)
-    b.sphere(hide, [0.095, 0.095, 0.095], hock, undefined, 8, 6)
-    b.segment(hide, hock, [side * 0.18, 0.1, -0.32], 0.034, 8)
-    b.sphere(hide, [0.13, 0.075, 0.19], [side * 0.18, 0.048, -0.29], undefined, 10, 6)
-    for (const toe of [-1, 0, 1]) {
-      const tx = side * 0.18 + toe * 0.033
-      b.segment(hide, [tx * 0.95 + side * 0.01, 0.045, -0.23], [tx, 0.03, -0.18], 0.018, 6, 2)
-      b.cone(bone, 0.013, 0.052, [tx, 0.028, -0.155], [Math.PI / 2, 0, 0], 6)
-    }
+    const group = leg.build({ ownedMaterial: true })
+    group.position.set(...pivot)
+    return group
   }
 
-  b.segment(hide, [0, 0.88, 0.4], [0, 1.02, 0.62], 0.12, 10)
-  b.sphere(hide, [0.3, 0.27, 0.34], [0, 1.04, 0.66], undefined, 14, 10)
-  b.sphere(hide, [0.19, 0.16, 0.3], [0, 0.99, 0.83], undefined, 12, 8)
-  b.sphere(hideWarm, [0.15, 0.075, 0.24], [0, 0.9, 0.82], undefined, 10, 6)
-  b.sphere(bone, [0.075, 0.06, 0.075], [0, 0.975, 1], undefined, 8, 6)
+  b.tapered(hide, [0, 0.87, 0.4], [0, 1.02, 0.64], 0.15, 0.12, 10)
+  b.sphere(hide, [0.29, 0.28, 0.35], [0, 1.05, 0.67], undefined, 14, 10)
+  b.sphere(hideWarm, [0.16, 0.1, 0.18], [0, 1.13, 0.76], undefined, 10, 6)
   for (const side of [-1, 1]) {
+    b.sphere(hideWarm, [0.16, 0.075, 0.16], [side * 0.08, 1.135, 0.78], [0, side * 0.2, side * -0.18], 10, 6)
+    b.sphere(wet, [0.09, 0.08, 0.05], [side * 0.083, 1.075, 0.825], undefined, 8, 5)
+    b.sphere(ember, [0.062, 0.043, 0.036], [side * 0.084, 1.075, 0.85], undefined, 10, 6)
+    b.sphere(wet, [0.018, 0.036, 0.016], [side * 0.084, 1.075, 0.872], undefined, 6, 4)
+    b.cone(hide, 0.062, 0.2, [side * 0.11, 1.22, 0.6], [-0.3, 0, side * -0.32], 6)
+    b.cone(hideWarm, 0.035, 0.12, [side * 0.12, 1.19, 0.62], [-0.32, 0, side * -0.34], 5)
+  }
+  // Long muzzle, bared gums and an open lower jaw.
+  b.sphere(hideWarm, [0.18, 0.14, 0.3], [0, 1.02, 0.86], undefined, 12, 8)
+  b.tapered(hideWarm, [0, 1.02, 0.86], [0, 1.0, 1.02], 0.085, 0.06, 9)
+  b.sphere(hide, [0.1, 0.085, 0.1], [0, 1.0, 1.04], undefined, 10, 6)
+  b.sphere(wet, [0.075, 0.055, 0.055], [0, 1.0, 1.095], undefined, 8, 5)
+  b.sphere(wound, [0.135, 0.045, 0.24], [0, 0.935, 0.915], [0.12, 0, 0], 10, 6)
+  b.tapered(hideWarm, [0, 0.92, 0.76], [0, 0.895, 0.99], 0.07, 0.045, 8)
+  b.sphere(hideWarm, [0.13, 0.07, 0.26], [0, 0.9, 0.88], [0.16, 0, 0], 10, 6)
+  for (const side of [-1, 1]) {
+    b.cone(bone, 0.016, 0.075, [side * 0.052, 0.955, 0.97], [Math.PI, 0, 0], 6)
+    b.cone(bone, 0.014, 0.055, [side * 0.055, 0.925, 1.0], [0, 0, 0], 5)
     for (let tooth = 0; tooth < 3; tooth++) {
-      b.cone(bone, 0.014, 0.07, [side * 0.045, 0.925, 0.88 + tooth * 0.045], [Math.PI, 0, 0], 6)
+      b.cone(bone, 0.012, 0.055, [side * 0.045, 0.945, 0.84 + tooth * 0.045], [Math.PI, 0, 0], 5)
+      b.cone(bone, 0.011, 0.045, [side * 0.04, 0.92, 0.83 + tooth * 0.043], [0, 0, 0], 5)
     }
-    b.cone(hide, 0.06, 0.18, [side * 0.105, 1.17, 0.57], [-0.22, 0, side * -0.18], 6)
-    b.sphere(ember, [0.072, 0.052, 0.045], [side * 0.086, 1.055, 0.765], undefined, 10, 6)
   }
 
-  b.segment(hide, [0, 0.84, -0.48], [0, 0.68, -0.72], 0.05, 8)
-  b.segment(hide, [0, 0.68, -0.72], [0, 0.46, -0.8], 0.036, 8)
-  b.segment(hide, [0, 0.46, -0.8], [0, 0.27, -0.76], 0.024, 8)
+  b.tapered(hide, [0, 0.82, -0.56], [0, 0.64, -0.76], 0.05, 0.036, 8)
+  b.tapered(hideWarm, [0, 0.64, -0.76], [0, 0.44, -0.84], 0.034, 0.024, 7)
+  b.tapered(bone, [0, 0.44, -0.84], [0, 0.24, -0.78], 0.022, 0.01, 6)
+  b.sphere(bone, [0.055, 0.055, 0.06], [0, 0.64, -0.76], undefined, 6, 4)
+  b.sphere(hideWarm, [0.06, 0.06, 0.065], [0, 0.44, -0.84], undefined, 6, 4)
 
-  return b.build({ ownedMaterial: true })
+  const body = b.build({ ownedMaterial: true })
+  const frontL = buildLeg(-1, true)
+  const frontR = buildLeg(1, true)
+  const rearL = buildLeg(-1, false)
+  const rearR = buildLeg(1, false)
+  const root = new T.Group()
+  root.add(body, frontL, frontR, rearL, rearR)
+  root.userData.houndRig = { body, frontL, frontR, rearL, rearR } satisfies HoundRig
+  return root
+}
+
+export type HoundRig = {
+  body: T.Group
+  frontL: T.Group
+  frontR: T.Group
+  rearL: T.Group
+  rearR: T.Group
+}
+
+/** Trot cycle: diagonal leg pairs swing together while the chest dips between footfalls. */
+export function poseHoundGait(root: T.Object3D, phase: number, weight: number) {
+  const rig = root.userData.houndRig as HoundRig | undefined
+  if (!rig) return
+  const amount = Math.max(0, Math.min(1, weight))
+  const wave = Math.sin(phase)
+  const swing = wave * 0.42 * amount
+  rig.frontL.rotation.x = swing
+  rig.rearR.rotation.x = swing * 0.82
+  rig.frontR.rotation.x = -swing
+  rig.rearL.rotation.x = -swing * 0.82
+  rig.body.position.y = Math.abs(wave) * 0.022 * amount
+  rig.body.rotation.z = wave * 0.022 * amount
 }
 
 /** Floating eyes and a curved double row of teeth; no body in the dark. */
@@ -274,5 +359,6 @@ export function buildPresenceMesh(spot: PresenceSpot, template?: T.Object3D | nu
   else if (spot.kind === 'faceling') model = buildFaceling()
   else model = buildSmiler()
   group.add(...model.children)
+  if (model.userData.houndRig) group.userData.houndRig = model.userData.houndRig
   return group
 }

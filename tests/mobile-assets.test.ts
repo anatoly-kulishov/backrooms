@@ -259,6 +259,10 @@ test('asset profile only redirects generated variants', () => {
         assert.ok(statSync(path).size < 120000, `${path} is too heavy for mobile`)
       }
     }
+    for (const extension of ['mp4', 'webm']) {
+      const path = 'public/mobile/loading/menu-loop-portrait.' + extension
+      assert.ok(statSync(path).size < 400000, `${path} is too heavy for the portrait title loop`)
+    }
   } finally {
     setMobileAssets(false)
   }

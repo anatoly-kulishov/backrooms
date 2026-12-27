@@ -5,6 +5,7 @@ artwork-src/level0/setpieces/*.glb and are then optimized into public/ by
 scripts/optimize-models.py --setpieces.
 """
 import json
+import math
 import os
 import shutil
 import struct
@@ -13,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'artwork-src' / 'level0' / 'setpieces' / 'source'
@@ -200,10 +201,41 @@ def build_pile(work):
 
 
 def build_ladder(work):
-    source = SOURCE / 'polyhaven' / 'ladder_sectioned_01' / 'ladder_sectioned_01.gltf'
-    welded = work / 'ladder-weld.glb'
-    gltf('weld', source, welded)
-    gltf('simplify', welded, OUT / 'ladder.glb', '--ratio', 0.12, '--error', 0.02)
+    texture = work / 'wooden-ladder-wood.jpg'
+    width = 512
+    height = 512
+    image = Image.new('RGB', (width, height))
+    pixels = image.load()
+    seed = 1961
+    for y in range(height):
+        for x in range(width):
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff
+            noise = (seed / 0x7fffffff) - 0.5
+            wobble = int(10 * math.sin(y * 0.045 + x * 0.008))
+            grain = math.sin((x + wobble) * 0.17) * 0.5 + math.sin((x + wobble) * 0.61 + y * 0.006) * 0.25
+            streak = math.sin(y * 0.021 + x * 0.004) * 0.18
+            shade = 0.55 + grain * 0.22 + streak + noise * 0.14
+            r = max(0, min(255, int(104 * shade)))
+            g = max(0, min(255, int(76 * shade)))
+            b = max(0, min(255, int(46 * shade)))
+            pixels[x, y] = (r, g, b)
+    # A few darker knots and worn pale scratches.
+    draw = ImageDraw.Draw(image)
+    for kx, ky in ((118, 148), (356, 322), (414, 92)):
+        for radius in range(18, 0, -2):
+            tone = int(52 - radius * 0.7)
+            draw.ellipse((kx - radius, ky - radius * 1.8, kx + radius, ky + radius * 1.8), outline=(tone, int(tone * 0.72), int(tone * 0.45)))
+        draw.ellipse((kx - 4, ky - 7, kx + 4, ky + 7), fill=(42, 29, 17))
+    for _ in range(70):
+        sx = int((seed := (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * width)
+        sy = int((seed := (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * height)
+        length = 8 + (seed % 42)
+        draw.line((sx, sy, sx + 2, sy + length), fill=(132, 103, 68), width=1)
+    image = image.filter(ImageFilter.GaussianBlur(0.45))
+    image.save(texture, quality=92)
+    job = work / 'wooden-ladder-job.json'
+    job.write_text(json.dumps({'texture': str(texture), 'out': str(OUT / 'ladder.glb')}))
+    run(BLENDER, '-b', '--python', ROOT / 'blender' / 'wooden_ladder.py', '--', job)
 
 
 def build_hazmat(work):
@@ -243,18 +275,25 @@ def build_hazmat(work):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    only = set(sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix='setpieces-') as tmp:
         work = Path(tmp)
-        print('Building pile...')
-        build_pile(work)
-        print('Building ladder...')
-        build_ladder(work)
-        print('Building hazmat...')
-        build_hazmat(work)
-        print('Copying flight case...')
-        shutil.copyfile(SOURCE / 'sketchfab' / 'async-flight-case.glb', OUT / 'hazmat_case.glb')
+        if not only or 'furniture_pile' in only:
+            print('Building pile...')
+            build_pile(work)
+        if not only or 'ladder' in only:
+            print('Building ladder...')
+            build_ladder(work)
+        if not only or 'hazmat' in only:
+            print('Building hazmat...')
+            build_hazmat(work)
+        if not only or 'hazmat_case' in only:
+            print('Copying flight case...')
+            shutil.copyfile(SOURCE / 'sketchfab' / 'async-flight-case.glb', OUT / 'hazmat_case.glb')
     for name in ('ladder', 'furniture_pile', 'hazmat', 'hazmat_case'):
-        print(f'{name}.glb: {(OUT / (name + ".glb")).stat().st_size / 1024:.0f} KiB')
+        path = OUT / (name + '.glb')
+        if path.exists():
+            print(f'{name}.glb: {path.stat().st_size / 1024:.0f} KiB')
 
 
 if __name__ == '__main__':

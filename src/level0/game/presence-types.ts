@@ -2,7 +2,7 @@ export type PresenceKind = 'faceling' | 'smiler' | 'hound'
 
 export type PresenceCue = {
   kind: 'hound'
-  cue: 'hunt' | 'lunge'
+  cue: 'hunt' | 'lunge' | 'step'
   x: number
   z: number
 }

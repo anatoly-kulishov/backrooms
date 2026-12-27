@@ -88,10 +88,20 @@ function insideShaftInterior(shaft: ReturnType<typeof currentVentShaft>, x: numb
     z >= ventShellStartZ(shaft) && z <= ventRoofEndZ(shaft)
 }
 
-/** True while standing on the raised metal floor inside an authored or generated shaft. */
-export function inVentInterior(x: number, feetY: number, z: number) {
-  if (insideShaftInterior(currentVentShaft(), x, feetY, z)) return true
+/** The raised shaft whose metal floor holds the player, if any. */
+export function ventInteriorShaft(x: number, feetY: number, z: number) {
+  const shaft = currentVentShaft()
+  if (insideShaftInterior(shaft, x, feetY, z)) return shaft
   const ix = Math.round(x / CELL)
   const iz = Math.round(z / CELL)
-  return generatedVentCell(ix, iz) && insideShaftInterior(ventShaftForCell(ix, iz), x, feetY, z)
+  if (generatedVentCell(ix, iz)) {
+    const generated = ventShaftForCell(ix, iz)
+    if (insideShaftInterior(generated, x, feetY, z)) return generated
+  }
+  return undefined
+}
+
+/** True while standing on the raised metal floor inside an authored or generated shaft. */
+export function inVentInterior(x: number, feetY: number, z: number) {
+  return ventInteriorShaft(x, feetY, z) !== undefined
 }

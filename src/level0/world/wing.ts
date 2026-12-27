@@ -249,6 +249,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
   let patrolOrder = shuffledCells()
   let patrolIndex = 0
   let stride = 0
+  let gaitPhase = 0
+  let gaitWeight = 0
+  let stepSide = 1
   let whisperCool = 0
   let nextMimicAt = 12 + Math.random() * 10
   let nextNoiseAt = 0
@@ -451,6 +454,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     searchPoints = []
     searchIndex = 0
     stride = 0
+    gaitPhase = 0
+    gaitWeight = 0
+    stepSide = 1
     whisperCool = 0
     nextMimicAt = 12 + Math.random() * 10
     nextNoiseAt = 0
@@ -593,6 +599,16 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     }
 
     randomized = input?.environment?.pressure !== undefined
+    let movedNow = 0
+    const advanceStride = (distance: number, limit: number) => {
+      if (distance > 0) movedNow += distance
+      gaitPhase += (distance / limit) * Math.PI
+      stride += distance
+      if (stride < limit) return false
+      stride %= limit
+      stepSide = -stepSide
+      return true
+    }
     const habit = beingHabit(input?.environment)
     anchorCell = nav.cellAt(body.position.x, body.position.z)
     const player = input?.player
@@ -832,11 +848,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
           desiredYaw = Math.atan2(move.dx, move.dz)
           turnRate = 16
         }
-        stride += move.moved
-        if (stride >= 0.85) {
-          stride %= 0.85
-          cue = cue ?? 'step'
-        }
+        if (advanceStride(move.moved, 0.85)) cue = cue ?? 'step'
         // Two stalled windows in a row mean the chase is genuinely blocked: give up to listen.
         if (stalled(dt)) {
           chaseStalls++
@@ -932,11 +944,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
               desiredYaw = Math.atan2(move.dx, move.dz)
               turnRate = 14
             }
-            stride += move.moved
-            if (stride >= 1.2) {
-              stride %= 1.2
-              cue = cue ?? 'step'
-            }
+            if (advanceStride(move.moved, 1.2)) cue = cue ?? 'step'
           }
         }
       }
@@ -963,11 +971,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
             desiredYaw = Math.atan2(move.dx, move.dz)
             turnRate = 14
           }
-          stride += move.moved
-          if (stride >= 1.25) {
-            stride %= 1.25
-            cue = cue ?? 'step'
-          }
+          if (advanceStride(move.moved, 1.25)) cue = cue ?? 'step'
         }
       }
     }
@@ -999,11 +1003,7 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
             desiredYaw = Math.atan2(move.dx, move.dz)
             turnRate = 8
           }
-          stride += move.moved
-          if (stride >= 1.45) {
-            stride %= 1.45
-            cue = cue ?? 'step'
-          }
+          if (advanceStride(move.moved, 1.45)) cue = cue ?? 'step'
         }
       }
     }
@@ -1011,13 +1011,17 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     yaw = turnToward(yaw, desiredYaw, turnRate, dt)
     body.rotation.y = yaw
     const pacing = state === 'chase' ? 3.1 : 1.15
-    body.position.y = Math.sin(time * pacing) * (state === 'chase' ? 0.032 : 0.018)
+    const breathBob = Math.sin(time * pacing) * (state === 'chase' ? 0.024 : 0.014)
 
-    // Procedural body language on top of the static mesh: breathing, stride sway,
-    // lunge stretch, reach wind-up and a short twitch on a peripheral whisper.
+    // Procedural body language on top of the static mesh: step-driven gait,
+    // idle breathing, lunge stretch, reach wind-up and a peripheral whisper twitch.
     twitch = Math.max(0, twitch - dt)
     const alert = state === 'investigate' || state === 'search' || state === 'listen'
-    const cadence = state === 'chase' ? 7.2 : alert ? 4.1 : 1.5
+    const moving = movedNow > 0.0005
+    gaitWeight += ((moving ? 1 : 0) - gaitWeight) * (1 - Math.exp(-10 * dt))
+    if (gaitWeight < 0.002 && !moving) gaitWeight = 0
+    const stepWave = Math.sin(gaitPhase)
+    const stepLift = Math.abs(stepWave)
     const lungeK = lungeTime > 0 ? 1 : 0
     const windupK = windup > 0 ? 1 - windup / 0.45 : 0
     alertRim.value = Math.sin(Math.PI * windupK)
@@ -1025,19 +1029,23 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     const twitchK = twitch > 0 ? Math.sin((0.3 - twitch) * 55) * (twitch / 0.3) : 0
     const baseLean = state === 'chase' ? 0.1 : alert ? 0.055 : 0.028
     placeholder.rotation.x = baseLean
-      + Math.sin(time * cadence) * (state === 'chase' ? 0.016 : 0.009)
+      + Math.sin(gaitPhase * 2) * 0.022 * gaitWeight
+      + Math.sin(time * pacing) * 0.006 * (1 - gaitWeight * 0.5)
       + lungeK * 0.07
       - reachK * 0.33
       - windupK * 0.04
-    placeholder.rotation.z = Math.sin(time * cadence * 0.5) * (state === 'chase' ? 0.045 : 0.018)
+    placeholder.rotation.z = stepWave * stepSide * 0.06 * gaitWeight
+      + Math.sin(time * pacing * 0.5) * 0.012 * (1 - gaitWeight)
       + twitchK * 0.06
     placeholder.rotation.y = alert
       ? Math.sin(time * 1.8) * 0.1
       : state === 'roam'
         ? Math.sin(time * 0.55) * 0.035
         : Math.sin(time * 1.2) * 0.025
-    placeholder.position.y = Math.abs(Math.sin(time * cadence * 0.5)) * (state === 'chase' ? 0.035 : 0.012)
+    placeholder.position.y = stepLift * (state === 'chase' ? 0.048 : 0.028) * gaitWeight
+      + breathBob * (1 - gaitWeight * 0.6)
     placeholder.scale.y = 1 + Math.sin(time * (state === 'chase' ? 5.5 : 1.7)) * 0.006
+      + stepLift * 0.012 * gaitWeight
 
     if (!useGlb) {
       const swing = state === 'chase' ? 0.28 : 0.04
@@ -1149,6 +1157,9 @@ export function buildEntity(scene: T.Scene, wing: Wing, metrics?: Level0Metrics)
     listenAt = undefined
     listenUntil = 0
     stride = 0
+    gaitPhase = 0
+    gaitWeight = 0
+    stepSide = 1
     blockedTime = 0
     reachTime = 0
     stuckAnchor = { x, z }
