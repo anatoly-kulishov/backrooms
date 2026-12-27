@@ -71,6 +71,7 @@ test('engine, app and shared stay independent of the Level 0 game layer', () => 
     engine: new Set(['engine', 'shared']),
     app: new Set(['app', 'engine', 'shared']),
     level0: new Set(['level0', 'engine', 'shared', 'app']),
+    dev: new Set(['dev', 'app', 'engine', 'shared', 'level0']),
   }
   for (const [from, targets] of graph()) {
     for (const to of targets) {

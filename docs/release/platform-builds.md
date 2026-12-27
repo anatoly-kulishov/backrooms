@@ -55,6 +55,10 @@ The GitHub credit in the top bar is removed from the HTML during platform builds
 
 SDK scripts are loaded only on the matching platform target: `https://yandex.ru/games/sdk/v2`, `https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js`, `https://sdk.crazygames.com/crazygames-sdk-v3.js`. CSP for a platform host must allow its own SDK origin. API details still need checking against the current platform documentation before submitting.
 
+## Размеры сборок 0.9.20
+
+Сборка 0.9.20 не упаковывалась в архивы, платформенные цели не собирались: изменений в игре и ассетах нет, прод-сборка не включает `podium.html` и `src/dev/`. Проверены `npm test` (335), `npm run build`, `npm run smoke`, `npm run smoke:levels` и `git diff --check`.
+
 ## Размеры сборок 0.9.19
 
 Сборка 0.9.19 не упаковывалась в архивы. Проверены `npm test` (334), `npm run build`, `npm run smoke`, `npm run smoke:levels`, `npm run scenario:touch`, `npm run test:precache` (4/4), `npm run perf:gate` (p95 16,8 мс, 640x360, minimal, ошибок 0/0) и `git diff --check`; платформенные цели, ZIP для itch.io и Яндекс Игр нужно собрать заново по чек-листу перед публикацией. Деревянная лестница уменьшила `ladder.glb` с 132 592 до 43 632 байт desktop и с 73 936 до 30 732 байт mobile.

@@ -1,6 +1,6 @@
 {
   "name": "backrooms",
-  "version": "0.9.19",
+  "version": "0.9.20",
   "author": "Anatoly Kulishov",
   "private": true,
   "type": "module",
@@ -17,6 +17,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "podium": "vite --host 0.0.0.0 --open /podium.html",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --import tsx --test tests/*.test.ts",

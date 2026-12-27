@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import { platformSupportsExternalLinks, platformSupportsTelegram, resolvePlatform } from './src/app/boot/platform-config'
 import { DEFERRED_ASSETS, SHELL_ASSETS } from './src/app/assets/asset-manifest'
+import { scanPodiumModels } from './src/dev/podium-models'
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const platform = resolvePlatform(process.env.VITE_PLATFORM)
@@ -51,6 +52,28 @@ export default defineConfig({
     },
   },
   plugins: [
+    {
+      name: 'podium-dev',
+      apply: 'serve',
+      configureServer(server) {
+        server.middlewares.use('/__podium/models', (_req, res) => {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(scanPodiumModels()))
+        })
+        const publicRoot = resolve('public').replaceAll('\\', '/') + '/'
+        const notify = (file: string) => {
+          const normalized = resolve(file).replaceAll('\\', '/')
+          if (!normalized.startsWith(publicRoot)) return
+          const url = '/' + normalized.slice(publicRoot.length)
+          if (!url.endsWith('.glb')) return
+          if (!url.startsWith('/artwork/level0/') && !url.startsWith('/mobile/artwork/level0/')) return
+          server.ws.send({ type: 'custom', event: 'podium-reload', data: { url } })
+        }
+        server.watcher.add(['public/artwork/level0', 'public/mobile/artwork/level0'])
+        server.watcher.on('change', notify)
+        server.watcher.on('add', notify)
+      },
+    },
     {
       name: 'platform-build',
       configResolved(config) {

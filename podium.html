@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <title>Подиум моделей - Backrooms dev</title>
+  </head>
+  <body>
+    <div id="podium">
+      <aside class="podium-side">
+        <header class="podium-brand">
+          <strong>Подиум</strong>
+          <span>dev</span>
+        </header>
+        <input id="search" class="podium-search" type="search" placeholder="Поиск модели" autocomplete="off" />
+        <label class="podium-check">
+          <input id="mobile" type="checkbox" />
+          Мобильный вариант
+        </label>
+        <div id="model-list" class="podium-list" role="listbox" aria-label="Модели"></div>
+      </aside>
+      <main id="stage" class="podium-stage">
+        <div id="stats" class="podium-stats"></div>
+        <div id="status" class="podium-status" hidden></div>
+      </main>
+      <aside class="podium-side podium-panel">
+        <section>
+          <h2>Вид</h2>
+          <div id="view-toggles" class="podium-checks"></div>
+          <label class="podium-check">
+            Фон
+            <select id="background" class="podium-select">
+              <option value="dark">Тёмный</option>
+              <option value="mid">Серый</option>
+              <option value="light">Светлый</option>
+            </select>
+          </label>
+          <div id="view-sliders" class="podium-sliders"></div>
+          <button id="reset-camera" class="podium-button" type="button">Сброс камеры</button>
+        </section>
+        <section>
+          <h2>Модель</h2>
+          <div id="transform-sliders" class="podium-sliders"></div>
+          <button id="reset-transform" class="podium-button" type="button">На подиум</button>
+        </section>
+        <section>
+          <h2>Материал</h2>
+          <select id="material-select" class="podium-select" aria-label="Материал"></select>
+          <div id="material-sliders" class="podium-sliders"></div>
+          <button id="reset-material" class="podium-button" type="button">Сброс</button>
+        </section>
+        <button id="copy-json" class="podium-button" type="button">Скопировать JSON</button>
+      </aside>
+    </div>
+    <script type="module" src="/src/dev/podium.ts"></script>
+  </body>
+</html>

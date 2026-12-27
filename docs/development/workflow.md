@@ -34,6 +34,10 @@
 
 CI в `.github/workflows/ci.yml` повторяет `npm test`, `npm run build`, `npm run test:precache`, `npm run check:platforms` и `npm run smoke:levels`.
 
+## Инструменты
+
+Осмотр и подбор параметров GLB-моделей без запуска уровня описан в [podium.md](podium.md).
+
 ## Коммиты и релизы
 
 - Коммит несёт одно логическое изменение. Сообщение в повелительном наклонении, без длинных и средних тире.

@@ -1,6 +1,6 @@
 /**
  * Record three vertical 9:16 clips from real gameplay scenes.
- * Run: npm run build && npm run capture:clips [-- door|steps]
+ * Run: npm run build && npm run capture:clips [-- door|steps|en]
  * Output: docs/media/clips/*.mp4
  */
 import { execFile } from 'node:child_process'

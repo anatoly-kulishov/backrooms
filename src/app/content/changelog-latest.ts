@@ -2,6 +2,17 @@ import type { ChangelogRelease } from './changelog-model'
 
 export const RECENT_CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: '0.9.20',
+    highlights: {
+      ru: [
+        'В 0.9.20 геймплей не менялся: выпуск добавляет dev-страницу «Подиум моделей» для осмотра GLB-ассетов без запуска уровня. Запуск через npm run podium, в списке есть поиск и мобильный вариант, справа габариты, треугольники, меши, материалы и текстуры, вид с каркасом, границами, сеткой, тенями и вращением, а также подбор transform и параметров материалов с копированием JSON',
+      ],
+      en: [
+        '0.9.20 does not change gameplay: the release adds the dev page "Model podium" for inspecting GLB assets without starting a level. Launch it with npm run podium; the list has search and a mobile variant, while the panel shows dimensions, triangles, meshes, materials and textures, view toggles for wireframe, bounds, grid, shadows and rotation, and transform and material tuning with JSON copy',
+      ],
+    },
+  },
+  {
     version: '0.9.19',
     highlights: {
       ru: [

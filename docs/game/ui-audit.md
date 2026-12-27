@@ -240,6 +240,12 @@ P0 блокирует запуск или приводит к потере да�
 - При отказе загрузки `safety-poster.webp` пролог стартовал, персонаж дошёл до служебной двери, Уровень 0 запустился без исключений страницы.
 - В `test-results/level0-review/index.html` сохранено 31 сравнение до и после из коммита `0a21ce8`, включая стартовую комнату, лор-точки, гостя, радио, CRT, Almond Water, VHS, трафареты, плакат пролога и крупные планы. В Telegram low при 844 × 390 мелкая печать VHS и Almond Water читается хуже, чем на десктопе.
 
+## Проверка 0.9.20
+
+- Версия 0.9.20 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.
+- `npm test`: 335 из 335, включая `tests/podium-models.test.ts` и проверку слоя `dev` в `tests/architecture.test.ts`. `npm run build` без ошибок и без `podium.html` в прод-сборке. `npm run smoke` и `npm run smoke:levels` прошли, `git diff --check` чистый.
+- Живой геймплей и UI игры в 0.9.20 не менялись; `npm run scenario:hud`, `npm run scenario:touch` и `npm run perf:gate` не запускались. Страница подиума в браузере руками не открывалась, проверены сборка и тест сканирования моделей.
+
 ## Проверка 0.9.19
 
 - Версия 0.9.19 совпадает в `package.json`, `package-lock.json`, `index.html` и первой записи `RECENT_CHANGELOG` на русском и английском.
